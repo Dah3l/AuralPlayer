@@ -72,6 +72,7 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.VerticalDivider
@@ -1240,12 +1241,40 @@ internal fun OnlinePlaylistsTab(
 @Composable
 internal fun StreamingNoticeDialog(viewModel: AuralViewModel) {
     val streamingNoticePending by viewModel.streamingNoticePending.collectAsStateWithLifecycle()
+    val dataSaverEnabled by viewModel.dataSaverEnabled.collectAsStateWithLifecycle()
     if (streamingNoticePending) {
         AlertDialog(
             onDismissRequest = { viewModel.cancelStreamingNotice() },
             title = { Text("Consumo de datos") },
             text = {
-                Text("Escuchar en línea usa datos móviles. Puedes cambiar la calidad o limitarlo a Wi-Fi en Ajustes → Sonido.")
+                Column {
+                    Text("Escuchar en línea usa datos móviles. Puedes cambiar la calidad o limitarlo a Wi-Fi en Ajustes → Sonido.")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Ahorro de datos",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                "Recomendado: gasta menos datos al reproducir en línea; las canciones pueden tardar un poco más en empezar.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = dataSaverEnabled,
+                            onCheckedChange = {
+                                viewModel.setDataSaverEnabled(!dataSaverEnabled)
+                            }
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.confirmStreamingNotice() }) {
