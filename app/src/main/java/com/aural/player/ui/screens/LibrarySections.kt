@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -1062,79 +1065,119 @@ internal fun HomePodcastsSection(
     }
 }
 
+/** Fila de colección online (álbum/artista/playlist):
+ *  miniatura pequeña + texto, igual que Canciones. */
+@Composable
+internal fun OnlineSearchCollectionRow(
+    collection: com.aural.player.youtube.OnlineCollectionResult,
+    onOpen: (com.aural.player.youtube.OnlineCollectionResult) -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(collection) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CoverArt(
+            uri = collection.thumbnailUrl,
+            size = 48.dp,
+            largeUri = collection.thumbnailLargeUrl,
+            entityKey = "collection:${collection.kind}:${collection.url}"
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 12.dp)
+        ) {
+            Text(
+                collection.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (collection.subtitle.isNotBlank()) {
+                Text(
+                    collection.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
 /**
- * Artistas online con el mismo diseño de la pestaña local:
- * cuadrícula de tarjetas con portada, nombre y subtítulo.
+ * Artistas de la búsqueda online en LISTA de filas (2ª tanda
+ * de consumo): miniatura pequeña + texto, no tarjetas. La
+ * biblioteca local conserva su cuadrícula.
  */
 @Composable
 internal fun OnlineArtistsTab(
     artists: List<com.aural.player.youtube.OnlineCollectionResult>,
     onOpen: (com.aural.player.youtube.OnlineCollectionResult) -> Unit,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState
+    listState: androidx.compose.foundation.lazy.LazyListState
 ) {
     if (artists.isEmpty()) {
         OnlineEmptyState(); return
     }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(start = 10.dp, end = 36.dp, top = 10.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(end = 32.dp, bottom = 100.dp)
         ) {
             items(artists.distinctBy { it.url }, key = { it.url }) { artist ->
-                MediaGridCard(
-                    coverUri = artist.thumbnailUrl,
-                    title = artist.title,
-                    subtitle = artist.subtitle.ifBlank { "Artista" },
-                    onClick = { onOpen(artist) }
+                OnlineSearchCollectionRow(
+                    collection = artist.copy(
+                        subtitle = artist.subtitle.ifBlank { "Artista" }
+                    ),
+                    onOpen = onOpen
                 )
             }
         }
         val artistNames = remember(artists) { artists.map { it.title } }
         AlphabetFastScroller(
             keys = artistNames,
-            onJumpToIndex = { index -> scope.launch { gridState.scrollToItem(index) } },
+            onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
             modifier = Modifier.fillMaxSize(),
         )
     }
 }
 
 /**
- * Álbumes online con el mismo diseño de la pestaña local:
- * cuadrícula de tarjetas con portada, título y artista.
+ * Álbumes de la búsqueda online en LISTA de filas (2ª tanda
+ * de consumo): miniatura pequeña + texto, no tarjetas.
  */
 @Composable
 internal fun OnlineAlbumsTab(
     albums: List<com.aural.player.youtube.OnlineCollectionResult>,
     onOpen: (com.aural.player.youtube.OnlineCollectionResult) -> Unit,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState
+    listState: androidx.compose.foundation.lazy.LazyListState
 ) {
     if (albums.isEmpty()) {
         OnlineEmptyState(); return
     }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Adaptive(minSize = 150.dp),
-            contentPadding = PaddingValues(start = 10.dp, end = 36.dp, top = 10.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(end = 32.dp, bottom = 100.dp)
         ) {
             items(albums.distinctBy { it.url }, key = { it.url }) { album ->
-                MediaGridCard(
-                    coverUri = album.thumbnailUrl,
-                    title = album.title,
-                    subtitle = album.subtitle,
-                    onClick = { onOpen(album) }
-                )
+                OnlineSearchCollectionRow(collection = album, onOpen = onOpen)
             }
         }
         val albumTitles = remember(albums) { albums.map { it.title } }
         AlphabetFastScroller(
             keys = albumTitles,
-            onJumpToIndex = { index -> scope.launch { gridState.scrollToItem(index) } },
+            onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -1162,57 +1205,33 @@ internal fun OnlinePlaylistsTab(
         contentPadding = PaddingValues(bottom = 100.dp)
     ) {
         items(playlists.distinctBy { it.url }, key = { it.url }) { playlist ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpen(playlist) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoverArt(uri = playlist.thumbnailUrl, size = 48.dp)
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp)
-                ) {
-                    Text(
-                        playlist.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (playlist.subtitle.isNotBlank()) {
-                        Text(
-                            playlist.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+            OnlineSearchCollectionRow(
+                collection = playlist,
+                onOpen = onOpen,
+                trailing = {
+                    IconButton(onClick = { onToggleSaved(playlist) }) {
+                        Icon(
+                            if (playlist.url in savedUrls) {
+                                Icons.Rounded.Bookmark
+                            } else {
+                                Icons.Rounded.BookmarkBorder
+                            },
+                            if (playlist.url in savedUrls) {
+                                "Quitar de guardadas"
+                            } else {
+                                "Guardar playlist"
+                            },
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = { onPlay(playlist) }) {
+                        Icon(
+                            Icons.Rounded.PlayArrow, "Reproducir",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
-                IconButton(onClick = { onToggleSaved(playlist) }) {
-                    Icon(
-                        if (playlist.url in savedUrls) {
-                            Icons.Rounded.Bookmark
-                        } else {
-                            Icons.Rounded.BookmarkBorder
-                        },
-                        if (playlist.url in savedUrls) {
-                            "Quitar de guardadas"
-                        } else {
-                            "Guardar playlist"
-                        },
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(onClick = { onPlay(playlist) }) {
-                    Icon(
-                        Icons.Rounded.PlayArrow, "Reproducir",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -1438,7 +1457,12 @@ private fun OnlineCollectionRow(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CoverArt(uri = collection.thumbnailUrl, size = 48.dp)
+        CoverArt(
+            uri = collection.thumbnailUrl,
+            size = 48.dp,
+            largeUri = collection.thumbnailLargeUrl,
+            entityKey = "collection:${collection.kind}:${collection.url}"
+        )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -1486,7 +1510,10 @@ internal fun SongsTab(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: (Song) -> Unit = {},
     onEnterSelection: (Song) -> Unit = {},
-    emptyText: String = "Sin resultados para tu búsqueda"
+    emptyText: String = "Sin resultados para tu búsqueda",
+    /** Canciones visibles cuando el scroll se detiene
+     *  (pre-resolución online con debounce, 2ª tanda). */
+    onVisibleSongsIdle: (List<Song>) -> Unit = {}
 ) {
     if (songs.isEmpty()) {
         EmptyState(emptyText)
@@ -1499,6 +1526,25 @@ internal fun SongsTab(
     // deduplica una sola vez y la lista única alimenta
     // también el scroller A–Z (mismos índices).
     val uniqueSongs = remember(songs) { songs.distinctBy { it.id } }
+    // Pre-resolución solo con el scroll quieto: mientras el
+    // usuario desliza no se dispara nada; al detenerse
+    // (~600 ms) se avisa con las canciones visibles.
+    LaunchedEffect(listState, uniqueSongs) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (!scrolling) {
+                    delay(600)
+                    if (!listState.isScrollInProgress) {
+                        val visible = listState.layoutInfo.visibleItemsInfo
+                            .mapNotNull { uniqueSongs.getOrNull(it.index) }
+                        if (visible.isNotEmpty()) {
+                            onVisibleSongsIdle(visible)
+                        }
+                    }
+                }
+            }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -1514,6 +1560,13 @@ internal fun SongsTab(
                         meta?.third?.ifBlank { song.album } ?: song.album
                     ).filter { it.isNotBlank() }.joinToString(" · "),
                     coverUri = customCovers[song.id] ?: song.albumArtUri,
+                    coverLargeUri = if (customCovers[song.id] == null) {
+                        song.albumArtLargeUri
+                    } else {
+                        null
+                    },
+                    coverEntityKey = song.onlineVideoId?.let { "song:$it" }
+                        ?: song.podcastFeedUrl?.let { "podcast:$it" },
                     durationMs = song.durationMs,
                     isPlaying = song.id == currentId,
                     onClick = {
@@ -2071,7 +2124,12 @@ internal fun PlaylistsTab(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CoverArt(uri = saved.thumbnailUrl, size = 48.dp)
+                    CoverArt(
+                                uri = saved.thumbnailUrl,
+                                size = 48.dp,
+                                largeUri = saved.thumbnailLargeUrl,
+                                entityKey = "collection:PLAYLIST:${saved.url}"
+                            )
                     Column(
                         Modifier
                             .weight(1f)
