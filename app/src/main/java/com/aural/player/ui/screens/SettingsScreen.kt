@@ -331,6 +331,12 @@ fun SettingsScreen(
                 },
                 onClick = { viewModel.setDjMixEnabled(!djMixEnabled) }
             )
+            Text(
+                "La mezcla DJ funciona con tu música guardada; en línea se usa el fundido.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
             if (djMixEnabled) {
                 Column(
                     Modifier
