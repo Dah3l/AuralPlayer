@@ -341,6 +341,20 @@ class MusicService : MediaSessionService() {
         return if (uri.scheme == "aural-online") uri.lastPathSegment else null
     }
 
+    /**
+     * True si la pista suena desde un archivo del dispositivo
+     * (las descargas cuentan como locales). Streaming de
+     * YouTube, emisoras y episodios sin descargar no lo son.
+     * La Mezcla DJ y el análisis de BPM solo trabajan con
+     * locales: en línea manda el crossfade y no se gasta
+     * ni un byte en analizar.
+     */
+    private fun isLocalMediaItem(item: MediaItem?): Boolean {
+        val scheme = item?.localConfiguration?.uri?.scheme ?: return false
+        return scheme != "aural-online" && scheme != "http" &&
+            scheme != "https"
+    }
+
     /** Mide la velocidad real de carga del stream online para
      *  el indicador de conexión del Now Playing: cada carga
      *  completada de googlevideo aporta bytes/tiempo al
@@ -1016,7 +1030,12 @@ class MusicService : MediaSessionService() {
             // Mezcla DJ: la que entra toma el tempo de la que sale (o
             // suena a su tempo si son doble/mitad); sin mezcla, la
             // segunda voz copia la velocidad del usuario, como antes.
-            val match = if (djMixEnabledCache) {
+            // La mezcla solo aplica si la que sale Y la que entra
+            // son locales: si alguna suena en línea, la transición
+            // es crossfade normal, aunque haya BPM guardado.
+            val bothLocal = isLocalMediaItem(main.currentMediaItem) &&
+                isLocalMediaItem(items[targetIndex])
+            val match = if (djMixEnabledCache && bothLocal) {
                 val outId = main.currentMediaItem?.mediaId?.toLongOrNull()
                 val inId = items[targetIndex].mediaId.toLongOrNull()
                 BpmAnalysis.matchTempo(
@@ -1320,19 +1339,14 @@ class MusicService : MediaSessionService() {
         val window = Timeline.Window()
         val currentItem = timeline.getWindow(currentIndex, window).mediaItem
         if (currentItem.mediaId.toLongOrNull() != currentSongId) return
-        // (id, uri local o null, videoId online o null). Las
-        // online se analizan leyendo por la caché de streaming
-        // compartida: los bytes quedan guardados y la
-        // reproducción los reaprovecha, así el análisis DJ es
-        // precarga útil y la siguiente canción entra caliente.
-        val wanted = ArrayList<Triple<Long, android.net.Uri?, String?>>()
+        // Solo archivos locales: el análisis de BPM nunca se
+        // dispara por streaming (analizar una canción online
+        // costaría datos móviles del usuario). Las descargas
+        // cuentan como locales porque suenan desde el archivo.
+        val wanted = ArrayList<Pair<Long, android.net.Uri>>()
         val currentUri = currentItem.localConfiguration?.uri
-        if (currentUri != null) {
-            wanted += Triple(
-                currentSongId,
-                if (currentUri.scheme == "aural-online") null else currentUri,
-                onlineVideoId(currentItem)
-            )
+        if (currentUri != null && isLocalMediaItem(currentItem)) {
+            wanted += currentSongId to currentUri
         }
         var idx = currentIndex
         var steps = 0
@@ -1342,12 +1356,8 @@ class MusicService : MediaSessionService() {
             val item = timeline.getWindow(next, window).mediaItem
             val id = item.mediaId.toLongOrNull()
             val uri = item.localConfiguration?.uri
-            if (id != null && uri != null) {
-                wanted += Triple(
-                    id,
-                    if (uri.scheme == "aural-online") null else uri,
-                    onlineVideoId(item)
-                )
+            if (id != null && uri != null && isLocalMediaItem(item)) {
+                wanted += id to uri
             }
             idx = next
             steps++
@@ -1355,7 +1365,7 @@ class MusicService : MediaSessionService() {
         if (wanted.isEmpty()) return
         analysisJob?.cancel()
         analysisJob = serviceScope.launch(Dispatchers.IO) {
-            for ((id, uri, onlineVideoId) in wanted) {
+            for ((id, uri) in wanted) {
                 if (id in analyzedIds || id in analyzingIds) continue
                 if (bpmCache.containsKey(id)) {
                     analyzedIds += id
@@ -1370,23 +1380,9 @@ class MusicService : MediaSessionService() {
                 // como analizando: si cancelan el trabajo esperando,
                 // la canción se reintenta en el próximo cambio.
                 while (tempoRecoveryJob?.isActive == true) delay(500)
-                // Lo urgente manda también aquí: con el colchón
-                // bajo, el análisis online espera (compite por
-                // la misma conexión que la reproducción).
-                while (onlineVideoId != null &&
-                    YouTubeStreamResolver.speculativePaused()
-                ) delay(500)
                 analyzingIds += id
                 try {
-                    val bpm = if (onlineVideoId != null) {
-                        BpmAnalysis.analyzeBpmOnline(onlineVideoId) {
-                            createStreamingDataSourceFactory().createDataSource()
-                        }
-                    } else if (uri != null) {
-                        BpmAnalysis.analyzeBpm(this@MusicService, uri)
-                    } else {
-                        null
-                    }
+                    val bpm = BpmAnalysis.analyzeBpm(this@MusicService, uri)
                     if (bpm != null) {
                         app.settings.setBpm(id, bpm)
                     }
