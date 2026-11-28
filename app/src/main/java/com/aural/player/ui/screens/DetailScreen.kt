@@ -59,6 +59,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
 import com.aural.player.data.Song
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.aural.player.ui.components.rememberCoverUri
 import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.saveCroppedCover
 import com.aural.player.ui.components.EmptyState
@@ -145,6 +150,8 @@ private fun PeriodFilterDropdown(
 @Composable
 private fun DetailHeader(
     coverUri: String?,
+    coverLargeUri: String? = null,
+    coverEntityKey: String? = null,
     title: String,
     subtitle: String,
     onPlay: () -> Unit,
@@ -171,11 +178,28 @@ private fun DetailHeader(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .onSizeChanged { onImageHeightChanged(it.height) }
         ) {
-            if (!coverUri.isNullOrBlank()) {
+            // El detalle carga la variante GRANDE (nunca la
+            // miniatura de lista agrandada); mientras llega se
+            // ve el placeholder de fondo.
+            val headerContext = LocalContext.current
+            val headerUri = rememberCoverUri(
+                uri = coverUri,
+                largeUri = coverLargeUri,
+                entityKey = coverEntityKey,
+                preferLarge = true
+            )
+            if (!headerUri.isNullOrBlank()) {
                 AsyncImage(
-                    model = Uri.parse(coverUri),
+                    model = remember(headerUri) {
+                        ImageRequest.Builder(headerContext)
+                            .data(Uri.parse(headerUri))
+                            .size(1080)
+                            .diskCacheKey(headerUri)
+                            .build()
+                    },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -320,6 +344,8 @@ fun DetailScreen(
     subtitle: String,
     songs: List<Song>,
     coverUri: String?,
+    coverLargeUri: String? = null,
+    coverEntityKey: String? = null,
     onBack: () -> Unit,
     onSongMenu: (Song) -> Unit,
     removableFromPlaylistId: String? = null,
@@ -334,7 +360,9 @@ fun DetailScreen(
     /** Detalle online cargando sus canciones (mismo molde, sin lista aún). */
     isLoading: Boolean = false,
     /** Reproducción personalizada (online pasa por la puerta de streaming). */
-    onPlaySongs: ((songs: List<Song>, index: Int, shuffle: Boolean) -> Unit)? = null
+    onPlaySongs: ((songs: List<Song>, index: Int, shuffle: Boolean) -> Unit)? = null,
+    /** Canciones visibles con el scroll quieto (pre-resolución). */
+    onVisibleSongsIdle: (List<Song>) -> Unit = {}
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -541,12 +569,22 @@ fun DetailScreen(
         return
     }
 
+        val headerCustomCover =
+            visibleSongs.firstOrNull()?.let { customCovers[it.id] }
         val headerCoverUri = when {
             playlistCoverId != null && playlistCovers[playlistCoverId] != null ->
                 playlistCovers[playlistCoverId]
-            else ->
-                visibleSongs.firstOrNull()?.let { customCovers[it.id] } ?: coverUri
+            else -> headerCustomCover ?: coverUri
         }
+        val headerCoverLargeUri = when {
+            playlistCoverId != null &&
+                playlistCovers[playlistCoverId] != null -> null
+            headerCustomCover != null -> null
+            else -> coverLargeUri
+                ?: visibleSongs.firstOrNull()?.albumArtLargeUri
+        }
+        val headerCoverEntityKey = coverEntityKey
+            ?: visibleSongs.firstOrNull()?.onlineVideoId?.let { "song:$it" }
 
         // ---- Lista de canciones (reordenable en playlists) ----
         // El estado viene de fuera: sobrevive a la navegación y la lista
@@ -610,6 +648,27 @@ fun DetailScreen(
                 "${song.id}#$occurrence"
             }
         }
+        // Pre-resolución solo con el scroll quieto (~600 ms);
+        // el índice 0 de la lista es la cabecera.
+        LaunchedEffect(listState, listSongs) {
+            snapshotFlow { listState.isScrollInProgress }
+                .distinctUntilChanged()
+                .collect { scrolling ->
+                    if (!scrolling) {
+                        delay(600)
+                        if (!listState.isScrollInProgress) {
+                            val visible =
+                                listState.layoutInfo.visibleItemsInfo
+                                    .mapNotNull {
+                                        listSongs.getOrNull(it.index - 1)
+                                    }
+                            if (visible.isNotEmpty()) {
+                                onVisibleSongsIdle(visible)
+                            }
+                        }
+                    }
+                }
+        }
 
         Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -627,6 +686,8 @@ fun DetailScreen(
             item {
                 DetailHeader(
                     coverUri = headerCoverUri,
+                    coverLargeUri = headerCoverLargeUri,
+                    coverEntityKey = headerCoverEntityKey,
                     title = title,
                     subtitle = "${visibleSongs.size} canciones · ${formatDuration(visibleSongs.sumOf { it.durationMs })}",
                     onPlay = { playDetailSongs(visibleSongs, 0, false) },
@@ -652,6 +713,14 @@ fun DetailScreen(
                             title = customMetadata[song.id]?.first?.ifBlank { song.title } ?: song.title,
                             subtitle = customMetadata[song.id]?.second?.ifBlank { song.artist } ?: song.artist,
                             coverUri = customCovers[song.id] ?: song.albumArtUri,
+                            coverLargeUri = if (customCovers[song.id] == null) {
+                                song.albumArtLargeUri
+                            } else {
+                                null
+                            },
+                            coverEntityKey = song.onlineVideoId
+                                ?.let { "song:$it" }
+                                ?: song.podcastFeedUrl?.let { "podcast:$it" },
                             durationMs = song.durationMs,
                             isPlaying = song.id == playerState.currentSong?.id,
                             onlineBadge = song.isOnline,
@@ -685,6 +754,14 @@ fun DetailScreen(
                         title = customMetadata[song.id]?.first?.ifBlank { song.title } ?: song.title,
                         subtitle = customMetadata[song.id]?.second?.ifBlank { song.artist } ?: song.artist,
                         coverUri = customCovers[song.id] ?: song.albumArtUri,
+                        coverLargeUri = if (customCovers[song.id] == null) {
+                            song.albumArtLargeUri
+                        } else {
+                            null
+                        },
+                        coverEntityKey = song.onlineVideoId
+                            ?.let { "song:$it" }
+                            ?: song.podcastFeedUrl?.let { "podcast:$it" },
                         durationMs = song.durationMs,
                         isPlaying = song.id == playerState.currentSong?.id,
                         onlineBadge = song.isOnline,
