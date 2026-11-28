@@ -77,6 +77,8 @@ class SettingsStore(private val context: Context) {
         val KEY_CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         // Mezcla DJ: tempo + bajos. Apagada por defecto.
         val KEY_DJ_MIX_ENABLED = booleanPreferencesKey("dj_mix_enabled")
+        val KEY_BATTERY_SAVER_PLAYBACK =
+            booleanPreferencesKey("battery_saver_playback")
         // Calidad de descarga de YouTube: "data_saver" (48 Kbps) o
         // "quality" (128 Kbps). Ahorro por defecto.
         val KEY_DOWNLOAD_QUALITY = stringPreferencesKey("download_quality")
@@ -757,6 +759,19 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[KEY_DJ_MIX_ENABLED] = enabled
             if (enabled) prefs[KEY_CROSSFADE_ENABLED] = true
+        }
+    }
+
+    /** Ahorro de batería en reproducción (audio offload al DSP).
+     *  Experimental y apagado por defecto: solo aplica a
+     *  reproducción local plana sin efectos ni fundidos. */
+    val batterySaverPlayback: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_BATTERY_SAVER_PLAYBACK] ?: false
+    }
+
+    suspend fun setBatterySaverPlayback(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_BATTERY_SAVER_PLAYBACK] = enabled
         }
     }
 
