@@ -3,7 +3,9 @@ package com.aural.player.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
+import android.os.BatteryManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -133,6 +135,10 @@ class MusicService : MediaSessionService() {
     // ------------------------- Mezcla DJ -------------------------
     /** Mezcla DJ activada (implica fundido). */
     private var djMixEnabledCache = false
+
+    /** Ahorro de batería en reproducción (offload, experimental). */
+    private var batterySaverPlaybackCache = false
+    private var lastOffloadEnabled: Boolean? = null
     /** BPM guardados (songId -> BPM real, sin plegar). */
     private var bpmCache: Map<Long, Float> = emptyMap()
     /** Velocidad de la voz del fundido en este fundido (1f = sin igualar). */
@@ -353,6 +359,84 @@ class MusicService : MediaSessionService() {
         val scheme = item?.localConfiguration?.uri?.scheme ?: return false
         return scheme != "aural-online" && scheme != "http" &&
             scheme != "https"
+    }
+
+    /**
+     * Cadencia del vigilante de fundidos: 250 ms con reproducción
+     * activa y (fundido o Mezcla DJ activos, o streaming en
+     * curso — la ventana del streaming depende de este tick);
+     * 2 s en cualquier otro estado.
+     */
+    private fun nextFadeWatchDelayMs(): Long {
+        val main = mediaSession?.player ?: return 2_000L
+        if (!main.playWhenReady) return 2_000L
+        if (main.playbackState == Player.STATE_IDLE ||
+            main.playbackState == Player.STATE_ENDED
+        ) return 2_000L
+        val streaming = !isLocalMediaItem(main.currentMediaItem) &&
+            main.currentMediaItem != null
+        return if (streaming || crossfadeEnabledCache || djMixEnabledCache) {
+            250L
+        } else {
+            2_000L
+        }
+    }
+
+    /** Batería por debajo del 20% y sin cargar. */
+    private fun isBatteryLowNotCharging(): Boolean {
+        val intent = registerReceiver(
+            null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        ) ?: return false
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return false
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        return level * 100 / scale < 20 && !charging
+    }
+
+    /**
+     * Audio offload (DSP) solo para reproducción local plana:
+     * interruptor experimental activo, canción local, sin
+     * efectos, sin fundido ni Mezcla DJ y velocidad normal.
+     * Fuera de eso, ruta normal. Solo se toca el reproductor
+     * de la sesión y solo cuando la elegibilidad cambia.
+     */
+    private fun applyOffloadPreferences() {
+        val main = mediaSession?.player as?
+            androidx.media3.exoplayer.ExoPlayer ?: return
+        val effectsOff = !EqualizerManager.enabled &&
+            !EqualizerManager.loudnessEnabled &&
+            !EqualizerManager.bassBoostEnabled &&
+            !EqualizerManager.virtualizerEnabled
+        val eligible = batterySaverPlaybackCache &&
+            !crossfadeEnabledCache && !djMixEnabledCache &&
+            !crossfadeActive && effectsOff &&
+            userSpeed == 1f &&
+            isLocalMediaItem(main.currentMediaItem)
+        if (eligible == lastOffloadEnabled) return
+        lastOffloadEnabled = eligible
+        val prefs =
+            androidx.media3.common.TrackSelectionParameters
+                .AudioOffloadPreferences.Builder()
+                .setAudioOffloadMode(
+                    if (eligible) {
+                        androidx.media3.common.TrackSelectionParameters
+                            .AudioOffloadPreferences
+                            .AUDIO_OFFLOAD_MODE_ENABLED
+                    } else {
+                        androidx.media3.common.TrackSelectionParameters
+                            .AudioOffloadPreferences
+                            .AUDIO_OFFLOAD_MODE_DISABLED
+                    }
+                )
+                .setIsGaplessSupportRequired(true)
+                .build()
+        main.trackSelectionParameters = main.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(prefs)
+            .build()
     }
 
     /** Mide la velocidad real de carga del stream online para
@@ -608,6 +692,11 @@ class MusicService : MediaSessionService() {
         serviceScope.launch {
             app.settings.streamingQuality.collect { streamingQualityCache = it == "quality" }
         }
+        serviceScope.launch {
+            app.settings.batterySaverPlayback.collect {
+                batterySaverPlaybackCache = it
+            }
+        }
         // Ajustes y BPM de la Mezcla DJ en caché.
         serviceScope.launch {
             app.settings.djMixEnabled.collect {
@@ -638,13 +727,18 @@ class MusicService : MediaSessionService() {
                 lastBpmMapSize = it.size
             }
         }
-        // Vigilancia: cada 250 ms mira si falta poco para el final.
+        // Vigilancia con cadencia adaptativa: 250 ms solo con
+        // reproducción activa y fundido/DJ o streaming en curso
+        // (el fundido debe arrancar a tiempo y la ventana del
+        // streaming se alimenta de este tick); en cualquier otro
+        // estado, 2 s. En pausa el tick no hace trabajo útil.
         fadeWatchJob = serviceScope.launch {
             while (true) {
-                delay(250)
+                delay(nextFadeWatchDelayMs())
                 try {
                     updateSpeculativePause()
                     fadeWatchTick()
+                    applyOffloadPreferences()
                 } catch (_: Exception) {
                     // La vigilancia nunca debe romper la reproducción
                 }
@@ -1380,6 +1474,11 @@ class MusicService : MediaSessionService() {
                 // como analizando: si cancelan el trabajo esperando,
                 // la canción se reintenta en el próximo cambio.
                 while (tempoRecoveryJob?.isActive == true) delay(500)
+                // Con batería baja sin cargar no se inician
+                // análisis nuevos (el empezado termina). Se
+                // reanuda al cargar o superar el umbral: el
+                // próximo cambio de canción lo reintenta.
+                if (isBatteryLowNotCharging()) break
                 analyzingIds += id
                 try {
                     val bpm = BpmAnalysis.analyzeBpm(this@MusicService, uri)
