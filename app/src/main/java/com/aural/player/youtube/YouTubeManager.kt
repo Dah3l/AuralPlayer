@@ -436,7 +436,14 @@ class YouTubeManager(private val context: Context) {
                     }.getOrDefault(emptyList()).distinctBy { it.url }
                 )
             }
-            val existing = loadSearchCacheEntry(cacheKey)
+            // La fusión y el guardado se serializan recargando
+            // la entrada más fresca: dos secciones que terminan
+            // a la vez no se pisan entre sí, y una sección ya
+            // lanzada se guarda en disco aunque el usuario haya
+            // salido de la búsqueda.
+            val existing = synchronized(searchCacheLock) {
+                loadSearchCacheEntry(cacheKey)
+            }
             val existingHasContent = existing != null &&
                 sectionHasContent(existing.results, section)
             if (!sectionHasContent(fetched, section) && existingHasContent) {
@@ -452,18 +459,23 @@ class YouTubeManager(private val context: Context) {
                     )
                 }
             } else {
-                val merged = mergeSearchSection(
-                    existing?.results ?: OnlineSearchResults(query = clean),
-                    fetched, section
-                ).copy(query = clean)
-                val entry = SearchCacheEntry(
-                    query = clean,
-                    sectionSavedAtMs =
-                        (existing?.sectionSavedAtMs ?: emptyMap()) +
-                            (section to System.currentTimeMillis()),
-                    results = merged
-                )
-                saveSearchCacheEntry(cacheKey, entry)
+                val entry = synchronized(searchCacheLock) {
+                    val freshExisting = loadSearchCacheEntry(cacheKey)
+                    val merged = mergeSearchSection(
+                        freshExisting?.results
+                            ?: OnlineSearchResults(query = clean),
+                        fetched, section
+                    ).copy(query = clean)
+                    val built = SearchCacheEntry(
+                        query = clean,
+                        sectionSavedAtMs =
+                            (freshExisting?.sectionSavedAtMs ?: emptyMap()) +
+                                (section to System.currentTimeMillis()),
+                        results = merged
+                    )
+                    saveSearchCacheEntry(cacheKey, built)
+                    built
+                }
                 publishSearchEntry(entry, generation)
             }
         } catch (e: Exception) {
@@ -2340,6 +2352,34 @@ object YouTubeStreamResolver {
             diskCacheLoaded = true
             loadDiskCache()
         }
+        // Al cambiar de red (Wi-Fi ↔ datos) la muestra de
+        // lentitud deja de valer: se limpia.
+        runCatching {
+            val cm = context.getSystemService(
+                android.content.Context.CONNECTIVITY_SERVICE
+            ) as? android.net.ConnectivityManager
+            cm?.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(
+                        network: android.net.Network
+                    ) {
+                        clearConnectionSamples()
+                    }
+
+                    override fun onLost(network: android.net.Network) {
+                        clearConnectionSamples()
+                    }
+                }
+            )
+        }
+    }
+
+    private fun clearConnectionSamples() {
+        synchronized(connectionLock) {
+            connectionSamples.clear()
+            lastGlobalKbps = null
+            lastGlobalSampleAtMs = 0L
+        }
     }
 
     private fun diskCacheFile(): java.io.File? =
@@ -2469,6 +2509,15 @@ object YouTubeStreamResolver {
      *  para arrancar con la ventana paralela caliente. */
     @Volatile
     private var lastGlobalKbps: Double? = null
+    @Volatile
+    private var lastGlobalSampleAtMs: Long = 0L
+    /** Bitrate del último stream resuelto: la lentitud se
+     *  mide contra él, no contra un umbral fijo. */
+    @Volatile
+    private var lastStreamBitrateKbps: Int = 128
+
+    private fun slowThresholdKbps(): Double =
+        2.0 * lastStreamBitrateKbps.coerceAtLeast(1)
 
     private fun noteConnectionSample(videoId: String, bytesLoaded: Long, durationMs: Long) {
         val sampleKbps = bytesLoaded * 8.0 / durationMs
@@ -2478,17 +2527,30 @@ object YouTubeStreamResolver {
                 if (previous == null) sampleKbps
                 else previous * 0.7 + sampleKbps * 0.3
             connectionSamples[videoId] = smoothed
-            lastGlobalKbps = smoothed
+            // Un rango limpio por encima del umbral levanta la
+            // señal de lentitud al momento, sin esperar a que
+            // el suavizado alcance.
+            lastGlobalKbps =
+                if (sampleKbps >= slowThresholdKbps()) sampleKbps
+                else smoothed
+            lastGlobalSampleAtMs = System.currentTimeMillis()
         }
     }
 
     /** La red viene lenta según el medidor: ahorro temporal
-     *  activo o última muestra global por debajo de 400 kbps.
-     *  La siguiente canción arranca con la ventana paralela
-     *  en 5 en vez de esperar al primer rango lento. */
-    fun networkSlowHint(): Boolean =
-        System.currentTimeMillis() < temporarySaverUntilMs ||
-            (lastGlobalKbps?.let { it < 400.0 } == true)
+     *  activo o última muestra por debajo de ~2× el bitrate
+     *  del stream (googlevideo gotea los rangos a unos
+     *  cientos de kbps por diseño: 300 kbps para una canción
+     *  de 48 es 6× su consumo, no es lentitud). La muestra
+     *  caduca a los ~90 s y se limpia al cambiar de red. */
+    fun networkSlowHint(): Boolean {
+        if (System.currentTimeMillis() < temporarySaverUntilMs) return true
+        val sample = lastGlobalKbps ?: return false
+        if (System.currentTimeMillis() - lastGlobalSampleAtMs > 90_000L) {
+            return false
+        }
+        return sample < slowThresholdKbps()
+    }
 
     /** Velocidad suavizada (kbps) del stream de ese video, o
      *  null si aún no hay muestra de ese video. */
@@ -2621,6 +2683,7 @@ object YouTubeStreamResolver {
                     // refresco 403/410 la invalida y re-resuelve.
                     if (cached.bitrateKbps > 0) {
                         streamBitrates[videoId] = cached.bitrateKbps
+                        lastStreamBitrateKbps = cached.bitrateKbps
                     }
                     streamSaverForced[videoId] = cached.saverForced
                     return ResolvedStream(
@@ -2690,6 +2753,7 @@ object YouTubeStreamResolver {
                 )
                 persistDiskCacheAsync()
                 streamBitrates[videoId] = audioStream.averageBitrate
+                lastStreamBitrateKbps = audioStream.averageBitrate
                 streamSaverForced[videoId] = saverForced
                 lastFailedUrls.remove(videoId)
                 return ResolvedStream(url, diskKey, false)
