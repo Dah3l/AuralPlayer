@@ -772,6 +772,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
+        // La puerta del ahorro de datos sigue al ajuste.
+        viewModelScope.launch {
+            settings.dataSaverEnabled.collect {
+                com.aural.player.data.DataSaverGate.enabled = it
+            }
+        }
         // Progreso de podcast: se guarda al pausar y cada 5 s
         // de avance mientras el episodio suena.
         viewModelScope.launch {
@@ -1421,6 +1427,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setStreamingWifiOnly(enabled: Boolean) {
         viewModelScope.launch { settings.setStreamingWifiOnly(enabled) }
+    }
+
+    /** Ahorro de datos en conexión medida (activado por defecto). */
+    val dataSaverEnabled: StateFlow<Boolean> = settings.dataSaverEnabled.stateIn(
+        viewModelScope, SharingStarted.Eagerly, true
+    )
+
+    fun setDataSaverEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setDataSaverEnabled(enabled) }
     }
 
     /** Aviso VPN de la primera búsqueda online ya descartado. */
