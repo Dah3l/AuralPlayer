@@ -43,7 +43,10 @@ data class YTResult(
     val title: String,
     val artist: String,
     val durationSec: Long,
-    val thumbnailUrl: String?
+    /** Miniatura pequeña para filas (48–56 dp). */
+    val thumbnailUrl: String?,
+    /** Miniatura grande para detalle/Now Playing. */
+    val thumbnailLargeUrl: String? = null
 )
 
 /** Tipo de colección online en la búsqueda unificada. */
@@ -55,8 +58,14 @@ data class OnlineCollectionResult(
     val url: String,
     val title: String,
     val subtitle: String,
-    val thumbnailUrl: String?
+    /** Miniatura pequeña para filas (48–56 dp). */
+    val thumbnailUrl: String?,
+    /** Miniatura grande para el detalle. */
+    val thumbnailLargeUrl: String? = null
 )
+
+/** Secciones de la búsqueda online con texto (abanico perezoso). */
+enum class OnlineSearchSection { SONGS, ALBUMS, PLAYLISTS, ARTISTS }
 
 /** Resultados online agrupados para la búsqueda unificada (1.3.0). */
 data class OnlineSearchResults(
@@ -93,27 +102,54 @@ class YouTubeManager(private val context: Context) {
     @Volatile
     private var onlineSearchGeneration = 0
 
-    /** Caché de navegación: resultados por consulta, en
-     *  memoria de sesión. Cambiar de pestaña o subpestaña, o
-     *  entrar y salir de un detalle, no vuelve a buscar: solo
-     *  un texto nuevo dispara una búsqueda nueva. */
+    private val _onlineLoadingSections =
+        MutableStateFlow<Set<OnlineSearchSection>>(emptySet())
+    val onlineLoadingSections: StateFlow<Set<OnlineSearchSection>> =
+        _onlineLoadingSections.asStateFlow()
+
+    private val _onlineLoadedSections =
+        MutableStateFlow<Set<OnlineSearchSection>>(emptySet())
+    val onlineLoadedSections: StateFlow<Set<OnlineSearchSection>> =
+        _onlineLoadedSections.asStateFlow()
+
+    /** Entrada de la caché de búsqueda con texto: resultados
+     *  por sección y cuándo se guardó cada sección. */
+    private data class SearchCacheEntry(
+        val query: String,
+        val sectionSavedAtMs: Map<OnlineSearchSection, Long>,
+        val results: OnlineSearchResults
+    )
+
+    private val searchCacheTtlMs = 24L * 60L * 60L * 1000L
+    private val searchCacheLock = Any()
+    private val onlineSectionInFlight = mutableSetOf<String>()
+
+    @Volatile
+    private var currentOnlineCacheKey: String? = null
+
+    /** Caché de navegación + disco: resultados por consulta.
+     *  Cambiar de pestaña o subpestaña, o entrar y salir de un
+     *  detalle, no vuelve a buscar; cerrar y reabrir la app
+     *  tampoco, porque la entrada vive en disco (24 h). */
     private val onlineSearchCache =
         java.util.Collections.synchronizedMap(
-            object : LinkedHashMap<String, OnlineSearchResults>(16, 0.75f, true) {
+            object : LinkedHashMap<String, SearchCacheEntry>(16, 0.75f, true) {
                 override fun removeEldestEntry(
-                    eldest: MutableMap.MutableEntry<String, OnlineSearchResults>?
-                ): Boolean = size > 12
+                    eldest: MutableMap.MutableEntry<String, SearchCacheEntry>?
+                ): Boolean = size > 24
             }
         )
 
-    /** Consulta con búsqueda en curso, para no relanzarla si
-     *  la UI vuelve a pedirla (cambio de pestaña, recomposición). */
-    @Volatile
-    private var onlineSearchInFlight: String? = null
+    private fun normalizeSearchQuery(query: String): String =
+        query.trim().lowercase()
 
-    /** True si esa consulta ya tiene resultados cacheados. */
+    /** True si esa consulta ya tiene canciones cacheadas en
+     *  memoria (sale al instante, sin debounce). */
     fun hasCachedOnlineResults(query: String): Boolean =
-        onlineSearchCache.containsKey(query.trim().lowercase())
+        synchronized(onlineSearchCache) {
+            onlineSearchCache[normalizeSearchQuery(query)]
+                ?.sectionSavedAtMs?.containsKey(OnlineSearchSection.SONGS) == true
+        }
 
     /** Pre-resuelve en segundo plano las primeras canciones
      *  visibles (solo la URL, sin bajar audio): al tocar una,
@@ -208,12 +244,14 @@ class YouTubeManager(private val context: Context) {
                                 item.name ?: "Sin título",
                                 item.uploaderName ?: "Artista misterioso"
                             )
+                            val thumbs = thumbnailVariants(item.thumbnails)
                             YTResult(
                                 videoId = extractVideoId(item.url),
                                 title = parsed.title,
                                 artist = parsed.artist,
                                 durationSec = item.duration,
-                                thumbnailUrl = bestThumbnailUrl(item.thumbnails)
+                                thumbnailUrl = thumbs.small,
+                                thumbnailLargeUrl = thumbs.large
                             )
                         } catch (_: Exception) { null }
                     }
@@ -229,9 +267,12 @@ class YouTubeManager(private val context: Context) {
     }
 
     /**
-     * Búsqueda unificada 1.3.0: canciones, álbumes, playlists y
-     * artistas en paralelo. Una generación descarta respuestas
-     * viejas si el texto cambió mientras buscaba.
+     * Búsqueda con texto (2ª tanda de consumo): primero
+     * Canciones y a mostrar. Álbumes, Playlists y Artistas NO
+     * se piden de golpe: se resuelven cuando el usuario llega
+     * a su sección ([ensureOnlineSection]). Cada sección
+     * cacheada vigente sale de disco sin petición; la expirada
+     * se sirve de disco y se refresca en segundo plano.
      */
     fun searchUnified(query: String) {
         val clean = query.trim()
@@ -240,83 +281,342 @@ class YouTubeManager(private val context: Context) {
             _onlineError.value = null
             return
         }
-        // Caché de navegación: si la consulta ya se buscó en
-        // esta sesión, los resultados salen al instante, sin
-        // red ni esqueletos, aunque se haya cambiado de
-        // pestaña o entrado a un detalle en el medio.
-        val cacheKey = clean.lowercase()
-        onlineSearchCache[cacheKey]?.let { cached ->
-            onlineSearchGeneration++
-            onlineSearchInFlight = null
-            _onlineResults.value = cached
-            _onlineSearching.value = false
-            _onlineError.value = null
-            prefetchVisibleSongs(cached.songs)
-            return
-        }
-        if (onlineSearchInFlight == cacheKey) return
-        onlineSearchInFlight = cacheKey
+        val cacheKey = normalizeSearchQuery(clean)
+        currentOnlineCacheKey = cacheKey
         val generation = ++onlineSearchGeneration
-        _onlineSearching.value = true
         _onlineError.value = null
         scope.launch {
-            try {
-                val service: StreamingService = NewPipe.getService("YouTube")
-                // Cada sección se aísla: si un filtro falla sin VPN
-                // (p. ej. music_songs), las demás siguen saliendo.
-                val songsDeferred = async {
-                    runCatching { searchSongsHybrid(service, clean) }.getOrDefault(emptyList())
-                }
-                val albumsDeferred = async {
-                    runCatching { searchAlbumsHybrid(service, clean) }.getOrDefault(emptyList())
-                }
-                val playlistsDeferred = async {
-                    runCatching {
-                        searchCollections(service, clean, "music_playlists", OnlineCollectionKind.PLAYLIST)
-                    }.getOrDefault(emptyList())
-                }
-                val artistsDeferred = async {
-                    runCatching { searchArtistsHybrid(service, clean) }.getOrDefault(emptyList())
-                }
-                // Sin duplicados: un mismo videoId dos veces se
-                // registra como el mismo Song (id negativo) y la
-                // LazyColumn crashea con «Key was already used».
-                val results = OnlineSearchResults(
-                    query = clean,
-                    songs = songsDeferred.await().distinctBy { it.videoId },
-                    albums = albumsDeferred.await().distinctBy { it.url },
-                    playlists = playlistsDeferred.await().distinctBy { it.url },
-                    artists = artistsDeferred.await().distinctBy { it.url }
+            val entry = loadSearchCacheEntry(cacheKey)
+            if (entry != null) {
+                publishSearchEntry(
+                    entry.copy(
+                        query = clean,
+                        results = entry.results.copy(query = clean)
+                    ),
+                    generation
                 )
-                // El resultado queda cacheado aunque la UI ya
-                // haya cambiado de consulta: volver a este texto
-                // no vuelve a buscar.
-                onlineSearchCache[cacheKey] = results
-                if (onlineSearchInFlight == cacheKey) {
-                    onlineSearchInFlight = null
+            }
+            val songsSavedAt =
+                entry?.sectionSavedAtMs?.get(OnlineSearchSection.SONGS)
+            val fresh = songsSavedAt != null &&
+                System.currentTimeMillis() - songsSavedAt < searchCacheTtlMs
+            if (fresh) {
+                if (generation == onlineSearchGeneration) {
+                    _onlineSearching.value = false
                 }
-                withContext(Dispatchers.Main) {
-                    if (generation == onlineSearchGeneration) {
-                        _onlineResults.value = results
-                        _onlineSearching.value = false
-                        prefetchVisibleSongs(results.songs)
-                    }
+                return@launch
+            }
+            fetchOnlineSection(
+                clean, cacheKey, OnlineSearchSection.SONGS,
+                generation, background = entry != null
+            )
+        }
+    }
+
+    /** Resuelve una sección cuando el usuario llega a ella:
+     *  vigente en caché = sin petición; expirada = se sirve y
+     *  se refresca en segundo plano; ausente = se pide solo
+     *  esa sección (la UI muestra su skeleton). */
+    fun ensureOnlineSection(query: String, section: OnlineSearchSection) {
+        val clean = query.trim()
+        if (clean.isBlank()) return
+        val cacheKey = normalizeSearchQuery(clean)
+        if (currentOnlineCacheKey != cacheKey) {
+            searchUnified(clean)
+            if (section == OnlineSearchSection.SONGS) return
+        }
+        val generation = onlineSearchGeneration
+        scope.launch {
+            val entry = loadSearchCacheEntry(cacheKey)
+            if (entry != null) {
+                publishSearchEntry(
+                    entry.copy(
+                        query = clean,
+                        results = entry.results.copy(query = clean)
+                    ),
+                    generation
+                )
+            }
+            val savedAt = entry?.sectionSavedAtMs?.get(section)
+            val fresh = savedAt != null &&
+                System.currentTimeMillis() - savedAt < searchCacheTtlMs
+            if (fresh) return@launch
+            fetchOnlineSection(
+                clean, cacheKey, section, generation,
+                background = savedAt != null
+            )
+        }
+    }
+
+    private fun publishSearchEntry(entry: SearchCacheEntry, generation: Int) {
+        synchronized(onlineSearchCache) {
+            onlineSearchCache[normalizeSearchQuery(entry.query)] = entry
+        }
+        if (generation != onlineSearchGeneration) return
+        if (currentOnlineCacheKey != normalizeSearchQuery(entry.query)) return
+        _onlineResults.value = entry.results.copy(query = entry.query)
+        _onlineLoadedSections.value = entry.sectionSavedAtMs.keys
+        _onlineSearching.value =
+            OnlineSearchSection.SONGS !in entry.sectionSavedAtMs
+        _onlineError.value = null
+    }
+
+    private fun sectionHasContent(
+        results: OnlineSearchResults,
+        section: OnlineSearchSection
+    ): Boolean = when (section) {
+        OnlineSearchSection.SONGS -> results.songs.isNotEmpty()
+        OnlineSearchSection.ALBUMS -> results.albums.isNotEmpty()
+        OnlineSearchSection.PLAYLISTS -> results.playlists.isNotEmpty()
+        OnlineSearchSection.ARTISTS -> results.artists.isNotEmpty()
+    }
+
+    private fun mergeSearchSection(
+        base: OnlineSearchResults,
+        fetched: OnlineSearchResults,
+        section: OnlineSearchSection
+    ): OnlineSearchResults = when (section) {
+        OnlineSearchSection.SONGS -> base.copy(songs = fetched.songs)
+        OnlineSearchSection.ALBUMS -> base.copy(albums = fetched.albums)
+        OnlineSearchSection.PLAYLISTS ->
+            base.copy(playlists = fetched.playlists)
+        OnlineSearchSection.ARTISTS -> base.copy(artists = fetched.artists)
+    }
+
+    private fun fetchOnlineSection(
+        clean: String,
+        cacheKey: String,
+        section: OnlineSearchSection,
+        generation: Int,
+        background: Boolean
+    ) {
+        val flightKey = "$cacheKey|${section.name}"
+        synchronized(searchCacheLock) {
+            if (!onlineSectionInFlight.add(flightKey)) return
+        }
+        if (section == OnlineSearchSection.SONGS && !background) {
+            _onlineSearching.value = true
+        }
+        _onlineLoadingSections.value = _onlineLoadingSections.value + section
+        try {
+            val service: StreamingService = NewPipe.getService("YouTube")
+            // Sin duplicados: un mismo videoId dos veces se
+            // registra como el mismo Song (id negativo) y la
+            // LazyColumn crashea con «Key was already used».
+            val fetched = when (section) {
+                OnlineSearchSection.SONGS -> OnlineSearchResults(
+                    query = clean,
+                    songs = runCatching {
+                        searchSongsHybrid(service, clean)
+                    }.getOrDefault(emptyList()).distinctBy { it.videoId }
+                )
+                OnlineSearchSection.ALBUMS -> OnlineSearchResults(
+                    query = clean,
+                    albums = runCatching {
+                        searchAlbumsHybrid(service, clean)
+                    }.getOrDefault(emptyList()).distinctBy { it.url }
+                )
+                OnlineSearchSection.PLAYLISTS -> OnlineSearchResults(
+                    query = clean,
+                    playlists = runCatching {
+                        searchCollections(
+                            service, clean, "music_playlists",
+                            OnlineCollectionKind.PLAYLIST
+                        )
+                    }.getOrDefault(emptyList()).distinctBy { it.url }
+                )
+                OnlineSearchSection.ARTISTS -> OnlineSearchResults(
+                    query = clean,
+                    artists = runCatching {
+                        searchArtistsHybrid(service, clean)
+                    }.getOrDefault(emptyList()).distinctBy { it.url }
+                )
+            }
+            val existing = loadSearchCacheEntry(cacheKey)
+            val existingHasContent = existing != null &&
+                sectionHasContent(existing.results, section)
+            if (!sectionHasContent(fetched, section) && existingHasContent) {
+                // Un refresco vacío (red caída) no pisa la
+                // sección buena que ya se está sirviendo.
+                existing?.let {
+                    publishSearchEntry(
+                        it.copy(
+                            query = clean,
+                            results = it.results.copy(query = clean)
+                        ),
+                        generation
+                    )
                 }
-            } catch (e: Exception) {
-                android.util.Log.e("YouTubeManager", "Error en búsqueda unificada: ${e.message}")
-                if (onlineSearchInFlight == cacheKey) {
-                    onlineSearchInFlight = null
-                }
-                withContext(Dispatchers.Main) {
-                    if (generation == onlineSearchGeneration) {
-                        _onlineResults.value = OnlineSearchResults(query = clean)
-                        _onlineError.value = "online_search_failed"
-                        _onlineSearching.value = false
-                    }
-                }
+            } else {
+                val merged = mergeSearchSection(
+                    existing?.results ?: OnlineSearchResults(query = clean),
+                    fetched, section
+                ).copy(query = clean)
+                val entry = SearchCacheEntry(
+                    query = clean,
+                    sectionSavedAtMs =
+                        (existing?.sectionSavedAtMs ?: emptyMap()) +
+                            (section to System.currentTimeMillis()),
+                    results = merged
+                )
+                saveSearchCacheEntry(cacheKey, entry)
+                publishSearchEntry(entry, generation)
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            android.util.Log.e(
+                "YouTubeManager", "Error en búsqueda online: ${e.message}"
+            )
+            if (section == OnlineSearchSection.SONGS &&
+                generation == onlineSearchGeneration &&
+                loadSearchCacheEntry(cacheKey)
+                    ?.sectionSavedAtMs
+                    ?.containsKey(OnlineSearchSection.SONGS) != true
+            ) {
+                _onlineResults.value = OnlineSearchResults(query = clean)
+                _onlineLoadedSections.value = emptySet()
+                _onlineError.value = "online_search_failed"
+            }
+        } finally {
+            synchronized(searchCacheLock) {
+                onlineSectionInFlight.remove(flightKey)
+            }
+            _onlineLoadingSections.value =
+                _onlineLoadingSections.value - section
+            if (section == OnlineSearchSection.SONGS &&
+                generation == onlineSearchGeneration
+            ) {
+                _onlineSearching.value = false
             }
         }
     }
+
+    // --- Caché en disco de búsquedas con texto (24 h) ---
+
+    private fun searchCacheFile(): File =
+        File(context.filesDir, "online_search_cache.json")
+
+    private fun loadSearchCacheEntry(cacheKey: String): SearchCacheEntry? {
+        synchronized(onlineSearchCache) {
+            onlineSearchCache[cacheKey]?.let { return it }
+        }
+        return synchronized(searchCacheLock) {
+            try {
+                val file = searchCacheFile()
+                if (!file.exists()) return@synchronized null
+                val obj = JSONObject(file.readText())
+                    .optJSONObject(cacheKey) ?: return@synchronized null
+                val entry = decodeSearchCacheEntry(obj)
+                if (entry != null) {
+                    synchronized(onlineSearchCache) {
+                        onlineSearchCache[cacheKey] = entry
+                    }
+                }
+                entry
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun saveSearchCacheEntry(cacheKey: String, entry: SearchCacheEntry) {
+        synchronized(onlineSearchCache) {
+            onlineSearchCache[cacheKey] = entry
+        }
+        synchronized(searchCacheLock) {
+            try {
+                val file = searchCacheFile()
+                val root = if (file.exists()) {
+                    runCatching { JSONObject(file.readText()) }
+                        .getOrDefault(JSONObject())
+                } else {
+                    JSONObject()
+                }
+                root.put(cacheKey, encodeSearchCacheEntry(entry))
+                // Tope de consultas guardadas: fuera las más viejas.
+                val keys = mutableListOf<String>()
+                val iterator = root.keys()
+                while (iterator.hasNext()) keys += iterator.next()
+                keys.sortedByDescending {
+                    root.optJSONObject(it)?.optLong("savedAtMs", 0L) ?: 0L
+                }.drop(24).forEach { root.remove(it) }
+                file.writeText(root.toString())
+            } catch (e: Exception) {
+                // La caché es oportunista: si no se puede
+                // guardar, la búsqueda igual salió.
+            }
+        }
+    }
+
+    private fun encodeSearchCacheEntry(entry: SearchCacheEntry): JSONObject =
+        JSONObject().apply {
+            put("query", entry.query)
+            put(
+                "savedAtMs",
+                entry.sectionSavedAtMs.values.maxOrNull() ?: 0L
+            )
+            put("sections", JSONObject().apply {
+                entry.sectionSavedAtMs.forEach { (section, savedAt) ->
+                    put(section.name.lowercase(), JSONObject().apply {
+                        put("savedAtMs", savedAt)
+                        put(
+                            "items",
+                            when (section) {
+                                OnlineSearchSection.SONGS ->
+                                    encodeSongs(entry.results.songs)
+                                OnlineSearchSection.ALBUMS ->
+                                    encodeCollections(entry.results.albums)
+                                OnlineSearchSection.PLAYLISTS ->
+                                    encodeCollections(entry.results.playlists)
+                                OnlineSearchSection.ARTISTS ->
+                                    encodeCollections(entry.results.artists)
+                            }
+                        )
+                    })
+                }
+            })
+        }
+
+    private fun decodeSearchCacheEntry(obj: JSONObject): SearchCacheEntry? {
+        val query = obj.optString("query")
+        if (query.isBlank()) return null
+        val sectionsObj = obj.optJSONObject("sections") ?: return null
+        val savedAt = mutableMapOf<OnlineSearchSection, Long>()
+        fun sectionItems(section: OnlineSearchSection): JSONArray? {
+            val sectionObj =
+                sectionsObj.optJSONObject(section.name.lowercase())
+                    ?: return null
+            savedAt[section] = sectionObj.optLong("savedAtMs", 0L)
+            return sectionObj.optJSONArray("items")
+        }
+        val results = OnlineSearchResults(
+            query = query,
+            songs = decodeSongs(sectionItems(OnlineSearchSection.SONGS)),
+            albums = decodeCollections(sectionItems(OnlineSearchSection.ALBUMS)),
+            playlists = decodeCollections(
+                sectionItems(OnlineSearchSection.PLAYLISTS)
+            ),
+            artists = decodeCollections(sectionItems(OnlineSearchSection.ARTISTS))
+        )
+        if (savedAt.isEmpty()) return null
+        return SearchCacheEntry(query, savedAt, results)
+    }
+
+    private fun encodeSongs(songs: List<YTResult>): JSONArray =
+        JSONArray().apply {
+            songs.forEach { song ->
+                put(JSONObject().apply {
+                    put("videoId", song.videoId)
+                    put("title", song.title)
+                    put("artist", song.artist)
+                    put("durationSec", song.durationSec)
+                    song.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                    song.thumbnailLargeUrl?.let {
+                        put("thumbnailLargeUrl", it)
+                    }
+                })
+            }
+        }
 
     /**
      * Sugerencias online sin texto de búsqueda: busca por los
@@ -521,6 +821,9 @@ class YouTubeManager(private val context: Context) {
                     put("artist", song.artist)
                     put("durationSec", song.durationSec)
                     song.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                    song.thumbnailLargeUrl?.let {
+                        put("thumbnailLargeUrl", it)
+                    }
                 })
             }
         })
@@ -539,6 +842,9 @@ class YouTubeManager(private val context: Context) {
                 put("title", collection.title)
                 put("subtitle", collection.subtitle)
                 collection.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                collection.thumbnailLargeUrl?.let {
+                    put("thumbnailLargeUrl", it)
+                }
             })
         }
     }
@@ -567,6 +873,8 @@ class YouTubeManager(private val context: Context) {
                         artist = obj.optString("artist"),
                         durationSec = obj.optLong("durationSec", 0L),
                         thumbnailUrl = obj.optString("thumbnailUrl")
+                            .takeIf { it.isNotBlank() },
+                        thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
                             .takeIf { it.isNotBlank() }
                     )
                 )
@@ -593,6 +901,8 @@ class YouTubeManager(private val context: Context) {
                         title = obj.optString("title"),
                         subtitle = obj.optString("subtitle"),
                         thumbnailUrl = obj.optString("thumbnailUrl")
+                            .takeIf { it.isNotBlank() },
+                        thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
                             .takeIf { it.isNotBlank() }
                     )
                 )
@@ -606,7 +916,8 @@ class YouTubeManager(private val context: Context) {
         // buscar de nuevo al volver. Solo detiene el estado
         // de «buscando» y descarta publicaciones viejas.
         onlineSearchGeneration++
-        onlineSearchInFlight = null
+        synchronized(searchCacheLock) { onlineSectionInFlight.clear() }
+        _onlineLoadingSections.value = emptySet()
         _onlineSearching.value = false
         _onlineError.value = null
     }
@@ -627,28 +938,45 @@ class YouTubeManager(private val context: Context) {
         return searchInfo.relatedItems
     }
 
-    /** Mejor miniatura que ofrece la fuente: la de mayor área
-     *  (la primera de la lista suele ser la más pequeña y se
-     *  veía pésima). Coil decodifica al tamaño de cada vista,
-     *  así que las listas no pagan el decode grande. */
+    /** Variantes de miniatura: pequeña para filas (la menor
+     *  que basta para 48–56 dp) y grande para detalle/Now
+     *  Playing. Bajar la grande para una fila era grasa pura. */
+    private data class ThumbnailVariants(
+        val small: String?,
+        val large: String?
+    )
+
+    private fun thumbnailVariants(
+        thumbnails: List<org.schabi.newpipe.extractor.Image>
+    ): ThumbnailVariants {
+        val candidates = thumbnails.filter { !it.url.isNullOrBlank() }
+        if (candidates.isEmpty()) return ThumbnailVariants(null, null)
+        val large = candidates
+            .maxByOrNull { it.width.toLong() * it.height.toLong() }?.url
+        val small = candidates
+            .sortedBy { it.width.toLong() * it.height.toLong() }
+            .firstOrNull { maxOf(it.width, it.height) >= 240 }?.url
+            ?: large
+        return ThumbnailVariants(small, large)
+    }
+
     private fun bestThumbnailUrl(
         thumbnails: List<org.schabi.newpipe.extractor.Image>
-    ): String? = thumbnails
-        .maxByOrNull { it.width.toLong() * it.height.toLong() }
-        ?.url
-        ?: thumbnails.lastOrNull()?.url
+    ): String? = thumbnailVariants(thumbnails).large
 
     private fun mapSongItem(item: StreamInfoItem): YTResult? = try {
         val parsed = YoutubeTitleParser.parse(
             item.name ?: "Sin título",
             item.uploaderName ?: "Artista misterioso"
         )
+        val thumbs = thumbnailVariants(item.thumbnails)
         YTResult(
             videoId = extractVideoId(item.url),
             title = parsed.title,
             artist = parsed.artist,
             durationSec = item.duration,
-            thumbnailUrl = bestThumbnailUrl(item.thumbnails)
+            thumbnailUrl = thumbs.small,
+            thumbnailLargeUrl = thumbs.large
         ).takeIf { it.videoId.isNotBlank() }
     } catch (_: Exception) { null }
 
@@ -682,12 +1010,14 @@ class YouTubeManager(private val context: Context) {
             item.uploaderName?.takeIf { it.isNotBlank() },
             if (count > 0L) "$count canciones" else null
         ).joinToString(" · ")
+        val thumbs = thumbnailVariants(item.thumbnails)
         return OnlineCollectionResult(
             kind = kind,
             url = url,
             title = item.name ?: "Sin título",
             subtitle = subtitle,
-            thumbnailUrl = bestThumbnailUrl(item.thumbnails)
+            thumbnailUrl = thumbs.small,
+            thumbnailLargeUrl = thumbs.large
         )
     }
 
@@ -743,12 +1073,14 @@ class YouTubeManager(private val context: Context) {
             .take(8)
             .mapNotNull { item ->
                 val url = item.url ?: return@mapNotNull null
+                val thumbs = thumbnailVariants(item.thumbnails)
                 OnlineCollectionResult(
                     kind = OnlineCollectionKind.ARTIST,
                     url = url,
                     title = item.name ?: "Artista misterioso",
                     subtitle = "Artista",
-                    thumbnailUrl = bestThumbnailUrl(item.thumbnails)
+                    thumbnailUrl = thumbs.small,
+                    thumbnailLargeUrl = thumbs.large
                 )
             }
             .distinctBy { it.url }
@@ -802,7 +1134,6 @@ class YouTubeManager(private val context: Context) {
         val fetched = fetchCollectionSongsFresh(result)
         if (fetched.isNotEmpty()) {
             collectionSongsCache[collectionCacheKey(result)] = fetched
-            prefetchVisibleSongs(fetched)
         }
         return fetched
     }
@@ -1164,7 +1495,7 @@ class YouTubeManager(private val context: Context) {
             val uri = android.content.ContentUris.withAppendedId(
                 android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId
             ).toString()
-            val coverArt = result.thumbnailUrl?.let { downloadThumbnail(it) }
+            val coverArt = (result.thumbnailLargeUrl ?: result.thumbnailUrl)?.let { downloadThumbnail(it) }
             TagEditor.writeTags(
                 context, uri, result.title, result.artist, "", coverArt
             ) == TagWriteResult.Success
@@ -1560,12 +1891,14 @@ object InnerTubeSearch {
         return found.mapNotNull { (playlistId, item) ->
             val title = webAlbumTitle(item).trim()
                 .takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val thumbs = thumbnailVariants(item)
             OnlineCollectionResult(
                 kind = OnlineCollectionKind.ALBUM,
                 url = "https://music.youtube.com/playlist?list=$playlistId",
                 title = title,
                 subtitle = webAlbumSubtitle(item),
-                thumbnailUrl = findThumbnail(item)
+                thumbnailUrl = thumbs.small,
+                thumbnailLargeUrl = thumbs.large
             )
         }.distinctBy { it.url }
     }
@@ -1757,19 +2090,16 @@ object InnerTubeSearch {
         return null
     }
 
-    private fun findThumbnail(item: org.json.JSONObject): String? {
-        // La mejor miniatura de TODO el item (mayor área), no la
-        // del primer arreglo que aparezca: el primer arreglo
-        // puede ser un avatar pequeño y la portada se veía pésima.
-        var bestUrl: String? = null
-        var bestArea = -1L
+    private data class ThumbVariants(val small: String?, val large: String?)
+
+    /** Variantes de miniatura de un item InnerTube: pequeña
+     *  para filas y grande para detalle/Now Playing, de todo
+     *  el item (el primer arreglo puede ser un avatar chico). */
+    private fun thumbnailVariants(item: org.json.JSONObject): ThumbVariants {
+        val candidates = mutableListOf<Triple<String, Int, Int>>()
         fun consider(url: String?, width: Int, height: Int) {
             if (url.isNullOrBlank() || !url.startsWith("http")) return
-            val area = width.toLong() * height.toLong()
-            if (area > bestArea) {
-                bestArea = area
-                bestUrl = url
-            }
+            candidates += Triple(url, width, height)
         }
         fun walk(node: Any?) {
             when (node) {
@@ -1810,18 +2140,14 @@ object InnerTubeSearch {
             }
         }
         walk(item)
-        return bestUrl
-    }
-
-    private fun parseDurationSec(runs: List<String>): Long {
-        val match = runs.firstOrNull { it.trim().matches(Regex("""^\d{1,2}:\d{2}(:\d{2})?$""")) }
-            ?: return 0L
-        val parts = match.trim().split(":").mapNotNull { it.toLongOrNull() }
-        return when (parts.size) {
-            2 -> parts[0] * 60 + parts[1]
-            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
-            else -> 0L
-        }
+        if (candidates.isEmpty()) return ThumbVariants(null, null)
+        val large = candidates
+            .maxByOrNull { it.second.toLong() * it.third.toLong() }?.first
+        val small = candidates
+            .sortedBy { it.second.toLong() * it.third.toLong() }
+            .firstOrNull { maxOf(it.second, it.third) >= 240 }?.first
+            ?: large
+        return ThumbVariants(small, large)
     }
 
     private val typeLabels = setOf(
@@ -1842,12 +2168,14 @@ object InnerTubeSearch {
             val artist = second.firstOrNull {
                 it.isNotBlank() && it.trim() != "•" && it.trim().lowercase() !in typeLabels
             }?.trim() ?: "Artista misterioso"
+            val thumbs = thumbnailVariants(item)
             YTResult(
                 videoId = videoId,
                 title = title,
                 artist = artist,
                 durationSec = parseDurationSec(second),
-                thumbnailUrl = findThumbnail(item)
+                thumbnailUrl = thumbs.small,
+                thumbnailLargeUrl = thumbs.large
             )
         }
 
@@ -1877,12 +2205,14 @@ object InnerTubeSearch {
                 browseId != null -> "https://music.youtube.com/browse/$browseId"
                 else -> return@mapNotNull null
             }
+            val thumbs = thumbnailVariants(item)
             OnlineCollectionResult(
                 kind = OnlineCollectionKind.ALBUM,
                 url = url,
                 title = title,
                 subtitle = subtitle,
-                thumbnailUrl = findThumbnail(item)
+                thumbnailUrl = thumbs.small,
+                thumbnailLargeUrl = thumbs.large
             )
         }
 
@@ -1895,12 +2225,14 @@ object InnerTubeSearch {
                 ?.takeIf { it.isNotBlank() }
                 ?: runsText(item.optJSONObject("title")).trim().takeIf { it.isNotBlank() })
                 ?: return@mapNotNull null
+            val thumbs = thumbnailVariants(item)
             OnlineCollectionResult(
                 kind = OnlineCollectionKind.ARTIST,
                 url = "https://music.youtube.com/channel/$browseId",
                 title = title,
                 subtitle = "Artista",
-                thumbnailUrl = findThumbnail(item)
+                thumbnailUrl = thumbs.small,
+                thumbnailLargeUrl = thumbs.large
             )
         }
 }
