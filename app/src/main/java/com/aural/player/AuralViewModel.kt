@@ -466,7 +466,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private var podcastNewCountJob: Job? = null
     private var podcastNewCountSignature: String? = null
 
+    /** El refresco automático de podcasts corre una vez por
+     *  apertura de la app: entrar y salir de pantallas no
+     *  vuelve a despertar la red. */
+    private var podcastRefreshDoneThisSession = false
+
     fun refreshPodcastNewEpisodes() {
+        if (podcastRefreshDoneThisSession) return
+        podcastRefreshDoneThisSession = true
         val shows = podcastShows.value
         val progress = podcastProgress.value
         val signature = shows.map { it.feedUrl }.sorted().joinToString("|") +
@@ -1372,6 +1379,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDjMixEnabled(enabled: Boolean) {
         viewModelScope.launch { settings.setDjMixEnabled(enabled) }
+    }
+
+    /** Ahorro de batería en reproducción (experimental). */
+    val batterySaverPlayback: StateFlow<Boolean> =
+        settings.batterySaverPlayback.stateIn(
+            viewModelScope, SharingStarted.Eagerly, false
+        )
+
+    fun setBatterySaverPlayback(enabled: Boolean) {
+        viewModelScope.launch { settings.setBatterySaverPlayback(enabled) }
     }
 
     /** Calidad de descarga de YouTube ("data_saver" o "quality"). */
