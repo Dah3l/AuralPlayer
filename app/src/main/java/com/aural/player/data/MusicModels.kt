@@ -213,6 +213,9 @@ data class PodcastEpisode(
         durationMs = durationMs,
         uri = localUri ?: audioUrl,
         albumArtUri = imageUrl ?: show.imageUrl,
+        // Now Playing: la imagen propia del episodio si la trae;
+        // si no, la del programa (entidad) en alta.
+        albumArtLargeUri = imageUrl ?: show.imageUrl,
         isPodcastEpisode = true,
         streamBitrateKbps = estimatedBitrateKbps(),
         podcastFeedUrl = show.feedUrl,
