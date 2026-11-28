@@ -178,6 +178,7 @@ fun SettingsScreen(
     val profileName by viewModel.userName.collectAsStateWithLifecycle()
     val profileBirthday by viewModel.birthday.collectAsStateWithLifecycle()
     val djMixEnabled by viewModel.djMixEnabled.collectAsStateWithLifecycle()
+    val batterySaverPlayback by viewModel.batterySaverPlayback.collectAsStateWithLifecycle()
     val bpmMap by viewModel.bpmMap.collectAsStateWithLifecycle()
     val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
     val streamingQuality by viewModel.streamingQuality.collectAsStateWithLifecycle()
@@ -363,6 +364,22 @@ fun SettingsScreen(
                     )
                 }
             }
+            SettingsRow(
+                icon = Icons.Rounded.QueueMusic,
+                title = "Ahorro de batería en reproducción",
+                subtitle = "Experimental: pasa la decodificación al chip de audio con música guardada, sin efectos ni fundidos",
+                trailing = {
+                    Switch(
+                        checked = batterySaverPlayback,
+                        onCheckedChange = {
+                            viewModel.setBatterySaverPlayback(!batterySaverPlayback)
+                        }
+                    )
+                },
+                onClick = {
+                    viewModel.setBatterySaverPlayback(!batterySaverPlayback)
+                }
+            )
             SettingsRow(
                 icon = Icons.Rounded.Download,
                 title = "Calidad de descarga",
