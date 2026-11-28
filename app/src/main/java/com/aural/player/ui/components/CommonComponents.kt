@@ -35,6 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -73,8 +80,83 @@ fun formatDuration(ms: Long): String {
 }
 
 /**
+ * Registro de entidades cuya imagen en ALTA ya se pidió
+ * (detalle/Now Playing): la lista reutiliza esa copia única
+ * decodificándola reducida, sin bajar la pequeña otra vez.
+ */
+private object HighCoverRegistry {
+    private val lock = Any()
+    private var loaded = false
+    private val keys = mutableSetOf<String>()
+
+    private fun ensureLoaded(context: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            val file = File(context.filesDir, "high_cover_keys.txt")
+            if (file.exists()) {
+                keys += file.readLines().filter { it.isNotBlank() }
+            }
+        }
+    }
+
+    fun contains(context: android.content.Context, key: String): Boolean =
+        synchronized(lock) {
+            ensureLoaded(context)
+            key in keys
+        }
+
+    fun mark(context: android.content.Context, key: String) {
+        synchronized(lock) {
+            ensureLoaded(context)
+            if (keys.add(key)) {
+                runCatching {
+                    File(context.filesDir, "high_cover_keys.txt")
+                        .appendText(key + "\n")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * URI de carátula según la superficie: en detalle/Now Playing
+ * ([preferLarge]) va la variante grande y queda registrada;
+ * en listas va la pequeña, salvo que la grande ya esté en
+ * caché para esa entidad (se decodifica reducida, gratis).
+ * Nunca se agranda la miniatura de lista en el detalle.
+ */
+@Composable
+fun rememberCoverUri(
+    uri: String?,
+    largeUri: String?,
+    entityKey: String?,
+    preferLarge: Boolean
+): String? {
+    val context = LocalContext.current
+    val selected = when {
+        preferLarge && !largeUri.isNullOrBlank() -> largeUri
+        !entityKey.isNullOrBlank() && !largeUri.isNullOrBlank() &&
+            HighCoverRegistry.contains(context, entityKey) -> largeUri
+        else -> uri
+    }
+    LaunchedEffect(preferLarge, entityKey, largeUri) {
+        if (preferLarge && !entityKey.isNullOrBlank() &&
+            !largeUri.isNullOrBlank()
+        ) {
+            withContext(Dispatchers.IO) {
+                HighCoverRegistry.mark(context, entityKey)
+            }
+        }
+    }
+    return selected
+}
+
+/**
  * Miniatura de carátula con degradado sutil; muestra un icono de nota
- * musical cuando no hay imagen disponible.
+ * musical cuando no hay imagen disponible. La decodificación de
+ * Coil se limita al tamaño mostrado: una fila de 48 dp no paga
+ * el decode de la imagen grande.
  */
 @Composable
 fun CoverArt(
@@ -83,8 +165,15 @@ fun CoverArt(
     cornerRadius: Dp = size / 6,
     modifier: Modifier = Modifier,
     showBorder: Boolean = true,
-    showPlaceholderBackground: Boolean = true
+    showPlaceholderBackground: Boolean = true,
+    largeUri: String? = null,
+    entityKey: String? = null,
+    preferLarge: Boolean = false
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val targetPx = with(density) { size.roundToPx() }.coerceAtLeast(1)
+    val selectedUri = rememberCoverUri(uri, largeUri, entityKey, preferLarge)
     Box(
         modifier = modifier
             .size(size)
@@ -118,9 +207,15 @@ fun CoverArt(
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
             modifier = Modifier.size(size / 2.5f)
         )
-        if (!uri.isNullOrBlank()) {
+        if (!selectedUri.isNullOrBlank()) {
             AsyncImage(
-                model = android.net.Uri.parse(uri),
+                model = remember(selectedUri, targetPx) {
+                    ImageRequest.Builder(context)
+                        .data(android.net.Uri.parse(selectedUri))
+                        .size(targetPx)
+                        .diskCacheKey(selectedUri)
+                        .build()
+                },
                 contentDescription = "Carátula del álbum",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -145,7 +240,9 @@ fun SongRow(
     selected: Boolean = false,
     showCheckbox: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    onlineBadge: Boolean = false
+    onlineBadge: Boolean = false,
+    coverLargeUri: String? = null,
+    coverEntityKey: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -177,7 +274,12 @@ fun SongRow(
                 modifier = Modifier.padding(end = 4.dp)
             )
         }
-        CoverArt(uri = coverUri, size = 48.dp)
+        CoverArt(
+            uri = coverUri,
+            size = 48.dp,
+            largeUri = coverLargeUri,
+            entityKey = coverEntityKey
+        )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
