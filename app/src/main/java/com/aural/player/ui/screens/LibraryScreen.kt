@@ -406,9 +406,27 @@ fun LibraryScreen(
         youTubeManager?.onlineError
             ?: kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     }
+    val onlineLoadedSectionsFlow = remember(youTubeManager) {
+        youTubeManager?.onlineLoadedSections
+            ?: kotlinx.coroutines.flow.MutableStateFlow(
+                emptySet<com.aural.player.youtube.OnlineSearchSection>()
+            )
+    }
+    val onlineLoadingSectionsFlow = remember(youTubeManager) {
+        youTubeManager?.onlineLoadingSections
+            ?: kotlinx.coroutines.flow.MutableStateFlow(
+                emptySet<com.aural.player.youtube.OnlineSearchSection>()
+            )
+    }
     val onlineResults by onlineResultsFlow.collectAsStateWithLifecycle()
     val onlineSearching by onlineSearchingFlow.collectAsStateWithLifecycle()
     val onlineError by onlineErrorFlow.collectAsStateWithLifecycle()
+    val onlineLoadedSections by onlineLoadedSectionsFlow
+        .collectAsStateWithLifecycle()
+    val onlineLoadingSections by onlineLoadingSectionsFlow
+        .collectAsStateWithLifecycle()
+    val onlineArtistsListState = rememberLazyListState()
+    val onlineAlbumsListState = rememberLazyListState()
     val streamingNoticePending by viewModel.streamingNoticePending.collectAsStateWithLifecycle()
     var onlineMenuTarget by remember {
         mutableStateOf<com.aural.player.youtube.YTResult?>(null)
@@ -429,12 +447,21 @@ fun LibraryScreen(
     // skeletons, nunca el estado vacío (antes el aviso de
     // "sin resultados" salía y luego aparecía el contenido).
     val onlineQuery = library.query.trim()
-    val onlinePending = searchOnline && onlineQuery.isNotBlank() &&
-        viewModel.hasInternet() &&
-        (onlineSearching || onlineResults.query != onlineQuery)
-    val onlineSongsPending = onlinePending ||
-        (onlineResults.query == onlineQuery &&
-            onlineResults.songs.isNotEmpty() && onlineSongsUi.isEmpty())
+    // Abanico perezoso: cada sección está pendiente hasta
+    // que ESA sección se resolvió para la consulta actual
+    // (de disco o de red); las demás no bloquean su vista.
+    fun onlineSectionLoaded(
+        section: com.aural.player.youtube.OnlineSearchSection
+    ): Boolean = onlineResults.query == onlineQuery &&
+        section in onlineLoadedSections
+    fun onlineSectionPending(
+        section: com.aural.player.youtube.OnlineSearchSection
+    ): Boolean = searchOnline && onlineQuery.isNotBlank() &&
+        viewModel.hasInternet() && !onlineSectionLoaded(section)
+    val onlineSongsPending = onlineSectionPending(
+        com.aural.player.youtube.OnlineSearchSection.SONGS
+    ) || (onlineResults.query == onlineQuery &&
+        onlineResults.songs.isNotEmpty() && onlineSongsUi.isEmpty())
     LaunchedEffect(onlineResults.songs) {
         onlineSongsUi = viewModel.peekOnlineSongs(onlineResults.songs)
             ?: viewModel.registerOnlineSongs(onlineResults.songs)
@@ -454,6 +481,23 @@ fun LibraryScreen(
         kotlinx.coroutines.delay(450)
         youTubeManager?.searchUnified(query)
     }
+    // Abanico perezoso: Álbumes/Playlists/Artistas se piden
+    // solo cuando el usuario llega a su pestaña (Canciones
+    // ya salió con la búsqueda). Cada sección cacheada
+    // vigente se sirve de disco sin petición.
+    LaunchedEffect(library.query, searchOnline, safeSelectedTab, tabOrder) {
+        val query = library.query.trim()
+        if (query.isBlank() || !searchOnline) return@LaunchedEffect
+        if (!viewModel.hasInternet()) return@LaunchedEffect
+        val section = when (tabOrder.getOrNull(safeSelectedTab)) {
+            "albums" -> com.aural.player.youtube.OnlineSearchSection.ALBUMS
+            "playlists" ->
+                com.aural.player.youtube.OnlineSearchSection.PLAYLISTS
+            "artists" -> com.aural.player.youtube.OnlineSearchSection.ARTISTS
+            else -> null
+        } ?: return@LaunchedEffect
+        youTubeManager?.ensureOnlineSection(query, section)
+    }
     // Sugerencias online sin texto: se calculan desde la
     // escucha del usuario (Top, recientes y favoritos) la
     // primera vez que se entra al lado Online.
@@ -471,6 +515,17 @@ fun LibraryScreen(
     val onlineSuggestions = onlineSuggestionsState.suggestions
     val onlineSuggestionsLoading = onlineSuggestionsState.loading
     val onlineSuggestionsSongsUi = onlineSuggestionsState.songsUi
+    // Pre-resolución de visibles: solo la dispara el scroll
+    // quieto de la lista (SongsTab avisa tras ~600 ms).
+    val prefetchVisibleOnlineSongs: (List<Song>) -> Unit = { visible ->
+        val byVideoId = (
+            onlineResults.songs + (onlineSuggestions?.songs ?: emptyList())
+            ).associateBy { it.videoId }
+        val results = visible.mapNotNull { song ->
+            song.onlineVideoId?.let { byVideoId[it] }
+        }
+        youTubeManager?.prefetchVisibleSongs(results)
+    }
     // Descubrimiento de Emisoras/Podcasts: en Online con texto
     // busca contra Radio Browser / el directorio; en Online
     // sin texto carga sugerencias; en Locales se ve la
@@ -977,7 +1032,9 @@ fun LibraryScreen(
                                         listState = songsListState,
                                         customCovers = customCovers,
                                         customMetadata = customMetadata,
-                                        emptyText = ONLINE_EMPTY_TEXT
+                                        emptyText = ONLINE_EMPTY_TEXT,
+                                        onVisibleSongsIdle =
+                                            prefetchVisibleOnlineSongs
                                     )
                                 }
                             }
@@ -1019,16 +1076,19 @@ fun LibraryScreen(
                                     hasInternet = viewModel.hasInternet(),
                                     onlineError = onlineError
                                 )
-                                if (((onlinePending || onlineSuggestionsLoading) ||
+                                if (((onlineSectionPending(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection.ARTISTS
+                                        ) || onlineSuggestionsLoading) ||
                                         loadingCollection) &&
                                     artistsUi.isEmpty()
                                 ) {
-                                    OnlineSkeletonGrid(110.dp)
+                                    OnlineSkeletonList()
                                 } else {
                                     OnlineArtistsTab(
                                         artists = artistsUi,
                                         onOpen = onOpenOnlineCollection,
-                                        gridState = artistsGridState
+                                        listState = onlineArtistsListState
                                     )
                                 }
                             }
@@ -1049,16 +1109,19 @@ fun LibraryScreen(
                                     hasInternet = viewModel.hasInternet(),
                                     onlineError = onlineError
                                 )
-                                if (((onlinePending || onlineSuggestionsLoading) ||
+                                if (((onlineSectionPending(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection.ALBUMS
+                                        ) || onlineSuggestionsLoading) ||
                                         loadingCollection) &&
                                     albumsUi.isEmpty()
                                 ) {
-                                    OnlineSkeletonGrid(150.dp)
+                                    OnlineSkeletonList()
                                 } else {
                                     OnlineAlbumsTab(
                                         albums = albumsUi,
                                         onOpen = onOpenOnlineCollection,
-                                        gridState = albumsGridState
+                                        listState = onlineAlbumsListState
                                     )
                                 }
                             }
@@ -1079,7 +1142,10 @@ fun LibraryScreen(
                                     hasInternet = viewModel.hasInternet(),
                                     onlineError = onlineError
                                 )
-                                if (((onlinePending || onlineSuggestionsLoading) ||
+                                if (((onlineSectionPending(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection.PLAYLISTS
+                                        ) || onlineSuggestionsLoading) ||
                                         loadingCollection) &&
                                     playlistsUi.isEmpty()
                                 ) {
@@ -1166,7 +1232,9 @@ fun LibraryScreen(
                                             url = saved.url,
                                             title = saved.title,
                                             subtitle = saved.subtitle,
-                                            thumbnailUrl = saved.thumbnailUrl
+                                            thumbnailUrl = saved.thumbnailUrl,
+                                            thumbnailLargeUrl =
+                                                saved.thumbnailLargeUrl
                                         )
                                     )
                                 },
@@ -1178,7 +1246,9 @@ fun LibraryScreen(
                                             url = saved.url,
                                             title = saved.title,
                                             subtitle = saved.subtitle,
-                                            thumbnailUrl = saved.thumbnailUrl
+                                            thumbnailUrl = saved.thumbnailUrl,
+                                            thumbnailLargeUrl =
+                                                saved.thumbnailLargeUrl
                                         )
                                     )
                                 },
