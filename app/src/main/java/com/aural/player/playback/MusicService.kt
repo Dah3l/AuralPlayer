@@ -236,18 +236,20 @@ class MusicService : MediaSessionService() {
                     )
                     .setTargetBufferBytes(16 * 1024 * 1024)
                     .setPrioritizeTimeOverSizeThresholds(false)
-                    .build()
-            ) {
-                ColdGateState(
-                    online = coldGateOnline,
-                    started = coldGateStarted,
-                    durationMs = coldGateDurationMs,
-                    slowNetwork = YouTubeStreamResolver.networkSlowHint() ||
-                        YouTubeStreamResolver.isSaverForced()
-                )
-            }, {
-                com.aural.player.data.DataSaverGate.active(this)
-            }
+                    .build(),
+                {
+                    ColdGateState(
+                        online = coldGateOnline,
+                        started = coldGateStarted,
+                        durationMs = coldGateDurationMs,
+                        slowNetwork = YouTubeStreamResolver.networkSlowHint() ||
+                            YouTubeStreamResolver.isSaverForced()
+                    )
+                },
+                {
+                    com.aural.player.data.DataSaverGate.active(this)
+                }
+            )
         }
 
     /**
