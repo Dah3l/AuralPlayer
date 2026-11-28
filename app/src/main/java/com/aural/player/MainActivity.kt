@@ -779,6 +779,11 @@ private fun AuralApp(viewModel: AuralViewModel,
                         songs = songs,
                         coverUri = s.collection.thumbnailUrl
                             ?: songs.firstOrNull()?.albumArtUri,
+                        coverLargeUri = s.collection.thumbnailLargeUrl
+                            ?: songs.firstOrNull()?.albumArtLargeUri
+                            ?: songs.firstOrNull()?.albumArtUri,
+                        coverEntityKey =
+                            "collection:${s.collection.kind}:${s.collection.url}",
                         listState = detailListState("online:${s.collection.url}"),
                         onBack = { screen = Screen.Library },
                         onSongMenu = { song ->
@@ -789,6 +794,14 @@ private fun AuralApp(viewModel: AuralViewModel,
                         isLoading = loading,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(list, index, shuffle)
+                        },
+                        onVisibleSongsIdle = { visible ->
+                            val byVideoId = results.associateBy { it.videoId }
+                            youTubeManager?.prefetchVisibleSongs(
+                                visible.mapNotNull { song ->
+                                    song.onlineVideoId?.let { byVideoId[it] }
+                                }
+                            )
                         }
                     )
                     menuTarget?.let { result ->
