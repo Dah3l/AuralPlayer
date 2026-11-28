@@ -1427,8 +1427,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      *  instante, sin pasar por DataStore ni por esqueletos. */
     private val registeredOnlineSongs = mutableMapOf<String, Song>()
 
-    suspend fun registerOnlineSong(result: YTResult): Song {
-        registeredOnlineSongs[result.videoId]?.let { return it }
+    suspend fun registerOnlineSong(
+        result: YTResult,
+        forceLargeCover: Boolean = false
+    ): Song {
+        val cached = registeredOnlineSongs[result.videoId]
+        if (cached != null) {
+            val incomingLarge = result.thumbnailLargeUrl
+            val needsLargeUpdate = incomingLarge != null &&
+                incomingLarge != cached.albumArtLargeUri &&
+                (forceLargeCover || cached.albumArtLargeUri == null ||
+                    cached.albumArtLargeUri == cached.albumArtUri)
+            if (!needsLargeUpdate) return cached
+        }
         val song = settings.registerOnlineSong(
             videoId = result.videoId,
             title = result.title,
@@ -1441,8 +1452,43 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         return song
     }
 
-    suspend fun registerOnlineSongs(results: List<YTResult>): List<Song> =
-        results.map { registerOnlineSong(it) }
+    suspend fun registerOnlineSongs(
+        results: List<YTResult>,
+        forceLargeCover: Boolean = false
+    ): List<Song> =
+        results.map { registerOnlineSong(it, forceLargeCover) }
+
+    /**
+     * Registra las canciones de una colección online heredando la
+     * portada en ALTA de la entidad (álbum/playlist) como portada
+     * de reproducción: el Now Playing muestra esa imagen —la misma
+     * ya descargada para el detalle— en vez de la miniatura chica
+     * de la pista. En álbumes la entidad manda (las pistas comparten
+     * portada); en playlists solo hereda quien no trae grande propia.
+     */
+    suspend fun registerCollectionSongs(
+        collection: com.aural.player.youtube.OnlineCollectionResult,
+        results: List<YTResult>
+    ): List<Song> {
+        val entityLarge = collection.thumbnailLargeUrl
+        val inherit = !entityLarge.isNullOrBlank() &&
+            collection.kind !=
+            com.aural.player.youtube.OnlineCollectionKind.ARTIST
+        if (!inherit) return registerOnlineSongs(results)
+        val effective = results.map { result ->
+            val useEntity =
+                collection.kind ==
+                    com.aural.player.youtube.OnlineCollectionKind.ALBUM ||
+                    result.thumbnailLargeUrl == null ||
+                    result.thumbnailLargeUrl == result.thumbnailUrl
+            if (useEntity) {
+                result.copy(thumbnailLargeUrl = entityLarge)
+            } else {
+                result
+            }
+        }
+        return registerOnlineSongs(effective, forceLargeCover = true)
+    }
 
     /** Lista ya registrada de esos resultados, o null si
      *  falta alguna por registrar. */
