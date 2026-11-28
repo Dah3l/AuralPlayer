@@ -245,6 +245,8 @@ class MusicService : MediaSessionService() {
                     slowNetwork = YouTubeStreamResolver.networkSlowHint() ||
                         YouTubeStreamResolver.isSaverForced()
                 )
+            }, {
+                com.aural.player.data.DataSaverGate.active(this)
             }
         }
 
@@ -1954,7 +1956,8 @@ private data class ColdGateState(
  */
 private class ColdStartLoadControl(
     private val delegate: DefaultLoadControl,
-    private val gateState: () -> ColdGateState
+    private val gateState: () -> ColdGateState,
+    private val preloadCapActive: () -> Boolean = { false }
 ) : LoadControl by delegate {
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
@@ -2010,12 +2013,21 @@ private class ColdStartLoadControl(
         timeline: Timeline,
         mediaPeriodId: MediaSource.MediaPeriodId,
         bufferedDurationUs: Long
-    ): Boolean = delegate.shouldContinuePreloading(
-        playerId,
-        timeline,
-        mediaPeriodId,
-        bufferedDurationUs
-    )
+    ): Boolean {
+        // Con el ahorro de datos activo, la siguiente se
+        // precarga solo hasta ~30 s: el cambio sigue
+        // instantáneo y lo perdido si nunca suena es mínimo.
+        // La canción actual conserva su colchón completo.
+        if (preloadCapActive() && bufferedDurationUs >= 30_000_000L) {
+            return false
+        }
+        return delegate.shouldContinuePreloading(
+            playerId,
+            timeline,
+            mediaPeriodId,
+            bufferedDurationUs
+        )
+    }
 
     // Sobrecargas deprecadas sin PlayerId: nunca deben caer en el
     // default que lanza IllegalStateException.
