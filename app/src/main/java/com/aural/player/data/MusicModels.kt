@@ -26,6 +26,9 @@ data class Song(
     val durationMs: Long,
     val uri: String,
     val albumArtUri: String?,
+    /** Variante grande de la carátula (detalle/Now Playing);
+     *  null = se usa [albumArtUri]. Las listas usan la pequeña. */
+    val albumArtLargeUri: String? = null,
     val trackNumber: Int = 0,
     val folderPath: String = "",
     val dateAddedSec: Long = 0,
@@ -68,7 +71,9 @@ data class OnlineSongRecord(
     val artist: String,
     val album: String = "",
     val durationMs: Long = 0L,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    /** Variante grande de la miniatura para detalle/Now Playing. */
+    val thumbnailLargeUrl: String? = null
 ) {
     fun toSong(): Song = Song(
         id = id,
@@ -79,6 +84,7 @@ data class OnlineSongRecord(
         durationMs = durationMs,
         uri = onlineUri(videoId),
         albumArtUri = thumbnailUrl,
+        albumArtLargeUri = thumbnailLargeUrl ?: thumbnailUrl,
         onlineVideoId = videoId
     )
 
@@ -264,7 +270,8 @@ data class SavedOnlinePlaylist(
     val url: String,
     val title: String,
     val subtitle: String = "",
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val thumbnailLargeUrl: String? = null
 )
 
 /** Detalles de una descarga activa: tamaño total, cuánto va
