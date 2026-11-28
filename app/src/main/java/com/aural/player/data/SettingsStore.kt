@@ -835,7 +835,8 @@ class SettingsStore(private val context: Context) {
         artist: String,
         album: String = "",
         durationMs: Long = 0L,
-        thumbnailUrl: String? = null
+        thumbnailUrl: String? = null,
+        thumbnailLargeUrl: String? = null
     ): Song {
         var result: OnlineSongRecord? = null
         context.dataStore.edit { prefs ->
@@ -847,7 +848,9 @@ class SettingsStore(private val context: Context) {
                     artist = artist.ifBlank { existing.artist },
                     album = album.ifBlank { existing.album },
                     durationMs = if (durationMs > 0L) durationMs else existing.durationMs,
-                    thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl
+                    thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl,
+                    thumbnailLargeUrl = thumbnailLargeUrl
+                        ?: existing.thumbnailLargeUrl
                 )
             } else {
                 val nextId = (current.keys.minOrNull() ?: 0L) - 1L
@@ -858,7 +861,8 @@ class SettingsStore(private val context: Context) {
                     artist = artist,
                     album = album,
                     durationMs = durationMs,
-                    thumbnailUrl = thumbnailUrl
+                    thumbnailUrl = thumbnailUrl,
+                    thumbnailLargeUrl = thumbnailLargeUrl
                 )
             }
             current[record.id] = record
@@ -867,7 +871,9 @@ class SettingsStore(private val context: Context) {
         }
         return (result ?: OnlineSongRecord(
             id = -1L, videoId = videoId, title = title, artist = artist,
-            album = album, durationMs = durationMs, thumbnailUrl = thumbnailUrl
+            album = album, durationMs = durationMs,
+            thumbnailUrl = thumbnailUrl,
+            thumbnailLargeUrl = thumbnailLargeUrl
         )).toSong()
     }
 
@@ -890,7 +896,9 @@ class SettingsStore(private val context: Context) {
                             artist = obj.optString("artist"),
                             album = obj.optString("album"),
                             durationMs = obj.optLong("durationMs", 0L),
-                            thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null }
+                            thumbnailUrl = obj.optString("thumbnailUrl").ifBlank { null },
+                            thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
+                                .ifBlank { null }
                         )
                     )
                 }
@@ -909,6 +917,7 @@ class SettingsStore(private val context: Context) {
                 put("album", record.album)
                 put("durationMs", record.durationMs)
                 record.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                record.thumbnailLargeUrl?.let { put("thumbnailLargeUrl", it) }
             })
         }
         return arr.toString()
@@ -1363,6 +1372,8 @@ class SettingsStore(private val context: Context) {
                             title = obj.optString("title"),
                             subtitle = obj.optString("subtitle"),
                             thumbnailUrl = obj.optString("thumbnailUrl")
+                                .takeIf { it.isNotBlank() },
+                            thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
                                 .takeIf { it.isNotBlank() }
                         )
                     )
@@ -1381,6 +1392,7 @@ class SettingsStore(private val context: Context) {
                 put("title", playlist.title)
                 put("subtitle", playlist.subtitle)
                 playlist.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                playlist.thumbnailLargeUrl?.let { put("thumbnailLargeUrl", it) }
             })
         }
         return arr.toString()
