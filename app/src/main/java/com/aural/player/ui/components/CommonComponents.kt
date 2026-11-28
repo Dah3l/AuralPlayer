@@ -126,6 +126,25 @@ private object HighCoverRegistry {
  * caché para esa entidad (se decodifica reducida, gratis).
  * Nunca se agranda la miniatura de lista en el detalle.
  */
+/**
+ * Variante de la portada en alta limitada a ~640 px para el
+ * ahorro de datos: reescribe las tallas conocidas de las
+ * URLs de YouTube/Google sin tocar el resto.
+ */
+private fun cappedCoverUrl(url: String): String {
+    var result = url.replace("maxresdefault", "sddefault")
+    result = Regex("=w(\\d+)-h(\\d+)").replace(result) { match ->
+        val w = match.groupValues[1].toIntOrNull() ?: 640
+        val h = match.groupValues[2].toIntOrNull() ?: 640
+        "=w${minOf(w, 640)}-h${minOf(h, 640)}"
+    }
+    result = Regex("=s(\\d+)").replace(result) { match ->
+        val s = match.groupValues[1].toIntOrNull() ?: 640
+        "=s${minOf(s, 640)}"
+    }
+    return result
+}
+
 @Composable
 fun rememberCoverUri(
     uri: String?,
@@ -134,8 +153,16 @@ fun rememberCoverUri(
     preferLarge: Boolean
 ): String? {
     val context = LocalContext.current
+    // Con el ahorro de datos activo en conexión medida, la
+    // portada en alta solo se pide en detalle/Now Playing y
+    // limitada a ~640 px; las listas y la notificación van
+    // con la miniatura.
+    val saverActive =
+        com.aural.player.data.DataSaverGate.active(context)
     val selected = when {
-        preferLarge && !largeUri.isNullOrBlank() -> largeUri
+        preferLarge && !largeUri.isNullOrBlank() ->
+            if (saverActive) cappedCoverUrl(largeUri) else largeUri
+        saverActive -> uri
         !entityKey.isNullOrBlank() && !largeUri.isNullOrBlank() &&
             HighCoverRegistry.contains(context, entityKey) -> largeUri
         else -> uri
