@@ -156,6 +156,10 @@ class YouTubeManager(private val context: Context) {
      *  el reproductor ya tiene la URL y suena casi al
      *  instante. Con límite para no gastar datos ni red. */
     fun prefetchVisibleSongs(songs: List<YTResult>) {
+        // Con el ahorro de datos activo en conexión medida no
+        // se pre-resuelve nada: cada canción paga su resolución
+        // solo al tocarla.
+        if (com.aural.player.data.DataSaverGate.active(context)) return
         val ids = songs.map { it.videoId }
             .filter { it.isNotBlank() }
             .distinct()
@@ -2319,6 +2323,86 @@ object YouTubeStreamResolver {
 
     private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedUrl>()
 
+    // Caché de resolución persistente: sobrevive al proceso
+    // para que reabrir la app no vuelva a pagar la extracción
+    // de canciones ya resueltas hoy. TTL máximo 4 h y nunca
+    // más allá de la expiración de la propia URL; si una URL
+    // persistida falla, el refresco 403/410 la invalida.
+    @Volatile
+    private var appContext: android.content.Context? = null
+    @Volatile
+    private var diskCacheLoaded = false
+
+    fun attachContext(context: android.content.Context) {
+        if (appContext != null) return
+        appContext = context.applicationContext
+        if (!diskCacheLoaded) {
+            diskCacheLoaded = true
+            loadDiskCache()
+        }
+    }
+
+    private fun diskCacheFile(): java.io.File? =
+        appContext?.let {
+            java.io.File(it.filesDir, "stream_resolution_cache.json")
+        }
+
+    private fun loadDiskCache() {
+        val file = diskCacheFile() ?: return
+        runCatching {
+            if (!file.exists()) return
+            val now = System.currentTimeMillis()
+            val root = org.json.JSONObject(file.readText())
+            val entries = root.optJSONObject("entries") ?: return
+            val keys = entries.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val obj = entries.optJSONObject(key) ?: continue
+                val expiresAtMs = obj.optLong("expiresAtMs", 0L)
+                if (expiresAtMs <= now + 30_000L) continue
+                val url = obj.optString("url")
+                val diskKey = obj.optString("diskKey")
+                if (url.isBlank() || diskKey.isBlank()) continue
+                val bitrate = obj.optInt("bitrateKbps", 0)
+                val saverForced = obj.optBoolean("saverForced", false)
+                cache[key] = CachedUrl(
+                    url, expiresAtMs, diskKey, bitrate,
+                    saverForced = saverForced
+                )
+                val videoId = key.removePrefix("yt:")
+                    .substringBeforeLast(":")
+                if (bitrate > 0) streamBitrates[videoId] = bitrate
+                streamSaverForced[videoId] = saverForced
+            }
+        }
+    }
+
+    private fun persistDiskCache() {
+        val file = diskCacheFile() ?: return
+        runCatching {
+            val now = System.currentTimeMillis()
+            val entries = org.json.JSONObject()
+            for ((key, cached) in cache) {
+                if (cached.expiresAtMs <= now + 30_000L) continue
+                entries.put(
+                    key,
+                    org.json.JSONObject()
+                        .put("url", cached.url)
+                        .put("expiresAtMs", cached.expiresAtMs)
+                        .put("diskKey", cached.diskKey)
+                        .put("bitrateKbps", cached.bitrateKbps)
+                        .put("saverForced", cached.saverForced)
+                )
+            }
+            val root = org.json.JSONObject().put("entries", entries)
+            file.writeText(root.toString())
+        }
+    }
+
+    private fun persistDiskCacheAsync() {
+        prefetchExecutor.execute { persistDiskCache() }
+    }
+
     /** Bitrate real (KBPS) del stream resuelto por video: la
      *  pill de calidad del Now Playing lo lee de aquí vía
      *  PlaybackManager. Se actualiza al resolver y al
@@ -2349,6 +2433,7 @@ object YouTubeStreamResolver {
         cache.clear()
         streamBitrates.clear()
         streamSaverForced.clear()
+        persistDiskCacheAsync()
     }
 
     // Medición de conexión para el indicador del Now Playing:
@@ -2496,6 +2581,10 @@ object YouTubeStreamResolver {
         failedKey: String? = null
     ): ResolvedStream? = synchronized(lockFor(videoId)) {
         if (!failedUrl.isNullOrBlank()) lastFailedUrls[videoId] = failedUrl
+        // La URL muerta sale de memoria y de disco antes de
+        // re-resolver: la caché persistente nunca la deja pegada.
+        cache.keys.removeAll { it.startsWith("yt:$videoId:") }
+        persistDiskCacheAsync()
         resolveStreamInternal(
             videoId, preferQuality, forceFresh = true,
             excludeUrl = failedUrl, sameFormatKey = formatKeyOf(failedKey)
@@ -2594,9 +2683,12 @@ object YouTubeStreamResolver {
                     candidates.any { it.averageBitrate >= 128 } &&
                     audioStream.averageBitrate < 128
                 cache[realCacheKey] = CachedUrl(
-                    url, expiryMs(url, now), diskKey, audioStream.averageBitrate,
+                    url,
+                    minOf(expiryMs(url, now), now + 4 * 3_600_000L),
+                    diskKey, audioStream.averageBitrate,
                     saverForced = saverForced
                 )
+                persistDiskCacheAsync()
                 streamBitrates[videoId] = audioStream.averageBitrate
                 streamSaverForced[videoId] = saverForced
                 lastFailedUrls.remove(videoId)
@@ -2685,6 +2777,7 @@ object YouTubeStreamResolver {
             cache.keys.removeAll { it.startsWith("yt:$videoId:") }
             streamBitrates.remove(videoId)
             streamSaverForced.remove(videoId)
+            persistDiskCacheAsync()
         }
     }
 
