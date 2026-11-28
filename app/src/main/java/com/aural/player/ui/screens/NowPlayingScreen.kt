@@ -339,7 +339,8 @@ fun NowPlayingScreen(
     Box(Modifier.fillMaxSize()) {
         NowPlayingAmbientBackground(
             palette = glassPalette,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            isPlaying = state.isPlaying
         )
         // Scrim hermano: bloquea los toques para que no lleguen a la lista
         // detrás. Al estar DETRÁS del contenido (no ser su padre), solo ve
@@ -1182,7 +1183,8 @@ fun NowPlayingScreen(
                 // mismo mundo visual.
                 NowPlayingAmbientBackground(
                     palette = glassPalette,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    isPlaying = state.isPlaying
                 )
                 // Velo extra de la ventana de letras: el fondo queda
                 // más tapado que en el Now Playing para que las líneas
@@ -2473,7 +2475,8 @@ private fun rememberGlassPalette(artwork: Any?): List<Color> {
 @Composable
 private fun NowPlayingAmbientBackground(
     palette: List<Color>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPlaying: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
     // luminance() de Compose no existe en esta versión: se usa el de Android.
@@ -2483,7 +2486,10 @@ private fun NowPlayingAmbientBackground(
     // se mueve tan lento (ciclo de 28 s) que el paso no se nota, y el
     // redibujado pasa de 60 a 10 veces por segundo (batería/GPU).
     var phase by remember { mutableStateOf(0f) }
-    LaunchedEffect(Unit) {
+    // En pausa el mesh se congela: la fase solo avanza
+    // mientras suena (mismo ciclo de 28 s y pasos de 100 ms).
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(100)
             phase = (phase + (2 * Math.PI / 280).toFloat()) % (2 * Math.PI).toFloat()
