@@ -87,6 +87,7 @@ class SettingsStore(private val context: Context) {
         val KEY_STREAMING_QUALITY = stringPreferencesKey("streaming_quality")
         val KEY_STREAMING_WIFI_ONLY = booleanPreferencesKey("streaming_wifi_only")
         val KEY_STREAMING_DATA_NOTICE_SEEN = booleanPreferencesKey("streaming_data_notice_seen")
+        val KEY_DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
         val KEY_ONLINE_VPN_NOTICE_SEEN = booleanPreferencesKey("online_vpn_notice_seen")
         val KEY_ONLINE_SONGS = stringPreferencesKey("online_songs_json")
         val KEY_RADIO_STATIONS = stringPreferencesKey("radio_stations_json")
@@ -809,6 +810,19 @@ class SettingsStore(private val context: Context) {
     suspend fun setStreamingWifiOnly(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_STREAMING_WIFI_ONLY] = enabled
+        }
+    }
+
+    /** Ahorro de datos: gobierna la pre-resolución de visibles
+     *  y la portada en alta en conexión medida. Nace activado;
+     *  en Wi-Fi no cambia nada. */
+    val dataSaverEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_DATA_SAVER_ENABLED] ?: true
+    }
+
+    suspend fun setDataSaverEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_DATA_SAVER_ENABLED] = enabled
         }
     }
 
@@ -2055,4 +2069,37 @@ fun greetingDisplayName(name: String?, monthDay: String?): String? {
     val clean = name.trim()
     specialDisplayName(clean, monthDay, forBirthday = false)?.let { return it }
     return clean.split(" ").firstOrNull()?.takeIf { it.isNotBlank() }
+}
+
+/**
+ * Puerta del ahorro de datos: activo solo con el ajuste
+ * encendido Y en conexión medida (datos móviles). En Wi-Fi
+ * nunca cambia nada. El ViewModel mantiene [enabled] al día
+ * desde DataStore para que las superficies sin ViewModel
+ * (portadas, pre-resolución) lo lean sin suspender.
+ */
+object DataSaverGate {
+    @Volatile
+    var enabled: Boolean = true
+
+    fun active(context: android.content.Context): Boolean {
+        if (!enabled) return false
+        val cm = context.getSystemService(
+            android.content.Context.CONNECTIVITY_SERVICE
+        ) as? android.net.ConnectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            ?: return false
+        if (!caps.hasCapability(
+                android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
+            )
+        ) return false
+        val unmetered = caps.hasTransport(
+            android.net.NetworkCapabilities.TRANSPORT_WIFI
+        ) || caps.hasTransport(
+            android.net.NetworkCapabilities.TRANSPORT_ETHERNET
+        ) || caps.hasCapability(
+            android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED
+        )
+        return !unmetered
+    }
 }
