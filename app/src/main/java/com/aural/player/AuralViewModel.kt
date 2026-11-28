@@ -169,7 +169,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         url = playlist.url,
                         title = playlist.title,
                         subtitle = playlist.subtitle,
-                        thumbnailUrl = playlist.thumbnailUrl
+                        thumbnailUrl = playlist.thumbnailUrl,
+                        thumbnailLargeUrl = playlist.thumbnailLargeUrl
                     )
                 )
             }
@@ -432,7 +433,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 _musicSuggestions.value = loaded
                 _musicSuggestionsSongsUi.value =
                     registerOnlineSongs(loaded.songs)
-                youTubeManager.prefetchVisibleSongs(loaded.songs)
+                // Sin pre-resolución automática: la dispara el
+                // scroll quieto de la lista visible (2ª tanda).
             } finally {
                 _musicSuggestionsLoading.value = false
             }
@@ -1432,7 +1434,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             title = result.title,
             artist = result.artist,
             durationMs = result.durationSec * 1000L,
-            thumbnailUrl = result.thumbnailUrl
+            thumbnailUrl = result.thumbnailUrl,
+            thumbnailLargeUrl = result.thumbnailLargeUrl
         )
         registeredOnlineSongs[result.videoId] = song
         return song
@@ -2054,10 +2057,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _library.value = _library.value.copy(songs = songs)
         playback.refreshSongMetadata(song)
         pendingDownloadSongs[mediaId] = song to System.currentTimeMillis()
-        if (tagsEmbedded && !result.thumbnailUrl.isNullOrBlank()) {
+        val coverForDownload =
+            result.thumbnailLargeUrl ?: result.thumbnailUrl
+        if (tagsEmbedded && !coverForDownload.isNullOrBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
                 SongCoverStore.saveFromUrl(
-                    getApplication<Application>(), mediaId, result.thumbnailUrl
+                    getApplication<Application>(), mediaId, coverForDownload
                 )?.let { local ->
                     settings.setCustomCover(mediaId, local)
                 }
