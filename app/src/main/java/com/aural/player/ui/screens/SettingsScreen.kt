@@ -183,6 +183,7 @@ fun SettingsScreen(
     val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
     val streamingQuality by viewModel.streamingQuality.collectAsStateWithLifecycle()
     val streamingWifiOnly by viewModel.streamingWifiOnly.collectAsStateWithLifecycle()
+    val dataSaverEnabled by viewModel.dataSaverEnabled.collectAsStateWithLifecycle()
     // Funciones nuevas ya vistas (sin puntito).
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     val profileSubtitle = run {
@@ -471,6 +472,20 @@ fun SettingsScreen(
                     )
                 },
                 onClick = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
+            )
+            SettingsRow(
+                icon = Icons.Rounded.PlayArrow,
+                title = "Ahorro de datos",
+                subtitle = "Recomendado: gasta menos datos al reproducir en línea; las canciones pueden tardar un poco más en empezar.",
+                trailing = {
+                    Switch(
+                        checked = dataSaverEnabled,
+                        onCheckedChange = {
+                            viewModel.setDataSaverEnabled(!dataSaverEnabled)
+                        }
+                    )
+                },
+                onClick = { viewModel.setDataSaverEnabled(!dataSaverEnabled) }
             )
             Text(
                 text = "El streaming de YouTube puede variar según la región; con VPN la experiencia suele ser mejor.",
