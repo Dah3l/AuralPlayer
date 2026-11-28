@@ -757,16 +757,18 @@ private fun AuralApp(viewModel: AuralViewModel,
                     }
                     LaunchedEffect(s.collection.url) {
                         if (cachedResults != null) {
-                            if (songs.isEmpty()) {
-                                songs = viewModel.registerOnlineSongs(cachedResults)
-                            }
+                            songs = viewModel.registerCollectionSongs(
+                                s.collection, cachedResults
+                            )
                             loading = false
                             return@LaunchedEffect
                         }
                         loading = true
                         val fetched = youTubeManager?.fetchCollectionSongs(s.collection) ?: emptyList()
                         results = fetched
-                        songs = viewModel.registerOnlineSongs(fetched)
+                        songs = viewModel.registerCollectionSongs(
+                            s.collection, fetched
+                        )
                         loading = false
                         if (fetched.isEmpty()) {
                             viewModel.playback.showMessage("No se pudo cargar")
