@@ -2155,6 +2155,22 @@ object InnerTubeSearch {
         "canción", "álbum", "artista", "sencillo"
     )
 
+    private fun parseDurationSec(runs: List<String>): Long {
+        val pattern = Regex("""(\d+):(\d{2})(?::(\d{2}))?""")
+        for (run in runs) {
+            val match = pattern.find(run.trim()) ?: continue
+            val first = match.groupValues[1].toLongOrNull() ?: continue
+            val secondPart = match.groupValues[2].toLongOrNull() ?: continue
+            val thirdPart = match.groupValues[3].toLongOrNull()
+            return if (thirdPart != null) {
+                first * 3600 + secondPart * 60 + thirdPart
+            } else {
+                first * 60 + secondPart
+            }
+        }
+        return 0L
+    }
+
     private fun parseSongs(root: org.json.JSONObject): List<YTResult> =
         renderers(root).mapNotNull { item ->
             val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")
