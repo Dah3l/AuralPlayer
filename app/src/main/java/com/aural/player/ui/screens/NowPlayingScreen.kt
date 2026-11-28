@@ -527,7 +527,16 @@ fun NowPlayingScreen(
                             id = s.id,
                             title = s.title,
                             artist = s.artist,
-                            uri = customCovers[s.id] ?: s.albumArtUri
+                            uri = customCovers[s.id] ?: s.albumArtUri,
+                            largeUri = if (customCovers[s.id] == null) {
+                                s.albumArtLargeUri
+                            } else {
+                                null
+                            },
+                            entityKey = s.onlineVideoId?.let { "song:$it" }
+                                ?: s.podcastFeedUrl?.let { "podcast:$it" }
+                                ?: s.albumId.takeIf { it != 0L }
+                                    ?.let { "album:$it" }
                         )
                     }
                 }
@@ -1469,7 +1478,8 @@ private fun NowPlayingMenu(
                             if (!tagsEmbedded) {
                                 viewModel.applyYouTubeMetadataFallback(
                                     mediaId, result.title, result.artist,
-                                    result.thumbnailUrl
+                                    result.thumbnailLargeUrl
+                                        ?: result.thumbnailUrl
                                 )
                             }
                             android.widget.Toast.makeText(
@@ -2327,7 +2337,9 @@ private data class CoverItem(
     val id: Long,
     val title: String,
     val artist: String,
-    val uri: String?
+    val uri: String?,
+    val largeUri: String? = null,
+    val entityKey: String? = null
 )
 
 /**
@@ -2618,6 +2630,11 @@ private fun CoverCarousel(
                 // pager no lo recorta porque cabe en el margen de 20dp.
                 com.aural.player.ui.components.CoverArt(
                     uri = item?.uri,
+                    largeUri = item?.largeUri,
+                    entityKey = item?.entityKey,
+                    // Solo la portada que suena pide la grande;
+                    // las vecinas del carrusel no descargan de más.
+                    preferLarge = d < 0.5f,
                     size = pageWidth - coverSideMargin * 2,
                     cornerRadius = 16.dp,
                     showBorder = false,
