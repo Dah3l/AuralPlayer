@@ -51,6 +51,7 @@ en GitHub salen de aquí.
 - **La portada grande llega al reproductor** — al reproducir desde el detalle de un álbum o una playlist, el reproductor muestra la misma portada nítida del detalle en vez de la miniatura pequeña de la pista: la imagen grande se hereda al armar la cola y, si el detalle ya se visitó, sale de la caché sin gasto extra.
 - **Mezcla DJ solo con tu música guardada** — la mezcla DJ (igualar tempo y cambiar los bajos) trabaja solo entre canciones del teléfono, descargas incluidas; si alguna suena en línea, la transición usa el fundido normal y nunca se gasta datos analizando el tempo de una canción en línea.
 - **Menos batería en segundo plano** — el vigilante de fundidos solo trabaja rápido cuando hace falta (fundidos puntuales igual que siempre), el fondo del reproductor se queda quieto en pausa, con la batería baja no se inician análisis de tempo nuevos y los podcasts se refrescan una sola vez por apertura. En Ajustes → Sonido, un interruptor experimental de ahorro de batería pasa la decodificación al chip de audio en reproducción local plana.
+- **Ahorro de datos** — un interruptor nuevo (activado de fábrica, en el aviso de datos y en Ajustes → Sonido) recorta la ceremonia de arranque en datos móviles: las canciones visibles ya no se preparan sin tocarlas y la portada en alta se pide solo al abrir el reproductor o el detalle, en un tamaño justo para verse nítida. Además, las canciones ya resueltas hoy no vuelven a pagar la preparación al reabrir la app. En Wi-Fi todo sigue igual.
 
 ## v1.2.0 — 2026-11-24
 
