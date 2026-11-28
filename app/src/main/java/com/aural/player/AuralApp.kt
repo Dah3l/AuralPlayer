@@ -46,6 +46,9 @@ class AuralApp : Application() {
         setupCrashReporter()
         repository = MusicRepository(this)
         settings = SettingsStore(this)
+        // Caché de resolución de streaming persistente: se
+        // carga a memoria al arrancar.
+        com.aural.player.youtube.YouTubeStreamResolver.attachContext(this)
         playback = PlaybackManager(this)
         // Conectar el MediaController con el servicio en segundo plano
         playback.connect()
