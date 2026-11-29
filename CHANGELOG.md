@@ -5,6 +5,7 @@ Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
 ### En preparación
+- **Diseño más claro** — las marcas del reproductor (En línea, calidad y conexión) se leen bien en los temas claros, Sakura se ve rosado de verdad en todas sus superficies y el selector Locales/Online se entiende sin pesar tanto.
 - **Streaming** — busca canciones, álbumes, playlists y artistas en línea y escúchalos sin descargarlos: la dirección se resuelve al reproducir y la cola mezcla canciones del teléfono con canciones en línea (marcadas «En línea»). Si una no se puede cargar, aviso corto y salto automático a la siguiente.
 - **Búsqueda con tus pestañas** — el buscador filtra con las pestañas de siempre (Canciones, Artistas, Álbumes, Playlists) y un selector Locales/Online: en Locales ves tu biblioteca; en Online, los resultados en línea agrupados igual que los locales. Sin conexión, el lado Online avisa que no está disponible.
 - **Detalle en línea como el local** — al tocar un álbum, artista o playlist en línea se abre su vista detallada de siempre, con su portada grande, sus canciones y los botones de reproducir y aleatorio. El botón de reproducir de la fila sigue sonando directo.
