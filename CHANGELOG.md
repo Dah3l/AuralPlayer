@@ -54,6 +54,7 @@ en GitHub salen de aquí.
 - **Ahorro de datos** — un interruptor nuevo (activado de fábrica, en el aviso de datos y en Ajustes → Sonido) recorta la ceremonia de arranque en datos móviles: las canciones visibles ya no se preparan sin tocarlas y la portada en alta se pide solo al abrir el reproductor o el detalle, en un tamaño justo para verse nítida. Además, las canciones ya resueltas hoy no vuelven a pagar la preparación al reabrir la app. En Wi-Fi todo sigue igual.
 - **Arranques más finos en datos** — con el ahorro de datos, la siguiente canción se prepara solo con unos segundos de adelanto (el cambio sigue instantáneo); las secciones de la búsqueda ya no se pierden al salir de la pantalla, y la app ya no confunde el goteo normal del servidor con una conexión lenta, así las canciones arrancan sin esperas innecesarias en redes sanas.
 - **Sin parones por rangos muertos** — si el tramo que la canción espera no entrega datos en un par de segundos, Aural pide el mismo tramo por otra conexión y se queda con la primera que lo complete; y si un tramo se corta a mitad, a los pocos segundos continúa desde el byte ya recibido en vez de bajarlo otra vez. Arranques y cambios de canción más rápidos, sin gastar datos de más.
+- **Identidad consistente en línea** — Aural pide la música en línea presentándose igual de principio a fin, sin disfraces mezclados, para que el servidor la trate como a la app oficial: menos goteo, menos cortes y arranques más rápidos.
 
 ## v1.2.0 — 2026-11-24
 
