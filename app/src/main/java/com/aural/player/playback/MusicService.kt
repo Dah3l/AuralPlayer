@@ -299,16 +299,13 @@ class MusicService : MediaSessionService() {
                     .build()
             }
         }
-        // Misma petición HTTP que la descarga (headers de navegador)
-        // y el mismo cliente OkHttp compartido del resolver, en
-        // HTTP/1.1: cada rango paralelo de 256 KB usa una
-        // conexión real y las velocidades se suman con VPN.
+        // Cliente de streaming con timeouts cortos (4/5 s) y
+        // sin User-Agent propio: la identidad la manda el
+        // DataSpec (requestHeaders del cliente que acuñó la
+        // URL), nunca un disfraz de navegador encima.
         val httpFactory = OkHttpDataSource.Factory(
-            YouTubeStreamResolver.sharedHttpClient
+            YouTubeStreamResolver.streamingHttpClient
         )
-            .setUserAgent(
-                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-            )
             .setDefaultRequestProperties(
                 mapOf(
                     "Accept" to "*/*",
@@ -2092,6 +2089,10 @@ private class ChunkedRangeDataSource(
     private var servingOffset = 0
     private var generation = 0
     private var specGeneration = 0
+    /** La primera frontera de la canción no paga gracia: si
+     *  el rango de cabecera no está listo, la vía secuencial
+     *  entra de inmediato. */
+    private var firstAdvanceDone = false
     private var refreshAttempts = 0
 
     /** Pool de rangos paralelos: se crea en open() y se
@@ -2151,6 +2152,7 @@ private class ChunkedRangeDataSource(
         }
         chunkBytesRead = 0L
         sequentialResumes = 0
+        firstAdvanceDone = false
         refreshAttempts = 0
         // Ventana caliente: si el medidor ya sabe que la red
         // es lenta, la fase fría arranca con 5 rangos en vez
@@ -2840,9 +2842,20 @@ private class ChunkedRangeDataSource(
         servingBuffer = null
         servingOffset = 0
         val buffered = synchronized(this) { window.peekFirst() }
+        val firstBoundary = !firstAdvanceDone
+        firstAdvanceDone = true
         if (buffered != null && buffered.start == position) {
             var boundaryTimeout = false
             val fetch = try {
+                if (firstBoundary && !buffered.future.isDone) {
+                    // Primer rango de la canción: sin gracia. Si
+                    // la cabecera no está lista, la vía
+                    // secuencial entra ya y la ventana sirve
+                    // desde el rango siguiente.
+                    buffered.future.cancel(true)
+                    boundaryTimeout = true
+                    null
+                } else {
                 // Gracia corta en la frontera: si el rango de
                 // cabecera no está listo en ~1,5 s al llegar a
                 // él, la vía secuencial toma el relevo en esta
@@ -2850,6 +2863,7 @@ private class ChunkedRangeDataSource(
                 // de 10 s. El desperdicio queda acotado a un
                 // rango (256 KB).
                 buffered.future.get(1_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
             } catch (e: java.util.concurrent.TimeoutException) {
                 // Con la gemela en vuelo se espera un poco más:
                 // está a punto de entregar el rango.
