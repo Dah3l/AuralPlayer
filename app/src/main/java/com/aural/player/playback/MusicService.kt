@@ -212,6 +212,8 @@ class MusicService : MediaSessionService() {
     private var coldGateStarted: Boolean = false
     @Volatile
     private var coldGateDurationMs: Long = -1L
+    @Volatile
+    private var coldGatePlayingWindow: Int = -1
 
     private fun createLoadControl(fadePlayer: Boolean = false): LoadControl =
         if (fadePlayer) {
@@ -249,7 +251,8 @@ class MusicService : MediaSessionService() {
                         started = coldGateStarted,
                         durationMs = coldGateDurationMs,
                         slowNetwork = YouTubeStreamResolver.networkSlowHint() ||
-                            YouTubeStreamResolver.isSaverForced()
+                            YouTubeStreamResolver.isSaverForced(),
+                        playingWindowIndex = coldGatePlayingWindow
                     )
                 },
                 {
@@ -853,6 +856,7 @@ class MusicService : MediaSessionService() {
             coldGateOnline = onlineVideoId(mediaItem) != null
             coldGateStarted = false
             coldGateDurationMs = owner.duration
+            coldGatePlayingWindow = owner.currentMediaItemIndex
             prefetchOnlineAround(owner)
             if (crossfadeActive) return
             // La canción cambió sola sin fundido (o el usuario saltó
@@ -1966,7 +1970,8 @@ private data class ColdGateState(
     val online: Boolean,
     val started: Boolean,
     val durationMs: Long,
-    val slowNetwork: Boolean
+    val slowNetwork: Boolean,
+    val playingWindowIndex: Int = -1
 )
 
 /**
@@ -2031,8 +2036,24 @@ private class ColdStartLoadControl(
         delegate.onTracksSelected(parameters, trackGroups, trackSelections)
     }
 
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
-        delegate.shouldContinueLoading(parameters)
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+        // Con el ahorro activo, un periodo POSTERIOR al que
+        // suena se carga solo hasta ~30 s: la siguiente entra
+        // como periodo de carga cuando la actual ya cargó
+        // entera, y sin este corte se llevaba el colchón
+        // completo de 180 s (medido: 2:51 sin red). La que
+        // suena conserva su colchón intacto.
+        if (preloadCapActive()) {
+            val playing = gateState().playingWindowIndex
+            if (playing >= 0 &&
+                parameters.mediaPeriodId.windowIndex > playing &&
+                parameters.bufferedDurationUs >= 30_000_000L
+            ) {
+                return false
+            }
+        }
+        return delegate.shouldContinueLoading(parameters)
+    }
 
     override fun shouldContinuePreloading(
         playerId: PlayerId,
