@@ -298,6 +298,7 @@ fun LibraryScreen(
     val playlistCovers by viewModel.playlistCovers.collectAsStateWithLifecycle()
     val playCounts by viewModel.playlistPlayCounts.collectAsStateWithLifecycle()
     val downloadsListState = rememberLazyListState()
+    var downloadsRequestedTab by remember { mutableIntStateOf(-1) }
     val radioListState = rememberLazyListState()
     val podcastsListState = rememberLazyListState()
     val pillsListState = rememberLazyListState()
@@ -1359,6 +1360,7 @@ fun LibraryScreen(
                                     youTubeManager = ytm,
                                     viewModel = viewModel,
                                     listState = downloadsListState,
+                                    requestedTab = downloadsRequestedTab,
                                     onDownloadComplete = { fileName, mediaId, result, tagsEmbedded ->
                                         if (fileName != null) {
                                             viewModel.addDownloadToPlaylist(
@@ -1423,8 +1425,44 @@ fun LibraryScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 8.dp, end = 16.dp)
-        ) {            IconButton(onClick = { showGeneralMenu = true }) {
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Indicador minimalista de descarga en curso:
+                // icono con anillo de progreso; al tocarlo,
+                // Descargas → Descargando.
+                val ytDetails = youTubeManager?.details
+                    ?.collectAsStateWithLifecycle()?.value ?: emptyMap()
+                val podDetails by viewModel.podcastDownloadDetails
+                    .collectAsStateWithLifecycle()
+                val activeFractions = ytDetails.values.map { it.fraction } +
+                    podDetails.values.map { it.fraction }
+                if (activeFractions.isNotEmpty()) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable {
+                                downloadsRequestedTab = 1
+                                onTabSelected(tabOrder.indexOf("downloads"))
+                            }
+                    ) {
+                        CircularProgressIndicator(
+                            progress = { activeFractions.average().toFloat() },
+                            modifier = Modifier.size(34.dp),
+                            strokeWidth = 3.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Icon(
+                            Icons.Default.Download,
+                            contentDescription = "Descargando",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            IconButton(onClick = { showGeneralMenu = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Menú")
+            }
             }
             DropdownMenu(
                 expanded = showGeneralMenu,
