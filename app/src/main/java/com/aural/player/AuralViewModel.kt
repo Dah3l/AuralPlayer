@@ -2361,11 +2361,26 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Recarga los 5 artistas más escuchados. */
     fun refreshTopArtists() {
         viewModelScope.launch {
-            // Solo artistas con canciones visibles en la biblioteca.
-            val visibleArtists = visibleSongs()
+            // Artistas con escucha visible: locales visibles u
+            // online registrados. El origen manda al tocar: si
+            // su canción más escuchada es online, abre su
+            // sección online; si es local, la local.
+            val visible = visibleSongs()
+            val visibleArtists = visible
                 .map { it.artist.lowercase() }.toSet()
+            val localIds = visible.map { it.id }.toSet()
+            val onlineIds = onlineSongs.value.keys
             _topArtists.value = playHistory.getTopArtists()
-                .filter { it.name.lowercase() in visibleArtists }
+                .filter {
+                    it.name.lowercase() in visibleArtists ||
+                        it.topSongId in onlineIds
+                }
+                .map {
+                    it.copy(
+                        online = it.topSongId in onlineIds &&
+                            it.topSongId !in localIds
+                    )
+                }
         }
     }
 
@@ -2379,7 +2394,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // Sin repetidas: la fila de recientes usa el id como
             // clave y un duplicado crashearía al hacer scroll.
             val ids = playHistory.getRecentSongs().map { it.songId }.distinct()
-            val byId = visibleSongs().associateBy { it.id }
+            // Locales visibles + online registradas (lo oculto
+            // sigue fuera: libraryById ya lo filtra).
+            val byId = libraryById()
             _recentSongs.value = ids.mapNotNull { byId[it] }
         }
     }
