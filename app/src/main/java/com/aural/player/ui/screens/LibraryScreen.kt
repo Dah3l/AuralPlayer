@@ -436,9 +436,9 @@ fun LibraryScreen(
     }
     var loadingCollection by remember { mutableStateOf(false) }
     // Selector de fuente de búsqueda: Locales por defecto, Online opcional.
-    // Saveable: al volver de un detalle se conserva la
-    // fuente (Online/Locales) que había antes de entrar.
-    var searchOnline by rememberSaveable { mutableStateOf(false) }
+    // La fuente vive en el ViewModel: al volver de un
+    // detalle se conserva Online/Locales tal cual estaba.
+    val searchOnline by viewModel.searchOnline.collectAsStateWithLifecycle()
     // Si los resultados ya estaban registrados (volver de un
     // detalle), la lista sale al instante sin esqueletos.
     var onlineSongsUi by remember {
@@ -850,7 +850,7 @@ fun LibraryScreen(
         ) {
             SearchSourceSelector(
                 online = searchOnline,
-                onChange = { searchOnline = it }
+                onChange = { viewModel.setSearchOnline(it) }
             )
             if (searchOnline) {
                 OnlineVpnNoticeBanner(viewModel)
