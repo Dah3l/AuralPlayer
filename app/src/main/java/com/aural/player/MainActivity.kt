@@ -93,6 +93,7 @@ private sealed class Screen {
     data class RadioStationDetail(val station: RadioStation) : Screen()
     data class PodcastDetail(val show: PodcastShow) : Screen()
     data object PodcastContinue : Screen()
+    data class MoodDetail(val songs: List<Song>) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -563,6 +564,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onOpenArtist = { screen = Screen.Artist(it) },
                     onOpenPlaylist = { screen = Screen.Playlist(it) },
                     onOpenOnlineCollection = { screen = Screen.OnlineCollection(it) },
+                    onOpenMoodDetail = { songs ->
+                        screen = Screen.MoodDetail(songs)
+                    },
                     onOpenRadioStation = { screen = Screen.RadioStationDetail(it) },
                     onOpenPodcastShow = { screen = Screen.PodcastDetail(it) },
                     onOpenPodcastContinue = { screen = Screen.PodcastContinue },
@@ -729,6 +733,25 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onGoToDownloadsTab = {
                             libraryTab = viewModel.libraryTabOrder.value.indexOf("downloads")
                             screen = Screen.Library
+                        }
+                    )
+                }
+
+                is Screen.MoodDetail -> {
+                    DetailScreen(
+                        viewModel = viewModel,
+                        title = "Tu mood actual",
+                        subtitle = "${s.songs.size} canciones para ti",
+                        songs = s.songs,
+                        coverUri = s.songs.firstOrNull()?.albumArtUri,
+                        coverLargeUri = s.songs.firstOrNull()
+                            ?.albumArtLargeUri
+                            ?: s.songs.firstOrNull()?.albumArtUri,
+                        listState = detailListState("mood"),
+                        onBack = { screen = Screen.Library },
+                        onSongMenu = {},
+                        onPlaySongs = { list, index, shuffle ->
+                            viewModel.playOnlineSongs(list, index, shuffle)
                         }
                     )
                 }
