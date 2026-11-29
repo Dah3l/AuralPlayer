@@ -860,7 +860,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // biblioteca emite, así cubre el arranque y cambios de día.
         viewModelScope.launch {
             _library.collect { lib ->
-                val songs = lib.songs
+                // Desde las visibles: lo oculto no entra en la del día.
+                val hidden = hiddenFolders.value
+                val songs = if (hidden.isEmpty()) lib.songs
+                else lib.songs.filter { it.folderPath !in hidden }
                 if (songs.isEmpty()) return@collect
                 val today = java.time.LocalDate.now().toString()
                 if (dailyPlaylist.value?.date != today) {
@@ -1835,7 +1838,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      * Si la biblioteca está vacía no se abre el Now Playing.
      */
     fun startDjSession(): Boolean {
-        val songs = library.value.songs
+        // Solo visibles: lo oculto no entra ni en la cola inicial.
+        val songs = visibleSongs()
         if (songs.isEmpty()) return false
         viewModelScope.launch { settings.setDjMixEnabled(true) }
         playback.setStopMode(null)
@@ -2247,7 +2251,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     toastOnMain(context, "No se encontraron canciones en el archivo")
                     return@launch
                 }
-                val allSongs = _library.value.songs
+                // Contra las visibles: una oculta no entra en la importada.
+                val allSongs = visibleSongs()
                 val matchedIds = entries.mapNotNull { entry ->
                     allSongs.firstOrNull { song ->
                         song.title.equals(entry.title, ignoreCase = true) ||
@@ -2343,14 +2348,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Recarga las 10 canciones más escuchadas. */
     fun refreshTopSongs() {
         viewModelScope.launch {
+            // Cruzado contra las visibles: lo oculto no se enseña.
+            val visibleIds = visibleSongs().map { it.id }.toSet()
             _topSongs.value = playHistory.getTopSongs()
+                .filter { it.songId in visibleIds }
         }
     }
 
     /** Recarga los 5 artistas más escuchados. */
     fun refreshTopArtists() {
         viewModelScope.launch {
+            // Solo artistas con canciones visibles en la biblioteca.
+            val visibleArtists = visibleSongs()
+                .map { it.artist.lowercase() }.toSet()
             _topArtists.value = playHistory.getTopArtists()
+                .filter { it.name.lowercase() in visibleArtists }
         }
     }
 
@@ -2364,7 +2376,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // Sin repetidas: la fila de recientes usa el id como
             // clave y un duplicado crashearía al hacer scroll.
             val ids = playHistory.getRecentSongs().map { it.songId }.distinct()
-            val byId = library.value.songs.associateBy { it.id }
+            val byId = visibleSongs().associateBy { it.id }
             _recentSongs.value = ids.mapNotNull { byId[it] }
         }
     }
@@ -2376,13 +2388,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Recarga las estadísticas de la semana. */
     fun refreshWeekStats() {
         viewModelScope.launch {
-            _weekStats.value = playHistory.getWeekStats()
+            // La más escuchada se cruza contra las visibles.
+            val visibleIds = visibleSongs().map { it.id }.toSet()
+            val stats = playHistory.getWeekStats()
+            _weekStats.value = stats.copy(
+                topSongs = stats.topSongs.filter { it.songId in visibleIds }
+            )
         }
     }
 
     /** Reproduce toda la biblioteca mezclada. */
     fun playAllShuffled() {
-        val songs = library.value.songs
+        val songs = visibleSongs()
         if (songs.isEmpty()) return
         playback.playQueue(songs.shuffled(), 0, false)
     }
