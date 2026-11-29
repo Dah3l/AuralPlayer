@@ -61,7 +61,9 @@ private data class CompletedDownloadTile(
     val title: String,
     val subtitle: String,
     val thumbnailUrl: String?,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val songId: Long = 0L,
+    val songUri: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +74,7 @@ fun DownloadsScreen(
     onDownloadComplete: (String?, Long, YTResult, Boolean) -> Unit = { _, _, _, _ -> },
     listState: androidx.compose.foundation.lazy.LazyListState =
         androidx.compose.foundation.lazy.rememberLazyListState(),
+    requestedTab: Int = -1,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -100,8 +103,12 @@ fun DownloadsScreen(
             emptyList()
         }
     }
-    // Subpestañas de Descargas: 0 = Búsqueda, 1 = Completadas.
+    // Subpestañas de Descargas: 0 = Búsqueda, 1 = Descargando,
+    // 2 = Completadas.
     var downloadsTab by remember { mutableStateOf(0) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab in 0..2) downloadsTab = requestedTab
+    }
     // Distingue «nunca buscó» de «buscó y no hubo» en esta sesión.
     var hasSearched by remember { mutableStateOf(false) }
     // Cabecera que se esconde con el scroll (estilo navegador):
@@ -140,8 +147,12 @@ fun DownloadsScreen(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                // Arriba del todo, la cabecera siempre completa.
-                if (listState.firstVisibleItemIndex == 0 &&
+                // Arriba del todo y tirando hacia abajo: cabecera
+                // completa. Solo con sobrante hacia abajo; si no,
+                // este reset peleaba con el escondido y la lista
+                // no scrolleaba.
+                if (available.y > 0f &&
+                    listState.firstVisibleItemIndex == 0 &&
                     listState.firstVisibleItemScrollOffset == 0
                 ) {
                     headerOffsetPx = 0f
@@ -198,7 +209,9 @@ fun DownloadsScreen(
                 subtitle = "${song.artist} · " +
                     formatDuration(song.durationMs / 1000L),
                 thumbnailUrl = song.albumArtUri,
-                timestampMs = song.dateAddedSec * 1000L
+                timestampMs = song.dateAddedSec * 1000L,
+                songId = song.id,
+                songUri = song.uri
             )
         }
         (podcasts + songs).sortedByDescending { it.timestampMs }
@@ -357,7 +370,7 @@ fun DownloadsScreen(
 
         // Subpestañas: lo buscado y lo ya descargado.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Búsqueda", "Completadas").forEachIndexed { index, label ->
+            listOf("Búsqueda", "Descargando", "Completadas").forEachIndexed { index, label ->
                 val selected = downloadsTab == index
                 Button(
                     onClick = { downloadsTab = index },
@@ -426,15 +439,19 @@ fun DownloadsScreen(
             // progreso, tamaño y cancelar aquí mismo.
             val activeDownloads = ytDetails.values.map { it to true } +
                 podcastDetails.values.map { it to false }
-            if (activeDownloads.isNotEmpty()) {
+            // Descargando: las activas viven en su subpestaña.
+            if (downloadsTab == 1 && activeDownloads.isEmpty()) {
                 item {
-                    Text(
-                        "Descargando",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(vertical = 4.dp)
+                    DownloadsEmptyState(
+                        icon = Icons.Default.Download,
+                        title = "No hay descargas en curso",
+                        subtitle = "Cuando descargues una canción o un " +
+                            "episodio, su progreso aparecerá aquí.",
+                        modifier = Modifier.fillParentMaxHeight()
                     )
                 }
+            }
+            if (downloadsTab == 1 && activeDownloads.isNotEmpty()) {
                 items(
                     activeDownloads,
                     key = { (detail, isSong) ->
@@ -496,10 +513,8 @@ fun DownloadsScreen(
             // Completadas: canciones y podcasts terminados,
             // de más reciente a más antigua, con el mismo
             // tile de las búsquedas.
-            if (downloadsTab == 1) {
-                if (completedDownloads.isEmpty() &&
-                    activeDownloads.isEmpty() && !isSearching
-                ) {
+            if (downloadsTab == 2) {
+                if (completedDownloads.isEmpty() && !isSearching) {
                     item {
                         DownloadsEmptyState(
                             icon = Icons.Default.Download,
@@ -525,7 +540,26 @@ fun DownloadsScreen(
                             1.dp,
                             MaterialTheme.colorScheme.outlineVariant
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (completed.songId > 0L && viewModel != null) {
+                                    Modifier.clickable {
+                                        val index = downloadedSongs
+                                            .indexOfFirst { it.id == completed.songId }
+                                        if (index >= 0) {
+                                            viewModel.playSongs(
+                                                downloadedSongs,
+                                                index,
+                                                fromPlaylistId = playlists
+                                                    .firstOrNull { it.name == "Descargas" }?.id
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -537,9 +571,27 @@ fun DownloadsScreen(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             ) {
-                                if (completed.thumbnailUrl != null) {
+                                // Portada incrustada en el archivo
+                                // (metadatos), leída del propio
+                                // archivo; respaldo: la del sistema.
+                                val coverContext =
+                                    androidx.compose.ui.platform.LocalContext.current
+                                val embeddedCover by produceState<ByteArray?>(
+                                    null, completed.songUri
+                                ) {
+                                    value = completed.songUri?.let { uri ->
+                                        kotlinx.coroutines.withContext(
+                                            kotlinx.coroutines.Dispatchers.IO
+                                        ) {
+                                            embeddedPictureBytes(coverContext, uri)
+                                        }
+                                    }
+                                }
+                                val coverModel: Any? = embeddedCover
+                                    ?: completed.thumbnailUrl
+                                if (coverModel != null) {
                                     AsyncImage(
-                                        model = completed.thumbnailUrl,
+                                        model = coverModel,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -596,7 +648,7 @@ fun DownloadsScreen(
             // Vacíos de Búsqueda: nunca junto a la carga ni
             // con descargas activas ni con error presente.
             if (downloadsTab == 0 && !isSearching && error == null &&
-                results.isEmpty() && activeDownloads.isEmpty()
+                results.isEmpty()
             ) {
                 item {
                     if (!hasSearched) {
@@ -876,6 +928,25 @@ private fun DownloadsEmptyState(
             ) {
                 Text(buttonLabel, fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/** Portada incrustada en los metadatos del archivo, si la hay. */
+private fun embeddedPictureBytes(
+    context: android.content.Context,
+    uri: String
+): ByteArray? {
+    val retriever = android.media.MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, android.net.Uri.parse(uri))
+        retriever.embeddedPicture
+    } catch (_: Exception) {
+        null
+    } finally {
+        try {
+            retriever.release()
+        } catch (_: Exception) {
         }
     }
 }
