@@ -5,6 +5,7 @@ Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
 ### En preparación
+- **Descargas siempre a la vista** — mientras algo se descarga, junto al menú ⋮ aparece un anillo de progreso que lleva a la nueva subpestaña Descargando; la cabecera de Descargas se esconde al bajar sin trabar la lista; cada canción descargada guarda su portada dentro del archivo, se ve en Completadas y al tocarla suena desde la playlist Descargas.
 - **Descargas con más cariño** — al buscar, tarjetas skeleton con la forma de los resultados; estados vacíos con presencia en Búsqueda y Completadas; y la cabecera se esconde al hacer scroll, como en el navegador.
 - **Carpetas ocultas de verdad** — lo oculto ya no se escapa por ningún camino: la Sesión DJ (cola y rellenos), el aleatorio del Inicio, las recientes, la Playlist del día, la importación .m3u, la alarma, el Top 10, tu semana y tus artistas favoritos solo usan canciones visibles.
 - **Menús del reproductor en tarjetas** — Compartir, Agregar a playlist, el temporizador y la velocidad muestran sus opciones en tarjetas como las de Ajustes.
