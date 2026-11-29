@@ -4,7 +4,7 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
-### En preparación
+## v1.3.0 — 2026-11-29
 - **Portadas nítidas** — el detalle, el reproductor y las tarjetas del Inicio piden la portada en su mayor resolución (también en canciones guardadas hace tiempo); las listas siguen ligeras.
 - **Ahorro de datos más fino** — con el ahorro activo, la siguiente canción se prepara solo hasta unos 30 s.
 - **Descargas siempre a la vista** — mientras algo se descarga, junto al menú ⋮ aparece un anillo de progreso que lleva a la nueva subpestaña Descargando; la cabecera de Descargas se esconde al bajar sin trabar la lista; cada canción descargada guarda su portada dentro del archivo, se ve en Completadas y al tocarla suena desde la playlist Descargas.
