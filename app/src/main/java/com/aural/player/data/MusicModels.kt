@@ -330,8 +330,8 @@ fun upscaleCoverUrl(url: String): String {
     ) {
         // Calidad responsable: 720 basta para detalle y
         // Now Playing sin bajar el original pesado.
-        result = Regex("=w\\d+-h\\d+").replace(result, "=w720-h720")
-        result = Regex("=s\\d+").replace(result, "=s720")
+        result = Regex("=w\\d+-h\\d+").replace(result, "=w512-h512")
+        result = Regex("=s\\d+").replace(result, "=s512")
     }
     if (result.contains("i.ytimg.com")) {
         val lower = result.lowercase()
