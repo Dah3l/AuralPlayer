@@ -1236,6 +1236,13 @@ fun LibraryScreen(
                                             thumbnailUrl = saved.thumbnailUrl,
                                             thumbnailLargeUrl =
                                                 saved.thumbnailLargeUrl
+                                                    ?.takeIf {
+                                                        it != saved.thumbnailUrl
+                                                    }
+                                                    ?: saved.thumbnailUrl?.let {
+                                                        com.aural.player.data
+                                                            .upscaleCoverUrl(it)
+                                                    }
                                         )
                                     )
                                 },
@@ -1250,6 +1257,13 @@ fun LibraryScreen(
                                             thumbnailUrl = saved.thumbnailUrl,
                                             thumbnailLargeUrl =
                                                 saved.thumbnailLargeUrl
+                                                    ?.takeIf {
+                                                        it != saved.thumbnailUrl
+                                                    }
+                                                    ?: saved.thumbnailUrl?.let {
+                                                        com.aural.player.data
+                                                            .upscaleCoverUrl(it)
+                                                    }
                                         )
                                     )
                                 },
@@ -2057,7 +2071,8 @@ private fun HomeTab(
                     // Sin conexión no aparecen.
                     if (hasInternet && onlineSongsUi.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
-                        val moodCover = onlineSongsUi.firstOrNull()?.albumArtUri
+                        val moodCover = onlineSongsUi.firstOrNull()
+                            ?.let { it.albumArtLargeUri ?: it.albumArtUri }
                         val becauseArtist = moodArtist?.let { artist ->
                             onlineSuggestions?.artists?.firstOrNull {
                                 it.title.contains(artist, ignoreCase = true)
@@ -2077,7 +2092,7 @@ private fun HomeTab(
                                     title = "Porque escuchas a $moodArtist",
                                     subtitle = becauseArtist?.title
                                         ?: "Artistas similares",
-                                    coverUri = becauseArtist?.thumbnailUrl
+                                    coverUri = becauseArtist?.thumbnailLargeUrl
                                         ?: moodCover,
                                     onClick = {
                                         if (becauseArtist != null) {
