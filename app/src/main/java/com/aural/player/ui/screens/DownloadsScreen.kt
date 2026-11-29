@@ -1,7 +1,9 @@
 // Pantalla de Descargas — diseño premium
 package com.aural.player.ui.screens
 
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,11 +27,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -87,6 +101,75 @@ fun DownloadsScreen(
     }
     // Subpestañas de Descargas: 0 = Búsqueda, 1 = Completadas.
     var downloadsTab by remember { mutableStateOf(0) }
+    // Distingue «nunca buscó» de «buscó y no hubo» en esta sesión.
+    var hasSearched by remember { mutableStateOf(false) }
+    // Cabecera que se esconde con el scroll (estilo navegador):
+    // altura medida y desplazamiento actual (0 = completa).
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val headerScope = rememberCoroutineScope()
+    val headerScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (searchFocused || headerHeightPx == 0) return Offset.Zero
+                val delta = available.y
+                return when {
+                    // Scroll hacia arriba: la cabecera vuelve primero.
+                    delta > 0f && headerOffsetPx > 0f -> {
+                        val consumed = minOf(delta, headerOffsetPx)
+                        headerOffsetPx -= consumed
+                        Offset(0f, consumed)
+                    }
+                    // Scroll hacia abajo: la cabecera se esconde.
+                    delta < 0f && headerOffsetPx < headerHeightPx -> {
+                        val consumed = minOf(-delta, headerHeightPx - headerOffsetPx)
+                        headerOffsetPx += consumed
+                        Offset(0f, -consumed)
+                    }
+                    else -> Offset.Zero
+                }
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // Arriba del todo, la cabecera siempre completa.
+                if (listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
+                ) {
+                    headerOffsetPx = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                // Snap al estado más cercano: nada de cabeceras a medias.
+                if (!searchFocused && headerHeightPx > 0 &&
+                    headerOffsetPx > 0f && headerOffsetPx < headerHeightPx
+                ) {
+                    val target = if (headerOffsetPx > headerHeightPx / 2f) {
+                        headerHeightPx.toFloat()
+                    } else {
+                        0f
+                    }
+                    headerScope.launch {
+                        animate(
+                            initialValue = headerOffsetPx,
+                            targetValue = target,
+                            animationSpec = tween(250)
+                        ) { value, _ -> headerOffsetPx = value }
+                    }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
     val completedDownloads = remember(
         downloadedSongs, podcastDownloads, podcastProgress
     ) {
@@ -125,6 +208,32 @@ fun DownloadsScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
+        // Bloque superior que se esconde con el scroll: su altura
+        // visible es la total menos el desplazamiento.
+        val density = LocalDensity.current
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (headerHeightPx > 0) {
+                        Modifier.height(
+                            with(density) {
+                                (headerHeightPx - headerOffsetPx)
+                                    .coerceAtLeast(0f).toDp()
+                            }
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .clipToBounds()
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(0, -headerOffsetPx.roundToInt()) }
+                    .onSizeChanged { headerHeightPx = it.height }
+            ) {
         Spacer(Modifier.height(8.dp))
 
         // Header premium
@@ -207,11 +316,13 @@ fun DownloadsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
+                    .onFocusChanged { searchFocused = it.isFocused }
             )
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = {
                     downloadsTab = 0
+                    hasSearched = true
                     youTubeManager.search(query)
                 },
                 enabled = query.isNotBlank() && !isSearching,
@@ -272,6 +383,8 @@ fun DownloadsScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+            }
+        }
 
         // Error
         error?.let { msg ->
@@ -302,7 +415,9 @@ fun DownloadsScreen(
         // Resultados en tarjetas
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(headerScrollConnection),
             contentPadding = PaddingValues(bottom = 100.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -381,13 +496,18 @@ fun DownloadsScreen(
             // de más reciente a más antigua, con el mismo
             // tile de las búsquedas.
             if (downloadsTab == 1) {
-                if (completedDownloads.isEmpty()) {
+                if (completedDownloads.isEmpty() &&
+                    activeDownloads.isEmpty() && !isSearching
+                ) {
                     item {
-                        Text(
-                            "Todavía no hay descargas completadas",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 16.dp)
+                        DownloadsEmptyState(
+                            icon = Icons.Default.Download,
+                            title = "Todavía no hay descargas completadas",
+                            subtitle = "Cuando descargues una canción o un " +
+                                "episodio de podcast, aparecerá aquí.",
+                            buttonLabel = "Buscar en YouTube",
+                            onButton = { downloadsTab = 0 },
+                            modifier = Modifier.fillParentMaxHeight()
                         )
                     }
                 }
@@ -465,7 +585,41 @@ fun DownloadsScreen(
                     }
                 }
             }
-            if (downloadsTab == 0) items(results.distinctBy { it.videoId }, key = { it.videoId }) { result ->
+            // Buscando: skeletons con la forma del resultado
+            // (las descargas activas de arriba se quedan).
+            if (downloadsTab == 0 && isSearching && error == null) {
+                items(7, key = { "skeleton-$it" }) {
+                    DownloadSkeletonCard()
+                }
+            }
+            // Vacíos de Búsqueda: nunca junto a la carga ni
+            // con descargas activas ni con error presente.
+            if (downloadsTab == 0 && !isSearching && error == null &&
+                results.isEmpty() && activeDownloads.isEmpty()
+            ) {
+                item {
+                    if (!hasSearched) {
+                        DownloadsEmptyState(
+                            icon = Icons.Default.Search,
+                            title = "Descarga tu música de YouTube",
+                            subtitle = "Escribe arriba lo que buscas y descarga " +
+                                "con el botón de cada resultado; también " +
+                                "puedes descargar desde el menú ⋮ de " +
+                                "cualquier canción en línea.",
+                            modifier = Modifier.fillParentMaxHeight()
+                        )
+                    } else {
+                        DownloadsEmptyState(
+                            icon = Icons.Default.Search,
+                            title = "Sin resultados",
+                            subtitle = ONLINE_EMPTY_TEXT
+                                .removePrefix("Sin resultados. "),
+                            modifier = Modifier.fillParentMaxHeight()
+                        )
+                    }
+                }
+            }
+            if (downloadsTab == 0 && !isSearching) items(results.distinctBy { it.videoId }, key = { it.videoId }) { result ->
                 val isDl = result.videoId in downloading
                 val pct = progress[result.videoId] ?: 0f
 
@@ -602,6 +756,124 @@ fun DownloadsScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Tarjeta skeleton con la forma exacta de la de resultado. */
+@Composable
+private fun DownloadSkeletonCard() {
+    val brush = shimmerBrush()
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(brush)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.7f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(brush)
+                )
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(11.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(brush)
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.width(64.dp)
+            ) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(brush)
+                )
+            }
+        }
+    }
+}
+
+/** Estado vacío con presencia: icono, título y guía centrados. */
+@Composable
+private fun DownloadsEmptyState(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    buttonLabel: String? = null,
+    onButton: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (buttonLabel != null && onButton != null) {
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = onButton,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = YouTubeRed
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(buttonLabel, fontWeight = FontWeight.SemiBold)
             }
         }
     }
