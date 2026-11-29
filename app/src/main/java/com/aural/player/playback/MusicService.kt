@@ -158,6 +158,12 @@ class MusicService : MediaSessionService() {
     // rellena sola cuando se acaba. El pool es toda la biblioteca.
     private var endlessDjSession = false
     private var endlessPool: List<MediaItem> = emptyList()
+    // Carpetas ocultas vigentes (se sigue en vivo): el pool de la
+    // sesión infinita nunca trae canciones de carpetas ocultas, ni
+    // siquiera si se ocultan con la sesión ya andando.
+    @Volatile
+    private var currentHiddenFolders: Set<String> = emptySet()
+    private var endlessPoolFolders: Map<Long, String> = emptyMap()
     private val endlessRecentlyPlayed = ArrayDeque<Long>()
     private var lastBpmMapSize = 0
 
@@ -582,6 +588,15 @@ class MusicService : MediaSessionService() {
         // correr en el hilo principal al construir los players.
         serviceScope.launch(Dispatchers.IO) { getStreamCache() }
 
+        // Carpetas ocultas vigentes para el pool infinito y la alarma.
+        (application as? AuralApp)?.let { app ->
+            serviceScope.launch {
+                app.settings.hiddenFolders.collect { hidden ->
+                    currentHiddenFolders = hidden
+                }
+            }
+        }
+
         // Configuración del reproductor ExoPlayer
         val player = androidx.media3.exoplayer.ExoPlayer.Builder(this)
             .setAudioAttributes(
@@ -877,9 +892,13 @@ class MusicService : MediaSessionService() {
                     ?: return@launch
                 if (idArray.isEmpty()) return@launch
                 val order = idArray.withIndex().associate { it.value to it.index }
+                // Mismo filtro de ocultas: si la carpeta se ocultó
+                // tras programarla, esa canción no suena.
+                val hidden = currentHiddenFolders
                 val songs = withContext(Dispatchers.IO) {
                     MusicRepository(this@MusicService).scanSongs()
-                }.filter { it.id in order }.sortedBy { order[it.id] }
+                }.filter { it.id in order && it.folderPath !in hidden }
+                    .sortedBy { order[it.id] }
                 if (songs.isEmpty()) return@launch
                 val items = songs.map { song ->
                     MediaItem.Builder()
@@ -1517,11 +1536,13 @@ class MusicService : MediaSessionService() {
     private fun startEndlessEngine() {
         serviceScope.launch {
             val app = application as? AuralApp ?: return@launch
+            val hidden = currentHiddenFolders
             val songs = withContext(Dispatchers.IO) {
                 MusicRepository(this@MusicService).scanSongs()
-            }
+            }.filter { it.folderPath !in hidden }
             if (songs.isEmpty()) return@launch
             if (!app.playback.endlessDjActive.value) return@launch
+            endlessPoolFolders = songs.associate { it.id to it.folderPath }
             endlessPool = songs.map { song ->
                 MediaItem.Builder()
                     .setMediaId(song.id.toString())
@@ -1619,14 +1640,20 @@ class MusicService : MediaSessionService() {
         nextWindowIndexFrom(timeline, player, currentIndex)?.let { ni ->
             timeline.getWindow(ni, window).mediaItem.mediaId.toLongOrNull()?.let { keepRecent += it }
         }
+        // Ocultas vigentes en este momento: si una carpeta se
+        // ocultó con la sesión andando, el relleno deja de traerla.
+        val hiddenNow = currentHiddenFolders
+        fun eligible(id: Long): Boolean =
+            id !in inQueue && id !in endlessRecentlyPlayed &&
+                endlessPoolFolders[id] !in hiddenNow
         var candidates = endlessPool
             .mapNotNull { it.mediaId.toLongOrNull() }
-            .filter { it !in inQueue && it !in endlessRecentlyPlayed }
+            .filter { eligible(it) }
         if (candidates.isEmpty()) {
             endlessRecentlyPlayed.removeAll { it !in keepRecent }
             candidates = endlessPool
                 .mapNotNull { it.mediaId.toLongOrNull() }
-                .filter { it !in inQueue && it !in endlessRecentlyPlayed }
+                .filter { eligible(it) }
             if (candidates.isEmpty()) return
         }
         val wanted = candidates.toSet()
