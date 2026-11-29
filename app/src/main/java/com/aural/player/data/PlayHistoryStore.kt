@@ -40,7 +40,9 @@ data class TopArtist(
     /** Canciones distintas de ese artista que sonaron. */
     val songCount: Int,
     /** La canción más escuchada de ese artista (para enseñar su portada). */
-    val topSongId: Long? = null
+    val topSongId: Long? = null,
+    /** Su escucha manda en línea: tocarlo abre su sección online. */
+    val online: Boolean = false
 )
 
 /** Una canción escuchada hace poco (para "Escuchadas recientemente" del Inicio). */
