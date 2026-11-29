@@ -5,6 +5,8 @@ Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
 ### En preparación
+- **Carpetas ocultas de verdad** — lo oculto ya no se escapa por ningún camino: la Sesión DJ (cola y rellenos), el aleatorio del Inicio, las recientes, la Playlist del día, la importación .m3u, la alarma, el Top 10, tu semana y tus artistas favoritos solo usan canciones visibles.
+- **Menús del reproductor en tarjetas** — Compartir, Agregar a playlist, el temporizador y la velocidad muestran sus opciones en tarjetas como las de Ajustes.
 - **Diseño más claro** — las marcas del reproductor (En línea, calidad y conexión) se leen bien en los temas claros, Sakura se ve rosado de verdad en todas sus superficies y el selector Locales/Online se entiende sin pesar tanto.
 - **Streaming** — busca canciones, álbumes, playlists y artistas en línea y escúchalos sin descargarlos: la dirección se resuelve al reproducir y la cola mezcla canciones del teléfono con canciones en línea (marcadas «En línea»). Si una no se puede cargar, aviso corto y salto automático a la siguiente.
 - **Búsqueda con tus pestañas** — el buscador filtra con las pestañas de siempre (Canciones, Artistas, Álbumes, Playlists) y un selector Locales/Online: en Locales ves tu biblioteca; en Online, los resultados en línea agrupados igual que los locales. Sin conexión, el lado Online avisa que no está disponible.
