@@ -970,11 +970,12 @@ class YouTubeManager(private val context: Context) {
         val large = candidates
             .maxByOrNull { it.width.toLong() * it.height.toLong() }?.url
             ?.let { com.aural.player.data.upscaleCoverUrl(it) }
-        val small = candidates
+        val small = (candidates
             .sortedBy { it.width.toLong() * it.height.toLong() }
-            .firstOrNull { maxOf(it.width, it.height) >= 240 }?.url
-            ?.let { com.aural.player.data.smallCoverUrl(it) }
-            ?: large
+            .firstOrNull { maxOf(it.width, it.height) >= 240 }
+            ?: candidates.maxByOrNull {
+                it.width.toLong() * it.height.toLong()
+            })?.url?.let { com.aural.player.data.smallCoverUrl(it) }
         return ThumbnailVariants(small, large)
     }
 
@@ -2211,11 +2212,12 @@ object InnerTubeSearch {
         val large = candidates
             .maxByOrNull { it.second.toLong() * it.third.toLong() }?.first
             ?.let { com.aural.player.data.upscaleCoverUrl(it) }
-        val small = candidates
+        val small = (candidates
             .sortedBy { it.second.toLong() * it.third.toLong() }
-            .firstOrNull { maxOf(it.second, it.third) >= 240 }?.first
-            ?.let { com.aural.player.data.smallCoverUrl(it) }
-            ?: large
+            .firstOrNull { maxOf(it.second, it.third) >= 240 }
+            ?: candidates.maxByOrNull {
+                it.second.toLong() * it.third.toLong()
+            })?.first?.let { com.aural.player.data.smallCoverUrl(it) }
         return ThumbVariants(small, large)
     }
 
