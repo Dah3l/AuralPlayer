@@ -159,13 +159,21 @@ fun rememberCoverUri(
     // con la miniatura.
     val saverActive =
         com.aural.player.data.DataSaverGate.active(context)
+    // Paradigma de toda la app: listas siempre con la
+    // miniatura; la grande (512) solo en detalle y
+    // Now Playing (preferLarge).
     val selected = when {
         preferLarge && !largeUri.isNullOrBlank() ->
             if (saverActive) cappedCoverUrl(largeUri) else largeUri
-        saverActive -> uri
-        !entityKey.isNullOrBlank() && !largeUri.isNullOrBlank() &&
-            HighCoverRegistry.contains(context, entityKey) -> largeUri
-        else -> uri
+        // Miniatura siempre a ~240, venga de donde venga
+        // el registro (cachés y guardados viejos incluidos).
+        else -> uri?.let {
+            if (it.startsWith("http")) {
+                com.aural.player.data.smallCoverUrl(it)
+            } else {
+                it
+            }
+        }
     }
     LaunchedEffect(preferLarge, entityKey, largeUri) {
         if (preferLarge && !entityKey.isNullOrBlank() &&
