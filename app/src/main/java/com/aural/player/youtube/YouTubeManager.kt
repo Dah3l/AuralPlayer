@@ -2210,9 +2210,11 @@ object InnerTubeSearch {
         if (candidates.isEmpty()) return ThumbVariants(null, null)
         val large = candidates
             .maxByOrNull { it.second.toLong() * it.third.toLong() }?.first
+            ?.let { com.aural.player.data.upscaleCoverUrl(it) }
         val small = candidates
             .sortedBy { it.second.toLong() * it.third.toLong() }
             .firstOrNull { maxOf(it.second, it.third) >= 240 }?.first
+            ?.let { com.aural.player.data.smallCoverUrl(it) }
             ?: large
         return ThumbVariants(small, large)
     }
