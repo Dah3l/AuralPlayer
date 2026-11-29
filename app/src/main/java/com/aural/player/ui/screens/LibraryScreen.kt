@@ -172,6 +172,7 @@ fun LibraryScreen(
     onOpenArtist: (artistName: String) -> Unit,
     onOpenPlaylist: (playlistId: String) -> Unit,
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
+    onOpenMoodDetail: (List<Song>) -> Unit = {},
     onOpenRadioStation: (com.aural.player.data.RadioStation) -> Unit = {},
     onOpenPodcastShow: (com.aural.player.data.PodcastShow) -> Unit = {},
     onOpenPodcastContinue: () -> Unit = {},
@@ -967,6 +968,7 @@ fun LibraryScreen(
                             onlineSuggestions = musicSuggestions,
                             onlineSongsUi = musicSuggestionsSongsUi,
                             moodArtist = homeSeeds.firstOrNull(),
+                            onOpenMoodDetail = onOpenMoodDetail,
                             onPlayOnlineSongs = { songs ->
                                 viewModel.playOnlineSongs(songs, 0)
                             },
@@ -2036,6 +2038,7 @@ private fun HomeTab(
     moodArtist: String? = null,
     onPlayOnlineSongs: (List<Song>) -> Unit = {},
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
+    onOpenMoodDetail: (List<Song>) -> Unit = {},
     onOpenOnlineArtistName: (String) -> Unit = {},
     onlineCoversById: Map<Long, String?> = emptyMap(),
     radioStations: List<com.aural.player.data.RadioStation> = emptyList(),
@@ -2097,7 +2100,7 @@ private fun HomeTab(
                                 title = "Tu mood actual",
                                 subtitle = "${onlineSongsUi.size} canciones para ti",
                                 coverUri = moodCover,
-                                onClick = { onPlayOnlineSongs(onlineSongsUi) },
+                                onClick = { onOpenMoodDetail(onlineSongsUi) },
                                 onPlay = { onPlayOnlineSongs(onlineSongsUi) },
                                 modifier = Modifier.weight(1f)
                             )
