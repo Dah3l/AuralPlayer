@@ -206,17 +206,18 @@ internal fun SearchSourceSelector(
                     .clip(CircleShape)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primary
+                            .copy(alpha = 0.16f)
                         else Color.Transparent
                     )
                     .clickable { onChange(value) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    color = if (selected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
