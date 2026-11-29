@@ -1800,8 +1800,9 @@ private fun NowPlayingMenu(
             onDismissRequest = { showPlaylists = false },
             title = { Text("Agregar a playlist") },
             text = {
-                Column {
-                    playlists.forEach { pl ->
+                NowPlayingCard {
+                    playlists.forEachIndexed { index, pl ->
+                        if (index > 0) HorizontalDivider()
                         TextButton(
                             onClick = {
                                 viewModel.addToPlaylist(pl.id, song.id)
@@ -1814,7 +1815,8 @@ private fun NowPlayingMenu(
                     }
                     if (playlists.isEmpty()) {
                         Text("No tienes playlists. Créalas en la pestaña Playlists.",
-                            style = MaterialTheme.typography.bodySmall)
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(vertical = 12.dp))
                     }
                 }
             },
@@ -1831,7 +1833,7 @@ private fun NowPlayingMenu(
             onDismissRequest = { showTimer = false },
             title = { Text("Temporizador de suspensión") },
             text = {
-                Column {
+                NowPlayingCard {
                     listOf(15, 30, 60, 90).forEach { mins ->
                         TextButton(
                             onClick = {
@@ -1842,6 +1844,7 @@ private fun NowPlayingMenu(
                         ) {
                             Text("$mins minutos", modifier = Modifier.fillMaxWidth())
                         }
+                        HorizontalDivider()
                     }
                     TextButton(
                         onClick = {
@@ -1852,6 +1855,7 @@ private fun NowPlayingMenu(
                     ) {
                         Text("Al terminar la canción", modifier = Modifier.fillMaxWidth())
                     }
+                    HorizontalDivider()
                     TextButton(
                         onClick = {
                             viewModel.setStopMode(com.aural.player.playback.StopMode.QUEUE)
@@ -1862,6 +1866,7 @@ private fun NowPlayingMenu(
                         Text("Al terminar la lista", modifier = Modifier.fillMaxWidth())
                     }
                     if (sleepMinutes != null || stopMode != null) {
+                        HorizontalDivider()
                         TextButton(
                             onClick = {
                                 viewModel.cancelSleepTimer()
@@ -1889,19 +1894,21 @@ private fun NowPlayingMenu(
             onDismissRequest = { showSpeed = false },
             title = { Text("Velocidad de reproducción") },
             text = {
-                Column {
-                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                        TextButton(
-                            onClick = {
-                                viewModel.playback.setPlaybackSpeed(speed)
-                                showSpeed = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val label = if (speed == 1f) "1x (Normal)" else "${speed}x"
-                            Text(label, modifier = Modifier.fillMaxWidth())
+                NowPlayingCard {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                        .forEachIndexed { index, speed ->
+                            if (index > 0) HorizontalDivider()
+                            TextButton(
+                                onClick = {
+                                    viewModel.playback.setPlaybackSpeed(speed)
+                                    showSpeed = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val label = if (speed == 1f) "1x (Normal)" else "${speed}x"
+                                Text(label, modifier = Modifier.fillMaxWidth())
+                            }
                         }
-                    }
                 }
             },
             confirmButton = {},
@@ -2042,6 +2049,25 @@ private fun formatFileSize(bytes: Long): String {
 }
 
 @Composable
+/** Tarjeta de la casa (patrón de Ajustes) para los sub-menús del Now Playing. */
+@Composable
+private fun NowPlayingCard(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(16.dp)
+            )
+            .padding(horizontal = 16.dp)
+    ) {
+        content()
+    }
+}
+
 private fun ShareSheet(
     title: String,
     artist: String,
@@ -2088,73 +2114,81 @@ private fun ShareSheet(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            // Compartir el archivo de audio
-            ShareRow(
-                icon = Icons.Rounded.Audiotrack,
-                title = "Compartir archivo",
-                subtitle = "Envía el archivo de audio",
-                onClick = onShareFile
-            )
-            // Compartir el Aural link, solo o con la tarjeta
-            ShareRow(
-                icon = Icons.Rounded.Link,
-                title = "Compartir Aural link",
-                subtitle = "Un enlace que abre la canción en AuralPlayer",
-                onClick = { onShareLink(linkWithCard) }
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 52.dp, top = 2.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Con Aural Card",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (hasLrc) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = linkWithCard,
-                    onCheckedChange = { linkWithCard = it },
-                    enabled = hasLrc
+            // Cada acción de compartir en su propia tarjeta (la de
+            // interruptor lleva su fila dentro de la misma tarjeta).
+            NowPlayingCard {
+                ShareRow(
+                    icon = Icons.Rounded.Audiotrack,
+                    title = "Compartir archivo",
+                    subtitle = "Envía el archivo de audio",
+                    onClick = onShareFile
                 )
             }
-            // Compartir la Aural Card (tarjeta con la letra)
-            ShareRow(
-                icon = Icons.Rounded.Image,
-                title = "Compartir Aural Card",
-                subtitle = if (hasLrc) "Una imagen con la letra y la marca Aural"
-                else "Añade una letra para crear la tarjeta",
-                enabled = hasLrc,
-                onClick = onShareCard
-            )
-            // Compartir "Escuchando ahora" (tarjeta con portada y canción)
-            ShareRow(
-                icon = Icons.Rounded.MusicNote,
-                title = "Compartir escuchando ahora",
-                subtitle = "Una imagen con la portada y la canción que suena",
-                showDot = showNowPlayingDot,
-                onClick = { onShareNowPlaying(nowPlayingWithLink) }
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 52.dp, top = 2.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Con Aural link",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
+            Spacer(Modifier.height(12.dp))
+            NowPlayingCard {
+                ShareRow(
+                    icon = Icons.Rounded.Link,
+                    title = "Compartir Aural link",
+                    subtitle = "Un enlace que abre la canción en AuralPlayer",
+                    onClick = { onShareLink(linkWithCard) }
                 )
-                Switch(
-                    checked = nowPlayingWithLink,
-                    onCheckedChange = { nowPlayingWithLink = it }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Con Aural Card",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasLrc) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = linkWithCard,
+                        onCheckedChange = { linkWithCard = it },
+                        enabled = hasLrc
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            NowPlayingCard {
+                ShareRow(
+                    icon = Icons.Rounded.Image,
+                    title = "Compartir Aural Card",
+                    subtitle = if (hasLrc) "Una imagen con la letra y la marca Aural"
+                    else "Añade una letra para crear la tarjeta",
+                    enabled = hasLrc,
+                    onClick = onShareCard
                 )
+            }
+            Spacer(Modifier.height(12.dp))
+            NowPlayingCard {
+                ShareRow(
+                    icon = Icons.Rounded.MusicNote,
+                    title = "Compartir escuchando ahora",
+                    subtitle = "Una imagen con la portada y la canción que suena",
+                    showDot = showNowPlayingDot,
+                    onClick = { onShareNowPlaying(nowPlayingWithLink) }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Con Aural link",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = nowPlayingWithLink,
+                        onCheckedChange = { nowPlayingWithLink = it }
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
