@@ -75,14 +75,14 @@ fun NewsModal(
     onDismiss: () -> Unit
 ) {
     val items = listOf(
-        "Nueva pestaña Inicio" to "Para ti, Sesión DJ, tus artistas favoritos, lo último que escuchaste y tu semana en Aural, todo en un solo lugar.",
-        "Sesión DJ infinita" to "Música que no se acaba nunca: la cola se rellena sola, mezclada por ritmo.",
-        "Mezcla DJ" to "Las canciones se funden y siguen el mismo tempo, con cambio de bajos.",
-        "Crossfade" to "Las canciones se funden entre sí, también cuando saltas a mano.",
-        "Calidad de descarga" to "Elige entre ahorrar datos o mejor calidad al bajar de YouTube.",
-        "Nuevo diseño" to "Secciones más claras y definidas, con el MiniPlayer flotando sobre la lista.",
-        "Letras automáticas" to "La letra aparece sola cuando suena la canción.",
-        "Optimizaciones de rendimiento" to "Se hicieron optimizaciones en la app para mejorar su rendimiento, incluso en teléfonos más antiguos."
+        "Música en línea" to "Busca y escucha canciones, artistas y álbumes al momento, sin descargar nada. Todo gratis, como siempre.",
+        "Emisoras" to "Radios en vivo de Cuba y del mundo, con lo que está sonando ahora.",
+        "Podcasts" to "Sigue tus programas, recibe los episodios nuevos y retoma donde ibas.",
+        "Tu mood actual" to "El Inicio aprende de tu escucha: listas a tu medida, tus artistas favoritos y lo último que sonó, también en línea.",
+        "Descargas renovadas" to "Busca, descarga y sigue el progreso con su propio indicador. Tus descargas suenan como música tuya.",
+        "Ahorro de datos" to "Un interruptor para gastar menos datos al escuchar en línea, pensado para conexiones medidas.",
+        "Mezcla DJ" to "Con tu música guardada las canciones se mezclan por ritmo; en línea, fundido suave.",
+        "El sonido, sin ruido" to "Y todo lo de siempre: letras, ecualizador, temas y tu biblioteca, más rápido que nunca."
     )
     Dialog(onDismissRequest = onDismiss) {
         Surface(
