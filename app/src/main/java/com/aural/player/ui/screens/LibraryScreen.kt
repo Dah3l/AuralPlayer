@@ -71,6 +71,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -434,7 +435,9 @@ fun LibraryScreen(
     }
     var loadingCollection by remember { mutableStateOf(false) }
     // Selector de fuente de búsqueda: Locales por defecto, Online opcional.
-    var searchOnline by remember { mutableStateOf(false) }
+    // Saveable: al volver de un detalle se conserva la
+    // fuente (Online/Locales) que había antes de entrar.
+    var searchOnline by rememberSaveable { mutableStateOf(false) }
     // Si los resultados ya estaban registrados (volver de un
     // detalle), la lista sale al instante sin esqueletos.
     var onlineSongsUi by remember {
