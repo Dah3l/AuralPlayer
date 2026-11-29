@@ -861,7 +861,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _library.collect { lib ->
                 // Desde las visibles: lo oculto no entra en la del día.
-                val hidden = hiddenFolders.value
+                // Se lee de settings y no de hiddenFolders: este
+                // collector corre en el init, antes de que esa
+                // propiedad se inicialice (crash al abrir la app).
+                val hidden = settings.hiddenFolders.first()
                 val songs = if (hidden.isEmpty()) lib.songs
                 else lib.songs.filter { it.folderPath !in hidden }
                 if (songs.isEmpty()) return@collect
