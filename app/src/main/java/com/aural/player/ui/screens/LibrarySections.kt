@@ -382,7 +382,7 @@ internal fun OnlineSkeletonGrid(minSize: androidx.compose.ui.unit.Dp) {
 
 /** Gradiente que se desplaza en bucle sobre los esqueletos. */
 @Composable
-private fun shimmerBrush(): Brush {
+internal fun shimmerBrush(): Brush {
     val transition = rememberInfiniteTransition(label = "skeletonShimmer")
     val progress by transition.animateFloat(
         initialValue = 0f,
