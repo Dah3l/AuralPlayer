@@ -111,25 +111,6 @@ fun DownloadsScreen(
     LaunchedEffect(requestedTab) {
         if (requestedTab in 0..2) downloadsTab = requestedTab
     }
-    // Snap al parar el scroll aunque no haya fling: la
-    // cabecera nunca queda a medias.
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (!listState.isScrollInProgress && !searchFocused &&
-            headerHeightPx > 0 &&
-            headerOffsetPx > 0f && headerOffsetPx < headerHeightPx
-        ) {
-            val target = if (headerOffsetPx > headerHeightPx / 2f) {
-                headerHeightPx.toFloat()
-            } else {
-                0f
-            }
-            animate(
-                initialValue = headerOffsetPx,
-                targetValue = target,
-                animationSpec = tween(250)
-            ) { value, _ -> headerOffsetPx = value }
-        }
-    }
     // Distingue «nunca buscó» de «buscó y no hubo» en esta sesión.
     var hasSearched by remember { mutableStateOf(false) }
     // Cabecera que se esconde con el scroll (estilo navegador):
@@ -201,6 +182,25 @@ fun DownloadsScreen(
                 }
                 return Velocity.Zero
             }
+        }
+    }
+    // Snap al parar el scroll aunque no haya fling: la
+    // cabecera nunca queda a medias.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress && !searchFocused &&
+            headerHeightPx > 0 &&
+            headerOffsetPx > 0f && headerOffsetPx < headerHeightPx
+        ) {
+            val target = if (headerOffsetPx > headerHeightPx / 2f) {
+                headerHeightPx.toFloat()
+            } else {
+                0f
+            }
+            animate(
+                initialValue = headerOffsetPx,
+                targetValue = target,
+                animationSpec = tween(250)
+            ) { value, _ -> headerOffsetPx = value }
         }
     }
     val completedDownloads = remember(
