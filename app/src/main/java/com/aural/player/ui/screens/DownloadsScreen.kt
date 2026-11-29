@@ -36,7 +36,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +110,25 @@ fun DownloadsScreen(
     var downloadsTab by remember { mutableStateOf(0) }
     LaunchedEffect(requestedTab) {
         if (requestedTab in 0..2) downloadsTab = requestedTab
+    }
+    // Snap al parar el scroll aunque no haya fling: la
+    // cabecera nunca queda a medias.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress && !searchFocused &&
+            headerHeightPx > 0 &&
+            headerOffsetPx > 0f && headerOffsetPx < headerHeightPx
+        ) {
+            val target = if (headerOffsetPx > headerHeightPx / 2f) {
+                headerHeightPx.toFloat()
+            } else {
+                0f
+            }
+            animate(
+                initialValue = headerOffsetPx,
+                targetValue = target,
+                animationSpec = tween(250)
+            ) { value, _ -> headerOffsetPx = value }
+        }
     }
     // Distingue «nunca buscó» de «buscó y no hubo» en esta sesión.
     var hasSearched by remember { mutableStateOf(false) }
@@ -222,32 +243,32 @@ fun DownloadsScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        // Bloque superior que se esconde con el scroll: su altura
-        // visible es la total menos el desplazamiento.
-        val density = LocalDensity.current
-        Box(
+        // Bloque superior que se esconde con el scroll: se
+        // mide SIN límite de altura (su altura real nunca
+        // depende del recorte; medirlo recortado encogía la
+        // altura registrada y dejaba espacio muerto) y se
+        // coloca desplazado, ocupando solo lo visible.
+        Column(
             Modifier
                 .fillMaxWidth()
-                .then(
-                    if (headerHeightPx > 0) {
-                        Modifier.height(
-                            with(density) {
-                                (headerHeightPx - headerOffsetPx)
-                                    .coerceAtLeast(0f).toDp()
-                            }
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
                 .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(
+                        constraints.copy(maxHeight = Constraints.Infinity)
+                    )
+                    if (placeable.height != headerHeightPx) {
+                        headerHeightPx = placeable.height
+                    }
+                    val offsetPx = headerOffsetPx.roundToInt()
+                        .coerceIn(0, placeable.height)
+                    layout(
+                        placeable.width,
+                        (placeable.height - offsetPx).coerceAtLeast(0)
+                    ) {
+                        placeable.placeRelative(0, -offsetPx)
+                    }
+                }
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .offset { IntOffset(0, -headerOffsetPx.roundToInt()) }
-                    .onSizeChanged { headerHeightPx = it.height }
-            ) {
         Spacer(Modifier.height(8.dp))
 
         // Header premium
@@ -391,13 +412,17 @@ fun DownloadsScreen(
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Text(label, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        label,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
 
         Spacer(Modifier.height(8.dp))
-            }
         }
 
         // Error
