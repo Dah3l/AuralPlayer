@@ -1531,9 +1531,37 @@ class YouTubeManager(private val context: Context) {
             if (conn.responseCode != 200) return null
             val bytes = conn.inputStream.use { it.readBytes() }
             if (bytes.isEmpty()) return null
-            val mime = conn.contentType?.substringBefore(";")?.trim()
-                ?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
-            bytes to mime
+            // Calidad responsable: máximo 640 px por lado y
+            // JPEG 85 — la portada vive dentro del archivo,
+            // no como original pesado.
+            val bitmap = android.graphics.BitmapFactory
+                .decodeByteArray(bytes, 0, bytes.size)
+            if (bitmap != null) {
+                val maxSide = 640
+                val scale = minOf(
+                    1f,
+                    maxSide.toFloat() / maxOf(bitmap.width, bitmap.height)
+                )
+                val scaled = if (scale < 1f) {
+                    android.graphics.Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else {
+                    bitmap
+                }
+                val out = java.io.ByteArrayOutputStream()
+                scaled.compress(
+                    android.graphics.Bitmap.CompressFormat.JPEG, 85, out
+                )
+                out.toByteArray() to "image/jpeg"
+            } else {
+                val mime = conn.contentType?.substringBefore(";")?.trim()
+                    ?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                bytes to mime
+            }
         } catch (e: Exception) {
             android.util.Log.w("YouTubeManager", "No se pudo bajar la miniatura: ${e.message}")
             null
