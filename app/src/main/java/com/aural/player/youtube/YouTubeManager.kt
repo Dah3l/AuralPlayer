@@ -2333,6 +2333,61 @@ object YouTubeStreamResolver {
             .followSslRedirects(true)
             .build()
 
+    /** Cliente de los rangos de streaming: timeouts cortos
+     *  (conexión ~4 s, lectura ~5 s entre bytes) para que un
+     *  rango muerto aflore enseguida y lo coman la gemela y
+     *  la reanudación, en vez de condenar los hilos a los
+     *  15/30 s del compartido. Comparte pool y dispatcher
+     *  con el compartido (HTTP/1.1, pool amplio); el
+     *  resolver y las descargas se quedan en 15/30. */
+    val streamingHttpClient: okhttp3.OkHttpClient =
+        sharedHttpClient.newBuilder()
+            .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+
+    /** Identidad HTTP del cliente que acuñó la URL (parámetro
+     *  `c=` de googlevideo): pedir una URL del cliente
+     *  ANDROID con disfraz de navegador es causa clásica de
+     *  goteo, rangos zombi y 403. La versión sale del `cver=`
+     *  de la propia URL, con el formato de User-Agent de los
+     *  client infos del extractor. Sin `c=` reconocible, las
+     *  cabeceras de navegador de siempre. */
+    private fun headersForStreamUrl(url: String): Map<String, String> {
+        val client = queryParam(url, "c")?.uppercase()
+        val version = queryParam(url, "cver")
+        return when {
+            client == "ANDROID" && !version.isNullOrBlank() -> mapOf(
+                "User-Agent" to
+                    "com.google.android.youtube/$version (Linux; U; Android 12; US) gzip"
+            )
+            client == "IOS" && !version.isNullOrBlank() -> mapOf(
+                "User-Agent" to
+                    "com.google.ios.youtube/$version (iPhone14,5; U; CPU iOS 15_6 like Mac OS X;)"
+            )
+            else -> BROWSER_HEADERS
+        }
+    }
+
+    private fun queryParam(url: String, name: String): String? {
+        val query = url.substringAfter('?', "")
+        if (query.isEmpty()) return null
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            if (pair.substring(0, eq) == name) {
+                return try {
+                    java.net.URLDecoder.decode(
+                        pair.substring(eq + 1), "UTF-8"
+                    )
+                } catch (_: Exception) {
+                    pair.substring(eq + 1)
+                }
+            }
+        }
+        return null
+    }
+
     private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedUrl>()
 
     // Caché de resolución persistente: sobrevive al proceso
@@ -2407,7 +2462,8 @@ object YouTubeStreamResolver {
                 val saverForced = obj.optBoolean("saverForced", false)
                 cache[key] = CachedUrl(
                     url, expiresAtMs, diskKey, bitrate,
-                    saverForced = saverForced
+                    saverForced = saverForced,
+                    requestHeaders = headersForStreamUrl(url)
                 )
                 val videoId = key.removePrefix("yt:")
                     .substringBeforeLast(":")
@@ -2728,7 +2784,8 @@ object YouTubeStreamResolver {
                 val url = audioStream.content ?: continue
                 if (url == effectiveExclude) continue
                 considered++
-                if (considered > 1 && !probeCandidate(url, BROWSER_HEADERS)) continue
+                val streamHeaders = headersForStreamUrl(url)
+                if (considered > 1 && !probeCandidate(url, streamHeaders)) continue
                 // La clave es la del modo REAL del stream elegido:
                 // un refresco sameFormat puede entregar 128 con
                 // effectiveQuality en ahorro, y guardarlo bajo
@@ -2749,14 +2806,15 @@ object YouTubeStreamResolver {
                     url,
                     minOf(expiryMs(url, now), now + 4 * 3_600_000L),
                     diskKey, audioStream.averageBitrate,
-                    saverForced = saverForced
+                    saverForced = saverForced,
+                    requestHeaders = streamHeaders
                 )
                 persistDiskCacheAsync()
                 streamBitrates[videoId] = audioStream.averageBitrate
                 lastStreamBitrateKbps = audioStream.averageBitrate
                 streamSaverForced[videoId] = saverForced
                 lastFailedUrls.remove(videoId)
-                return ResolvedStream(url, diskKey, false)
+                return ResolvedStream(url, diskKey, false, streamHeaders)
             }
             android.util.Log.e(
                 "YouTubeStreamResolver",
