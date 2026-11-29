@@ -667,11 +667,20 @@ fun NowPlayingScreen(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Fondo definido y casi sólido para las pills:
+                    // el contraste deja de depender del mesh de
+                    // la portada. El texto semántico se profundiza
+                    // sobre fondo claro y se mantiene brillante
+                    // sobre fondo oscuro.
+                    val pillBackground = MaterialTheme.colorScheme
+                        .surfaceContainerHigh.copy(alpha = 0.92f)
+                    val pillDarkBackground = android.graphics.Color
+                        .luminance(pillBackground.toArgb()) < 0.5f
                     if (isOnlineStream) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                .background(pillBackground)
                                 .border(
                                     1.dp,
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
@@ -701,13 +710,20 @@ fun NowPlayingScreen(
                         } else {
                             Color(0xFF4CAF50)
                         }
+                        val pillTextColor = if (pillDarkBackground) {
+                            pillColor
+                        } else if (state.streamSaverForced) {
+                            Color(0xFFE65100)
+                        } else {
+                            Color(0xFF2E7D32)
+                        }
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(pillColor.copy(alpha = 0.14f))
+                                .background(pillBackground)
                                 .border(
                                     1.dp,
-                                    pillColor.copy(alpha = 0.35f),
+                                    pillColor.copy(alpha = 0.5f),
                                     RoundedCornerShape(12.dp)
                                 )
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -715,7 +731,7 @@ fun NowPlayingScreen(
                             Text(
                                 "$streamKbps kbps",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = pillColor
+                                color = pillTextColor
                             )
                         }
                     }
@@ -729,16 +745,24 @@ fun NowPlayingScreen(
                             ConnectionLevel.MUY_LENTA ->
                                 "Muy lenta" to MaterialTheme.colorScheme.error
                             ConnectionLevel.LENTA ->
-                                "Lenta" to Color(0xFFF59E0B)
+                                "Lenta" to if (pillDarkBackground) {
+                                    Color(0xFFF59E0B)
+                                } else {
+                                    Color(0xFFB45309)
+                                }
                             ConnectionLevel.REGULAR ->
-                                "Regular" to Color(0xFFA3E635)
+                                "Regular" to if (pillDarkBackground) {
+                                    Color(0xFFA3E635)
+                                } else {
+                                    Color(0xFF4D7C0F)
+                                }
                             ConnectionLevel.BUENA ->
                                 "Buena" to MaterialTheme.colorScheme.primary
                         }
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                .background(pillBackground)
                                 .border(
                                     1.dp,
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
