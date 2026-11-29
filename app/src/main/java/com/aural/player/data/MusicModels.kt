@@ -83,7 +83,7 @@ data class OnlineSongRecord(
         albumId = 0L,
         durationMs = durationMs,
         uri = onlineUri(videoId),
-        albumArtUri = thumbnailUrl,
+        albumArtUri = thumbnailUrl?.let { smallCoverUrl(it) },
         // Registro sin grande real: se deriva al vuelo
         // ampliando el sufijo de tamaño de la pequeña, para
         // que detalle/Now Playing no enseñen la chica eternamente.
