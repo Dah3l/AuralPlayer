@@ -2045,8 +2045,9 @@ private class ColdStartLoadControl(
         // suena conserva su colchón intacto.
         if (preloadCapActive()) {
             val playing = gateState().playingWindowIndex
-            if (playing >= 0 &&
-                parameters.mediaPeriodId.windowIndex > playing &&
+            val loadingPeriod = parameters.timeline
+                .getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
+            if (playing >= 0 && loadingPeriod > playing &&
                 parameters.bufferedDurationUs >= 30_000_000L
             ) {
                 return false
