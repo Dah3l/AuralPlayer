@@ -2050,7 +2050,6 @@ private fun formatFileSize(bytes: Long): String {
 
 @Composable
 /** Tarjeta de la casa (patrón de Ajustes) para los sub-menús del Now Playing. */
-@Composable
 private fun NowPlayingCard(content: @Composable () -> Unit) {
     Column(
         Modifier
@@ -2068,6 +2067,7 @@ private fun NowPlayingCard(content: @Composable () -> Unit) {
     }
 }
 
+@Composable
 private fun ShareSheet(
     title: String,
     artist: String,
