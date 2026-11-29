@@ -2150,6 +2150,7 @@ private class ChunkedRangeDataSource(
             C.LENGTH_UNSET.toLong()
         }
         chunkBytesRead = 0L
+        sequentialResumes = 0
         refreshAttempts = 0
         // Ventana caliente: si el medidor ya sabe que la red
         // es lenta, la fase fría arranca con 5 rangos en vez
@@ -2365,14 +2366,18 @@ private class ChunkedRangeDataSource(
 
     /** Vigilancia del rango secuencial vigente: si no entrega
      *  su primer byte en ~1,5 s (primer rango) o ~2 s, o pasa
-     *  ~10 s sin progreso, se cierra y read() reabre en la
-     *  misma posición con una conexión nueva. */
+     *  ~3 s sin progreso en cualquier punto, se cierra y
+     *  read() reabre en la misma posición con una conexión
+     *  nueva. El gatillo de ~3 s se reaplica a cada
+     *  reanudación: ninguna cadena suma esperas de 10 s. */
     @Volatile
     private var sequentialZombieClosed = false
     @Volatile
     private var sequentialProgressNs: Long = 0L
     private var sequentialWatch:
         java.util.concurrent.ScheduledFuture<*>? = null
+    /** Reanudaciones secuenciales del rango vigente (máx. 2). */
+    private var sequentialResumes = 0
 
     private fun armSequentialWatchdog(firstRange: Boolean) {
         sequentialWatch?.cancel(false)
@@ -2388,7 +2393,7 @@ private class ChunkedRangeDataSource(
                 val noFirstByte = chunkBytesRead == 0L &&
                     now - openedNs > triggerNs
                 val noProgress =
-                    now - sequentialProgressNs > 10_000_000_000L
+                    now - sequentialProgressNs > 3_000_000_000L
                 if (noFirstByte || noProgress) {
                     sequentialZombieClosed = true
                     try {
@@ -2526,6 +2531,8 @@ private class ChunkedRangeDataSource(
         }
         val firstByteClaimed =
             java.util.concurrent.atomic.AtomicBoolean(false)
+        val primarySource =
+            java.util.concurrent.atomic.AtomicReference<DataSource?>(null)
         val twinSource =
             java.util.concurrent.atomic.AtomicReference<DataSource?>(null)
         val twinResult =
@@ -2543,15 +2550,21 @@ private class ChunkedRangeDataSource(
                 listeners.forEach { dataSource.addTransferListener(it) }
                 activeFetchSources.add(dataSource)
                 if (isTwin) twinSource.set(dataSource)
-                // Watchdog: ~10 s sin bytes cierra la fuente; el
-                // read() bloqueado lanza IOException. Queda como
-                // respaldo final: la gemela actúa mucho antes.
+                else primarySource.set(dataSource)
+                // Silencio mortal: en el rango frontera, ~3 s
+                // sin bytes en cualquier punto (también tras el
+                // primer byte) cierra la fuente y la reanudación
+                // sigue desde el byte ya recibido; el gatillo
+                // se reaplica a cada reanudación. En rangos de
+                // fondo queda el watchdog de ~10 s como respaldo.
+                val silenceLimitNs =
+                    if (frontier) 3_000_000_000L else 10_000_000_000L
                 val lastByteNs =
                     java.util.concurrent.atomic.AtomicLong(System.nanoTime())
                 val watch = watchdog?.scheduleAtFixedRate(
                     {
                         if (System.nanoTime() - lastByteNs.get() >
-                            10_000_000_000L
+                            silenceLimitNs
                         ) {
                             try {
                                 dataSource.close()
@@ -2559,7 +2572,7 @@ private class ChunkedRangeDataSource(
                             }
                         }
                     },
-                    1L, 1L, java.util.concurrent.TimeUnit.SECONDS
+                    250L, 250L, java.util.concurrent.TimeUnit.MILLISECONDS
                 )
                 try {
                     // Reapertura con reanudación: tras una muerte
@@ -2582,13 +2595,14 @@ private class ChunkedRangeDataSource(
                                 if (!firstByteClaimed.compareAndSet(false, true)) {
                                     throw TwinLostException()
                                 }
-                                // Gané: la otra se cancela en este
-                                // instante, no sigue bajando.
-                                if (!isTwin) {
-                                    try {
-                                        twinSource.get()?.close()
-                                    } catch (_: Exception) {
-                                    }
+                                // Gané el primer byte: la otra se
+                                // cancela en este instante, no sigue
+                                // bajando (optimización; el resultado
+                                // lo decide quién complete el rango).
+                                try {
+                                    (if (isTwin) primarySource.get()
+                                    else twinSource.get())?.close()
+                                } catch (_: Exception) {
                                 }
                             }
                             output.write(buffer, 0, read)
@@ -2652,30 +2666,92 @@ private class ChunkedRangeDataSource(
         } else {
             null
         }
-        try {
-            val fetch = try {
-                attemptFetch(isTwin = false)
+        // Carrera de verdad: el resultado sale de la primera
+        // petición que COMPLETE el rango (bytes de una sola
+        // petición, sin mezclar parciales); en ese instante la
+        // perdedora se cancela. El retorno nunca espera al
+        // fracaso de la original.
+        val primaryResult =
+            java.util.concurrent.CompletableFuture<ChunkFetch>()
+        Thread({
+            try {
+                primaryResult.complete(attemptFetch(isTwin = false))
             } catch (e: Exception) {
-                if (twinLaunched.get()) {
-                    // La gemela manda: se espera su resultado.
-                    try {
-                        twinResult.get()
-                    } catch (twinError: Exception) {
-                        throw e
-                    }
-                } else {
-                    throw e
+                primaryResult.completeExceptionally(e)
+            }
+        }, "aural-range-primary").apply { isDaemon = true }.start()
+
+        fun successOf(
+            future: java.util.concurrent.CompletableFuture<ChunkFetch>
+        ): ChunkFetch? =
+            if (!future.isDone || future.isCompletedExceptionally ||
+                future.isCancelled
+            ) {
+                null
+            } else {
+                try {
+                    future.get()
+                } catch (_: Exception) {
+                    null
                 }
             }
-            onRangeFetched(fetch, gen, specGen)
-            return fetch
+
+        fun failureOf(
+            future: java.util.concurrent.CompletableFuture<ChunkFetch>
+        ): Throwable? =
+            if (!future.isCompletedExceptionally) {
+                null
+            } else {
+                try {
+                    future.get()
+                    null
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    e.cause ?: e
+                } catch (e: Exception) {
+                    e
+                }
+            }
+
+        fun closeSource(source: DataSource?) {
+            try {
+                source?.close()
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            while (true) {
+                successOf(primaryResult)?.let { fetch ->
+                    closeSource(twinSource.get())
+                    onRangeFetched(fetch, gen, specGen)
+                    return fetch
+                }
+                if (twinLaunched.get()) {
+                    successOf(twinResult)?.let { fetch ->
+                        closeSource(primarySource.get())
+                        onRangeFetched(fetch, gen, specGen)
+                        return fetch
+                    }
+                }
+                val primaryFailure = failureOf(primaryResult)
+                if (primaryFailure != null) {
+                    if (!twinLaunched.get()) throw primaryFailure
+                    if (failureOf(twinResult) != null) {
+                        throw primaryFailure
+                    }
+                }
+                Thread.sleep(50L)
+            }
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            closeSource(primarySource.get())
+            closeSource(twinSource.get())
+            throw IOException("Rango de streaming cancelado")
         } finally {
             twinWatch?.cancel(false)
+            if (!primaryResult.isDone) closeSource(primarySource.get())
             if (twinLaunched.get() && !twinResult.isDone) {
-                try {
-                    twinSource.get()?.close()
-                } catch (_: Exception) {
-                }
+                closeSource(twinSource.get())
             }
         }
     }
@@ -2811,6 +2887,7 @@ private class ChunkedRangeDataSource(
                 servingBuffer = fetch.bytes
                 servingOffset = 0
                 chunkBytesRead = 0L
+                sequentialResumes = 0
                 chunkSize = fetch.bytes.size.toLong()
                 // Rango nuevo: el presupuesto de refresco
                 // vuelve a 2 para este rango.
@@ -2843,6 +2920,7 @@ private class ChunkedRangeDataSource(
             endPosition = position + remaining
         }
         chunkBytesRead = 0L
+        sequentialResumes = 0
         chunkSize = chunkSizeFor(remaining)
         // Rango nuevo abierto: el presupuesto de refresco
         // vuelve a 2 para este rango.
@@ -2877,6 +2955,7 @@ private class ChunkedRangeDataSource(
             endPosition = position + remaining
         }
         chunkBytesRead = 0L
+        sequentialResumes = 0
         chunkSize = chunkSizeFor(remaining)
         armSequentialWatchdog(firstRange = false)
         resetNextFetchPosition()
@@ -2958,10 +3037,14 @@ private class ChunkedRangeDataSource(
             // en la posición exacta con conexión nueva.
             if (sequentialZombieClosed) {
                 sequentialZombieClosed = false
-                if (reopenSequentialAtPosition()) {
-                    return read(buffer, offset, length)
+                if (sequentialResumes < 2) {
+                    sequentialResumes++
+                    if (reopenSequentialAtPosition()) {
+                        return read(buffer, offset, length)
+                    }
+                    return C.RESULT_END_OF_INPUT
                 }
-                return C.RESULT_END_OF_INPUT
+                throw e
             }
             // Corte a mitad de rango: URL fresca y seguir en la
             // misma posición; si no se puede, error (nunca fin
