@@ -358,18 +358,18 @@ private val RosaColorScheme = lightColorScheme(
     onBackground = Color(0xFF3A2A30),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF3A2A30),
-    surfaceVariant = Color(0xFFCEC6C8),
+    surfaceVariant = Color(0xFFE0BFCB),
     onSurfaceVariant = Color(0xFF8A5A6B),
     outline = Color(0xFFF5C6D6),
     outlineVariant = Color(0xFFE6C1CC),
     error = Color(0xFFFF3B30),
-    surfaceDim = Color(0xFFE6DCDE),
+    surfaceDim = Color(0xFFEAD9DE),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF5EFF0),
-    surfaceContainer = Color(0xFFF0E6E8),
-    surfaceContainerHigh = Color(0xFFDFD6D8),
-    surfaceContainerHighest = Color(0xFFCEC6C8)
+    surfaceContainerLow = Color(0xFFF7EEF1),
+    surfaceContainer = Color(0xFFF3E4E9),
+    surfaceContainerHigh = Color(0xFFECD3DC),
+    surfaceContainerHighest = Color(0xFFE3BCC9)
 )
 
 // ---- Tema Medianoche: oscuro + grises y violeta ----
@@ -404,18 +404,18 @@ private val NightlySakuraColorScheme = darkColorScheme(
     onBackground = Color(0xFFF5EEF2),
     surface = Color(0xFF262327),
     onSurface = Color(0xFFF5EEF2),
-    surfaceVariant = Color(0xFF322C33),
+    surfaceVariant = Color(0xFF3D2832),
     onSurfaceVariant = Color(0xFFAEA0AA),
     outline = Color(0xFF433C46),
     outlineVariant = Color(0xFF36303A),
     error = Color(0xFFFF5555),
-    surfaceDim = Color(0xFF1E1C1F),
+    surfaceDim = Color(0xFF29181F),
     surfaceBright = Color(0xFF433C46),
     surfaceContainerLowest = Color(0xFF19171A),
-    surfaceContainerLow = Color(0xFF221F23),
-    surfaceContainer = Color(0xFF262327),
-    surfaceContainerHigh = Color(0xFF2C262D),
-    surfaceContainerHighest = Color(0xFF322C33)
+    surfaceContainerLow = Color(0xFF2C1B23),
+    surfaceContainer = Color(0xFF311E27),
+    surfaceContainerHigh = Color(0xFF37222C),
+    surfaceContainerHighest = Color(0xFF3D2832)
 )
 
 // ---- Tema Royal Blue: claro, crema y azul royal (dúo de diseño) ----
@@ -427,18 +427,18 @@ private val RoyalBlueColorScheme = lightColorScheme(
     onBackground = Color(0xFF1C2430),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF1C2430),
-    surfaceVariant = Color(0xFFC8C4C2),
+    surfaceVariant = Color(0xFFBCC6D4),
     onSurfaceVariant = Color(0xFF5C6672),
     outline = Color(0xFFDCD2C8),
     outlineVariant = Color(0xFFD0C9C2),
     error = Color(0xFFDC2626),
-    surfaceDim = Color(0xFFDFDBD8),
+    surfaceDim = Color(0xFFD3DDEB),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF1EDEC),
-    surfaceContainer = Color(0xFFE9E4E2),
-    surfaceContainerHigh = Color(0xFFD9D4D2),
-    surfaceContainerHighest = Color(0xFFC8C4C2)
+    surfaceContainerLow = Color(0xFFE5EEFE),
+    surfaceContainer = Color(0xFFDDE6F4),
+    surfaceContainerHigh = Color(0xFFCDD6E5),
+    surfaceContainerHighest = Color(0xFFBCC6D4)
 )
 
 // ---- Tema Wine Red: claro, arena y rojo vino ----
@@ -473,18 +473,18 @@ private val OrangeColorScheme = lightColorScheme(
     onBackground = Color(0xFF2B2118),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF2B2118),
-    surfaceVariant = Color(0xFFCDCDC3),
+    surfaceVariant = Color(0xFFE0C8B6),
     onSurfaceVariant = Color(0xFF6B5D4F),
     outline = Color(0xFFE4DFC4),
     outlineVariant = Color(0xFFD5D3BD),
     error = Color(0xFFDC2626),
-    surfaceDim = Color(0xFFE4E4D9),
+    surfaceDim = Color(0xFFF7DFCC),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF4F4ED),
-    surfaceContainer = Color(0xFFEEEEE3),
-    surfaceContainerHigh = Color(0xFFDDDDD3),
-    surfaceContainerHighest = Color(0xFFCDCDC3)
+    surfaceContainerLow = Color(0xFFFFEFDF),
+    surfaceContainer = Color(0xFFFFE9D6),
+    surfaceContainerHigh = Color(0xFFF0D8C5),
+    surfaceContainerHighest = Color(0xFFE0C8B6)
 )
 
 // ---- Tema Plum: claro, leche rosada y ciruela profundo ----
@@ -496,18 +496,18 @@ private val PlumColorScheme = lightColorScheme(
     onBackground = Color(0xFF2A1426),
     surface = Color(0xFFFFFAF5),
     onSurface = Color(0xFF2A1426),
-    surfaceVariant = Color(0xFFCEC4BA),
+    surfaceVariant = Color(0xFFD1C3BD),
     onSurfaceVariant = Color(0xFF71596A),
     outline = Color(0xFFEBD3BE),
     outlineVariant = Color(0xFFDACBB9),
     error = Color(0xFFDC2626),
-    surfaceDim = Color(0xFFE6DBCF),
+    surfaceDim = Color(0xFFEADAD3),
     surfaceBright = Color(0xFFFFFAF5),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF5EDE6),
-    surfaceContainer = Color(0xFFF0E4D8),
-    surfaceContainerHigh = Color(0xFFDFD4C9),
-    surfaceContainerHighest = Color(0xFFCEC4BA)
+    surfaceContainerLow = Color(0xFFF9EBE9),
+    surfaceContainer = Color(0xFFF4E3DB),
+    surfaceContainerHigh = Color(0xFFE3D2CD),
+    surfaceContainerHighest = Color(0xFFD1C3BD)
 )
 
 // ---- Tema Midnight Indigo: claro, vainilla e índigo noche ----
@@ -519,18 +519,18 @@ private val MidnightIndigoColorScheme = lightColorScheme(
     onBackground = Color(0xFF1E2033),
     surface = Color(0xFFF8F6EC),
     onSurface = Color(0xFF1E2033),
-    surfaceVariant = Color(0xFFC1BEB0),
+    surfaceVariant = Color(0xFFBBBCBA),
     onSurfaceVariant = Color(0xFF5A5C6B),
     outline = Color(0xFFD3CFB6),
     outlineVariant = Color(0xFFCAC6B2),
     error = Color(0xFFDC2626),
-    surfaceDim = Color(0xFFD6D4C4),
+    surfaceDim = Color(0xFFD0D2CE),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFF8F6EC),
-    surfaceContainerLow = Color(0xFFE8E6D8),
-    surfaceContainer = Color(0xFFE0DDCD),
-    surfaceContainerHigh = Color(0xFFD0CEBF),
-    surfaceContainerHighest = Color(0xFFC1BEB0)
+    surfaceContainerLow = Color(0xFFE2E4E2),
+    surfaceContainer = Color(0xFFDADBD7),
+    surfaceContainerHigh = Color(0xFFCACCC9),
+    surfaceContainerHighest = Color(0xFFBBBCBA)
 )
 
 // ---- Tema Cherry: claro, alabastro y cereza ----
@@ -542,18 +542,18 @@ private val CherryColorScheme = lightColorScheme(
     onBackground = Color(0xFF2E1220),
     surface = Color(0xFFFDFDF8),
     onSurface = Color(0xFF2E1220),
-    surfaceVariant = Color(0xFFC4C4BB),
+    surfaceVariant = Color(0xFFD6BDC2),
     onSurfaceVariant = Color(0xFF6E5560),
     outline = Color(0xFFDBD8BE),
     outlineVariant = Color(0xFFCFCDB8),
     error = Color(0xFFDC2626),
-    surfaceDim = Color(0xFFDBDBD0),
+    surfaceDim = Color(0xFFEED4D7),
     surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEDEDE6),
-    surfaceContainer = Color(0xFFE4E4D9),
-    surfaceContainerHigh = Color(0xFFD4D4CA),
-    surfaceContainerHighest = Color(0xFFC4C4BB)
+    surfaceContainerLow = Color(0xFFFFE6ED),
+    surfaceContainer = Color(0xFFF6DEE0),
+    surfaceContainerHigh = Color(0xFFE7CDD1),
+    surfaceContainerHighest = Color(0xFFD6BDC2)
 )
 
 // ---- Tema Forest: claro, hoja y verde bosque ----
