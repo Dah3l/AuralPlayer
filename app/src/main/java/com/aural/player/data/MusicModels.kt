@@ -328,8 +328,10 @@ fun upscaleCoverUrl(url: String): String {
     if (result.contains("googleusercontent.com") ||
         result.contains("ggpht.com")
     ) {
-        result = Regex("=w\\d+-h\\d+").replace(result, "=w1080-h1080")
-        result = Regex("=s\\d+").replace(result, "=s1080")
+        // Calidad responsable: 720 basta para detalle y
+        // Now Playing sin bajar el original pesado.
+        result = Regex("=w\\d+-h\\d+").replace(result, "=w720-h720")
+        result = Regex("=s\\d+").replace(result, "=s720")
     }
     if (result.contains("i.ytimg.com")) {
         val lower = result.lowercase()
