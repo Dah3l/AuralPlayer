@@ -84,7 +84,12 @@ data class OnlineSongRecord(
         durationMs = durationMs,
         uri = onlineUri(videoId),
         albumArtUri = thumbnailUrl,
-        albumArtLargeUri = thumbnailLargeUrl ?: thumbnailUrl,
+        // Registro sin grande real: se deriva al vuelo
+        // ampliando el sufijo de tamaño de la pequeña, para
+        // que detalle/Now Playing no enseñen la chica eternamente.
+        albumArtLargeUri = thumbnailLargeUrl
+            ?.takeIf { it != thumbnailUrl }
+            ?: thumbnailUrl?.let { upscaleCoverUrl(it) },
         onlineVideoId = videoId
     )
 
@@ -311,3 +316,34 @@ data class PodcastContinueItem(
     val episode: PodcastEpisode,
     val progress: PodcastProgress
 )
+
+/**
+ * Amplía la URL de portada de Google/ytimg reescribiendo su
+ * sufijo de tamaño hacia arriba: esos CDN sirven la versión
+ * mayor que tenga la fuente (si es menor, su máximo; pedir
+ * más no da 404). La pequeña de listas no pasa por aquí.
+ */
+fun upscaleCoverUrl(url: String): String {
+    var result = url
+    if (result.contains("googleusercontent.com") ||
+        result.contains("ggpht.com")
+    ) {
+        result = Regex("=w\\d+-h\\d+").replace(result, "=w1080-h1080")
+        result = Regex("=s\\d+").replace(result, "=s1080")
+    }
+    if (result.contains("i.ytimg.com")) {
+        val lower = result.lowercase()
+        val hasBig = listOf(
+            "hqdefault", "sddefault", "maxresdefault"
+        ).any { lower.contains(it) }
+        if (!hasBig) {
+            result = Regex("/(default|mqdefault)(\\.jpg)?(\\?.*)?$")
+                .replace(result, "/hqdefault.jpg")
+            if (result == url) {
+                result = Regex("(default|mqdefault)")
+                    .replace(result, "hqdefault")
+            }
+        }
+    }
+    return result
+}
