@@ -788,9 +788,17 @@ internal fun HomeOnlineCard(
             tint = MaterialTheme.colorScheme.outline,
             modifier = Modifier.size(40.dp)
         )
-        if (!coverUri.isNullOrBlank()) {
+        // Tarjeta hero: la grande, con el tope del ahorro
+        // igual que detalle/Now Playing.
+        val heroCover = com.aural.player.ui.components.rememberCoverUri(
+            uri = coverUri,
+            largeUri = coverUri,
+            entityKey = null,
+            preferLarge = true
+        )
+        if (!heroCover.isNullOrBlank()) {
             AsyncImage(
-                model = android.net.Uri.parse(coverUri),
+                model = android.net.Uri.parse(heroCover),
                 contentDescription = "Portada",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
