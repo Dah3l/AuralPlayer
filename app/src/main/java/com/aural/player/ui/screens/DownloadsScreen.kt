@@ -115,6 +115,7 @@ fun DownloadsScreen(
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var headerOffsetPx by remember { mutableFloatStateOf(0f) }
     var searchFocused by remember { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val headerScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(
@@ -314,6 +315,9 @@ fun DownloadsScreen(
                 onClick = {
                     downloadsTab = 0
                     hasSearched = true
+                    // Al buscar se suelta el foco: la cabecera
+                    // vuelve a responder al scroll.
+                    focusManager.clearFocus()
                     youTubeManager.search(query)
                 },
                 enabled = query.isNotBlank() && !isSearching,
