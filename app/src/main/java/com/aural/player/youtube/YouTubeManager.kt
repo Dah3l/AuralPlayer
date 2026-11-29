@@ -1081,6 +1081,27 @@ class YouTubeManager(private val context: Context) {
         return emptyList()
     }
 
+    /** Busca el artista online por nombre (para abrir su
+     *  sección desde el Inicio). */
+    suspend fun findOnlineArtist(
+        name: String
+    ): OnlineCollectionResult? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val service: StreamingService = NewPipe.getService("YouTube")
+                val artists = searchArtists(service, name)
+                artists.firstOrNull {
+                    it.title.equals(name, ignoreCase = true)
+                } ?: artists.firstOrNull()
+            } catch (e: Exception) {
+                android.util.Log.w(
+                    "YouTubeManager",
+                    "No se pudo buscar el artista: ${e.message}"
+                )
+                null
+            }
+        }
+
     private fun searchArtists(
         service: StreamingService,
         query: String
