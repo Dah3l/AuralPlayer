@@ -744,6 +744,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     /** Última versión con novedades mostradas. */
+    /** Fuente Locales/Online: vive aquí para sobrevivir a
+     *  entrar y salir de un detalle. */
+    private val _searchOnline = MutableStateFlow(false)
+    val searchOnline: StateFlow<Boolean> = _searchOnline.asStateFlow()
+
+    fun setSearchOnline(online: Boolean) {
+        _searchOnline.value = online
+    }
+
     val lastNewsVersion: StateFlow<String?> = settings.lastNewsVersion.stateIn(
         viewModelScope, SharingStarted.Eagerly, null
     )
