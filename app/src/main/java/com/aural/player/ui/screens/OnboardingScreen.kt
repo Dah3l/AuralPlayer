@@ -14,6 +14,10 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,6 +62,26 @@ private val pages = listOf(
         Icons.Default.Mic,
         "¿Qué está sonando?",
         "Toca el micrófono y descubre qué canción suena a tu alrededor. Rápido y preciso."
+    ),
+    OnboardingPage(
+        Icons.Default.Wifi,
+        "Música en línea",
+        "Busca canciones, artistas y álbumes y escúchalos al momento, sin descargar nada. Tu biblioteca y el mundo en línea, en la misma app."
+    ),
+    OnboardingPage(
+        Icons.Default.Radio,
+        "Emisoras",
+        "Radios en vivo de Cuba y del mundo, con lo que está sonando ahora mismo."
+    ),
+    OnboardingPage(
+        Icons.Default.Headphones,
+        "Podcasts",
+        "Sigue tus programas, entérate de los episodios nuevos y retoma donde ibas."
+    ),
+    OnboardingPage(
+        Icons.Default.Star,
+        "Tu mood actual",
+        "El Inicio aprende de lo que escuchas y te arma listas a tu medida. Tócalas y explora cada canción."
     ),
     OnboardingPage(
         Icons.Default.Tune,
