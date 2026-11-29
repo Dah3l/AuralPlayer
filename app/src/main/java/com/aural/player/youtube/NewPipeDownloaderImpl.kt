@@ -20,18 +20,26 @@ class NewPipeDownloaderImpl : Downloader() {
             connection.readTimeout = 30_000
             connection.requestMethod = request.httpMethod()
             connection.instanceFollowRedirects = true
-            // Headers de navegador real para evitar detección
-            connection.setRequestProperty("User-Agent",
-                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
-            connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9,es;q=0.8")
-            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            // Cabeceras íntegras de NewPipe: cada petición sale
+            // con la identidad que el extractor le puso (su
+            // User-Agent por cliente incluido). Forzar un
+            // User-Agent de navegador fracturaba la identidad
+            // (el cuerpo declara la app Android y el UA decía
+            // Chrome) y YouTube castiga ese patrón con
+            // tratamiento degradado. Solo si la petición no
+            // trajera User-Agent se pone uno por defecto.
+            var hasUserAgent = false
             for ((key, values) in request.headers()) {
-                for (value in values) {
-                    // No sobrescribir el User-Agent que ya pusimos
-                    if (!key.equals("User-Agent", ignoreCase = true)) {
-                        connection.setRequestProperty(key, value)
-                    }
+                if (key.equals("User-Agent", ignoreCase = true)) {
+                    hasUserAgent = true
                 }
+                for (value in values) {
+                    connection.addRequestProperty(key, value)
+                }
+            }
+            if (!hasUserAgent) {
+                connection.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
             }
             request.dataToSend()?.let { data ->
                 connection.doOutput = true
