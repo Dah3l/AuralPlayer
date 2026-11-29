@@ -323,6 +323,18 @@ data class PodcastContinueItem(
  * mayor que tenga la fuente (si es menor, su máximo; pedir
  * más no da 404). La pequeña de listas no pasa por aquí.
  */
+/**
+ * Miniatura de lista: la misma foto pedida a ~240 px para
+ * que las filas nunca descarguen la grande; la grande
+ * (512) se pide solo en detalle y Now Playing.
+ */
+fun smallCoverUrl(url: String): String {
+    var result = url
+    result = Regex("=w\\d+-h\\d+").replace(result, "=w240-h240")
+    result = Regex("=s\\d+").replace(result, "=s240")
+    return result
+}
+
 fun upscaleCoverUrl(url: String): String {
     var result = url
     if (result.contains("googleusercontent.com") ||
