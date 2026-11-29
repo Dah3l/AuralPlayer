@@ -1,9 +1,7 @@
 // Pantalla de Descargas — diseño premium
 package com.aural.player.ui.screens
 
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +42,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -118,7 +115,6 @@ fun DownloadsScreen(
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var headerOffsetPx by remember { mutableFloatStateOf(0f) }
     var searchFocused by remember { mutableStateOf(false) }
-    val headerScope = rememberCoroutineScope()
     val headerScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(
@@ -161,46 +157,6 @@ fun DownloadsScreen(
                 }
                 return Offset.Zero
             }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                // Snap al estado más cercano: nada de cabeceras a medias.
-                if (!searchFocused && headerHeightPx > 0 &&
-                    headerOffsetPx > 0f && headerOffsetPx < headerHeightPx
-                ) {
-                    val target = if (headerOffsetPx > headerHeightPx / 2f) {
-                        headerHeightPx.toFloat()
-                    } else {
-                        0f
-                    }
-                    headerScope.launch {
-                        animate(
-                            initialValue = headerOffsetPx,
-                            targetValue = target,
-                            animationSpec = tween(250)
-                        ) { value, _ -> headerOffsetPx = value }
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
-    // Snap al parar el scroll aunque no haya fling: la
-    // cabecera nunca queda a medias.
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (!listState.isScrollInProgress && !searchFocused &&
-            headerHeightPx > 0 &&
-            headerOffsetPx > 0f && headerOffsetPx < headerHeightPx
-        ) {
-            val target = if (headerOffsetPx > headerHeightPx / 2f) {
-                headerHeightPx.toFloat()
-            } else {
-                0f
-            }
-            animate(
-                initialValue = headerOffsetPx,
-                targetValue = target,
-                animationSpec = tween(250)
-            ) { value, _ -> headerOffsetPx = value }
         }
     }
     val completedDownloads = remember(
@@ -391,7 +347,11 @@ fun DownloadsScreen(
 
         // Subpestañas: lo buscado y lo ya descargado.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Búsqueda", "Descargando", "Completadas").forEachIndexed { index, label ->
+            listOf(
+                Icons.Filled.Search to "Búsqueda",
+                Icons.Filled.Download to "Descargando",
+                Icons.Filled.CheckCircle to "Completadas"
+            ).forEachIndexed { index, (icon, label) ->
                 val selected = downloadsTab == index
                 Button(
                     onClick = { downloadsTab = index },
@@ -412,11 +372,10 @@ fun DownloadsScreen(
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Text(
-                        label,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
+                    Icon(
+                        icon,
+                        contentDescription = label,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
