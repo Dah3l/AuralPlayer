@@ -938,6 +938,15 @@ fun LibraryScreen(
                             onStopDjSession = onStopDjSession,
                             topArtists = topArtists,
                             onOpenArtist = onOpenArtist,
+                            onOpenOnlineArtistName = { name ->
+                                refreshScope.launch {
+                                    youTubeManager?.findOnlineArtist(name)
+                                        ?.let(onOpenOnlineCollection)
+                                }
+                            },
+                            onlineCoversById = viewModel.onlineSongs
+                                .collectAsStateWithLifecycle().value
+                                .mapValues { it.value.thumbnailUrl },
                             songs = songs,
                             customCovers = customCovers,
                             recentSongs = recentSongs,
@@ -2024,6 +2033,8 @@ private fun HomeTab(
     moodArtist: String? = null,
     onPlayOnlineSongs: (List<Song>) -> Unit = {},
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
+    onOpenOnlineArtistName: (String) -> Unit = {},
+    onlineCoversById: Map<Long, String?> = emptyMap(),
     radioStations: List<com.aural.player.data.RadioStation> = emptyList(),
     radioSuggestions: List<com.aural.player.data.RadioStation> = emptyList(),
     onPlayRadioStation: (com.aural.player.data.RadioStation) -> Unit = {},
@@ -2157,6 +2168,8 @@ private fun HomeTab(
                 FavoriteArtistsSection(
                     topArtists = topArtists,
                     onOpenArtist = onOpenArtist,
+                    onOpenOnlineArtist = onOpenOnlineArtistName,
+                    onlineCoversById = onlineCoversById,
                     songs = songs,
                     customCovers = customCovers,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
@@ -2213,6 +2226,8 @@ private fun formatListenedTime(seconds: Long): String {
 private fun FavoriteArtistsSection(
     topArtists: List<TopArtist>,
     onOpenArtist: (String) -> Unit,
+    onOpenOnlineArtist: (String) -> Unit = {},
+    onlineCoversById: Map<Long, String?> = emptyMap(),
     songs: List<Song>,
     customCovers: Map<Long, String>,
     modifier: Modifier = Modifier
@@ -2242,11 +2257,18 @@ private fun FavoriteArtistsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { onOpenArtist(artist.name) }
+                    .clickable {
+                        if (artist.online) {
+                            onOpenOnlineArtist(artist.name)
+                        } else {
+                            onOpenArtist(artist.name)
+                        }
+                    }
                     .padding(vertical = 10.dp)
             ) {
                 val coverUri = artist.topSongId?.let { id ->
                     customCovers[id] ?: songsById[id]?.albumArtUri
+                        ?: onlineCoversById[id]
                 }
                 Box(
                     Modifier
