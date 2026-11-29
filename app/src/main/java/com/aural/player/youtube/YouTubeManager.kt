@@ -973,6 +973,7 @@ class YouTubeManager(private val context: Context) {
         val small = candidates
             .sortedBy { it.width.toLong() * it.height.toLong() }
             .firstOrNull { maxOf(it.width, it.height) >= 240 }?.url
+            ?.let { com.aural.player.data.smallCoverUrl(it) }
             ?: large
         return ThumbnailVariants(small, large)
     }
