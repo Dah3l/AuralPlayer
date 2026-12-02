@@ -421,8 +421,11 @@ private suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileNa
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Aural")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
+                // RELATIVE_PATH e IS_PENDING solo existen en API 29+.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Aural")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
             }
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -430,9 +433,11 @@ private suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileNa
             resolver.openOutputStream(uri)?.use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             } ?: return@withContext false
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            }
             true
         } catch (e: Exception) {
             false
