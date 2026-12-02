@@ -3,6 +3,8 @@ package com.aural.player.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,19 +24,26 @@ class MusicRepository(private val context: Context) {
 
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 
-        // Columnas necesarias: id, título, artista, álbum, duración, pista
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.IS_MUSIC,
-            MediaStore.Audio.Media.RELATIVE_PATH,
-            MediaStore.Audio.Media.DATE_ADDED
-        )
+        // Columnas necesarias: id, título, artista, álbum, duración, pista.
+        // RELATIVE_PATH solo existe en API 29+; pedirla en Android 8/9 hace
+        // fallar la consulta entera. En API < 29 se pide DATA y la carpeta
+        // se deriva de la ruta absoluta.
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+            add(MediaStore.Audio.Media.ALBUM_ID)
+            add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.TRACK)
+            add(MediaStore.Audio.Media.IS_MUSIC)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else {
+                add(MediaStore.Audio.Media.DATA)
+            }
+            add(MediaStore.Audio.Media.DATE_ADDED)
+        }.toTypedArray()
 
         // Solo pistas musicales reales, con duración mínima razonable
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -49,8 +58,10 @@ class MusicRepository(private val context: Context) {
                 val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
-                // RELATIVE_PATH solo existe en API 29+; en versiones anteriores vale ""
+                // RELATIVE_PATH solo existe en API 29+; en versiones anteriores
+                // la carpeta se deriva de DATA (ruta absoluta).
                 val relPathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                 // DATE_ADDED (segundos): alimenta "Agregadas recientemente". v1.0.9.
                 val dateAddedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
 
@@ -72,13 +83,33 @@ class MusicRepository(private val context: Context) {
                         albumArtUri = albumArtUriFor(cursor.getLong(albumIdCol)),
                         trackNumber = cursor.getInt(trackCol),
                         folderPath = if (relPathCol >= 0)
-                            cursor.getString(relPathCol) ?: "" else "",
+                            cursor.getString(relPathCol) ?: ""
+                        else folderPathFromData(
+                            if (dataCol >= 0) cursor.getString(dataCol) else null
+                        ),
                         dateAddedSec = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0
                     )
                 }
             }
 
         songs
+    }
+
+
+    /**
+     * Deriva la carpeta (formato RELATIVE_PATH, p. ej. "Music/Aural/")
+     * desde la ruta absoluta de DATA, para Android 8/9.
+     */
+    private fun folderPathFromData(dataPath: String?): String {
+        if (dataPath.isNullOrBlank()) return ""
+        val parent = java.io.File(dataPath).parent ?: return ""
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        val rel = when {
+            parent == root -> ""
+            parent.startsWith("$root/") -> parent.removePrefix("$root/")
+            else -> parent
+        }
+        return if (rel.isEmpty()) "" else "$rel/"
     }
 
     /**
