@@ -4,6 +4,11 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+## v1.3.1 — 2026-12-02
+- **Arranque en Android 8 y 9** — corregido el cierre al abrir la app en teléfonos con Android 8/9: el escaneo de la biblioteca pedía una columna que solo existe desde Android 10. Ahora en esos teléfonos la carpeta de cada canción se obtiene de su ruta, y Carpetas y las carpetas ocultas funcionan igual que en Android 10+.
+- **Guardar la tarjeta de letra** — en Android 8/9 guardar la tarjeta de letra en la galería ya no falla por las columnas nuevas de Android 10+.
+- **Copia de seguridad** — los ajustes, las playlists, las letras guardadas y el historial de escucha ya no viajan en la copia de seguridad de Google ni al pasar a otro teléfono.
+
 ## v1.3.0 — 2026-11-29
 - **Portadas nítidas** — el detalle, el reproductor y las tarjetas del Inicio piden la portada en su mayor resolución (también en canciones guardadas hace tiempo); las listas siguen ligeras.
 - **Ahorro de datos más fino** — con el ahorro activo, la siguiente canción se prepara solo hasta unos 30 s.
