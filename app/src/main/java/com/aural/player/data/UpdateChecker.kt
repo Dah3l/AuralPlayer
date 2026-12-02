@@ -15,8 +15,47 @@ import java.net.URL
 /** Release publicado en GitHub. */
 data class UpdateInfo(
     val version: String,
-    val url: String
+    val url: String,
+    /** Bloque «## Novedades» del cuerpo del release, si lo trae. */
+    val novedades: String? = null,
+    /** Tamaño de la APK formateado («~35 MB»), si el release trae asset. */
+    val apkSize: String? = null
 )
+
+/** Extrae la sección «## Novedades» del cuerpo de un release. */
+fun parseNovedades(body: String): String? {
+    val lines = body.lines()
+    val start = lines.indexOfFirst {
+        it.trim().equals("## Novedades", ignoreCase = true)
+    }
+    if (start < 0) return null
+    val block = mutableListOf<String>()
+    for (i in start + 1 until lines.size) {
+        val line = lines[i]
+        if (line.trimStart().startsWith("## ")) break
+        block.add(line)
+    }
+    val text = block.joinToString("\n").trim()
+    return text.ifBlank { null }
+}
+
+/** Tamaño del asset .apk del release, formateado en MB. */
+fun parseApkSize(json: JSONObject): String? {
+    val assets = json.optJSONArray("assets") ?: return null
+    for (i in 0 until assets.length()) {
+        val asset = assets.optJSONObject(i) ?: continue
+        val name = asset.optString("name", "")
+        if (name.endsWith(".apk", ignoreCase = true)) {
+            val bytes = asset.optLong("size", 0L)
+            if (bytes <= 0L) return null
+            val mb = bytes / 1_000_000.0
+            val formatted = String.format(java.util.Locale.US, "%.1f", mb)
+                .removeSuffix(".0")
+            return "~$formatted MB"
+        }
+    }
+    return null
+}
 
 /** Resultado de comprobar si hay una versión más nueva. */
 sealed interface UpdateCheckResult {
@@ -84,7 +123,14 @@ suspend fun checkForUpdate(context: Context): UpdateCheckResult =
                     return@withContext UpdateCheckResult.Error
                 }
                 if (isNewerVersion(version, installedVersionName(context))) {
-                    UpdateCheckResult.Available(UpdateInfo(version, url))
+                    UpdateCheckResult.Available(
+                        UpdateInfo(
+                            version = version,
+                            url = url,
+                            novedades = parseNovedades(json.optString("body", "")),
+                            apkSize = parseApkSize(json)
+                        )
+                    )
                 } else {
                     UpdateCheckResult.UpToDate
                 }

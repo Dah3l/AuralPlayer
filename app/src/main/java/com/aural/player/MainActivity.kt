@@ -504,6 +504,33 @@ private fun AuralApp(viewModel: AuralViewModel,
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     LaunchedEffect(Unit) {
         val dismissed = settingsStore.dismissedUpdateVersion.first()
+        // Simulación SOLO debug: fuerza el modal con datos falsos para
+        // probar su vista sin un release real. En release no existe
+        // este camino (FLAG_DEBUGGABLE).
+        val debuggable = (updateContext.applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable) {
+            if (dismissed != "1.3.1") {
+                updateInfo = UpdateInfo(
+                    version = "1.3.1",
+                    url = "",
+                    novedades = listOf(
+                        "Si Aural no te abría en tu teléfono, ya está arreglado.",
+                        "Arreglado un cierre inesperado al quitar la isla flotante.",
+                        "Si la app te funciona bien, esta actualización no es obligatoria: no trae funciones nuevas.",
+                        "Texto largo de prueba para verificar el cajón de novedades.",
+                        "Esta línea existe solo para que el contenido exceda el alto fijo del cajón.",
+                        "El cajón debe mostrar su scrollbar y desplazar solo el texto.",
+                        "El modal mantiene su tamaño fijo mientras tanto.",
+                        "Los tiles de descarga quedan fijos fuera del cajón.",
+                        "«Más tarde» cierra el modal y no reaparece para esta versión.",
+                        "Fin del texto de prueba de la simulación debug."
+                    ).joinToString("\n"),
+                    apkSize = "~35 MB"
+                )
+            }
+            return@LaunchedEffect
+        }
         val lastCheck = settingsStore.lastUpdateCheckMs.first()
         val now = System.currentTimeMillis()
         if (now - lastCheck < 24L * 60L * 60L * 1000L) return@LaunchedEffect

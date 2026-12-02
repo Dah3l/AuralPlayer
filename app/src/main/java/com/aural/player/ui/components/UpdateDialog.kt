@@ -17,6 +17,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,23 +54,17 @@ import com.aural.player.data.UpdateInfo
 const val APKLIS_APP_URL = "https://apklis.cu/application/com.aural.player"
 const val GITHUB_RELEASES_URL = "https://github.com/Dah3l/AuralPlayer/releases/latest"
 
-/**
- * Página de la app en Uptodown. Se muestra el tile cuando la app esté
- * publicada allí; si la URL cambia, actualizar esta constante.
- */
-const val UPTODOWN_APP_URL = "https://aural-player.uptodown.com/android"
-
 /** Tienda de descarga con su logo oficial (drawable). */
 private enum class DownloadStore(val url: String, val logoRes: Int) {
     APKLIS(APKLIS_APP_URL, R.drawable.logo_apklis),
     GITHUB(GITHUB_RELEASES_URL, R.drawable.logo_github),
-    UPTODOWN(UPTODOWN_APP_URL, R.drawable.logo_uptodown),
 }
 
 /**
- * v1.0.7: aviso de actualización renovado. En vez de un botón genérico,
- * muestra un tile por tienda (Apklis, GitHub, Uptodown), cada uno con
- * SOLO el icono del sitio. Al tocar un tile se abre su página de descarga.
+ * Aviso de actualización: título, versión con tamaño, novedades del
+ * release en su cajón con scroll y un tile por tienda (Apklis y
+ * GitHub), cada uno con SOLO el icono del sitio. Tamaño fijo
+ * (320×500 dp) en cualquier teléfono.
  */
 @Composable
 fun UpdateAvailableDialog(
@@ -70,13 +74,16 @@ fun UpdateAvailableDialog(
 ) {
     Dialog(onDismissRequest = onLater) {
         Surface(
+            modifier = Modifier
+                .width(320.dp)
+                .height(500.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -88,12 +95,19 @@ fun UpdateAvailableDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Aural ${info.version} ya está lista. Elige dónde descargarla:",
+                    text = buildString {
+                        append("Aural ${info.version} ya está lista")
+                        info.apkSize?.let { append(" · $it") }
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(20.dp))
+                info.novedades?.let { novedades ->
+                    Spacer(Modifier.height(16.dp))
+                    NovedadesBox(novedades)
+                }
+                Spacer(Modifier.weight(1f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -109,6 +123,88 @@ fun UpdateAvailableDialog(
                 Spacer(Modifier.height(16.dp))
                 TextButton(onClick = onLater) {
                     Text("Más tarde")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Cajón de novedades: alto fijo de 180 dp con scrollbar visible
+ * cuando el texto excede el cajón (Compose no la dibuja por defecto).
+ */
+@Composable
+private fun NovedadesBox(novedades: String) {
+    val scrollState = rememberScrollState()
+    var viewportPx by remember { mutableIntStateOf(0) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { viewportPx = it.height }
+                    .verticalScroll(scrollState)
+                    .padding(start = 16.dp, end = 24.dp, top = 12.dp, bottom = 12.dp)
+            ) {
+                Text(
+                    text = "Novedades",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                novedades.lines()
+                    .map { it.trim().removePrefix("- ").removePrefix("• ").trim() }
+                    .filter { it.isNotEmpty() }
+                    .forEach { line ->
+                        Text(
+                            text = "• $line",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+            }
+            if (scrollState.maxValue > 0 && viewportPx > 0) {
+                val trackPx = viewportPx.toFloat()
+                val contentPx = viewportPx + scrollState.maxValue
+                val thumbPx = (trackPx * viewportPx / contentPx)
+                    .coerceAtLeast(24f)
+                val thumbOffsetPx = (trackPx - thumbPx) *
+                    (scrollState.value.toFloat() / scrollState.maxValue)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 6.dp)
+                        .width(4.dp)
+                        .fillMaxHeight()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(0, thumbOffsetPx.roundToInt()) }
+                            .width(4.dp)
+                            .height(with(androidx.compose.ui.platform.LocalDensity.current) { thumbPx.toDp() })
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
                 }
             }
         }
