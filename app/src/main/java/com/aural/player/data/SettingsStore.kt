@@ -63,6 +63,7 @@ class SettingsStore(private val context: Context) {
         val KEY_CUSTOM_METADATA = stringPreferencesKey("custom_metadata_json")
         val KEY_DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")
         val KEY_LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
+        val KEY_UPDATE_SNOOZED_AT = longPreferencesKey("update_snoozed_at_ms")
         val KEY_LAST_PLAYBACK = stringPreferencesKey("last_playback_json")
         val KEY_DAILY_PLAYLIST = stringPreferencesKey("daily_playlist_json")
         val KEY_THEME_BEFORE_HALLOWEEN = stringPreferencesKey("theme_before_halloween")
@@ -262,6 +263,17 @@ class SettingsStore(private val context: Context) {
     /** Momento del último chequeo automático (milisegundos). */
     val lastUpdateCheckMs: Flow<Long> = context.dataStore.data.map { prefs ->
         prefs[KEY_LAST_UPDATE_CHECK] ?: 0L
+    }
+
+    /** Cuándo se pulsó «Más tarde» sin silenciar la versión (reavisa a los 3 días). */
+    val updateSnoozedAtMs: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[KEY_UPDATE_SNOOZED_AT] ?: 0L
+    }
+
+    suspend fun setUpdateSnoozedAtMs(millis: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_UPDATE_SNOOZED_AT] = millis
+        }
     }
 
     suspend fun setLastUpdateCheckMs(millis: Long) {

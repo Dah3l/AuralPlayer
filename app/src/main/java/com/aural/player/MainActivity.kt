@@ -510,7 +510,10 @@ private fun AuralApp(viewModel: AuralViewModel,
         val debuggable = (updateContext.applicationInfo.flags and
             android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (debuggable) {
-            if (dismissed != "1.3.1") {
+            val snoozedAt = settingsStore.updateSnoozedAtMs.first()
+            val snoozed = System.currentTimeMillis() - snoozedAt <
+                3L * 24L * 60L * 60L * 1000L
+            if (dismissed != "1.3.1" && !snoozed) {
                 updateInfo = UpdateInfo(
                     version = "1.3.1",
                     url = "",
@@ -537,7 +540,11 @@ private fun AuralApp(viewModel: AuralViewModel,
         settingsStore.setLastUpdateCheckMs(now)
         when (val result = checkForUpdate(updateContext)) {
             is UpdateCheckResult.Available -> {
-                if (result.info.version != dismissed) updateInfo = result.info
+                val snoozedAt = settingsStore.updateSnoozedAtMs.first()
+                val snoozed = now - snoozedAt < 3L * 24L * 60L * 60L * 1000L
+                if (result.info.version != dismissed && !snoozed) {
+                    updateInfo = result.info
+                }
             }
             else -> {}
         }
@@ -1195,16 +1202,23 @@ private fun AuralApp(viewModel: AuralViewModel,
     updateInfo?.let { info ->
         UpdateAvailableDialog(
             info = info,
+            installedVersion = com.aural.player.data.installedVersionName(updateContext),
             onDownload = { url ->
                 updateInfo = null
                 updateContext.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 )
             },
-            onLater = {
+            onLater = { dontShowAgain ->
                 updateInfo = null
                 updateScope.launch {
-                    settingsStore.setDismissedUpdateVersion(info.version)
+                    if (dontShowAgain) {
+                        settingsStore.setDismissedUpdateVersion(info.version)
+                    } else {
+                        settingsStore.setUpdateSnoozedAtMs(
+                            System.currentTimeMillis()
+                        )
+                    }
                 }
             }
         )
