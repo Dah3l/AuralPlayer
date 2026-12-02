@@ -5,7 +5,11 @@ package com.aural.player.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,14 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -141,29 +143,9 @@ fun UpdateAvailableDialog(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // Apklis: vía principal, botón relleno.
-                Button(
-                    onClick = { onDownload(APKLIS_APP_URL) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.logo_apklis),
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text("Apklis", fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(10.dp))
-                // GitHub: alternativa secundaria, botón fantasma.
+                // Descarga: fila de tiles de icono dimensionada para
+                // tres (hoy Apklis y GitHub; el tercer hueco es del
+                // futuro tile de descarga en la app).
                 val darkTheme = MaterialTheme.colorScheme.background.let {
                     android.graphics.Color.luminance(
                         android.graphics.Color.argb(
@@ -174,26 +156,24 @@ fun UpdateAvailableDialog(
                         )
                     ) < 0.5f
                 }
-                OutlinedButton(
-                    onClick = { onDownload(GITHUB_RELEASES_URL) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(16.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.logo_github),
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        contentScale = ContentScale.Fit,
-                        colorFilter = if (darkTheme) {
-                            ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
-                        } else {
-                            null
-                        }
+                    StoreTile(
+                        logoRes = R.drawable.logo_apklis,
+                        primary = true,
+                        onClick = { onDownload(APKLIS_APP_URL) }
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Text("GitHub")
+                    StoreTile(
+                        logoRes = R.drawable.logo_github,
+                        primary = false,
+                        tintLogo = darkTheme,
+                        onClick = { onDownload(GITHUB_RELEASES_URL) }
+                    )
+                    // Hueco del tercer tile (descarga en la app, futuro).
+                    Spacer(Modifier.size(64.dp))
                 }
 
                 Spacer(Modifier.weight(1f))
@@ -221,7 +201,7 @@ fun UpdateAvailableDialog(
 }
 
 /**
- * Tarjeta de novedades: alto fijo de 200 dp con scrollbar fina y
+ * Tarjeta de novedades: alto fijo de 224 dp con scrollbar fina y
  * visible solo cuando el texto excede la tarjeta.
  */
 @Composable
@@ -231,7 +211,7 @@ private fun NovedadesBox(novedades: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp),
+            .height(224.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -311,5 +291,59 @@ private fun NovedadesBox(novedades: String) {
                 }
             }
         }
+    }
+}
+
+/** Tile de tienda: 64 dp, logo contenido con padding, sin recorte. */
+@Composable
+private fun StoreTile(
+    logoRes: Int,
+    primary: Boolean,
+    tintLogo: Boolean = false,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val tileShape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .scale(if (isPressed) 0.92f else 1f)
+            .clip(tileShape)
+            .background(
+                if (primary) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                }
+            )
+            .border(
+                1.dp,
+                if (primary) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                tileShape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(logoRes),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+            colorFilter = if (tintLogo) {
+                ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+            } else {
+                null
+            }
+        )
     }
 }
