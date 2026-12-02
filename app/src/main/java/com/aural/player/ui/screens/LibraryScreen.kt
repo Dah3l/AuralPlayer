@@ -1894,16 +1894,23 @@ fun LibraryScreen(
     showUpdateDialog?.let { info ->
         UpdateAvailableDialog(
             info = info,
+            installedVersion = com.aural.player.data.installedVersionName(appContext),
             onDownload = { url ->
                 showUpdateDialog = null
                 appContext.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 )
             },
-            onLater = {
+            onLater = { dontShowAgain ->
                 showUpdateDialog = null
                 refreshScope.launch {
-                    settingsStore.setDismissedUpdateVersion(info.version)
+                    if (dontShowAgain) {
+                        settingsStore.setDismissedUpdateVersion(info.version)
+                    } else {
+                        settingsStore.setUpdateSnoozedAtMs(
+                            System.currentTimeMillis()
+                        )
+                    }
                 }
             }
         )
