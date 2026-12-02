@@ -1818,17 +1818,26 @@ class MusicService : MediaSessionService() {
     }
 
     private fun hideIslandOverlay() {
-        islandView?.let { view ->
-            try {
-                windowManager.removeView(view)
-            } catch (_: Exception) { }
-        }
-        try {
-            islandLifecycle?.doDestroy()
-        } catch (_: Exception) { }
+        val view = islandView ?: return
+        val lifecycle = islandLifecycle
         islandView = null
         islandParams = null
         islandLifecycle = null
+        // Desmontaje diferido al final de la cola principal: el cierre puede
+        // pedirse desde el gesto de la propia isla, a mitad de su ciclo de
+        // dibujo; desmontar en línea dejaba un dibujo pendiente grabando la
+        // capa alfa sobre un lienzo ya liberado (SIGSEGV en Android 9).
+        view.post {
+            try {
+                view.disposeComposition()
+            } catch (_: Exception) { }
+            try {
+                windowManager.removeViewImmediate(view)
+            } catch (_: Exception) { }
+            try {
+                lifecycle?.doDestroy()
+            } catch (_: Exception) { }
+        }
     }
 
     /** Ciclo de vida mínimo para el ComposeView del overlay.
