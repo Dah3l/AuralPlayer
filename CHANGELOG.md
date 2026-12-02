@@ -9,6 +9,7 @@ en GitHub salen de aquí.
 - **Guardar la tarjeta de letra** — en Android 8/9 guardar la tarjeta de letra en la galería ya no falla por las columnas nuevas de Android 10+.
 - **Copia de seguridad** — los ajustes, las playlists, las letras guardadas y el historial de escucha ya no viajan en la copia de seguridad de Google ni al pasar a otro teléfono.
 - **Isla en Android 9** — cerrar la isla (Dynamic Aural) manteniéndola pulsada ya no tumba la app en Android 9: el desmontaje de la ventana ahora espera a que termine el dibujo en curso.
+- **Aviso de actualización** — el aviso de nueva versión ahora enseña las novedades y el tamaño de la descarga antes de bajarla, y ofrece solo Apklis y GitHub (Uptodown rechazó la app y sale del aviso). «Más tarde» silencia esa versión hasta que salga otra.
 
 ## v1.3.0 — 2026-11-29
 - **Portadas nítidas** — el detalle, el reproductor y las tarjetas del Inicio piden la portada en su mayor resolución (también en canciones guardadas hace tiempo); las listas siguen ligeras.
