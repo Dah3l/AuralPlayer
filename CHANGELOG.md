@@ -4,12 +4,12 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
-## v1.3.1 — 2026-12-02
+## v1.3.1 — 2026-12-03
 - **Arranque en Android 8 y 9** — corregido el cierre al abrir la app en teléfonos con Android 8/9: el escaneo de la biblioteca pedía una columna que solo existe desde Android 10. Ahora en esos teléfonos la carpeta de cada canción se obtiene de su ruta, y Carpetas y las carpetas ocultas funcionan igual que en Android 10+.
 - **Guardar la tarjeta de letra** — en Android 8/9 guardar la tarjeta de letra en la galería ya no falla por las columnas nuevas de Android 10+.
 - **Copia de seguridad** — los ajustes, las playlists, las letras guardadas y el historial de escucha ya no viajan en la copia de seguridad de Google ni al pasar a otro teléfono.
 - **Isla en Android 9** — cerrar la isla (Dynamic Aural) manteniéndola pulsada ya no tumba la app en Android 9: el desmontaje de la ventana ahora espera a que termine el dibujo en curso.
-- **Aviso de actualización** — el aviso de nueva versión ahora enseña las novedades y el tamaño de la descarga antes de bajarla, y ofrece solo Apklis y GitHub (Uptodown rechazó la app y sale del aviso). «Más tarde» silencia esa versión hasta que salga otra.
+- **Aviso de actualización** — el aviso de nueva versión ahora enseña las novedades y el tamaño de la descarga antes de bajarla, y ofrece solo Apklis y GitHub (Uptodown rechazó la app y sale del aviso). «Más tarde» vuelve a avisar a los 3 días; con «No mostrar más para esta versión» calla hasta que salga otra.
 
 ## v1.3.0 — 2026-11-29
 - **Portadas nítidas** — el detalle, el reproductor y las tarjetas del Inicio piden la portada en su mayor resolución (también en canciones guardadas hace tiempo); las listas siguen ligeras.
