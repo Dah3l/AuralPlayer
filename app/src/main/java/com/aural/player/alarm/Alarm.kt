@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.aural.player.data.MusicRepository
 import com.aural.player.data.SettingsStore
 import com.aural.player.playback.MusicService
 import java.util.Calendar
@@ -26,10 +27,12 @@ data class AlarmConfig(
     val minute: Int,
     val enabled: Boolean,
     val repeatDaily: Boolean,
-    val mode: String, // "song" o "playlist"
+    val mode: String, // "song", "playlist" o "folder"
     val songIds: List<Long>,
     val playlistId: String?,
-    val label: String
+    val label: String,
+    /** Carpeta fuente cuando mode = "folder". */
+    val folderPath: String? = null
 ) {
     fun toJson(): String = JSONObject().apply {
         put("hour", hour)
@@ -39,6 +42,7 @@ data class AlarmConfig(
         put("mode", mode)
         put("songIds", JSONArray(songIds))
         put("playlistId", playlistId ?: JSONObject.NULL)
+        put("folderPath", folderPath ?: JSONObject.NULL)
         put("label", label)
     }.toString()
 
@@ -60,7 +64,8 @@ data class AlarmConfig(
                     mode = obj.optString("mode", "song"),
                     songIds = ids,
                     playlistId = obj.optString("playlistId").takeIf { it.isNotBlank() },
-                    label = obj.optString("label", "")
+                    label = obj.optString("label", ""),
+                    folderPath = obj.optString("folderPath").takeIf { it.isNotBlank() }
                 )
             } catch (e: Exception) {
                 null
@@ -138,7 +143,16 @@ class AlarmReceiver : BroadcastReceiver() {
                     // Si es una playlist, se resuelve fresca (por si
                     // cambió desde que se configuró); si no, la foto
                     // guardada.
-                    val ids = if (config.mode == "playlist" && config.playlistId != null) {
+                    val ids = if (config.mode == "folder" && config.folderPath != null) {
+                        // Carpeta: se resuelve fresca del escaneo, en
+                        // orden alfabético; si ya no tiene canciones,
+                        // vale la foto guardada.
+                        val fresh = MusicRepository(context).scanSongs()
+                            .filter { it.folderPath == config.folderPath }
+                            .sortedBy { it.title.lowercase() }
+                            .map { it.id }
+                        fresh.takeIf { it.isNotEmpty() } ?: config.songIds
+                    } else if (config.mode == "playlist" && config.playlistId != null) {
                         val fresh = store.playlists.first()
                             .firstOrNull { it.id == config.playlistId }?.songIds
                         fresh?.takeIf { it.isNotEmpty() } ?: config.songIds
