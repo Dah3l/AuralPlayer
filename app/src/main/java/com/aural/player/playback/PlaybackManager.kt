@@ -351,7 +351,7 @@ class PlaybackManager(private val context: Context) {
     private var lastSavedPlayback: Pair<Long, List<Long>>? = null
 
     /** Restauración pendiente si el controlador aún no estaba listo. */
-    private var pendingRestore: Pair<List<Song>, Int>? = null
+    private var pendingRestore: Triple<List<Song>, Int, Long>? = null
 
     private var tickerJob: kotlinx.coroutines.Job? = null
 
