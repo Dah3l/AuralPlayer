@@ -26,7 +26,9 @@ data class UpdateInfo(
     val patchSize: Long = 0L,
     /** APK completa del manifiesto (respaldo sin parche). */
     val apkUrl: String? = null,
-    val apkSha256: String? = null
+    val apkSha256: String? = null,
+    /** Tamaño en bytes de la APK completa del manifiesto. */
+    val apkSizeBytes: Long = 0L
 )
 
 /** Extrae la sección «## Novedades» del cuerpo de un release. */
@@ -161,7 +163,8 @@ suspend fun checkForUpdate(context: Context): UpdateCheckResult =
                     patchSha256 = patch?.sha256,
                     patchSize = patch?.size ?: 0L,
                     apkUrl = manifest.apkUrl,
-                    apkSha256 = manifest.apkSha256
+                    apkSha256 = manifest.apkSha256,
+                    apkSizeBytes = manifest.apkSize
                 )
             )
         }
@@ -184,7 +187,8 @@ suspend fun checkForUpdate(context: Context): UpdateCheckResult =
                     patchSha256 = patch?.sha256,
                     patchSize = patch?.size ?: 0L,
                     apkUrl = manifest.apkUrl,
-                    apkSha256 = manifest.apkSha256
+                    apkSha256 = manifest.apkSha256,
+                    apkSizeBytes = manifest.apkSize
                 )
             )
         }

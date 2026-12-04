@@ -177,7 +177,27 @@ fun UpdateAvailableDialog(
                     if (onInstallInApp != null &&
                         (!info.patchUrl.isNullOrBlank() || !info.apkUrl.isNullOrBlank())
                     ) {
-                        IconTile(onClick = onInstallInApp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            IconTile(onClick = onInstallInApp)
+                            val tileSize = when {
+                                info.patchSize > 0L ->
+                                    formatTileSize(info.patchSize)
+                                info.apkSizeBytes > 0L ->
+                                    formatTileSize(info.apkSizeBytes)
+                                else -> info.apkSize
+                            }
+                            tileSize?.let {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                )
+                            }
+                        }
                     } else {
                         Spacer(Modifier.size(64.dp))
                     }
@@ -300,6 +320,18 @@ private fun NovedadesBox(novedades: String) {
         }
     }
 }
+
+/** Tamaño de descarga del tile: MB con un decimal, KB bajo 1 MB. */
+private fun formatTileSize(bytes: Long): String =
+    if (bytes < 1_000_000L) {
+        String.format(
+            java.util.Locale("es", "ES"), "%.0f KB", bytes / 1000.0
+        )
+    } else {
+        String.format(
+            java.util.Locale("es", "ES"), "%.1f MB", bytes / 1_000_000.0
+        )
+    }
 
 /** Tile de actualización en la app: descarga delta sin salir. */
 @Composable
