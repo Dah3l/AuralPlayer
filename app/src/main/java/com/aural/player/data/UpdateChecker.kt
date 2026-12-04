@@ -19,7 +19,14 @@ data class UpdateInfo(
     /** Bloque «## Novedades» del cuerpo del release, si lo trae. */
     val novedades: String? = null,
     /** Tamaño de la APK formateado («~35 MB»), si el release trae asset. */
-    val apkSize: String? = null
+    val apkSize: String? = null,
+    /** Parche delta para la versión instalada, si el manifiesto lo trae. */
+    val patchUrl: String? = null,
+    val patchSha256: String? = null,
+    val patchSize: Long = 0L,
+    /** APK completa del manifiesto (respaldo sin parche). */
+    val apkUrl: String? = null,
+    val apkSha256: String? = null
 )
 
 /** Extrae la sección «## Novedades» del cuerpo de un release. */
@@ -96,6 +103,32 @@ fun isNewerVersion(latest: String, current: String): Boolean {
     return false
 }
 
+/** Novedades, URL y tamaño del último release (null si falla). */
+private fun fetchLatestRelease(): Triple<String?, String, String?>? {
+    return try {
+        val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("User-Agent", "AuralPlayer")
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 15_000
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            Triple(
+                parseNovedades(json.optString("body", "")),
+                json.optString("html_url", ""),
+                parseApkSize(json)
+            )
+        } finally {
+            connection.disconnect()
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 /**
  * Consulta el último release. Si no hay internet, GitHub no responde o
  * el formato cambia, devuelve Error: el llamador no debe mostrar nada
@@ -103,6 +136,32 @@ fun isNewerVersion(latest: String, current: String): Boolean {
  */
 suspend fun checkForUpdate(context: Context): UpdateCheckResult =
     withContext(Dispatchers.IO) {
+        // Primero el manifiesto delta: si trae una versión más
+        // nueva, la actualización puede bajar solo el parche.
+        val manifest = fetchUpdateManifest()
+        if (manifest != null &&
+            isNewerVersion(manifest.version, installedVersionName(context))
+        ) {
+            val patch = manifest.patches.firstOrNull {
+                it.fromVersion == installedVersionName(context)
+            }
+            val release = fetchLatestRelease()
+            return@withContext UpdateCheckResult.Available(
+                UpdateInfo(
+                    version = manifest.version,
+                    url = release?.second ?: manifest.apkUrl,
+                    novedades = release?.first,
+                    apkSize = patch?.let {
+                        "~${String.format(java.util.Locale.US, "%.1f", it.size / 1_000_000.0).removeSuffix(".0")} MB"
+                    } ?: release?.third,
+                    patchUrl = patch?.url,
+                    patchSha256 = patch?.sha256,
+                    patchSize = patch?.size ?: 0L,
+                    apkUrl = manifest.apkUrl,
+                    apkSha256 = manifest.apkSha256
+                )
+            )
+        }
         try {
             val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
             try {

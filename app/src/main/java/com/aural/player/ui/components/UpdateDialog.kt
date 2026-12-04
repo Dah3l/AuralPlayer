@@ -75,7 +75,9 @@ fun UpdateAvailableDialog(
     info: UpdateInfo,
     installedVersion: String,
     onDownload: (String) -> Unit,
-    onLater: (Boolean) -> Unit
+    onLater: (Boolean) -> Unit,
+    /** Actualizar dentro de la app (parche delta o APK completa). */
+    onInstallInApp: (() -> Unit)? = null
 ) {
     var dontShowAgain by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = { onLater(dontShowAgain) }) {
@@ -172,8 +174,13 @@ fun UpdateAvailableDialog(
                         tintLogo = darkTheme,
                         onClick = { onDownload(GITHUB_RELEASES_URL) }
                     )
-                    // Hueco del tercer tile (descarga en la app, futuro).
-                    Spacer(Modifier.size(64.dp))
+                    if (onInstallInApp != null &&
+                        (!info.patchUrl.isNullOrBlank() || !info.apkUrl.isNullOrBlank())
+                    ) {
+                        IconTile(onClick = onInstallInApp)
+                    } else {
+                        Spacer(Modifier.size(64.dp))
+                    }
                 }
 
                 Spacer(Modifier.weight(1f))
@@ -291,6 +298,39 @@ private fun NovedadesBox(novedades: String) {
                 }
             }
         }
+    }
+}
+
+/** Tile de actualización en la app: descarga delta sin salir. */
+@Composable
+private fun IconTile(onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val tileShape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .scale(if (isPressed) 0.92f else 1f)
+            .clip(tileShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                tileShape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Download,
+            contentDescription = "Actualizar en la app",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(28.dp)
+        )
     }
 }
 

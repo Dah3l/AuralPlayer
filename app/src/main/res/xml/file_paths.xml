@@ -4,4 +4,6 @@
     <cache-path name="lyric_cards" path="lyric_cards/" />
     <!-- v1.1.0: tarjetas "Escuchando ahora" y "Tu semana en Aural" -->
     <cache-path name="share_cards" path="share_cards/" />
+    <!-- Actualizaciones delta: APK reconstruida para el instalador -->
+    <cache-path name="updates" path="updates/" />
 </paths>

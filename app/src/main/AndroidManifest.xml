@@ -32,6 +32,8 @@
     <!-- v1.1.0: despertador con música (alarmas exactas + reprogramar al reiniciar) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Actualizaciones delta: lanzar el instalador del sistema -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".AuralApp"
