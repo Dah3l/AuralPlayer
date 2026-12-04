@@ -1923,6 +1923,31 @@ fun LibraryScreen(
     // ---- v1.0.7: gestionar carpetas ocultas ----
 
     // ---- Diálogo de nueva versión (chequeo manual) ----
+    var updateInstallProgress by remember { mutableStateOf<Float?>(null) }
+    var updateInstallJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    updateInstallProgress?.let { progress ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Actualizando") },
+            text = {
+                Column {
+                    Text("Descargando la actualización… ${(progress * 100).toInt()}%")
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = {
+                    updateInstallJob?.cancel()
+                    updateInstallProgress = null
+                }) { Text("Cancelar") }
+            }
+        )
+    }
     showUpdateDialog?.let { info ->
         UpdateAvailableDialog(
             info = info,
@@ -1932,6 +1957,30 @@ fun LibraryScreen(
                 appContext.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 )
+            },
+            onInstallInApp = {
+                showUpdateDialog = null
+                if (!com.aural.player.data.canInstallPackages(appContext)) {
+                    com.aural.player.data.openInstallPermissionSettings(appContext)
+                } else {
+                    updateInstallProgress = 0f
+                    updateInstallJob = refreshScope.launch {
+                        val file = com.aural.player.data.prepareUpdateApk(
+                            appContext, info
+                        ) { updateInstallProgress = it }
+                        updateInstallProgress = null
+                        if (file != null) {
+                            viewModel.playback.savePlaybackForUpdate()
+                            com.aural.player.data.launchInstaller(appContext, file)
+                        } else {
+                            android.widget.Toast.makeText(
+                                appContext,
+                                "No se pudo preparar la actualización",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
             },
             onLater = { dontShowAgain ->
                 showUpdateDialog = null

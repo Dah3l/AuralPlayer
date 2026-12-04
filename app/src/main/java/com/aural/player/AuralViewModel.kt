@@ -1410,7 +1410,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val queue = last.queueIds.mapNotNull { byId[it] }
             val index = queue.indexOf(song)
             if (index < 0) return@launch
-            playback.restoreQueue(queue, index)
+            playback.restoreQueue(queue, index, last.positionMs)
         }
     }
 

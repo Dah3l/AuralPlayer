@@ -1343,6 +1343,56 @@ private fun AuralApp(viewModel: AuralViewModel,
         PeekingSkull(Modifier.fillMaxSize())
     }
 
+    // ---- Instalación delta en la app ----
+    var updateInstallProgress by remember { mutableStateOf<Float?>(null) }
+    var updateInstallJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun startInAppUpdate(info: com.aural.player.data.UpdateInfo) {
+        if (!com.aural.player.data.canInstallPackages(updateContext)) {
+            com.aural.player.data.openInstallPermissionSettings(updateContext)
+            return
+        }
+        updateInstallProgress = 0f
+        updateInstallJob = updateScope.launch {
+            val file = com.aural.player.data.prepareUpdateApk(updateContext, info) {
+                updateInstallProgress = it
+            }
+            updateInstallProgress = null
+            if (file != null) {
+                viewModel.playback.savePlaybackForUpdate()
+                com.aural.player.data.launchInstaller(updateContext, file)
+            } else {
+                android.widget.Toast.makeText(
+                    updateContext,
+                    "No se pudo preparar la actualización",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+    updateInstallProgress?.let { progress ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Actualizando") },
+            text = {
+                Column {
+                    Text("Descargando la actualización… ${(progress * 100).toInt()}%")
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = {
+                    updateInstallJob?.cancel()
+                    updateInstallProgress = null
+                }) { Text("Cancelar") }
+            }
+        )
+    }
+
     // ---- Diálogo de nueva versión (chequeo automático al abrir) ----
     updateInfo?.let { info ->
         UpdateAvailableDialog(
@@ -1353,6 +1403,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                 updateContext.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 )
+            },
+            onInstallInApp = {
+                updateInfo = null
+                startInAppUpdate(info)
             },
             onLater = { dontShowAgain ->
                 updateInfo = null

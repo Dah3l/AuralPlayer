@@ -106,6 +106,23 @@ class PlaybackManager(private val context: Context) {
         _message.value = text
     }
 
+    /** Guarda cola y posición para retomar tras actualizar la app. */
+    fun savePlaybackForUpdate() {
+        val c = controller ?: return
+        val current = currentSongFor(c) ?: return
+        val queueIds = (0 until c.mediaItemCount).mapNotNull { index ->
+            c.getMediaItemAt(index).mediaId.toLongOrNull()
+        }
+        if (queueIds.isEmpty()) return
+        val positionMs = c.currentPosition.coerceAtLeast(0L)
+        ioScope.launch {
+            try {
+                settings.setLastPlayback(current.id, queueIds, positionMs)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /** Diagnóstico completo de la escalera agotada (cliente,
      *  status y reason por cliente). Se muestra en un modal con
      *  botón de copiar y queda hasta que el usuario lo cierra;
@@ -609,9 +626,9 @@ class PlaybackManager(private val context: Context) {
                 pendingDjQueue = null
                 applyDjQueue(songs)
             }
-            pendingRestore?.let { (songs, index) ->
+            pendingRestore?.let { (songs, index, positionMs) ->
                 pendingRestore = null
-                applyRestore(songs, index)
+                applyRestore(songs, index, positionMs)
             }
         }
     }
@@ -689,20 +706,24 @@ class PlaybackManager(private val context: Context) {
      * listo, queda pendiente y se aplica al conectar. Nunca pisa una
      * cola que ya tenga algo en reproducción.
      */
-    fun restoreQueue(songs: List<Song>, startIndex: Int) {
+    fun restoreQueue(songs: List<Song>, startIndex: Int, startPositionMs: Long = 0L) {
         if (songs.isEmpty() || startIndex !in songs.indices) return
         if (controller == null) {
-            pendingRestore = songs to startIndex
+            pendingRestore = Triple(songs, startIndex, startPositionMs)
             return
         }
-        applyRestore(songs, startIndex)
+        applyRestore(songs, startIndex, startPositionMs)
     }
 
-    private fun applyRestore(songs: List<Song>, startIndex: Int) {
+    private fun applyRestore(songs: List<Song>, startIndex: Int, startPositionMs: Long = 0L) {
         val c = controller ?: return
         if (c.mediaItemCount > 0) return
         registerKnownSongs(songs)
-        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
+        c.setMediaItems(
+            songs.map { it.toMediaItem() },
+            startIndex,
+            startPositionMs.coerceAtLeast(0L)
+        )
         c.prepare()
         c.playWhenReady = false
         publishState()

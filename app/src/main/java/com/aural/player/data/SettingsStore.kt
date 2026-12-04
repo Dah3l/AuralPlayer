@@ -289,7 +289,11 @@ class SettingsStore(private val context: Context) {
     // ------------------------- Última reproducción -------------------------
 
     /** Última canción que sonó + la cola que tenía en ese momento. */
-    data class LastPlayback(val songId: Long, val queueIds: List<Long>)
+    data class LastPlayback(
+        val songId: Long,
+        val queueIds: List<Long>,
+        val positionMs: Long = 0L
+    )
 
     /** Flujo reactivo de la última reproducción guardada (null si no hay). */
     val lastPlayback: Flow<LastPlayback?> = context.dataStore.data.map { prefs ->
@@ -297,9 +301,13 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Guarda la última canción y su cola (se llama al cambiar de tema). */
-    suspend fun setLastPlayback(songId: Long, queueIds: List<Long>) {
+    suspend fun setLastPlayback(
+        songId: Long,
+        queueIds: List<Long>,
+        positionMs: Long = 0L
+    ) {
         context.dataStore.edit { prefs ->
-            prefs[KEY_LAST_PLAYBACK] = encodeLastPlayback(songId, queueIds)
+            prefs[KEY_LAST_PLAYBACK] = encodeLastPlayback(songId, queueIds, positionMs)
         }
     }
 
@@ -444,16 +452,21 @@ class SettingsStore(private val context: Context) {
             if (songId < 0L) return null
             val arr = obj.optJSONArray("queue") ?: return null
             val ids = (0 until arr.length()).map { arr.getLong(it) }
-            LastPlayback(songId, ids)
+            LastPlayback(songId, ids, obj.optLong("positionMs", 0L))
         } catch (e: Exception) {
             null
         }
     }
 
-    private fun encodeLastPlayback(songId: Long, queueIds: List<Long>): String {
+    private fun encodeLastPlayback(
+        songId: Long,
+        queueIds: List<Long>,
+        positionMs: Long = 0L
+    ): String {
         val obj = JSONObject()
         obj.put("song", songId)
         obj.put("queue", JSONArray(queueIds))
+        obj.put("positionMs", positionMs)
         return obj.toString()
     }
 
