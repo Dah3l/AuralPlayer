@@ -120,6 +120,9 @@ class PlaybackManager(private val context: Context) {
     /** Índices online que ya fallaron en esta cola (anti-bucle al saltar). */
     private val failedOnlineIndices = mutableSetOf<Int>()
 
+    /** Resultado cacheado de la detección MP2-disfrazado por canción. */
+    private val mp2DisguisedById = mutableMapOf<Long, Boolean>()
+
     /** Peldaños de la escalera sin VPN ya intentados por video:
      *  1 NewPipe fresco, 2 InnerTube, 3 progresivo. Se limpia
      *  cuando la canción suena (READY). */
@@ -409,6 +412,14 @@ class PlaybackManager(private val context: Context) {
                 cleanTrackVideoId = newVideoId
                 cleanTrackLateRebuffer = false
             }
+            // MP2 disfrazado: si la pista que entra es local y
+            // el reproductor intenta sonar, se comprueba su
+            // cabecera y se avisa en vez de quedarse mudo.
+            val entered = mediaItem?.mediaId?.toLongOrNull()
+                ?.let { libraryById[it] }
+            if (entered != null && controller?.playWhenReady == true) {
+                checkDisguisedMp2(entered)
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -418,7 +429,12 @@ class PlaybackManager(private val context: Context) {
             // posición. Si aun así falla, aviso corto y salto.
             val c = controller ?: return
             val current = currentSongFor(c) ?: return
-            if (!current.isOnline) return
+            if (!current.isOnline) {
+                // Error local: si es un MP2 con nombre .mp3 se
+                // avisa y se pausa; no se salta en silencio.
+                checkDisguisedMp2(current)
+                return
+            }
             // Error cerca del final: ventana corta de ~5 s y
             // gatillo SOLO por playhead (el de bufferedPosition
             // saltaba canciones con el buffer lleno y el
@@ -656,7 +672,14 @@ class PlaybackManager(private val context: Context) {
         )
         c.shuffleModeEnabled = shuffle
         c.prepare()
-        c.playWhenReady = true
+        val startSong = songs[startIndex.coerceIn(0, items.size - 1)]
+        if (mp2DisguisedById[startSong.id] == true) {
+            warnDisguisedMp2()
+            c.playWhenReady = false
+        } else {
+            c.playWhenReady = true
+            checkDisguisedMp2(startSong)
+        }
         publishState()
     }
 
@@ -727,7 +750,18 @@ class PlaybackManager(private val context: Context) {
 
     fun togglePlayPause() {
         val c = controller ?: return
-        if (c.isPlaying) c.pause() else c.play()
+        if (c.isPlaying) {
+            c.pause()
+        } else {
+            val current = currentSongFor(c)
+            if (current != null && mp2DisguisedById[current.id] == true) {
+                warnDisguisedMp2()
+                c.pause()
+            } else {
+                c.play()
+                if (current != null) checkDisguisedMp2(current)
+            }
+        }
         publishState()
     }
 
@@ -885,7 +919,14 @@ class PlaybackManager(private val context: Context) {
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
             c.seekTo(index, 0L)
-            c.playWhenReady = true
+            val target = songAtTimelineIndex(index)
+            if (target != null && mp2DisguisedById[target.id] == true) {
+                warnDisguisedMp2()
+                c.playWhenReady = false
+            } else {
+                c.playWhenReady = true
+                if (target != null) checkDisguisedMp2(target)
+            }
         }
         publishState()
     }
@@ -1175,6 +1216,118 @@ class PlaybackManager(private val context: Context) {
         val stream = java.io.ByteArrayOutputStream()
         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
         return stream.toByteArray()
+    }
+
+    private fun warnDisguisedMp2() {
+        _message.value =
+            "Este archivo está en formato MP2 aunque se llame .mp3; " +
+                "conviértelo a MP3 para escucharlo"
+    }
+
+    /**
+     * Detecta un MP2 disfrazado de MP3 al intentar sonar.
+     * Caso verificado: MediaStore sí indexa el archivo y
+     * conoce su duración; el fallo está en la cadena de
+     * reproducción, que espera MPEG Layer III y se queda
+     * muda ante Layer II. Detectar al reproducir evita
+     * abrir cada MP3 durante el escaneo de la biblioteca.
+     */
+    private fun checkDisguisedMp2(song: Song) {
+        if (song.isOnlineStream || song.isPodcastEpisode || song.isRadioStation) return
+        val cached = mp2DisguisedById[song.id]
+        if (cached != null) {
+            if (cached) pauseForDisguisedMp2(song)
+            return
+        }
+        scope.launch {
+            val disguised = withContext(Dispatchers.IO) {
+                isMp2DisguisedAsMp3(song)
+            }
+            mp2DisguisedById[song.id] = disguised
+            if (disguised) pauseForDisguisedMp2(song)
+        }
+    }
+
+    private fun pauseForDisguisedMp2(song: Song) {
+        val c = controller ?: return
+        if (currentSongFor(c)?.id != song.id) return
+        c.playWhenReady = false
+        c.pause()
+        warnDisguisedMp2()
+        publishState()
+    }
+
+    private fun isMp2DisguisedAsMp3(song: Song): Boolean {
+        return try {
+            val uri = android.net.Uri.parse(song.uri)
+            val displayName = queryDisplayName(uri)
+                ?: uri.lastPathSegment
+                ?: song.uri
+            if (!displayName.lowercase().endsWith(".mp3")) return false
+            val input = context.contentResolver.openInputStream(uri) ?: return false
+            input.use { stream ->
+                val bytes = ByteArray(256 * 1024)
+                var total = 0
+                while (total < bytes.size) {
+                    val read = stream.read(bytes, total, bytes.size - total)
+                    if (read <= 0) break
+                    total += read
+                }
+                firstMpegLayerIsMp2(bytes, total)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun queryDisplayName(uri: android.net.Uri): String? {
+        if (uri.scheme != "content") return null
+        return try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.MediaStore.Audio.Media.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun firstMpegLayerIsMp2(bytes: ByteArray, total: Int): Boolean {
+        if (total < 4) return false
+        var offset = 0
+        if (total >= 10 && bytes[0] == 'I'.code.toByte() &&
+            bytes[1] == 'D'.code.toByte() && bytes[2] == '3'.code.toByte()
+        ) {
+            val size = ((bytes[6].toInt() and 0x7F) shl 21) or
+                ((bytes[7].toInt() and 0x7F) shl 14) or
+                ((bytes[8].toInt() and 0x7F) shl 7) or
+                (bytes[9].toInt() and 0x7F)
+            offset = 10 + size + if ((bytes[5].toInt() and 0x10) != 0) 10 else 0
+        }
+        var i = offset.coerceAtLeast(0)
+        while (i + 3 < total) {
+            val b0 = bytes[i].toInt() and 0xFF
+            val b1 = bytes[i + 1].toInt() and 0xFF
+            if (b0 == 0xFF && (b1 and 0xE0) == 0xE0) {
+                val version = (b1 shr 3) and 0x03
+                val layer = (b1 shr 1) and 0x03
+                val bitrateIndex = (bytes[i + 2].toInt() shr 4) and 0x0F
+                val sampleIndex = (bytes[i + 2].toInt() shr 2) and 0x03
+                if (version != 1 && layer != 0 && bitrateIndex != 0 &&
+                    bitrateIndex != 15 && sampleIndex != 3
+                ) {
+                    // Bits de capa MPEG: 10 = Layer II (MP2).
+                    return layer == 2
+                }
+            }
+            i++
+        }
+        return false
     }
 
     /** Convierte una canción en MediaItem con metadatos para la notificación. */
