@@ -88,6 +88,8 @@ fun DownloadsScreen(
     val ytDetails by youTubeManager.details.collectAsStateWithLifecycle()
     val podcastDetails = viewModel?.podcastDownloadDetails
         ?.collectAsStateWithLifecycle()?.value ?: emptyMap()
+    val collectionDownloads = youTubeManager.collectionDownloads
+        .collectAsStateWithLifecycle().value
     val podcastDownloads = viewModel?.podcastDownloads
         ?.collectAsStateWithLifecycle()?.value ?: emptyMap()
     val podcastProgress = viewModel?.podcastProgress
@@ -437,6 +439,57 @@ fun DownloadsScreen(
                             "episodio, su progreso aparecerá aquí.",
                         modifier = Modifier.fillParentMaxHeight()
                     )
+                }
+            }
+            if (downloadsTab == 1 && collectionDownloads.isNotEmpty()) {
+                items(
+                    collectionDownloads.values.toList(),
+                    key = { "collection-" + it.key }
+                ) { collection ->
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        collection.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "${collection.completed} de ${collection.total} canciones",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    youTubeManager.cancelCollection(collection.key)
+                                }) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Cancelar colección"
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { collection.fraction },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = YouTubeRed
+                            )
+                        }
+                    }
                 }
             }
             if (downloadsTab == 1 && activeDownloads.isNotEmpty()) {
