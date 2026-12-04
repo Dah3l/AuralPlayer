@@ -458,7 +458,10 @@ private fun AuralApp(viewModel: AuralViewModel,
     LaunchedEffect(playbackMessage) {
         val text = playbackMessage ?: return@LaunchedEffect
         android.widget.Toast.makeText(
-            messageContext, text, android.widget.Toast.LENGTH_SHORT
+            messageContext,
+            text,
+            if (text.length > 55) android.widget.Toast.LENGTH_LONG
+            else android.widget.Toast.LENGTH_SHORT
         ).show()
         viewModel.playback.clearMessage()
     }
