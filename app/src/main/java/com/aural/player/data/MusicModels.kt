@@ -184,8 +184,13 @@ data class PodcastShow(
     val title: String,
     val feedUrl: String,
     val imageUrl: String? = null,
-    val author: String = ""
-)
+    val author: String = "",
+    /** Portada del programa guardada en el teléfono (ruta local). */
+    val localImagePath: String? = null
+) {
+    /** Portada canónica del programa: local primero, URL si falta. */
+    fun coverUri(): String? = localImagePath?.let { "file://$it" } ?: imageUrl
+}
 
 /** Episodio de un feed RSS. */
 data class PodcastEpisode(
@@ -217,10 +222,10 @@ data class PodcastEpisode(
         albumId = 0L,
         durationMs = durationMs,
         uri = localUri ?: audioUrl,
-        albumArtUri = imageUrl ?: show.imageUrl,
-        // Now Playing: la imagen propia del episodio si la trae;
-        // si no, la del programa (entidad) en alta.
-        albumArtLargeUri = imageUrl ?: show.imageUrl,
+        // La portada del programa manda siempre (una por
+        // entidad); la imagen propia del episodio no se usa.
+        albumArtUri = show.coverUri(),
+        albumArtLargeUri = show.coverUri(),
         isPodcastEpisode = true,
         streamBitrateKbps = estimatedBitrateKbps(),
         podcastFeedUrl = show.feedUrl,
@@ -279,8 +284,36 @@ data class SavedOnlinePlaylist(
     val title: String,
     val subtitle: String = "",
     val thumbnailUrl: String? = null,
-    val thumbnailLargeUrl: String? = null
-)
+    val thumbnailLargeUrl: String? = null,
+    /** Portada guardada en el teléfono (ruta local). */
+    val localThumbnailPath: String? = null,
+    val localThumbnailLargePath: String? = null,
+    /** Canciones guardadas con la playlist (detalle sin conexión). */
+    val songs: List<SavedOnlineSong> = emptyList()
+) {
+    fun coverUri(): String? =
+        localThumbnailPath?.let { "file://$it" } ?: thumbnailUrl
+
+    fun coverLargeUri(): String? =
+        localThumbnailLargePath?.let { "file://$it" }
+            ?: localThumbnailPath?.let { "file://$it" }
+            ?: thumbnailLargeUrl
+}
+
+/** Canción de una playlist online guardada. */
+data class SavedOnlineSong(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val durationSec: Long = 0L,
+    val thumbnailUrl: String? = null,
+    val thumbnailLargeUrl: String? = null,
+    /** Miniatura guardada en el teléfono (ruta local). */
+    val localThumbnailPath: String? = null
+) {
+    fun coverUri(): String? =
+        localThumbnailPath?.let { "file://$it" } ?: thumbnailUrl
+}
 
 /** Detalles de una descarga activa: tamaño total, cuánto va
  *  y velocidad, para mostrarlos en Now Playing, Descargas y
