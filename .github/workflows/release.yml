@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -39,9 +40,51 @@ jobs:
           AURAL_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease
 
+      - name: Generar parches delta y manifiesto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p delta_out prev
+          cp app/build/outputs/apk/release/app-release.apk "delta_out/auralplayer.${{ inputs.version }}.apk"
+          gh release list --limit 10 --json tagName -q '.[].tagName' > tags.txt || true
+          count=0
+          while read -r tag; do
+            [ "$tag" = "${{ inputs.version }}" ] && continue
+            [ -z "$tag" ] && continue
+            if gh release download "$tag" --pattern '*.apk' --dir "prev/$tag"; then
+              count=$((count + 1))
+            fi
+            [ "$count" -ge 3 ] && break
+          done < tags.txt
+          python3 tools/make_delta.py --new "delta_out/auralplayer.${{ inputs.version }}.apk" --version "${{ inputs.version }}" --prev-dir prev --out delta_out
+
       - name: Crear GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version }}
           name: AuralPlayer ${{ inputs.version }}
-          files: app/build/outputs/apk/release/app-release.apk
+          files: |
+            delta_out/auralplayer.${{ inputs.version }}.apk
+            delta_out/*.delta
+
+      - name: Publicar manifiesto en GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git fetch origin pages; then
+            git worktree add ../pages origin/pages
+          else
+            git worktree add --detach ../pages
+            cd ../pages
+            git checkout --orphan pages
+            git rm -rf . >/dev/null 2>&1 || true
+            cd -
+          fi
+          cp delta_out/manifest.json ../pages/manifest.json
+          cd ../pages
+          git add manifest.json
+          git commit -m "Manifiesto ${{ inputs.version }}" || echo "sin cambios"
+          git push origin HEAD:pages
+          gh api -X POST "repos/${{ github.repository }}/pages" -f 'source[branch]=pages' -f 'source[path]=/' || true
