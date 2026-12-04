@@ -68,6 +68,9 @@ class SettingsStore(private val context: Context) {
         val KEY_DAILY_PLAYLIST = stringPreferencesKey("daily_playlist_json")
         val KEY_THEME_BEFORE_HALLOWEEN = stringPreferencesKey("theme_before_halloween")
         val KEY_HIDDEN_FOLDERS = stringPreferencesKey("hidden_folders_json")
+        val KEY_INCLUDED_FOLDERS = stringPreferencesKey("included_folders_json")
+        val KEY_HIDE_FOLDER_DIALOG_DISMISSED =
+            booleanPreferencesKey("hide_folder_dialog_dismissed")
         val KEY_THEME_BEFORE_CHRISTMAS = stringPreferencesKey("theme_before_christmas")
         val KEY_ISLAND_ENABLED = booleanPreferencesKey("island_enabled")
         val KEY_ISLAND_APPEARANCE = stringPreferencesKey("island_appearance")
@@ -709,6 +712,38 @@ class SettingsStore(private val context: Context) {
             val current = decodeStringSet(prefs[KEY_HIDDEN_FOLDERS]).toMutableSet()
             if (!current.add(path)) current.remove(path)
             prefs[KEY_HIDDEN_FOLDERS] = JSONArray(current.toList()).toString()
+        }
+    }
+
+    /** Oculta varias carpetas de una vez. */
+    suspend fun hideFolders(paths: Set<String>) {
+        if (paths.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = decodeStringSet(prefs[KEY_HIDDEN_FOLDERS]).toMutableSet()
+            current.addAll(paths)
+            prefs[KEY_HIDDEN_FOLDERS] = JSONArray(current.toList()).toString()
+        }
+    }
+
+    /** Carpetas incluidas en modo «solo estas carpetas» (vacío = todas). */
+    val includedFolders: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        decodeStringSet(prefs[KEY_INCLUDED_FOLDERS])
+    }
+
+    suspend fun setIncludedFolders(paths: Set<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_INCLUDED_FOLDERS] = JSONArray(paths.toList()).toString()
+        }
+    }
+
+    /** «No mostrar más» del diálogo de ocultar carpeta. */
+    val hideFolderDialogDismissed: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_HIDE_FOLDER_DIALOG_DISMISSED] ?: false
+    }
+
+    suspend fun setHideFolderDialogDismissed(dismissed: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_HIDE_FOLDER_DIALOG_DISMISSED] = dismissed
         }
     }
 
@@ -1728,6 +1763,7 @@ class SettingsStore(private val context: Context) {
         "bpm_map_json" to KEY_BPM_MAP,
         "download_quality" to KEY_DOWNLOAD_QUALITY,
         "hidden_folders_json" to KEY_HIDDEN_FOLDERS,
+        "included_folders_json" to KEY_INCLUDED_FOLDERS,
         "library_tab_order" to KEY_TAB_ORDER,
         "island_appearance" to KEY_ISLAND_APPEARANCE,
         "aural_light_color" to KEY_AURAL_LIGHT_COLOR,
@@ -1739,7 +1775,8 @@ class SettingsStore(private val context: Context) {
     private val backupBooleanKeys = listOf(
         "island_enabled" to KEY_ISLAND_ENABLED,
         "comet_enabled" to KEY_COMET_ENABLED,
-        "profile_asked" to KEY_PROFILE_ASKED
+        "profile_asked" to KEY_PROFILE_ASKED,
+        "hide_folder_dialog_dismissed" to KEY_HIDE_FOLDER_DIALOG_DISMISSED
     )
 
     /**
