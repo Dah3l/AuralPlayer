@@ -1,0 +1,9 @@
+{
+  "version": "1.4.0-debug.2",
+  "apk": {
+    "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.4.0-debug.2/auralplayer.v1.4.0-debug.2.apk",
+    "sha256": "c8f461c47f1f742529a7290e4439277071571bd289dfaff69c9577469e68cd6f",
+    "size": 47830350
+  },
+  "patches": []
+}
