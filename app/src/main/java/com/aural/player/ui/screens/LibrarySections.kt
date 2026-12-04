@@ -1697,7 +1697,9 @@ internal fun AlbumsTab(
         ) {
             items(albums.distinctBy { it.id }, key = { it.id }) { album ->
                 MediaGridCard(
-                    coverUri = album.songs.firstOrNull()?.albumArtUri,
+                    coverUri = album.songs.firstOrNull()?.let {
+                        customCovers[it.id] ?: it.albumArtUri
+                    },
                     title = album.title,
                     subtitle = album.artist,
                     onClick = { onOpen(album.title) }

@@ -1160,7 +1160,8 @@ fun LibraryScreen(
                         } else AlbumsTab(
                             albums = albums,
                             onOpen = { title -> onOpenAlbum(title) },
-                            gridState = albumsGridState
+                            gridState = albumsGridState,
+                            customCovers = customCovers
                         )
 
                         "playlists" -> if (searchOnline) {

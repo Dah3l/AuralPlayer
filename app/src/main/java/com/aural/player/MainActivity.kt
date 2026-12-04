@@ -958,16 +958,33 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     youTubeManager?.downloadCollection(
                                         key = s.collection.url,
                                         title = s.collection.title,
-                                        results = results
+                                        results = results,
+                                        kind = s.collection.kind,
+                                        coverUrl = s.collection.thumbnailLargeUrl
+                                            ?: s.collection.thumbnailUrl
                                     ) { result, fileName, mediaId, tagsEmbedded ->
                                         if (fileName != null) {
                                             viewModel.addDownloadToPlaylist(
                                                 fileName, mediaId, result, tagsEmbedded
                                             )
+                                            val isAlbum = s.collection.kind ==
+                                                com.aural.player.youtube
+                                                    .OnlineCollectionKind.ALBUM
                                             if (!tagsEmbedded) {
                                                 viewModel.applyYouTubeMetadataFallback(
                                                     mediaId, result.title, result.artist,
-                                                    result.thumbnailUrl
+                                                    if (isAlbum) null
+                                                    else result.thumbnailUrl,
+                                                    if (isAlbum) s.collection.title
+                                                    else ""
+                                                )
+                                            }
+                                            if (isAlbum) {
+                                                viewModel.applyDownloadedAlbumCover(
+                                                    mediaId,
+                                                    youTubeManager?.albumArtFile(
+                                                        s.collection.url
+                                                    )
                                                 )
                                             }
                                             if (s.collection.kind ==

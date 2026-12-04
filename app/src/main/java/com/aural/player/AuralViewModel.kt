@@ -2199,15 +2199,33 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      * escribe): quedan en los datos propios de la app, que es lo
      * que se ve en pantalla, y la miniatura como portada propia.
      */
-    fun applyYouTubeMetadataFallback(songId: Long, title: String, artist: String, thumbnailUrl: String?) {
+    fun applyYouTubeMetadataFallback(
+        songId: Long,
+        title: String,
+        artist: String,
+        thumbnailUrl: String?,
+        album: String = ""
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
-            settings.setCustomMetadata(songId, title, artist, "")
+            settings.setCustomMetadata(songId, title, artist, album)
             if (!thumbnailUrl.isNullOrBlank()) {
                 val app = getApplication<Application>()
                 SongCoverStore.saveFromUrl(app, songId, thumbnailUrl)?.let { local ->
                     settings.setCustomCover(songId, local)
                 }
             }
+        }
+    }
+
+    /**
+     * Portada local del álbum descargado como portada propia de la
+     * canción: la tarjeta del álbum y la canción la muestran sin
+     * conexión aunque MediaStore no la recoja del archivo.
+     */
+    fun applyDownloadedAlbumCover(songId: Long, file: java.io.File?) {
+        if (file == null || !file.exists()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            settings.setCustomCover(songId, file.absolutePath)
         }
     }
 

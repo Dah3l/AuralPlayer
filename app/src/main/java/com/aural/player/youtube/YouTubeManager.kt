@@ -1252,6 +1252,8 @@ class YouTubeManager(private val context: Context) {
         key: String,
         title: String,
         results: List<YTResult>,
+        kind: OnlineCollectionKind = OnlineCollectionKind.PLAYLIST,
+        coverUrl: String? = null,
         onSongComplete: (YTResult, String?, Long, Boolean) -> Unit
     ) {
         if (_collectionDownloads.value.containsKey(key)) return
@@ -1261,6 +1263,30 @@ class YouTubeManager(private val context: Context) {
         if (pending.isEmpty()) return
         _collectionDownloads.value = _collectionDownloads.value +
             (key to CollectionDownload(key, title, pending.size))
+        // Solo un álbum da su nombre a las canciones: una playlist
+        // no es un álbum (su agrupación es el registro de playlist).
+        val albumName = if (kind == OnlineCollectionKind.ALBUM) title else null
+        // La portada del álbum se baja UNA vez y se reusa en todas
+        // las canciones (también queda guardada en local).
+        var albumCoverFetched = false
+        var albumCover: Pair<ByteArray, String>? = null
+        val albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? =
+            if (albumName != null && !coverUrl.isNullOrBlank()) {
+                {
+                    if (!albumCoverFetched) {
+                        albumCoverFetched = true
+                        albumCover = downloadThumbnail(coverUrl)
+                        albumCover?.let { (bytes, _) ->
+                            runCatching {
+                                val file = albumArtFile(key)
+                                file.parentFile?.mkdirs()
+                                file.writeBytes(bytes)
+                            }
+                        }
+                    }
+                    albumCover
+                }
+            } else null
         fun next(index: Int) {
             val state = _collectionDownloads.value[key] ?: return
             if (index >= pending.size) {
@@ -1278,7 +1304,7 @@ class YouTubeManager(private val context: Context) {
             }
             _collectionDownloads.value = _collectionDownloads.value +
                 (key to state.copy(activeVideoId = result.videoId))
-            download(result) { fileName, mediaId, tagsEmbedded ->
+            download(result, albumName, albumCoverProvider) { fileName, mediaId, tagsEmbedded ->
                 val current = _collectionDownloads.value[key] ?: return@download
                 onSongComplete(result, fileName, mediaId, tagsEmbedded)
                 _collectionDownloads.value = _collectionDownloads.value +
@@ -1292,6 +1318,14 @@ class YouTubeManager(private val context: Context) {
         next(0)
     }
 
+    /** Portada local del álbum descargado (una por colección). */
+    fun albumArtFile(key: String): File {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return File(context.filesDir, "album_art/$hex/cover.jpg")
+    }
+
     /** Cancela la colección: para la canción en curso y no sigue. */
     fun cancelCollection(key: String) {
         val state = _collectionDownloads.value[key] ?: return
@@ -1299,7 +1333,12 @@ class YouTubeManager(private val context: Context) {
         state.activeVideoId?.let { cancelDownload(it) }
     }
 
-    fun download(result: YTResult, onComplete: (fileName: String?, mediaId: Long, tagsEmbedded: Boolean) -> Unit) {
+    fun download(
+        result: YTResult,
+        albumName: String? = null,
+        albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? = null,
+        onComplete: (fileName: String?, mediaId: Long, tagsEmbedded: Boolean) -> Unit
+    ) {
         if (_downloading.value.contains(result.videoId)) return
         _downloading.value = _downloading.value + result.videoId
         _progress.value = _progress.value + (result.videoId to 0f)
@@ -1362,7 +1401,7 @@ class YouTubeManager(private val context: Context) {
                     val fileName = sanitize("${result.artist} - ${result.title}.$ext")
                     var lastPercent = -1
                     var lastNotificationMs = 0L
-                    val mediaId = downloadToMusic(audioStream.content, fileName, result, result.videoId) { detail ->
+                    val mediaId = downloadToMusic(audioStream.content, fileName, result, result.videoId, albumName) { detail ->
                         finalDetail = detail
                         _progress.value = _progress.value +
                             (result.videoId to detail.fraction)
@@ -1392,7 +1431,7 @@ class YouTubeManager(private val context: Context) {
                         // .webm no se puede etiquetar: queda con lo
                         // de MediaStore y el fallback de la app.
                         tagsEmbedded = if (ext == "m4a") {
-                            embedMetadata(mediaId, result)
+                            embedMetadata(mediaId, result, albumName, albumCoverProvider?.invoke())
                         } else false
                     } else {
                         errorMsg = "No se pudo guardar el archivo"
@@ -1447,6 +1486,7 @@ class YouTubeManager(private val context: Context) {
         fileName: String,
         result: YTResult,
         videoId: String,
+        albumName: String? = null,
         onProgress: (com.aural.player.data.ActiveDownload) -> Unit
     ): Long {
         return try {
@@ -1457,6 +1497,9 @@ class YouTubeManager(private val context: Context) {
                     put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/Aural")
                     put(android.provider.MediaStore.Audio.Media.TITLE, result.title)
                     put(android.provider.MediaStore.Audio.Media.ARTIST, result.artist)
+                    if (!albumName.isNullOrBlank()) {
+                        put(android.provider.MediaStore.Audio.Media.ALBUM, albumName)
+                    }
                 }
                 val uri = context.contentResolver.insert(
                     android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values
@@ -1512,6 +1555,20 @@ class YouTubeManager(private val context: Context) {
                         null
                     )?.use { cursor ->
                         if (cursor.moveToFirst()) scannedId = cursor.getLong(0)
+                    }
+                }
+                if (scannedId > 0L && !albumName.isNullOrBlank()) {
+                    runCatching {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Audio.Media.ALBUM, albumName)
+                        }
+                        context.contentResolver.update(
+                            android.content.ContentUris.withAppendedId(
+                                android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                scannedId
+                            ),
+                            values, null, null
+                        )
                     }
                 }
                 android.util.Log.d("YouTubeManager", "Guardado: $fileName")
@@ -1603,14 +1660,22 @@ class YouTubeManager(private val context: Context) {
      * verificación releyendo). Devuelve true solo si los tags
      * quedaron en el archivo. La portada es la miniatura del video.
      */
-    private suspend fun embedMetadata(mediaId: Long, result: YTResult): Boolean {
+    private suspend fun embedMetadata(
+        mediaId: Long,
+        result: YTResult,
+        albumName: String? = null,
+        albumCover: Pair<ByteArray, String>? = null
+    ): Boolean {
         return try {
             val uri = android.content.ContentUris.withAppendedId(
                 android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId
             ).toString()
-            val coverArt = (result.thumbnailLargeUrl ?: result.thumbnailUrl)?.let { downloadThumbnail(it) }
+            // En un álbum manda su portada; fuera de álbum, la
+            // miniatura del video, como siempre.
+            val coverArt = albumCover
+                ?: (result.thumbnailLargeUrl ?: result.thumbnailUrl)?.let { downloadThumbnail(it) }
             TagEditor.writeTags(
-                context, uri, result.title, result.artist, "", coverArt
+                context, uri, result.title, result.artist, albumName ?: "", coverArt
             ) == TagWriteResult.Success
         } catch (e: Exception) {
             android.util.Log.w("YouTubeManager", "No se pudo incrustar metadata: ${e.message}")
