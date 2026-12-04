@@ -392,6 +392,7 @@ private fun AuralApp(viewModel: AuralViewModel,
     // Estados elevados: sobreviven a la navegación para recordar posición
     val songsListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val albumsGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val foldersListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val artistsGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val playlistsListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // El pager vive aquí para que al volver de un detalle siga en la misma pestaña.
@@ -628,6 +629,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                     albumsGridState = albumsGridState,
                     artistsGridState = artistsGridState,
                     playlistsListState = playlistsListState,
+                    foldersListState = foldersListState,
                     pagerState = libraryPagerState,
                     selectedTab = libraryTab,
                     onTabSelected = {

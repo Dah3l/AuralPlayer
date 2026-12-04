@@ -121,6 +121,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import com.aural.player.data.tabLabel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -193,6 +194,8 @@ fun LibraryScreen(
     albumsGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     artistsGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     playlistsListState: androidx.compose.foundation.lazy.LazyListState,
+    foldersListState: androidx.compose.foundation.lazy.LazyListState =
+        androidx.compose.foundation.lazy.rememberLazyListState(),
     pagerState: androidx.compose.foundation.pager.PagerState =
         // Respaldo coherente con el orden por defecto (9 pestañas con
         // Emisoras y Podcasts); MainActivity pasa el pager real con
@@ -372,7 +375,21 @@ fun LibraryScreen(
     var pendingIdsForNewPlaylist by remember { mutableStateOf<List<Long>?>(null) }
     var idsBeforePlaylistCreate by remember { mutableStateOf<Set<String>?>(null) }
     // v1.0.7: ocultar carpeta (long-press en Carpetas).
-    var folderHideTarget by remember { mutableStateOf<com.aural.player.data.Folder?>(null) }
+    var folderHideTargets by remember {
+        mutableStateOf<List<com.aural.player.data.Folder>>(emptyList())
+    }
+    var hideFolderDontShowAgain by remember { mutableStateOf(false) }
+    val hideFolderDialogDismissed by viewModel.hideFolderDialogDismissed
+        .collectAsStateWithLifecycle()
+    fun requestHideFolders(targets: List<com.aural.player.data.Folder>) {
+        if (targets.isEmpty()) return
+        if (hideFolderDialogDismissed) {
+            viewModel.hideFolders(targets.map { it.path }.toSet())
+        } else {
+            hideFolderDontShowAgain = false
+            folderHideTargets = targets
+        }
+    }
     var manualUpdateMessage by remember { mutableStateOf<String?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     val appContext = LocalContext.current
@@ -1419,7 +1436,13 @@ fun LibraryScreen(
                         "folders" -> FoldersTab(
                             folders = folders,
                             onOpen = { folder -> onOpenFolder(folder) },
-                            onHideFolder = { folder -> folderHideTarget = folder }
+                            onHideFolder = { folder ->
+                                requestHideFolders(listOf(folder))
+                            },
+                            onHideFolders = { chosen ->
+                                requestHideFolders(chosen)
+                            },
+                            listState = foldersListState
                         )
                     }
                 }
@@ -1871,19 +1894,44 @@ fun LibraryScreen(
     }
 
     // ---- v1.0.7: confirmar ocultar carpeta ----
-    folderHideTarget?.let { folder ->
+    if (folderHideTargets.isNotEmpty()) {
+        val targets = folderHideTargets
         AlertDialog(
-            onDismissRequest = { folderHideTarget = null },
+            onDismissRequest = { folderHideTargets = emptyList() },
             title = { Text("Ocultar carpeta") },
-            text = { Text("¿Ocultar \"${folder.displayName}\" de la biblioteca? Podrás mostrarla de nuevo en el menú ⋮ → Carpetas ocultas.") },
+            text = {
+                Column {
+                    Text(
+                        if (targets.size == 1) {
+                            "¿Ocultar \"${targets.first().displayName}\" de la biblioteca? " +
+                                "Podrás mostrarla de nuevo en Ajustes → Carpetas ocultas."
+                        } else {
+                            "¿Ocultar ${targets.size} carpetas de la biblioteca? " +
+                                "Podrás mostrarlas de nuevo en Ajustes → Carpetas ocultas."
+                        }
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = hideFolderDontShowAgain,
+                            onCheckedChange = { hideFolderDontShowAgain = it }
+                        )
+                        Text("No mostrar más")
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.toggleHiddenFolder(folder.path)
-                    folderHideTarget = null
+                    if (hideFolderDontShowAgain) {
+                        viewModel.setHideFolderDialogDismissed(true)
+                    }
+                    viewModel.hideFolders(targets.map { it.path }.toSet())
+                    folderHideTargets = emptyList()
                 }) { Text("Ocultar") }
             },
             dismissButton = {
-                TextButton(onClick = { folderHideTarget = null }) { Text("Cancelar") }
+                TextButton(onClick = { folderHideTargets = emptyList() }) {
+                    Text("Cancelar")
+                }
             }
         )
     }

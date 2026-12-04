@@ -163,6 +163,15 @@ class MusicService : MediaSessionService() {
     // siquiera si se ocultan con la sesión ya andando.
     @Volatile
     private var currentHiddenFolders: Set<String> = emptySet()
+    private var currentIncludedFolders: Set<String> = emptySet()
+
+    private fun isServiceFolderVisible(path: String): Boolean {
+        if (path in currentHiddenFolders) return false
+        if (currentIncludedFolders.isEmpty()) return true
+        return currentIncludedFolders.any { inc ->
+            path == inc || path.startsWith(inc.trimEnd('/') + "/")
+        }
+    }
     private var endlessPoolFolders: Map<Long, String> = emptyMap()
     private val endlessRecentlyPlayed = ArrayDeque<Long>()
     private var lastBpmMapSize = 0
@@ -598,6 +607,11 @@ class MusicService : MediaSessionService() {
                     currentHiddenFolders = hidden
                 }
             }
+            serviceScope.launch {
+                app.settings.includedFolders.collect { included ->
+                    currentIncludedFolders = included
+                }
+            }
         }
 
         // Configuración del reproductor ExoPlayer
@@ -898,10 +912,9 @@ class MusicService : MediaSessionService() {
                 val order = idArray.withIndex().associate { it.value to it.index }
                 // Mismo filtro de ocultas: si la carpeta se ocultó
                 // tras programarla, esa canción no suena.
-                val hidden = currentHiddenFolders
                 val songs = withContext(Dispatchers.IO) {
                     MusicRepository(this@MusicService).scanSongs()
-                }.filter { it.id in order && it.folderPath !in hidden }
+                }.filter { it.id in order && isServiceFolderVisible(it.folderPath) }
                     .sortedBy { order[it.id] }
                 if (songs.isEmpty()) return@launch
                 val items = songs.map { song ->
@@ -1540,10 +1553,9 @@ class MusicService : MediaSessionService() {
     private fun startEndlessEngine() {
         serviceScope.launch {
             val app = application as? AuralApp ?: return@launch
-            val hidden = currentHiddenFolders
             val songs = withContext(Dispatchers.IO) {
                 MusicRepository(this@MusicService).scanSongs()
-            }.filter { it.folderPath !in hidden }
+            }.filter { isServiceFolderVisible(it.folderPath) }
             if (songs.isEmpty()) return@launch
             if (!app.playback.endlessDjActive.value) return@launch
             endlessPoolFolders = songs.associate { it.id to it.folderPath }
@@ -1646,10 +1658,9 @@ class MusicService : MediaSessionService() {
         }
         // Ocultas vigentes en este momento: si una carpeta se
         // ocultó con la sesión andando, el relleno deja de traerla.
-        val hiddenNow = currentHiddenFolders
         fun eligible(id: Long): Boolean =
             id !in inQueue && id !in endlessRecentlyPlayed &&
-                endlessPoolFolders[id] !in hiddenNow
+                endlessPoolFolders[id]?.let { isServiceFolderVisible(it) } == true
         var candidates = endlessPool
             .mapNotNull { it.mediaId.toLongOrNull() }
             .filter { eligible(it) }

@@ -61,6 +61,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -116,6 +117,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showHiddenFolders by remember { mutableStateOf(false) }
+    var showIncludedFolders by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showAlarmDialog by remember { mutableStateOf(false) }
@@ -622,6 +624,23 @@ fun SettingsScreen(
                 }
             }
             SettingsSection("Biblioteca")
+            val includedFolders by viewModel.includedFolders.collectAsStateWithLifecycle()
+            SettingsRow(
+                icon = Icons.Rounded.Folder,
+                title = "Solo estas carpetas",
+                subtitle = if (includedFolders.isEmpty()) {
+                    "Toda la biblioteca"
+                } else {
+                    "${includedFolders.size} carpetas en la biblioteca"
+                },
+                trailing = {
+                    Icon(
+                        Icons.Rounded.ChevronRight, null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = { showIncludedFolders = true }
+            )
             SettingsRow(
                 icon = Icons.Rounded.Folder,
                 title = "Carpetas ocultas",
@@ -811,6 +830,77 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingImportJson = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    // ---- Solo estas carpetas ----
+    if (showIncludedFolders) {
+        val allFolders by viewModel.allFoldersFlow.collectAsStateWithLifecycle()
+        val included by viewModel.includedFolders.collectAsStateWithLifecycle()
+        var chosen by remember(included, allFolders) {
+            mutableStateOf(included.toMutableSet())
+        }
+        AlertDialog(
+            onDismissRequest = { showIncludedFolders = false },
+            title = { Text("Solo estas carpetas") },
+            text = {
+                Column {
+                    Text(
+                        "Marca las carpetas que quieres en la biblioteca. " +
+                            "Si no marcas ninguna, se muestra toda. " +
+                            "Las carpetas ocultas siguen fuera.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (allFolders.isEmpty()) {
+                        Text("No hay carpetas con canciones.")
+                    } else {
+                        LazyColumn(modifier = Modifier.height(320.dp)) {
+                            items(allFolders, key = { it.path }) { folder ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = folder.path in chosen,
+                                        onCheckedChange = { checked ->
+                                            chosen = chosen.toMutableSet().apply {
+                                                if (checked) add(folder.path)
+                                                else remove(folder.path)
+                                            }
+                                        }
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            folder.displayName,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Text(
+                                            "${folder.songs.size} canciones",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setIncludedFolders(chosen.toSet())
+                    showIncludedFolders = false
+                }) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showIncludedFolders = false }) {
+                    Text("Cancelar")
+                }
             }
         )
     }

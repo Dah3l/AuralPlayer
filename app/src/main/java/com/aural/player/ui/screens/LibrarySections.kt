@@ -1721,21 +1721,75 @@ internal fun AlbumsTab(
 internal fun FoldersTab(
     folders: List<com.aural.player.data.Folder>,
     onOpen: (com.aural.player.data.Folder) -> Unit,
-    onHideFolder: (com.aural.player.data.Folder) -> Unit = {}
+    onHideFolder: (com.aural.player.data.Folder) -> Unit = {},
+    onHideFolders: (List<com.aural.player.data.Folder>) -> Unit = {},
+    listState: androidx.compose.foundation.lazy.LazyListState =
+        androidx.compose.foundation.lazy.rememberLazyListState()
 ) {
     if (folders.isEmpty()) {
         EmptyState("Sin carpetas"); return
     }
-    androidx.compose.foundation.lazy.LazyColumn(
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        items(folders.distinctBy { it.path }, key = { it.path }) { folder ->
-            FolderRow(
-                folder = folder,
-                onClick = { onOpen(folder) },
-                onHide = { onHideFolder(folder) }
-            )
+    var selectionMode by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    val selectedPaths = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateListOf<String>()
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selectionMode) {
+                Text(
+                    "${selectedPaths.size} seleccionadas",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                TextButton(
+                    enabled = selectedPaths.isNotEmpty(),
+                    onClick = {
+                        val chosen = folders.filter { it.path in selectedPaths }
+                        selectionMode = false
+                        selectedPaths.clear()
+                        onHideFolders(chosen)
+                    }
+                ) { Text("Ocultar") }
+                TextButton(onClick = {
+                    selectionMode = false
+                    selectedPaths.clear()
+                }) { Text("Cancelar") }
+            } else {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { selectionMode = true }) {
+                    Text("Seleccionar varias")
+                }
+            }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items(folders.distinctBy { it.path }, key = { it.path }) { folder ->
+                FolderRow(
+                    folder = folder,
+                    selectionMode = selectionMode,
+                    selected = folder.path in selectedPaths,
+                    onClick = {
+                        if (selectionMode) {
+                            if (folder.path in selectedPaths) {
+                                selectedPaths.remove(folder.path)
+                            } else {
+                                selectedPaths.add(folder.path)
+                            }
+                        } else {
+                            onOpen(folder)
+                        }
+                    },
+                    onHide = { onHideFolder(folder) }
+                )
+            }
         }
     }
 }
@@ -1744,6 +1798,8 @@ internal fun FoldersTab(
 @Composable
 private fun FolderRow(
     folder: com.aural.player.data.Folder,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
     onHide: () -> Unit
 ) {
@@ -1776,12 +1832,19 @@ private fun FolderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        IconButton(onClick = onHide) {
-            Icon(
-                imageVector = Icons.Rounded.VisibilityOff,
-                contentDescription = "Ocultar carpeta",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+        if (selectionMode) {
+            androidx.compose.material3.Checkbox(
+                checked = selected,
+                onCheckedChange = { onClick() }
             )
+        } else {
+            IconButton(onClick = onHide) {
+                Icon(
+                    imageVector = Icons.Rounded.VisibilityOff,
+                    contentDescription = "Ocultar carpeta",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
