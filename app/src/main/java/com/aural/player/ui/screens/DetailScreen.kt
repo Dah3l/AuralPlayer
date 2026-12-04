@@ -163,6 +163,8 @@ private fun DetailHeader(
     onAddSongs: (() -> Unit)? = null,
     /** Descargar la colección completa (solo detalle online). */
     onDownloadAll: (() -> Unit)? = null,
+    /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
+    headerMenu: (@Composable () -> Unit)? = null,
     /** v1.0.9: si no es null, muestra el selector de periodo junto a los botones. */
     periodFilter: RecentPeriod? = null,
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
@@ -342,6 +344,9 @@ private fun DetailHeader(
                         modifier = Modifier.size(24.dp))
                 }
             }
+            if (headerMenu != null) {
+                headerMenu()
+            }
             // v1.0.9: selector de periodo, justo al lado de los botones.
             if (periodFilter != null) {
                 PeriodFilterDropdown(
@@ -385,7 +390,9 @@ fun DetailScreen(
     /** Canciones visibles con el scroll quieto (pre-resolución). */
     onVisibleSongsIdle: (List<Song>) -> Unit = {},
     /** Descargar la colección completa (solo detalle online). */
-    onDownloadAll: (() -> Unit)? = null
+    onDownloadAll: (() -> Unit)? = null,
+    /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
+    headerMenu: (@Composable () -> Unit)? = null
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -722,6 +729,7 @@ fun DetailScreen(
                         { showPicker = true }
                     } else null,
                     onDownloadAll = onDownloadAll,
+                    headerMenu = headerMenu,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
                     periodFilter = if (showPeriodFilter) recentPeriod else null,
                     onPeriodFilterChange = { recentPeriod = it },

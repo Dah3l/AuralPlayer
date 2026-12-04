@@ -34,6 +34,10 @@ import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -892,9 +896,17 @@ private fun AuralApp(viewModel: AuralViewModel,
                     var showDownloadAllConfirm by remember(s.collection.url) {
                         mutableStateOf(false)
                     }
+                    var showSavedRename by remember(s.collection.url) {
+                        mutableStateOf(false)
+                    }
+                    var showSavedDelete by remember(s.collection.url) {
+                        mutableStateOf(false)
+                    }
+                    val detailContext =
+                        androidx.compose.ui.platform.LocalContext.current
                     DetailScreen(
                         viewModel = viewModel,
-                        title = s.collection.title,
+                        title = savedPlaylist?.title ?: s.collection.title,
                         subtitle = s.collection.subtitle,
                         songs = displaySongs,
                         coverUri = savedPlaylist?.coverUri()
@@ -922,6 +934,120 @@ private fun AuralApp(viewModel: AuralViewModel,
                         } else {
                             null
                         },
+                        headerMenu = if (savedPlaylist != null) {
+                            {
+                                var showSavedMenu by remember {
+                                    mutableStateOf(false)
+                                }
+                                androidx.compose.foundation.layout.Box {
+                                    IconButton(
+                                        onClick = { showSavedMenu = true },
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(
+                                                androidx.compose.foundation.shape
+                                                    .RoundedCornerShape(16.dp)
+                                            )
+                                            .background(
+                                                MaterialTheme.colorScheme
+                                                    .surfaceContainerHigh
+                                            )
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme
+                                                    .outlineVariant,
+                                                androidx.compose.foundation.shape
+                                                    .RoundedCornerShape(16.dp)
+                                            )
+                                    ) {
+                                        Icon(
+                                            androidx.compose.material.icons
+                                                .Icons.Rounded.MoreVert,
+                                            "Opciones",
+                                            tint = MaterialTheme.colorScheme
+                                                .onSurface,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    androidx.compose.material3.DropdownMenu(
+                                        expanded = showSavedMenu,
+                                        onDismissRequest = {
+                                            showSavedMenu = false
+                                        }
+                                    ) {
+                                        androidx.compose.material3
+                                            .DropdownMenuItem(
+                                                text = { Text("Renombrar") },
+                                                onClick = {
+                                                    showSavedMenu = false
+                                                    showSavedRename = true
+                                                }
+                                            )
+                                        androidx.compose.material3
+                                            .DropdownMenuItem(
+                                                text = { Text("Eliminar") },
+                                                onClick = {
+                                                    showSavedMenu = false
+                                                    showSavedDelete = true
+                                                }
+                                            )
+                                        androidx.compose.material3
+                                            .DropdownMenuItem(
+                                                text = {
+                                                    Text("Exportar lista")
+                                                },
+                                                onClick = {
+                                                    showSavedMenu = false
+                                                    viewModel
+                                                        .exportSavedOnlinePlaylist(
+                                                            detailContext,
+                                                            s.collection.url
+                                                        )
+                                                }
+                                            )
+                                        if (savedPlaylist
+                                                ?.localThumbnailPath != null
+                                        ) {
+                                            androidx.compose.material3
+                                                .DropdownMenuItem(
+                                                    text = {
+                                                        Text("Quitar foto")
+                                                    },
+                                                    onClick = {
+                                                        showSavedMenu = false
+                                                        viewModel
+                                                            .removeSavedOnlinePlaylistCover(
+                                                                s.collection.url
+                                                            )
+                                                    }
+                                                )
+                                        }
+                                        androidx.compose.material3
+                                            .DropdownMenuItem(
+                                                text = {
+                                                    Text("Abrir enlace")
+                                                },
+                                                onClick = {
+                                                    showSavedMenu = false
+                                                    runCatching {
+                                                        detailContext
+                                                            .startActivity(
+                                                                android.content.Intent(
+                                                                    android.content.Intent.ACTION_VIEW,
+                                                                    android.net.Uri.parse(
+                                                                        s.collection.url
+                                                                    )
+                                                                )
+                                                            )
+                                                    }
+                                                }
+                                            )
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onVisibleSongsIdle = { visible ->
                             val byVideoId = results.associateBy { it.videoId }
                             youTubeManager?.prefetchVisibleSongs(
@@ -931,6 +1057,41 @@ private fun AuralApp(viewModel: AuralViewModel,
                             )
                         }
                     )
+                    if (showSavedRename && savedPlaylist != null) {
+                        com.aural.player.ui.screens.RenamePlaylistDialog(
+                            currentName = savedPlaylist.title,
+                            onDismiss = { showSavedRename = false },
+                            onConfirm = { newName ->
+                                viewModel.renameSavedOnlinePlaylist(
+                                    s.collection.url, newName
+                                )
+                                showSavedRename = false
+                            }
+                        )
+                    }
+                    if (showSavedDelete && savedPlaylist != null) {
+                        AlertDialog(
+                            onDismissRequest = { showSavedDelete = false },
+                            title = { Text("Eliminar playlist") },
+                            text = {
+                                Text("¿Eliminar \"${savedPlaylist.title}\"?")
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    viewModel.removeSavedOnlinePlaylist(
+                                        s.collection.url
+                                    )
+                                    showSavedDelete = false
+                                    screen = Screen.Library
+                                }) { Text("Eliminar") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showSavedDelete = false
+                                }) { Text("Cancelar") }
+                            }
+                        )
+                    }
                     if (showDownloadAllConfirm) {
                         val downloadQuality by viewModel.downloadQuality
                             .collectAsStateWithLifecycle()

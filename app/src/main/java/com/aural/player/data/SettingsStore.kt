@@ -1481,7 +1481,8 @@ class SettingsStore(private val context: Context) {
                             localThumbnailLargePath =
                                 obj.optString("localThumbnailLargePath")
                                     .takeIf { it.isNotBlank() },
-                            songs = decodeSavedOnlineSongs(obj.optJSONArray("songs"))
+                            songs = decodeSavedOnlineSongs(obj.optJSONArray("songs")),
+                            coverRemoved = obj.optBoolean("coverRemoved")
                         )
                     )
                 }
@@ -1507,6 +1508,7 @@ class SettingsStore(private val context: Context) {
                 if (playlist.songs.isNotEmpty()) {
                     put("songs", encodeSavedOnlineSongs(playlist.songs))
                 }
+                if (playlist.coverRemoved) put("coverRemoved", true)
             })
         }
         return arr.toString()

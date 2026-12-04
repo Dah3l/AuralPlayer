@@ -289,7 +289,9 @@ data class SavedOnlinePlaylist(
     val localThumbnailPath: String? = null,
     val localThumbnailLargePath: String? = null,
     /** Canciones guardadas con la playlist (detalle sin conexión). */
-    val songs: List<SavedOnlineSong> = emptyList()
+    val songs: List<SavedOnlineSong> = emptyList(),
+    /** El usuario quitó la foto: no volver a descargarla sola. */
+    val coverRemoved: Boolean = false
 ) {
     fun coverUri(): String? =
         localThumbnailPath?.let { "file://$it" } ?: thumbnailUrl

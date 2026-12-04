@@ -347,6 +347,12 @@ fun LibraryScreen(
     var showSaveDaily by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
+    var savedRenameTarget by remember {
+        mutableStateOf<com.aural.player.data.SavedOnlinePlaylist?>(null)
+    }
+    var savedDeleteTarget by remember {
+        mutableStateOf<com.aural.player.data.SavedOnlinePlaylist?>(null)
+    }
 
     var isRefreshing by remember { mutableStateOf(false) }
     var showGeneralMenu by remember { mutableStateOf(false) }
@@ -1284,7 +1290,20 @@ fun LibraryScreen(
                                     )
                                 },
                                 onRemoveSavedOnlinePlaylist = { saved ->
-                                    viewModel.removeSavedOnlinePlaylist(saved.url)
+                                    savedDeleteTarget = saved
+                                },
+                                onRenameSavedOnlinePlaylist = { saved ->
+                                    savedRenameTarget = saved
+                                },
+                                onExportSavedOnlinePlaylist = { saved ->
+                                    viewModel.exportSavedOnlinePlaylist(
+                                        appContext, saved.url
+                                    )
+                                },
+                                onRemoveSavedOnlinePlaylistCover = { saved ->
+                                    viewModel.removeSavedOnlinePlaylistCover(
+                                        saved.url
+                                    )
                                 }
                             )
                             }
@@ -1705,6 +1724,36 @@ fun LibraryScreen(
             onConfirm = { newName ->
                 viewModel.renamePlaylist(pl.id, newName)
                 renameTarget = null
+            }
+        )
+    }
+
+    savedRenameTarget?.let { saved ->
+        RenamePlaylistDialog(
+            currentName = saved.title,
+            onDismiss = { savedRenameTarget = null },
+            onConfirm = { newName ->
+                viewModel.renameSavedOnlinePlaylist(saved.url, newName)
+                savedRenameTarget = null
+            }
+        )
+    }
+
+    savedDeleteTarget?.let { saved ->
+        AlertDialog(
+            onDismissRequest = { savedDeleteTarget = null },
+            title = { Text("Eliminar playlist") },
+            text = { Text("¿Eliminar \"${saved.title}\"?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeSavedOnlinePlaylist(saved.url)
+                    savedDeleteTarget = null
+                }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { savedDeleteTarget = null }) {
+                    Text("Cancelar")
+                }
             }
         )
     }

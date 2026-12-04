@@ -14,6 +14,18 @@ fun buildM3u(songs: List<Song>): String = buildString {
     }
 }
 
+/**
+ * .m3u de una playlist online guardada: mismo formato, con la
+ * URL de cada video para que otro Aural pueda resolverlas.
+ */
+fun buildSavedOnlineM3u(songs: List<SavedOnlineSong>): String = buildString {
+    appendLine("#EXTM3U")
+    for (song in songs) {
+        appendLine("#EXTINF:${song.durationSec.coerceAtLeast(0)},${song.artist} - ${song.title}")
+        appendLine("https://www.youtube.com/watch?v=${song.videoId}")
+    }
+}
+
 /** Entrada extraída de un archivo .m3u. */
 data class M3uEntry(
     val artist: String,

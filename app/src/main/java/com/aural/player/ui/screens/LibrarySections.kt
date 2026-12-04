@@ -1971,7 +1971,10 @@ internal fun PlaylistsTab(
     savedOnlinePlaylists: List<com.aural.player.data.SavedOnlinePlaylist> = emptyList(),
     onOpenSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
     onPlaySavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
-    onRemoveSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {}
+    onRemoveSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
+    onRenameSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
+    onExportSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
+    onRemoveSavedOnlinePlaylistCover: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {}
 ) {
     LazyColumn(
             state = listState,
@@ -2271,6 +2274,38 @@ internal fun PlaylistsTab(
                             expanded = showSavedMenu,
                             onDismissRequest = { showSavedMenu = false }
                         ) {
+                            // Guardada = playlist del usuario: se
+                            // gestiona como una local.
+                            DropdownMenuItem(
+                                text = { Text("Renombrar") },
+                                onClick = {
+                                    showSavedMenu = false
+                                    onRenameSavedOnlinePlaylist(saved)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Eliminar") },
+                                onClick = {
+                                    showSavedMenu = false
+                                    onRemoveSavedOnlinePlaylist(saved)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Exportar lista") },
+                                onClick = {
+                                    showSavedMenu = false
+                                    onExportSavedOnlinePlaylist(saved)
+                                }
+                            )
+                            if (saved.localThumbnailPath != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Quitar foto") },
+                                    onClick = {
+                                        showSavedMenu = false
+                                        onRemoveSavedOnlinePlaylistCover(saved)
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Abrir enlace") },
                                 leadingIcon = {
@@ -2286,13 +2321,6 @@ internal fun PlaylistsTab(
                                             )
                                         )
                                     }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quitar") },
-                                onClick = {
-                                    showSavedMenu = false
-                                    onRemoveSavedOnlinePlaylist(saved)
                                 }
                             )
                         }

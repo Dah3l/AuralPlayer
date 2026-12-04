@@ -189,6 +189,37 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Renombra la copia guardada (nada cambia en YouTube). */
+    fun renameSavedOnlinePlaylist(url: String, newName: String) {
+        val name = newName.trim()
+        if (name.isBlank()) return
+        val saved = savedOnlinePlaylists.value.firstOrNull { it.url == url }
+            ?: return
+        viewModelScope.launch {
+            settings.updateSavedOnlinePlaylist(saved.copy(title = name))
+        }
+    }
+
+    /** Quita la foto local de la playlist guardada. */
+    fun removeSavedOnlinePlaylistCover(url: String) {
+        val saved = savedOnlinePlaylists.value.firstOrNull { it.url == url }
+            ?: return
+        viewModelScope.launch {
+            settings.updateSavedOnlinePlaylist(
+                saved.copy(
+                    localThumbnailPath = null,
+                    localThumbnailLargePath = null,
+                    coverRemoved = true
+                )
+            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val dir = playlistArtDir(url)
+                java.io.File(dir, "cover.jpg").delete()
+                java.io.File(dir, "cover_large.jpg").delete()
+            }
+        }
+    }
+
     /** Descargas hechas desde cada playlist guardada. */
     val playlistDownloads: StateFlow<Map<String, Map<String, Long>>> =
         settings.playlistDownloads.stateIn(
@@ -263,8 +294,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val dir = playlistArtDir(collection.url)
             val coverFile = java.io.File(dir, "cover.jpg")
             val coverLargeFile = java.io.File(dir, "cover_large.jpg")
-            val coverOk = downloadArtTo(coverFile, collection.thumbnailUrl)
-            val largeOk = downloadArtTo(
+            // Si el usuario quitó la foto, el refresco no la trae
+            // de vuelta.
+            val coverOk = !saved.coverRemoved &&
+                downloadArtTo(coverFile, collection.thumbnailUrl)
+            val largeOk = !saved.coverRemoved && downloadArtTo(
                 coverLargeFile,
                 collection.thumbnailLargeUrl ?: collection.thumbnailUrl
             )
@@ -285,7 +319,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             }
             settings.updateSavedOnlinePlaylist(
                 saved.copy(
-                    title = collection.title,
+                    // El nombre guardado manda: un renombre del
+                    // usuario sobrevive al refresco.
+                    title = saved.title,
                     subtitle = collection.subtitle,
                     thumbnailUrl = collection.thumbnailUrl,
                     thumbnailLargeUrl = collection.thumbnailLargeUrl,
@@ -2417,24 +2453,53 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             try {
-                val m3u = buildM3u(songs)
-                val resolver = context.contentResolver
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, "${playlist.name}.m3u")
-                    put(MediaStore.Downloads.MIME_TYPE, "audio/x-mpegurl")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                val uri = resolver.insert(
-                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
-                ) ?: return@launch
-                resolver.openOutputStream(uri)?.use { out ->
-                    out.write(m3u.toByteArray())
-                }
+                writeM3uToDownloads(context, playlist.name, buildM3u(songs))
                 toastOnMain(context, "Playlist exportada a Descargas")
             } catch (e: Exception) {
                 android.util.Log.e("AuralViewModel", "Error exportando: ${e.message}")
                 toastOnMain(context, "Error al exportar la playlist")
             }
+        }
+    }
+
+    /** Exporta una playlist online guardada a .m3u en Descargas. */
+    fun exportSavedOnlinePlaylist(context: android.content.Context, url: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = savedOnlinePlaylists.value.firstOrNull { it.url == url }
+                ?: return@launch
+            if (saved.songs.isEmpty()) {
+                toastOnMain(context, "La playlist está vacía")
+                return@launch
+            }
+            try {
+                writeM3uToDownloads(
+                    context, saved.title,
+                    com.aural.player.data.buildSavedOnlineM3u(saved.songs)
+                )
+                toastOnMain(context, "Playlist exportada a Descargas")
+            } catch (e: Exception) {
+                android.util.Log.e("AuralViewModel", "Error exportando: ${e.message}")
+                toastOnMain(context, "Error al exportar la playlist")
+            }
+        }
+    }
+
+    private fun writeM3uToDownloads(
+        context: android.content.Context,
+        name: String,
+        m3u: String
+    ) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "$name.m3u")
+            put(MediaStore.Downloads.MIME_TYPE, "audio/x-mpegurl")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = resolver.insert(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
+        ) ?: throw IllegalStateException("Sin destino en Descargas")
+        resolver.openOutputStream(uri)?.use { out ->
+            out.write(m3u.toByteArray())
         }
     }
 
