@@ -75,7 +75,7 @@ android {
             // Manifiesto de PRUEBA: la cadena debug nunca toca el
             // manifiesto de producción.
             buildConfigField(
-                "String", "MANIFEST_URL",
+                "String", "UPDATE_MANIFEST_URL",
                 "\"https://dah3l.github.io/AuralPlayer/manifest-debug.json\""
             )
             if (!System.getenv("AURAL_DEBUG_KEYSTORE_PATH").isNullOrBlank()) {
@@ -84,7 +84,7 @@ android {
         }
         release {
             buildConfigField(
-                "String", "MANIFEST_URL",
+                "String", "UPDATE_MANIFEST_URL",
                 "\"https://dah3l.github.io/AuralPlayer/manifest.json\""
             )
             // Firma con la keystore oficial cuando está disponible (CI)

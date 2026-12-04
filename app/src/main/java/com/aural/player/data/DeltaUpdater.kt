@@ -19,7 +19,8 @@ import java.security.MessageDigest
 
 // La URL sale del build type: release lee el manifiesto de
 // producción y debug el de prueba (manifest-debug.json).
-val UPDATE_MANIFEST_URL: String = com.aural.player.BuildConfig.MANIFEST_URL
+val UPDATE_MANIFEST_URL: String =
+    com.aural.player.BuildConfig.UPDATE_MANIFEST_URL
 
 /** Manifiesto de actualización publicado junto a cada release. */
 data class UpdateManifest(
@@ -235,24 +236,28 @@ suspend fun prepareUpdateApk(
     onProgress: (Float) -> Unit
 ): File? = withContext(Dispatchers.IO) {
     try {
-        val apkBytes: ByteArray = if (!info.patchUrl.isNullOrBlank()) {
-            val patch = downloadBytes(info.patchUrl, onProgress)
-                ?: return@withContext null
-            if (!info.patchSha256.isNullOrBlank() &&
-                sha256Hex(patch) != info.patchSha256
-            ) return@withContext null
-            val installed = File(context.applicationInfo.sourceDir).readBytes()
-            applyDeltaPatch(installed, patch) ?: return@withContext null
-        } else if (!info.apkUrl.isNullOrBlank()) {
-            val full = downloadBytes(info.apkUrl, onProgress)
-                ?: return@withContext null
+        suspend fun fullApkBytes(): ByteArray? {
+            if (info.apkUrl.isNullOrBlank()) return null
+            val full = downloadBytes(info.apkUrl, onProgress) ?: return null
             if (!info.apkSha256.isNullOrBlank() &&
                 sha256Hex(full) != info.apkSha256
-            ) return@withContext null
-            full
-        } else {
-            return@withContext null
+            ) return null
+            return full
         }
+        suspend fun patchedApkBytes(): ByteArray? {
+            if (info.patchUrl.isNullOrBlank()) return null
+            val patch = downloadBytes(info.patchUrl, onProgress) ?: return null
+            if (!info.patchSha256.isNullOrBlank() &&
+                sha256Hex(patch) != info.patchSha256
+            ) return null
+            val installed = File(context.applicationInfo.sourceDir).readBytes()
+            return applyDeltaPatch(installed, patch)
+        }
+        // Si la vía del parche falla (descarga corrupta, hash que
+        // no cuadra, reconstrucción rota), se reintenta con la
+        // APK completa del manifiesto antes de rendirse.
+        val apkBytes: ByteArray = patchedApkBytes() ?: fullApkBytes()
+            ?: return@withContext null
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(dir, "auralplayer-${info.version}.apk")
         file.writeBytes(apkBytes)
