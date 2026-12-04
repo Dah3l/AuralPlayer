@@ -2306,7 +2306,7 @@ internal fun PlaylistsTab(
                                     }
                                 )
                             }
-                            DropdownMenuItem(
+                            if (saved.url.startsWith("http")) DropdownMenuItem(
                                 text = { Text("Abrir enlace") },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.OpenInNew, null)

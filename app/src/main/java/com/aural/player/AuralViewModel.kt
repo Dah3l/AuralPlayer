@@ -27,7 +27,8 @@ import com.aural.player.data.TopArtist
 import com.aural.player.data.TopSong
 import com.aural.player.data.WeekStats
 import com.aural.player.data.buildM3u
-import com.aural.player.data.parseM3u
+import com.aural.player.data.parseM3uFile
+import com.aural.player.data.youtubeVideoId
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
@@ -2474,7 +2475,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 writeM3uToDownloads(
                     context, saved.title,
-                    com.aural.player.data.buildSavedOnlineM3u(saved.songs)
+                    com.aural.player.data.buildSavedOnlineM3u(saved)
                 )
                 toastOnMain(context, "Playlist exportada a Descargas")
             } catch (e: Exception) {
@@ -2544,30 +2545,139 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     playlistName = "$baseName $suffix"
                     suffix++
                 }
-                val entries = parseM3u(content)
+                val m3uFile = parseM3uFile(content)
+                val entries = m3uFile.entries
                 if (entries.isEmpty()) {
                     toastOnMain(context, "No se encontraron canciones en el archivo")
                     return@launch
                 }
                 // Contra las visibles: una oculta no entra en la importada.
                 val allSongs = visibleSongs()
-                val matchedIds = entries.mapNotNull { entry ->
+                fun localMatch(entry: com.aural.player.data.M3uEntry) =
                     allSongs.firstOrNull { song ->
                         song.title.equals(entry.title, ignoreCase = true) ||
                             (entry.artist.isNotBlank() &&
                                 song.title.contains(entry.title, ignoreCase = true) &&
                                 song.artist.contains(entry.artist, ignoreCase = true))
-                    }?.id
+                    }
+                val onlineEntries = entries.mapNotNull { entry ->
+                    youtubeVideoId(entry.source)?.let { entry to it }
+                }
+                val localEntries = entries.filter {
+                    youtubeVideoId(it.source) == null
+                }
+                var onlineCount = 0
+                if (onlineEntries.isNotEmpty()) {
+                    // Las online entran como playlist guardada: se
+                    // ven y suenan en línea aunque no estén
+                    // descargadas, con su foto.
+                    val url = m3uFile.playlistUrl
+                        ?: "aural-import:" + artKey(
+                            baseName + onlineEntries.first().second
+                        )
+                    val dir = playlistArtDir(url)
+                    val songs = onlineEntries.map { (entry, videoId) ->
+                        val thumb = entry.thumbnailUrl
+                            ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                        val thumbFile = java.io.File(
+                            dir,
+                            videoId.replace(
+                                Regex("[^A-Za-z0-9_-]"), "_"
+                            ) + ".jpg"
+                        )
+                        val ok = downloadArtTo(thumbFile, thumb)
+                        com.aural.player.data.SavedOnlineSong(
+                            videoId = videoId,
+                            title = entry.title,
+                            artist = entry.artist,
+                            durationSec = entry.durationSec,
+                            thumbnailUrl = thumb,
+                            thumbnailLargeUrl = thumb,
+                            localThumbnailPath = if (ok) {
+                                thumbFile.absolutePath
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                    val existing = savedOnlinePlaylists.value
+                        .firstOrNull { it.url == url }
+                    val cover = m3uFile.coverUrl
+                        ?: songs.firstOrNull()?.thumbnailUrl
+                    val coverLarge = m3uFile.coverLargeUrl ?: cover
+                    val coverOk = existing?.coverRemoved != true &&
+                        downloadArtTo(
+                            java.io.File(dir, "cover.jpg"), cover
+                        )
+                    val largeOk = existing?.coverRemoved != true &&
+                        downloadArtTo(
+                            java.io.File(dir, "cover_large.jpg"),
+                            coverLarge
+                        )
+                    val imported = com.aural.player.data
+                        .SavedOnlinePlaylist(
+                            url = url,
+                            title = existing?.title ?: baseName,
+                            subtitle = existing?.subtitle ?: "Importada",
+                            thumbnailUrl = cover
+                                ?: existing?.thumbnailUrl,
+                            thumbnailLargeUrl = coverLarge
+                                ?: existing?.thumbnailLargeUrl,
+                            localThumbnailPath = if (coverOk) {
+                                java.io.File(dir, "cover.jpg")
+                                    .absolutePath
+                            } else {
+                                existing?.localThumbnailPath
+                            },
+                            localThumbnailLargePath = if (largeOk) {
+                                java.io.File(dir, "cover_large.jpg")
+                                    .absolutePath
+                            } else {
+                                existing?.localThumbnailLargePath
+                            },
+                            songs = songs,
+                            coverRemoved = existing?.coverRemoved
+                                ?: false
+                        )
+                    if (existing != null) {
+                        settings.updateSavedOnlinePlaylist(imported)
+                    } else {
+                        settings.addSavedOnlinePlaylist(imported)
+                    }
+                    // Lo ya descargado suena local dentro de la
+                    // playlist importada.
+                    onlineEntries.forEach { (entry, videoId) ->
+                        localMatch(entry)?.let { song ->
+                            settings.recordPlaylistDownload(
+                                url, videoId, song.id
+                            )
+                        }
+                    }
+                    onlineCount = songs.size
+                }
+                val matchedIds = localEntries.mapNotNull { entry ->
+                    localMatch(entry)?.id
                 }.distinct()
-                if (matchedIds.isEmpty()) {
+                if (matchedIds.isEmpty() && onlineCount == 0) {
                     toastOnMain(context, "Ninguna canción del archivo está en tu biblioteca")
                     return@launch
                 }
-                val newId = settings.createPlaylist(playlistName)
-                matchedIds.forEach { settings.addToPlaylist(newId, it) }
+                if (matchedIds.isNotEmpty()) {
+                    val newId = settings.createPlaylist(playlistName)
+                    matchedIds.forEach { settings.addToPlaylist(newId, it) }
+                }
                 toastOnMain(
                     context,
-                    "Playlist importada: ${matchedIds.size} de ${entries.size} canciones"
+                    when {
+                        onlineCount > 0 && matchedIds.isNotEmpty() ->
+                            "Playlist importada: $onlineCount en línea y " +
+                                "${matchedIds.size} locales"
+                        onlineCount > 0 ->
+                            "Playlist importada: $onlineCount canciones en línea"
+                        else ->
+                            "Playlist importada: ${matchedIds.size} de " +
+                                "${entries.size} canciones"
+                    }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("AuralViewModel", "Error importando: ${e.message}")
