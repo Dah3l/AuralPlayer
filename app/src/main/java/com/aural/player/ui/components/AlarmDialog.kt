@@ -24,6 +24,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,6 +62,7 @@ fun AlarmDialog(
     val existing by viewModel.alarm.collectAsStateWithLifecycle()
     val library by viewModel.library.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val folders by viewModel.foldersFlow.collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
 
     // Los estados nacen de la alarma guardada (si llega un instante
@@ -73,6 +78,10 @@ fun AlarmDialog(
     var selectedPlaylistId by remember(existing) {
         mutableStateOf(existing?.takeIf { it.mode == "playlist" }?.playlistId)
     }
+    var selectedFolderPath by remember(existing) {
+        mutableStateOf(existing?.takeIf { it.mode == "folder" }?.folderPath)
+    }
+    var pickerQuery by remember { mutableStateOf("") }
     var showTimePicker by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
 
@@ -88,9 +97,13 @@ fun AlarmDialog(
 
     val selectedSong = library.songs.firstOrNull { it.id == selectedSongId }
     val selectedPlaylist = playlists.firstOrNull { it.id == selectedPlaylistId }
-    // Una playlist vacía no es selección válida: sonaría en silencio.
-    val hasSelection = if (mode == "song") selectedSong != null
-    else selectedPlaylist != null && selectedPlaylist.songIds.isNotEmpty()
+    val selectedFolder = folders.firstOrNull { it.path == selectedFolderPath }
+    // Una playlist o carpeta vacía no es selección válida: sonaría en silencio.
+    val hasSelection = when (mode) {
+        "song" -> selectedSong != null
+        "folder" -> selectedFolder != null && selectedFolder.songs.isNotEmpty()
+        else -> selectedPlaylist != null && selectedPlaylist.songIds.isNotEmpty()
+    }
     val exactOk = AlarmScheduler.canScheduleExact(context)
 
     AlertDialog(
@@ -156,8 +169,20 @@ fun AlarmDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = mode == "folder",
+                        onClick = { mode = "folder" },
+                        label = { Text("Una carpeta") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 TextButton(
-                    onClick = { showPicker = true },
+                    onClick = { pickerQuery = ""; showPicker = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -166,7 +191,10 @@ fun AlarmDialog(
                                 displayTitle(selectedSong)
                             mode == "playlist" && selectedPlaylist != null ->
                                 selectedPlaylist.name
+                            mode == "folder" && selectedFolder != null ->
+                                selectedFolder.displayName
                             mode == "song" -> "Elegir canción…"
+                            mode == "folder" -> "Elegir carpeta…"
                             else -> "Elegir playlist…"
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -216,7 +244,20 @@ fun AlarmDialog(
             TextButton(
                 enabled = hasSelection || !enabled,
                 onClick = {
-                    val config = if (mode == "song") {
+                    val config = if (mode == "folder") {
+                        AlarmConfig(
+                            hour = hour,
+                            minute = minute,
+                            enabled = enabled,
+                            repeatDaily = repeatDaily,
+                            mode = "folder",
+                            songIds = selectedFolder?.songs?.map { it.id }
+                                ?: emptyList(),
+                            playlistId = null,
+                            label = selectedFolder?.displayName ?: "",
+                            folderPath = selectedFolderPath
+                        )
+                    } else if (mode == "song") {
                         AlarmConfig(
                             hour = hour,
                             minute = minute,
@@ -279,14 +320,85 @@ fun AlarmDialog(
     if (showPicker) {
         AlertDialog(
             onDismissRequest = { showPicker = false },
-            title = { Text(if (mode == "song") "Elegir canción" else "Elegir playlist") },
+            title = {
+                Text(
+                    when (mode) {
+                        "song" -> "Elegir canción"
+                        "folder" -> "Elegir carpeta"
+                        else -> "Elegir playlist"
+                    }
+                )
+            },
             text = {
-                if (mode == "song") {
-                    if (library.songs.isEmpty()) {
+                Column {
+                    OutlinedTextField(
+                        value = pickerQuery,
+                        onValueChange = { pickerQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Buscar…") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = "Buscar")
+                        },
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                if (mode == "folder") {
+                    val shownFolders = folders.filter {
+                        pickerQuery.isBlank() ||
+                            it.displayName.contains(pickerQuery, true) ||
+                            it.path.contains(pickerQuery, true)
+                    }
+                    if (shownFolders.isEmpty()) {
+                        Text("No hay carpetas con canciones.")
+                    } else {
+                        LazyColumn(modifier = Modifier.height(420.dp)) {
+                            items(shownFolders, key = { it.path }) { folder ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedFolderPath = folder.path
+                                            showPicker = false
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = folder.path == selectedFolderPath,
+                                        onClick = {
+                                            selectedFolderPath = folder.path
+                                            showPicker = false
+                                        }
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        folder.displayName,
+                                        Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        "${folder.songs.size}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (mode == "song") {
+                    val shownSongs = library.songs.filter {
+                        pickerQuery.isBlank() ||
+                            displayTitle(it).contains(pickerQuery, true) ||
+                            displayArtist(it).contains(pickerQuery, true) ||
+                            it.album.contains(pickerQuery, true)
+                    }
+                    if (shownSongs.isEmpty()) {
                         Text("No hay canciones en la biblioteca.")
                     } else {
                         LazyColumn(modifier = Modifier.height(420.dp)) {
-                            items(library.songs, key = { it.id }) { song ->
+                            items(shownSongs, key = { it.id }) { song ->
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
@@ -325,11 +437,14 @@ fun AlarmDialog(
                         }
                     }
                 } else {
-                    if (playlists.isEmpty()) {
+                    val shownPlaylists = playlists.filter {
+                        pickerQuery.isBlank() || it.name.contains(pickerQuery, true)
+                    }
+                    if (shownPlaylists.isEmpty()) {
                         Text("No tienes playlists todavía.")
                     } else {
                         LazyColumn(modifier = Modifier.height(420.dp)) {
-                            items(playlists, key = { it.id }) { pl: Playlist ->
+                            items(shownPlaylists, key = { it.id }) { pl: Playlist ->
                                 // Las vacías no se pueden elegir: sonarían en silencio.
                                 val plEmpty = pl.songIds.isEmpty()
                                 Row(
@@ -368,6 +483,7 @@ fun AlarmDialog(
                             }
                         }
                     }
+                }
                 }
             },
             confirmButton = {
