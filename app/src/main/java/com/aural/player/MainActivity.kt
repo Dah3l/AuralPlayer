@@ -796,6 +796,17 @@ private fun AuralApp(viewModel: AuralViewModel,
                 }
 
                 is Screen.OnlineCollection -> {
+                    // Playlist guardada: sus canciones e imágenes
+                    // locales respaldan el detalle sin conexión.
+                    val savedPlaylists by viewModel.savedOnlinePlaylists
+                        .collectAsStateWithLifecycle()
+                    val savedPlaylist = savedPlaylists.firstOrNull {
+                        it.url == s.collection.url
+                    }
+                    val playlistDownloads by viewModel.playlistDownloads
+                        .collectAsStateWithLifecycle()
+                    val libraryState by viewModel.library
+                        .collectAsStateWithLifecycle()
                     // Detalle cacheado: volver a entrar no vuelve
                     // a cargar ni muestra esqueleto.
                     val cachedResults = remember(s.collection.url) {
@@ -819,31 +830,74 @@ private fun AuralApp(viewModel: AuralViewModel,
                     }
                     LaunchedEffect(s.collection.url) {
                         if (cachedResults != null) {
+                            results = cachedResults
                             songs = viewModel.registerCollectionSongs(
                                 s.collection, cachedResults
                             )
                             loading = false
+                            viewModel.saveSavedPlaylistSnapshot(
+                                s.collection, cachedResults
+                            )
                             return@LaunchedEffect
                         }
                         loading = true
                         val fetched = youTubeManager?.fetchCollectionSongs(s.collection) ?: emptyList()
-                        results = fetched
+                        val effective = fetched.ifEmpty {
+                            savedPlaylist?.songs?.map { saved ->
+                                YTResult(
+                                    videoId = saved.videoId,
+                                    title = saved.title,
+                                    artist = saved.artist,
+                                    durationSec = saved.durationSec,
+                                    thumbnailUrl = saved.coverUri(),
+                                    thumbnailLargeUrl = saved.thumbnailLargeUrl
+                                )
+                            } ?: emptyList()
+                        }
+                        results = effective
                         songs = viewModel.registerCollectionSongs(
-                            s.collection, fetched
+                            s.collection, effective
                         )
                         loading = false
-                        if (fetched.isEmpty()) {
+                        if (fetched.isNotEmpty()) {
+                            viewModel.saveSavedPlaylistSnapshot(
+                                s.collection, fetched
+                            )
+                        }
+                        if (effective.isEmpty()) {
                             viewModel.playback.showMessage("No se pudo cargar")
                         }
+                    }
+                    // Descargas hechas desde esta playlist: suenan
+                    // locales dentro de la lista mixta. Si el
+                    // archivo ya no existe, vuelven a online.
+                    val displaySongs = if (
+                        s.collection.kind ==
+                        com.aural.player.youtube.OnlineCollectionKind.PLAYLIST
+                    ) {
+                        val registry = playlistDownloads[s.collection.url]
+                            ?: emptyMap()
+                        val localById = libraryState.songs.associateBy { it.id }
+                        songs.map { song ->
+                            val mediaId = song.onlineVideoId?.let { registry[it] }
+                            mediaId?.let { localById[it] } ?: song
+                        }
+                    } else {
+                        songs
+                    }
+                    var showDownloadAllConfirm by remember(s.collection.url) {
+                        mutableStateOf(false)
                     }
                     DetailScreen(
                         viewModel = viewModel,
                         title = s.collection.title,
                         subtitle = s.collection.subtitle,
-                        songs = songs,
-                        coverUri = s.collection.thumbnailUrl
+                        songs = displaySongs,
+                        coverUri = savedPlaylist?.coverUri()
+                            ?: s.collection.thumbnailUrl
                             ?: songs.firstOrNull()?.albumArtUri,
-                        coverLargeUri = s.collection.thumbnailLargeUrl
+                        coverLargeUri = savedPlaylist?.coverLargeUri()
+                            ?: s.collection.thumbnailLargeUrl
                             ?: songs.firstOrNull()?.albumArtLargeUri
                             ?: songs.firstOrNull()?.albumArtUri,
                         coverEntityKey =
@@ -859,6 +913,11 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(list, index, shuffle)
                         },
+                        onDownloadAll = if (results.isNotEmpty()) {
+                            { showDownloadAllConfirm = true }
+                        } else {
+                            null
+                        },
                         onVisibleSongsIdle = { visible ->
                             val byVideoId = results.associateBy { it.videoId }
                             youTubeManager?.prefetchVisibleSongs(
@@ -868,12 +927,87 @@ private fun AuralApp(viewModel: AuralViewModel,
                             )
                         }
                     )
+                    if (showDownloadAllConfirm) {
+                        val downloadQuality by viewModel.downloadQuality
+                            .collectAsStateWithLifecycle()
+                        val kbps = if (downloadQuality == "quality") 128 else 48
+                        val totalSec = results.sumOf { it.durationSec }
+                        val estimatedMb = totalSec * kbps / 8.0 / 1024.0
+                        AlertDialog(
+                            onDismissRequest = { showDownloadAllConfirm = false },
+                            title = { Text("Descargar todo") },
+                            text = {
+                                Text(
+                                    "Se descargarán ${results.size} canciones " +
+                                        "(unos ${"%.1f".format(estimatedMb)} MB)." +
+                                        if (viewModel.isMeteredConnection()) {
+                                            "\n\nEstás con datos móviles: " +
+                                                "la descarga consumirá ese saldo."
+                                        } else {
+                                            ""
+                                        }
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showDownloadAllConfirm = false
+                                    youTubeManager?.downloadCollection(
+                                        key = s.collection.url,
+                                        title = s.collection.title,
+                                        results = results
+                                    ) { result, fileName, mediaId, tagsEmbedded ->
+                                        if (fileName != null) {
+                                            viewModel.addDownloadToPlaylist(
+                                                fileName, mediaId, result, tagsEmbedded
+                                            )
+                                            if (!tagsEmbedded) {
+                                                viewModel.applyYouTubeMetadataFallback(
+                                                    mediaId, result.title, result.artist,
+                                                    result.thumbnailUrl
+                                                )
+                                            }
+                                            if (s.collection.kind ==
+                                                com.aural.player.youtube
+                                                    .OnlineCollectionKind.PLAYLIST
+                                            ) {
+                                                viewModel.recordPlaylistDownload(
+                                                    s.collection.url,
+                                                    result.videoId,
+                                                    mediaId
+                                                )
+                                            }
+                                        }
+                                    }
+                                    viewModel.playback.showMessage(
+                                        "Descargando ${s.collection.title}"
+                                    )
+                                }) { Text("Descargar") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showDownloadAllConfirm = false
+                                }) { Text("Cancelar") }
+                            }
+                        )
+                    }
                     menuTarget?.let { result ->
                         OnlineSongMenuSheet(
                             result = result,
                             playlists = playlists,
                             viewModel = viewModel,
                             youTubeManager = youTubeManager,
+                            onDownloaded = { downloaded, mediaId ->
+                                if (s.collection.kind ==
+                                    com.aural.player.youtube
+                                        .OnlineCollectionKind.PLAYLIST
+                                ) {
+                                    viewModel.recordPlaylistDownload(
+                                        s.collection.url,
+                                        downloaded.videoId,
+                                        mediaId
+                                    )
+                                }
+                            },
                             onDismiss = { menuTarget = null }
                         )
                     }
@@ -924,6 +1058,12 @@ private fun AuralApp(viewModel: AuralViewModel,
                     val downloadProgress by viewModel.podcastDownloadProgress
                         .collectAsStateWithLifecycle()
                     val saved = shows.any { it.feedUrl == s.show.feedUrl }
+                    val displayShow = shows.firstOrNull {
+                        it.feedUrl == s.show.feedUrl
+                    } ?: s.show
+                    LaunchedEffect(displayShow.feedUrl, saved) {
+                        if (saved) viewModel.ensurePodcastArt(displayShow)
+                    }
                     val cachedEpisodes = remember(s.show.feedUrl) {
                         viewModel.cachedPodcastEpisodes(s.show)
                     }
@@ -945,7 +1085,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                         loading = false
                     }
                     PodcastDetailScreen(
-                        show = s.show,
+                        show = displayShow,
                         episodes = episodes,
                         loading = loading,
                         progress = progress,

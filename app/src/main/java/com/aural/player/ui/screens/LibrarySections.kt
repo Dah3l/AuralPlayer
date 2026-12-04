@@ -1018,7 +1018,7 @@ internal fun HomePodcastsSection(
                     .padding(vertical = 4.dp)
             ) {
                 CoverArt(
-                    uri = episode.imageUrl ?: continueItem.show.imageUrl,
+                    uri = continueItem.show.coverUri(),
                     size = 48.dp
                 )
                 Column(
@@ -1307,6 +1307,7 @@ internal fun OnlineSongMenuSheet(
     playlists: List<Playlist>,
     viewModel: AuralViewModel,
     youTubeManager: YouTubeManager?,
+    onDownloaded: ((com.aural.player.youtube.YTResult, Long) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -1368,6 +1369,7 @@ internal fun OnlineSongMenuSheet(
                 onDismiss()
                 youTubeManager?.download(result) { fileName, mediaId, tagsEmbedded ->
                     if (fileName != null) {
+                        onDownloaded?.invoke(result, mediaId)
                         viewModel.addDownloadToPlaylist(
                             fileName, mediaId, result, tagsEmbedded
                         )
@@ -2226,9 +2228,9 @@ internal fun PlaylistsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CoverArt(
-                                uri = saved.thumbnailUrl,
+                                uri = saved.coverUri(),
                                 size = 48.dp,
-                                largeUri = saved.thumbnailLargeUrl,
+                                largeUri = saved.coverLargeUri(),
                                 entityKey = "collection:PLAYLIST:${saved.url}"
                             )
                     Column(
@@ -2573,7 +2575,7 @@ internal fun PodcastsTab(
             CollectionRow(
                 title = show.title,
                 subtitle = show.author.ifBlank { "Podcast" },
-                coverUri = show.imageUrl,
+                coverUri = show.coverUri(),
                 onPlay = { onPlay(show) },
                 onRemove = { onRemove(show) },
                 onClick = { onOpenDetail(show) },
@@ -2672,7 +2674,7 @@ internal fun PodcastSearchTab(
                 CollectionRow(
                     title = show.title,
                     subtitle = show.author.ifBlank { "Podcast" },
-                    coverUri = show.imageUrl,
+                    coverUri = show.coverUri(),
                     onPlay = { onPlay(show) },
                     onRemove = { onToggleSaved(show) },
                     onClick = { onOpen(show) },
@@ -2984,7 +2986,7 @@ internal fun PodcastDetailScreen(
         item {
             Column {
             CollectionDetailHeader(
-                coverUri = show.imageUrl,
+                coverUri = show.coverUri(),
                 title = show.title,
                 subtitle = subtitle,
                 onBack = onBack,
@@ -3074,7 +3076,7 @@ internal fun PodcastDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CoverArt(
-                        uri = episode.imageUrl ?: show.imageUrl,
+                        uri = show.coverUri(),
                         size = 48.dp
                     )
                     Column(
@@ -3313,7 +3315,7 @@ internal fun PodcastContinueScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CoverArt(
-                        uri = episode.imageUrl ?: item.show.imageUrl,
+                        uri = item.show.coverUri(),
                         size = 48.dp
                     )
                     Column(

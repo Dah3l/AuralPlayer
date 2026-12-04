@@ -1264,16 +1264,8 @@ fun LibraryScreen(
                                             url = saved.url,
                                             title = saved.title,
                                             subtitle = saved.subtitle,
-                                            thumbnailUrl = saved.thumbnailUrl,
-                                            thumbnailLargeUrl =
-                                                saved.thumbnailLargeUrl
-                                                    ?.takeIf {
-                                                        it != saved.thumbnailUrl
-                                                    }
-                                                    ?: saved.thumbnailUrl?.let {
-                                                        com.aural.player.data
-                                                            .upscaleCoverUrl(it)
-                                                    }
+                                            thumbnailUrl = saved.coverUri(),
+                                            thumbnailLargeUrl = saved.coverLargeUri()
                                         )
                                     )
                                 },
@@ -1285,16 +1277,8 @@ fun LibraryScreen(
                                             url = saved.url,
                                             title = saved.title,
                                             subtitle = saved.subtitle,
-                                            thumbnailUrl = saved.thumbnailUrl,
-                                            thumbnailLargeUrl =
-                                                saved.thumbnailLargeUrl
-                                                    ?.takeIf {
-                                                        it != saved.thumbnailUrl
-                                                    }
-                                                    ?: saved.thumbnailUrl?.let {
-                                                        com.aural.player.data
-                                                            .upscaleCoverUrl(it)
-                                                    }
+                                            thumbnailUrl = saved.coverUri(),
+                                            thumbnailLargeUrl = saved.coverLargeUri()
                                         )
                                     )
                                 },

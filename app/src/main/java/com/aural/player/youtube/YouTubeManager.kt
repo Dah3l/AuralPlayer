@@ -1226,6 +1226,79 @@ class YouTubeManager(private val context: Context) {
      * Descarga el audio. onComplete recibe el nombre del archivo guardado
      * (o null si falló) y el ID exacto de MediaStore de la canción (-1 si falló).
      */
+    /** Estado de una descarga por colección (álbum o playlist). */
+    data class CollectionDownload(
+        val key: String,
+        val title: String,
+        val total: Int,
+        val completed: Int = 0,
+        val activeVideoId: String? = null
+    ) {
+        val fraction: Float
+            get() = if (total > 0) completed.toFloat() / total else 0f
+    }
+
+    private val _collectionDownloads =
+        MutableStateFlow<Map<String, CollectionDownload>>(emptyMap())
+    val collectionDownloads: StateFlow<Map<String, CollectionDownload>> =
+        _collectionDownloads.asStateFlow()
+
+    /**
+     * Descarga una colección completa en orden, una canción
+     * tras otra, reusando la descarga individual (progreso,
+     * notificación y cancelación por canción ya existen).
+     */
+    fun downloadCollection(
+        key: String,
+        title: String,
+        results: List<YTResult>,
+        onSongComplete: (YTResult, String?, Long, Boolean) -> Unit
+    ) {
+        if (_collectionDownloads.value.containsKey(key)) return
+        val pending = results.filter {
+            it.videoId !in _downloaded.value && it.videoId !in _downloading.value
+        }
+        if (pending.isEmpty()) return
+        _collectionDownloads.value = _collectionDownloads.value +
+            (key to CollectionDownload(key, title, pending.size))
+        fun next(index: Int) {
+            val state = _collectionDownloads.value[key] ?: return
+            if (index >= pending.size) {
+                _collectionDownloads.value = _collectionDownloads.value - key
+                return
+            }
+            val result = pending[index]
+            if (result.videoId in _downloaded.value ||
+                result.videoId in _downloading.value
+            ) {
+                _collectionDownloads.value = _collectionDownloads.value +
+                    (key to state.copy(completed = state.completed + 1))
+                next(index + 1)
+                return
+            }
+            _collectionDownloads.value = _collectionDownloads.value +
+                (key to state.copy(activeVideoId = result.videoId))
+            download(result) { fileName, mediaId, tagsEmbedded ->
+                val current = _collectionDownloads.value[key] ?: return@download
+                onSongComplete(result, fileName, mediaId, tagsEmbedded)
+                _collectionDownloads.value = _collectionDownloads.value +
+                    (key to current.copy(
+                        completed = current.completed + 1,
+                        activeVideoId = null
+                    ))
+                next(index + 1)
+            }
+        }
+        next(0)
+    }
+
+    /** Cancela la colección: para la canción en curso y no sigue. */
+    fun cancelCollection(key: String) {
+        val state = _collectionDownloads.value[key] ?: return
+        _collectionDownloads.value = _collectionDownloads.value - key
+        state.activeVideoId?.let { cancelDownload(it) }
+    }
+
     fun download(result: YTResult, onComplete: (fileName: String?, mediaId: Long, tagsEmbedded: Boolean) -> Unit) {
         if (_downloading.value.contains(result.videoId)) return
         _downloading.value = _downloading.value + result.videoId

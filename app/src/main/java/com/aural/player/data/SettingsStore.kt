@@ -103,6 +103,7 @@ class SettingsStore(private val context: Context) {
         // cambió desde la última vez.
         val KEY_PODCAST_FEED_CACHE = stringPreferencesKey("podcast_feed_cache_json")
         val KEY_SAVED_ONLINE_PLAYLISTS = stringPreferencesKey("saved_online_playlists_json")
+        val KEY_PLAYLIST_DOWNLOADS = stringPreferencesKey("playlist_downloads_json")
         // BPM por canción (songId -> BPM real): análisis en segundo plano.
         val KEY_BPM_MAP = stringPreferencesKey("bpm_map_json")
         // v1.0.8: orden de pestañas de la biblioteca + aura de la isla.
@@ -1089,6 +1090,14 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun updatePodcastShow(show: PodcastShow) {
+        context.dataStore.edit { prefs ->
+            val current = decodePodcastShows(prefs[KEY_PODCAST_SHOWS])
+                .map { if (it.feedUrl == show.feedUrl) show else it }
+            prefs[KEY_PODCAST_SHOWS] = encodePodcastShows(current)
+        }
+    }
+
     suspend fun removePodcastShow(feedUrl: String) {
         context.dataStore.edit { prefs ->
             val current = decodePodcastShows(prefs[KEY_PODCAST_SHOWS])
@@ -1115,7 +1124,9 @@ class SettingsStore(private val context: Context) {
                             title = obj.optString("title"),
                             feedUrl = feedUrl,
                             imageUrl = obj.optString("imageUrl").ifBlank { null },
-                            author = obj.optString("author")
+                            author = obj.optString("author"),
+                            localImagePath = obj.optString("localImagePath")
+                                .ifBlank { null }
                         )
                     )
                 }
@@ -1132,6 +1143,7 @@ class SettingsStore(private val context: Context) {
                 put("feedUrl", show.feedUrl)
                 show.imageUrl?.let { put("imageUrl", it) }
                 put("author", show.author)
+                show.localImagePath?.let { put("localImagePath", it) }
             })
         }
         return arr.toString()
@@ -1450,7 +1462,13 @@ class SettingsStore(private val context: Context) {
                             thumbnailUrl = obj.optString("thumbnailUrl")
                                 .takeIf { it.isNotBlank() },
                             thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
-                                .takeIf { it.isNotBlank() }
+                                .takeIf { it.isNotBlank() },
+                            localThumbnailPath = obj.optString("localThumbnailPath")
+                                .takeIf { it.isNotBlank() },
+                            localThumbnailLargePath =
+                                obj.optString("localThumbnailLargePath")
+                                    .takeIf { it.isNotBlank() },
+                            songs = decodeSavedOnlineSongs(obj.optJSONArray("songs"))
                         )
                     )
                 }
@@ -1469,9 +1487,139 @@ class SettingsStore(private val context: Context) {
                 put("subtitle", playlist.subtitle)
                 playlist.thumbnailUrl?.let { put("thumbnailUrl", it) }
                 playlist.thumbnailLargeUrl?.let { put("thumbnailLargeUrl", it) }
+                playlist.localThumbnailPath?.let { put("localThumbnailPath", it) }
+                playlist.localThumbnailLargePath?.let {
+                    put("localThumbnailLargePath", it)
+                }
+                if (playlist.songs.isNotEmpty()) {
+                    put("songs", encodeSavedOnlineSongs(playlist.songs))
+                }
             })
         }
         return arr.toString()
+    }
+
+    private fun decodeSavedOnlineSongs(
+        arr: org.json.JSONArray?
+    ): List<com.aural.player.data.SavedOnlineSong> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val videoId = obj.optString("videoId")
+                if (videoId.isBlank()) continue
+                add(
+                    com.aural.player.data.SavedOnlineSong(
+                        videoId = videoId,
+                        title = obj.optString("title"),
+                        artist = obj.optString("artist"),
+                        durationSec = obj.optLong("durationSec"),
+                        thumbnailUrl = obj.optString("thumbnailUrl")
+                            .takeIf { it.isNotBlank() },
+                        thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
+                            .takeIf { it.isNotBlank() },
+                        localThumbnailPath = obj.optString("localThumbnailPath")
+                            .takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+        }
+    }
+
+    private fun encodeSavedOnlineSongs(
+        songs: List<com.aural.player.data.SavedOnlineSong>
+    ): org.json.JSONArray {
+        val arr = org.json.JSONArray()
+        songs.forEach { song ->
+            arr.put(JSONObject().apply {
+                put("videoId", song.videoId)
+                put("title", song.title)
+                put("artist", song.artist)
+                put("durationSec", song.durationSec)
+                song.thumbnailUrl?.let { put("thumbnailUrl", it) }
+                song.thumbnailLargeUrl?.let { put("thumbnailLargeUrl", it) }
+                song.localThumbnailPath?.let { put("localThumbnailPath", it) }
+            })
+        }
+        return arr
+    }
+
+    suspend fun updateSavedOnlinePlaylist(playlist: SavedOnlinePlaylist) {
+        context.dataStore.edit { prefs ->
+            val current = decodeSavedOnlinePlaylists(
+                prefs[KEY_SAVED_ONLINE_PLAYLISTS]
+            ).map { if (it.url == playlist.url) playlist else it }
+            prefs[KEY_SAVED_ONLINE_PLAYLISTS] =
+                encodeSavedOnlinePlaylists(current)
+        }
+    }
+
+    /** Descargas hechas desde cada playlist guardada:
+     *  url -> (videoId -> mediaId local). */
+    val playlistDownloads: Flow<Map<String, Map<String, Long>>> =
+        context.dataStore.data.map { prefs ->
+            decodePlaylistDownloads(prefs[KEY_PLAYLIST_DOWNLOADS])
+        }
+
+    suspend fun recordPlaylistDownload(
+        playlistUrl: String,
+        videoId: String,
+        mediaId: Long
+    ) {
+        context.dataStore.edit { prefs ->
+            val current = decodePlaylistDownloads(
+                prefs[KEY_PLAYLIST_DOWNLOADS]
+            ).toMutableMap()
+            val byVideo = current[playlistUrl]?.toMutableMap() ?: mutableMapOf()
+            byVideo[videoId] = mediaId
+            current[playlistUrl] = byVideo
+            prefs[KEY_PLAYLIST_DOWNLOADS] = encodePlaylistDownloads(current)
+        }
+    }
+
+    suspend fun clearPlaylistDownloads(playlistUrl: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodePlaylistDownloads(
+                prefs[KEY_PLAYLIST_DOWNLOADS]
+            ).toMutableMap()
+            current.remove(playlistUrl)
+            prefs[KEY_PLAYLIST_DOWNLOADS] = encodePlaylistDownloads(current)
+        }
+    }
+
+    private fun decodePlaylistDownloads(
+        json: String?
+    ): Map<String, Map<String, Long>> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val root = JSONObject(json)
+            val out = mutableMapOf<String, Map<String, Long>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val url = keys.next()
+                val byVideoObj = root.optJSONObject(url) ?: continue
+                val byVideo = mutableMapOf<String, Long>()
+                val videoKeys = byVideoObj.keys()
+                while (videoKeys.hasNext()) {
+                    val videoId = videoKeys.next()
+                    byVideo[videoId] = byVideoObj.optLong(videoId)
+                }
+                out[url] = byVideo
+            }
+            out
+        } catch (e: Exception) { emptyMap() }
+    }
+
+    private fun encodePlaylistDownloads(
+        map: Map<String, Map<String, Long>>
+    ): String {
+        val root = JSONObject()
+        map.forEach { (url, byVideo) ->
+            val obj = JSONObject()
+            byVideo.forEach { (videoId, mediaId) -> obj.put(videoId, mediaId) }
+            root.put(url, obj)
+        }
+        return root.toString()
     }
 
     /** BPM por canción (songId -> BPM real, sin plegar): lo analiza la

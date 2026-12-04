@@ -178,7 +178,138 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeSavedOnlinePlaylist(url: String) {
-        viewModelScope.launch { settings.removeSavedOnlinePlaylist(url) }
+        viewModelScope.launch {
+            settings.removeSavedOnlinePlaylist(url)
+            settings.clearPlaylistDownloads(url)
+            // Sin huérfanos: se borran las imágenes guardadas.
+            // Las canciones descargadas son del usuario y quedan.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                playlistArtDir(url).deleteRecursively()
+            }
+        }
+    }
+
+    /** Descargas hechas desde cada playlist guardada. */
+    val playlistDownloads: StateFlow<Map<String, Map<String, Long>>> =
+        settings.playlistDownloads.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptyMap()
+        )
+
+    fun recordPlaylistDownload(playlistUrl: String, videoId: String, mediaId: Long) {
+        if (mediaId <= 0L) return
+        viewModelScope.launch {
+            settings.recordPlaylistDownload(playlistUrl, videoId, mediaId)
+        }
+    }
+
+    private fun artKey(value: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    private fun playlistArtDir(url: String): java.io.File =
+        java.io.File(getApplication<Application>().filesDir, "playlist_art/${artKey(url)}")
+
+    private fun podcastArtDir(feedUrl: String): java.io.File =
+        java.io.File(getApplication<Application>().filesDir, "podcast_art/${artKey(feedUrl)}")
+
+    /** Descarga una imagen a un archivo local (tope 2 MB). */
+    private fun downloadArtTo(file: java.io.File, url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        if (file.exists() && file.length() > 0L) return true
+        return try {
+            val connection = java.net.URL(url).openConnection()
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 20_000
+            connection.getInputStream().use { input ->
+                file.parentFile?.mkdirs()
+                val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+                tmp.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > 2L * 1024L * 1024L) {
+                            tmp.delete()
+                            return false
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+                if (tmp.length() > 0L) tmp.renameTo(file) else false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Guarda la foto de una playlist online ya abierta: sus
+     * canciones y sus imágenes quedan en el teléfono para
+     * verlas sin conexión. Corre en segundo plano al abrir
+     * el detalle (migración perezosa: lo que no se toca, no
+     * gasta datos).
+     */
+    fun saveSavedPlaylistSnapshot(
+        collection: com.aural.player.youtube.OnlineCollectionResult,
+        results: List<YTResult>
+    ) {
+        val saved = savedOnlinePlaylists.value.firstOrNull { it.url == collection.url }
+            ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dir = playlistArtDir(collection.url)
+            val coverFile = java.io.File(dir, "cover.jpg")
+            val coverLargeFile = java.io.File(dir, "cover_large.jpg")
+            val coverOk = downloadArtTo(coverFile, collection.thumbnailUrl)
+            val largeOk = downloadArtTo(
+                coverLargeFile,
+                collection.thumbnailLargeUrl ?: collection.thumbnailUrl
+            )
+            val songs = results.map { result ->
+                val thumbFile = java.io.File(
+                    dir, result.videoId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".jpg"
+                )
+                val ok = downloadArtTo(thumbFile, result.thumbnailUrl)
+                com.aural.player.data.SavedOnlineSong(
+                    videoId = result.videoId,
+                    title = result.title,
+                    artist = result.artist,
+                    durationSec = result.durationSec,
+                    thumbnailUrl = result.thumbnailUrl,
+                    thumbnailLargeUrl = result.thumbnailLargeUrl,
+                    localThumbnailPath = if (ok) thumbFile.absolutePath else null
+                )
+            }
+            settings.updateSavedOnlinePlaylist(
+                saved.copy(
+                    title = collection.title,
+                    subtitle = collection.subtitle,
+                    thumbnailUrl = collection.thumbnailUrl,
+                    thumbnailLargeUrl = collection.thumbnailLargeUrl,
+                    localThumbnailPath = if (coverOk) coverFile.absolutePath else saved.localThumbnailPath,
+                    localThumbnailLargePath = if (largeOk) coverLargeFile.absolutePath else saved.localThumbnailLargePath,
+                    songs = songs
+                )
+            )
+        }
+    }
+
+    /** Guarda la portada del programa en el teléfono (una por podcast). */
+    fun ensurePodcastArt(show: PodcastShow) {
+        if (!show.localImagePath.isNullOrBlank() &&
+            java.io.File(show.localImagePath).exists()
+        ) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val file = java.io.File(podcastArtDir(show.feedUrl), "cover.jpg")
+            if (downloadArtTo(file, show.imageUrl)) {
+                settings.updatePodcastShow(
+                    show.copy(localImagePath = file.absolutePath)
+                )
+            }
+        }
     }
 
     /** Cancela la descarga de un episodio en curso. */
@@ -1609,6 +1740,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    /** True si la conexión actual es medida (datos móviles). */
+    fun isMeteredConnection(): Boolean = !isUnmeteredNetwork()
+
     private fun isUnmeteredNetwork(): Boolean {
         val cm = getApplication<Application>()
             .getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
@@ -1702,11 +1836,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addPodcastShow(show: PodcastShow) {
-        viewModelScope.launch { settings.addPodcastShow(show) }
+        viewModelScope.launch {
+            settings.addPodcastShow(show)
+            ensurePodcastArt(show)
+        }
     }
 
     fun removePodcastShow(show: PodcastShow) {
-        viewModelScope.launch { settings.removePodcastShow(show.feedUrl) }
+        viewModelScope.launch {
+            settings.removePodcastShow(show.feedUrl)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                podcastArtDir(show.feedUrl).deleteRecursively()
+            }
+        }
     }
 
     /** Añade una online a la cola (al final o como siguiente). */
