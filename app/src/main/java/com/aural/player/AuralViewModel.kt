@@ -874,8 +874,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 // collector corre en el init, antes de que esa
                 // propiedad se inicialice (crash al abrir la app).
                 val hidden = settings.hiddenFolders.first()
-                val songs = if (hidden.isEmpty()) lib.songs
-                else lib.songs.filter { it.folderPath !in hidden }
+                val included = settings.includedFolders.first()
+                val songs = lib.songs.filter {
+                    isFolderVisible(it.folderPath, hidden, included)
+                }
                 if (songs.isEmpty()) return@collect
                 val today = java.time.LocalDate.now().toString()
                 if (dailyPlaylist.value?.date != today) {
@@ -1296,6 +1298,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.Eagerly, emptySet()
     )
 
+    /** Modo «solo estas carpetas»: vacío = toda la biblioteca. */
+    val includedFolders: StateFlow<Set<String>> = settings.includedFolders.stateIn(
+        viewModelScope, SharingStarted.Eagerly, emptySet()
+    )
+
+    /** «No mostrar más» del diálogo de ocultar carpeta. */
+    val hideFolderDialogDismissed: StateFlow<Boolean> =
+        settings.hideFolderDialogDismissed.stateIn(
+            viewModelScope, SharingStarted.Eagerly, false
+        )
+
     val songsFlow: StateFlow<List<Song>> = combine(
         _library,
         customMetadata
@@ -1316,10 +1329,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val filteredSongsFlow: StateFlow<List<Song>> = combine(
         songsFlow,
         _library,
-        hiddenFolders
-    ) { songs, library, hidden ->
-        val visible = if (hidden.isEmpty()) songs
-        else songs.filter { it.folderPath !in hidden }
+        hiddenFolders,
+        includedFolders
+    ) { songs, library, hidden, included ->
+        val visible = songs.filter {
+            isFolderVisible(it.folderPath, hidden, included)
+        }
         val query = library.query
         val filtered = if (query.isBlank()) visible
         else visible.filter {
@@ -1350,9 +1365,31 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         repository.groupByFolder(songs).filterNot { it.path in hidden }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Todas las carpetas no ocultas, para elegir las incluidas. */
+    val allFoldersFlow: StateFlow<List<Folder>> = combine(
+        songsFlow,
+        hiddenFolders
+    ) { songs, hidden ->
+        repository.groupByFolder(songs).filterNot { it.path in hidden }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** Oculta o muestra una carpeta de la biblioteca. v1.0.7. */
     fun toggleHiddenFolder(path: String) {
         viewModelScope.launch { settings.toggleHiddenFolder(path) }
+    }
+
+    /** Oculta varias carpetas de una vez. */
+    fun hideFolders(paths: Set<String>) {
+        viewModelScope.launch { settings.hideFolders(paths) }
+    }
+
+    /** Guarda la lista de inclusión («solo estas carpetas»). */
+    fun setIncludedFolders(paths: Set<String>) {
+        viewModelScope.launch { settings.setIncludedFolders(paths) }
+    }
+
+    fun setHideFolderDialogDismissed(dismissed: Boolean) {
+        viewModelScope.launch { settings.setHideFolderDialogDismissed(dismissed) }
     }
 
     /** Isla dinámica activada. v1.0.7. */
@@ -1713,36 +1750,60 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setLibraryTabOrder(order) }
     }
 
+    /**
+     * Una carpeta se ve si no está oculta y, cuando hay lista
+     * de inclusión, está dentro de alguna carpeta incluida.
+     * Lo oculto manda: no entra aunque esté incluido.
+     */
+    private fun isFolderVisible(
+        path: String,
+        hidden: Set<String>,
+        included: Set<String>
+    ): Boolean {
+        if (path in hidden) return false
+        if (included.isEmpty()) return true
+        return included.any { inc ->
+            path == inc || path.startsWith(inc.trimEnd('/') + "/")
+        }
+    }
+
     /** Canciones visibles: con metadatos efectivos y sin las de carpetas ocultas.
      *  Es la base de todas las listas derivadas (recientes, favoritas, del día,
      *  playlists): lo oculto no aparece en ninguna lista. v1.0.9. */
     private fun visibleSongs(): List<Song> {
         val hidden = hiddenFolders.value
-        val songs = songsFlow.value
-        return if (hidden.isEmpty()) songs else songs.filter { it.folderPath !in hidden }
+        val included = includedFolders.value
+        return songsFlow.value.filter {
+            isFolderVisible(it.folderPath, hidden, included)
+        }
     }
 
     // Mapa id→canción con caché: se reconstruye solo cuando cambia la lista
     // de la biblioteca o las carpetas ocultas (evita reconstruirlo en cada
     // llamada durante la composición de las pantallas de playlist).
     // Solo incluye canciones visibles: lo oculto no se resuelve nunca.
-    private var libraryByIdCache: Triple<List<Song>, Set<String>, Map<Long, Song>>? = null
+    private var libraryByIdCache:
+        Triple<List<Song>, Pair<Set<String>, Set<String>>, Map<Long, Song>>? = null
     private var libraryByIdOnlineCache: Map<Long, com.aural.player.data.OnlineSongRecord>? = null
     private fun libraryById(): Map<Long, Song> {
         val songs = songsFlow.value
         val hidden = hiddenFolders.value
+        val included = includedFolders.value
         val online = onlineSongs.value
         val cached = libraryByIdCache
-        if (cached != null && cached.first === songs && cached.second === hidden &&
+        if (cached != null && cached.first === songs &&
+            cached.second.first === hidden && cached.second.second === included &&
             libraryByIdOnlineCache === online
         ) return cached.third
-        val visible = if (hidden.isEmpty()) songs else songs.filter { it.folderPath !in hidden }
+        val visible = songs.filter {
+            isFolderVisible(it.folderPath, hidden, included)
+        }
         // Locales visibles + online registradas: playlists y
         // favoritos resuelven ambas sin mezclar espacios de id.
         val merged = visible.associateBy { it.id } +
             online.values.associate { it.id to it.toSong() }
         libraryByIdOnlineCache = online
-        return merged.also { libraryByIdCache = Triple(songs, hidden, it) }
+        return merged.also { libraryByIdCache = Triple(songs, hidden to included, it) }
     }
 
     fun favoriteSongs(): List<Song> {
