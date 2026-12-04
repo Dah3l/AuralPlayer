@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -160,6 +161,8 @@ private fun DetailHeader(
     onImageHeightChanged: (Int) -> Unit = {},
     /** v1.0.8: si no es null, muestra el botón "Agregar canciones" en la cabecera. */
     onAddSongs: (() -> Unit)? = null,
+    /** Descargar la colección completa (solo detalle online). */
+    onDownloadAll: (() -> Unit)? = null,
     /** v1.0.9: si no es null, muestra el selector de periodo junto a los botones. */
     periodFilter: RecentPeriod? = null,
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
@@ -321,6 +324,24 @@ private fun DetailHeader(
                         modifier = Modifier.size(24.dp))
                 }
             }
+            if (onDownloadAll != null) {
+                IconButton(
+                    onClick = onDownloadAll,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(16.dp)
+                        )
+                ) {
+                    Icon(Icons.Rounded.Download, "Descargar todo",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp))
+                }
+            }
             // v1.0.9: selector de periodo, justo al lado de los botones.
             if (periodFilter != null) {
                 PeriodFilterDropdown(
@@ -362,7 +383,9 @@ fun DetailScreen(
     /** Reproducción personalizada (online pasa por la puerta de streaming). */
     onPlaySongs: ((songs: List<Song>, index: Int, shuffle: Boolean) -> Unit)? = null,
     /** Canciones visibles con el scroll quieto (pre-resolución). */
-    onVisibleSongsIdle: (List<Song>) -> Unit = {}
+    onVisibleSongsIdle: (List<Song>) -> Unit = {},
+    /** Descargar la colección completa (solo detalle online). */
+    onDownloadAll: (() -> Unit)? = null
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -698,6 +721,7 @@ fun DetailScreen(
                     ) {
                         { showPicker = true }
                     } else null,
+                    onDownloadAll = onDownloadAll,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
                     periodFilter = if (showPeriodFilter) recentPeriod else null,
                     onPeriodFilterChange = { recentPeriod = it },
