@@ -7,6 +7,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Cadena delta de debug: CI pasa versionCode/versionName crecientes
+// por build (-PdebugVersionCode / -PdebugVersionName); sin ellos,
+// los valores de siempre.
+val debugVersionCode = (project.findProperty("debugVersionCode") as String?)?.toIntOrNull()
+val debugVersionName = project.findProperty("debugVersionName") as String?
+
 android {
     namespace = "com.aural.player"
     // compileSdk 37: lo exige Compose 1.12 (BOM 2026.09.00) + AGP 9.
@@ -17,8 +23,8 @@ android {
         applicationId = "com.aural.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.4.0"
+        versionCode = debugVersionCode ?: 15
+        versionName = debugVersionName ?: "1.4.0"
 
         // Solo ABIs de teléfonos reales (sin x86 de emuladores): las
         // librerías nativas de ML Kit pesan mucho y esto recorta el APK.
@@ -29,6 +35,18 @@ android {
     }
 
     signingConfigs {
+        // Firma fija de debug en CI: la misma keystore (secret del
+        // repo) en cada run, para que el instalador acepte la
+        // actualización delta entre builds debug.
+        create("ciDebug") {
+            val ksPath = System.getenv("AURAL_DEBUG_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("AURAL_DEBUG_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("AURAL_DEBUG_KEY_ALIAS")
+                keyPassword = System.getenv("AURAL_DEBUG_KEY_PASSWORD")
+            }
+        }
         create("release") {
             // Solo en CI: la keystore llega decodificada a una ruta temporal.
             // Sin estas variables de entorno (build local), esta config queda vacía.
@@ -54,8 +72,21 @@ android {
             // datos, para probar a fondo antes de lanzar la versión.
             applicationIdSuffix = ".debug"
             resValue("string", "app_name", "Aural DEBUG")
+            // Manifiesto de PRUEBA: la cadena debug nunca toca el
+            // manifiesto de producción.
+            buildConfigField(
+                "String", "MANIFEST_URL",
+                "\"https://dah3l.github.io/AuralPlayer/manifest-debug.json\""
+            )
+            if (!System.getenv("AURAL_DEBUG_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
         }
         release {
+            buildConfigField(
+                "String", "MANIFEST_URL",
+                "\"https://dah3l.github.io/AuralPlayer/manifest.json\""
+            )
             // Firma con la keystore oficial cuando está disponible (CI)
             if (System.getenv("AURAL_KEYSTORE_PATH") != null) {
                 signingConfig = signingConfigs.getByName("release")
@@ -79,6 +110,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
         // AGP 9 trae resValues apagado por defecto: el buildType debug
         // usa resValue para el nombre "Aural DEBUG", así que se enciende.
         resValues = true

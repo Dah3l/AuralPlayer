@@ -139,6 +139,32 @@ suspend fun checkForUpdate(context: Context): UpdateCheckResult =
         // Primero el manifiesto delta: si trae una versión más
         // nueva, la actualización puede bajar solo el parche.
         val manifest = fetchUpdateManifest()
+        // En debug manda solo el manifiesto de prueba: nada de
+        // ofrecer la release de producción a la app de prueba.
+        if (com.aural.player.BuildConfig.DEBUG) {
+            if (manifest == null) return@withContext UpdateCheckResult.Error
+            if (!isNewerVersion(manifest.version, installedVersionName(context))) {
+                return@withContext UpdateCheckResult.UpToDate
+            }
+            val patch = manifest.patches.firstOrNull {
+                it.fromVersion == installedVersionName(context)
+            }
+            return@withContext UpdateCheckResult.Available(
+                UpdateInfo(
+                    version = manifest.version,
+                    url = manifest.apkUrl,
+                    novedades = null,
+                    apkSize = patch?.let {
+                        "~${String.format(java.util.Locale.US, "%.1f", it.size / 1_000_000.0).removeSuffix(".0")} MB"
+                    },
+                    patchUrl = patch?.url,
+                    patchSha256 = patch?.sha256,
+                    patchSize = patch?.size ?: 0L,
+                    apkUrl = manifest.apkUrl,
+                    apkSha256 = manifest.apkSha256
+                )
+            )
+        }
         if (manifest != null &&
             isNewerVersion(manifest.version, installedVersionName(context))
         ) {

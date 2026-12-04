@@ -17,8 +17,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-const val UPDATE_MANIFEST_URL =
-    "https://dah3l.github.io/AuralPlayer/manifest.json"
+// La URL sale del build type: release lee el manifiesto de
+// producción y debug el de prueba (manifest-debug.json).
+val UPDATE_MANIFEST_URL: String = com.aural.player.BuildConfig.MANIFEST_URL
 
 /** Manifiesto de actualización publicado junto a cada release. */
 data class UpdateManifest(

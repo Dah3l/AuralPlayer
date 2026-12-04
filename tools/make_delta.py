@@ -71,13 +71,17 @@ def main():
     ap.add_argument("--prev-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--repo", default="Dah3l/AuralPlayer")
+    ap.add_argument("--tag", default=None,
+                    help="tag de la release (defecto: el de --version)")
+    ap.add_argument("--manifest-name", default="manifest.json")
     args = ap.parse_args()
     new_path = Path(args.new)
     new = new_path.read_bytes()
     to_v = args.version.lstrip("v")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    base = f"https://github.com/{args.repo}/releases/download/{args.version}"
+    tag = args.tag or args.version
+    base = f"https://github.com/{args.repo}/releases/download/{tag}"
     patches = []
     prev_root = Path(args.prev_dir)
     if prev_root.exists():
@@ -107,7 +111,7 @@ def main():
         },
         "patches": patches,
     }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out / args.manifest_name).write_text(json.dumps(manifest, indent=2))
     print(f"manifiesto: {to_v}, {len(patches)} parches")
 
 if __name__ == "__main__":
