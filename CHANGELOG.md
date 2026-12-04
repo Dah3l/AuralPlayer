@@ -13,6 +13,8 @@ en GitHub salen de aquí.
 - **Despertador con carpeta** — la alarma acepta una carpeta de música como fuente, y los selectores de canción, playlist y carpeta tienen buscador.
 - **Carpetas a tu manera** — oculta varias carpetas de una vez, dile «no mostrar más» al aviso de ocultar, la lista recuerda dónde estabas al volver, y en Ajustes puedes quedarte solo con las carpetas que elijas.
 - **Archivos MP2 disfrazados** — si un archivo se llama .mp3 pero por dentro es MP2, Aural avisa en vez de quedarse mudo: conviértelo a MP3 para escucharlo.
+- **Racha y recordatorios** — Inicio muestra tu racha de días escuchando y tu récord; Aural puede avisarte como máximo una vez al día (racha en peligro, cumpleaños, días sin escuchar o tu resumen del domingo), con interruptor en Ajustes para apagarlo.
+- **Importar listas en línea** — al importar una lista exportada, entran también las canciones en línea con su foto, no solo las descargadas.
 
 ## v1.3.1 — 2026-12-03
 - **Arranque en Android 8 y 9** — corregido el cierre al abrir la app en teléfonos con Android 8/9: el escaneo de la biblioteca pedía una columna que solo existe desde Android 10. Ahora en esos teléfonos la carpeta de cada canción se obtiene de su ruta, y Carpetas y las carpetas ocultas funcionan igual que en Android 10+.

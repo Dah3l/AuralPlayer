@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        viewModel.onAppOpened()
         handleAudioSearchIntent(intent)
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
@@ -315,18 +316,13 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Solicita READ_MEDIA_AUDIO en Android 13+ o READ_EXTERNAL_STORAGE
-     * en versiones anteriores; añade POST_NOTIFICATIONS si hace falta.
+     * en versiones anteriores. El permiso de notificaciones se pide
+     * en contexto (al ver la primera racha), nunca en frío.
      */
     private fun requestNeededPermissions() {
         val needed = mutableListOf<String>()
         val audioPermission = audioPermission()
         if (!isGranted(audioPermission)) needed += audioPermission
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !isGranted(Manifest.permission.POST_NOTIFICATIONS)
-        ) {
-            needed += Manifest.permission.POST_NOTIFICATIONS
-        }
 
         if (needed.isEmpty()) {
             // Ya concedidos previamente: escanear directamente
@@ -1393,6 +1389,7 @@ private fun AuralApp(viewModel: AuralViewModel,
         val lightColor by viewModel.auralLightColor.collectAsStateWithLifecycle()
         val crossfadeOn by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
         val crossfadeSecs by viewModel.crossfadeSeconds.collectAsStateWithLifecycle()
+        val remindersOn by viewModel.remindersEnabled.collectAsStateWithLifecycle()
         com.aural.player.ui.screens.SettingsScreen(
             onBack = { showSettingsScreen = false },
             onOpenEqualizer = { showEqualizerScreen = true },
@@ -1408,6 +1405,8 @@ private fun AuralApp(viewModel: AuralViewModel,
             onToggleComet = { viewModel.setCometEnabled(!cometOn) },
             auralLightColor = lightColor,
             onLightColorChange = { viewModel.setAuralLightColor(it) },
+            remindersEnabled = remindersOn,
+            onToggleReminders = { viewModel.setRemindersEnabled(!remindersOn) },
             viewModel = viewModel
         )
     }

@@ -2810,8 +2810,61 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private val _weekStats = MutableStateFlow(WeekStats())
     val weekStats: StateFlow<WeekStats> = _weekStats.asStateFlow()
 
+    /** Racha de escucha y su récord (tarjeta de Inicio). */
+    data class StreakUiState(
+        val current: Int = 0,
+        val record: Int = 0,
+        val listenedToday: Boolean = false
+    )
+
+    private val _streak = MutableStateFlow(StreakUiState())
+    val streak: StateFlow<StreakUiState> = _streak.asStateFlow()
+
+    val remindersEnabled: StateFlow<Boolean> =
+        settings.remindersEnabled.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            true
+        )
+
+    fun setRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setRemindersEnabled(enabled)
+            val app = getApplication<Application>()
+            if (enabled) {
+                com.aural.player.data.CompanionReminders.scheduleNext(app)
+            } else {
+                com.aural.player.data.CompanionReminders.cancel(app)
+            }
+        }
+    }
+
+    /** Al abrir la app: marca apertura y reprograma recordatorios. */
+    fun onAppOpened() {
+        viewModelScope.launch {
+            settings.markAppOpened()
+            if (settings.remindersEnabled.first()) {
+                com.aural.player.data.CompanionReminders
+                    .scheduleNext(getApplication<Application>())
+            }
+        }
+    }
+
+    private fun refreshStreak() {
+        viewModelScope.launch {
+            val info = playHistory.getStreakInfo()
+            val (current, record) = settings.updateStreakAnchor(info)
+            _streak.value = StreakUiState(
+                current = current,
+                record = record,
+                listenedToday = info.listenedToday
+            )
+        }
+    }
+
     /** Recarga las estadísticas de la semana. */
     fun refreshWeekStats() {
+        refreshStreak()
         viewModelScope.launch {
             // La más escuchada se cruza contra las visibles.
             val visibleIds = visibleSongs().map { it.id }.toSet()

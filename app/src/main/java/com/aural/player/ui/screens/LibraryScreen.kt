@@ -319,6 +319,30 @@ fun LibraryScreen(
     // Escuchadas recientemente y estadísticas de la semana (Inicio).
     val recentSongs by viewModel.recentSongs.collectAsStateWithLifecycle()
     val weekStats by viewModel.weekStats.collectAsStateWithLifecycle()
+    val streak by viewModel.streak.collectAsStateWithLifecycle()
+    val remindersEnabled by viewModel.remindersEnabled
+        .collectAsStateWithLifecycle()
+    // Permiso de notificaciones en contexto: al ver la primera
+    // racha, nunca en frío al arrancar.
+    val notificationPermissionLauncher =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts
+                .RequestPermission()
+        ) {}
+    val streakContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(streak.current >= 1, remindersEnabled) {
+        if (streak.current >= 1 && remindersEnabled &&
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                streakContext,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+    }
     // La canción más escuchada de la semana, resuelta a la biblioteca
     // completa (la lista filtrada por la búsqueda podría no tenerla).
     val weekTopSong = remember(weekStats, library) {
@@ -979,6 +1003,7 @@ fun LibraryScreen(
                             recentSongs = recentSongs,
                             onPlayRecent = { index -> onPlayList(recentSongs, index, null) },
                             weekStats = weekStats,
+                            streak = streak,
                             weekTopSong = weekTopSong,
                             onPlayWeekTopSong = {
                                 weekTopSong?.let { onPlayList(listOf(it), 0, null) }
@@ -2164,6 +2189,7 @@ private fun HomeTab(
     recentSongs: List<Song>,
     onPlayRecent: (Int) -> Unit,
     weekStats: WeekStats,
+    streak: com.aural.player.AuralViewModel.StreakUiState,
     weekTopSong: Song?,
     onPlayWeekTopSong: () -> Unit,
     onShuffleAll: () -> Unit,
@@ -2329,6 +2355,14 @@ private fun HomeTab(
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
                 )
             }
+        }
+        item(key = "streak") {
+            StreakSection(
+                streak = streak,
+                modifier = Modifier.padding(
+                    start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp
+                )
+            )
         }
         if (weekStats.totalSeconds > 0) {
             item(key = "week_stats") {
@@ -2555,6 +2589,51 @@ private fun OdometerNumber(
         fontWeight = FontWeight.Bold,
         color = color
     )
+}
+
+/** Tarjeta de racha: días seguidos escuchando y récord. */
+@Composable
+private fun StreakSection(
+    streak: com.aural.player.AuralViewModel.StreakUiState,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(16.dp)
+            )
+            .padding(16.dp)
+    ) {
+        if (streak.current > 0) {
+            Text(
+                "🔥 ${streak.current} " +
+                    if (streak.current == 1) "día de racha" else "días de racha",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (streak.record > streak.current) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Tu récord: ${streak.record}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            Text(
+                "Escucha una canción y arranca tu racha 🔥",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
 }
 
 @Composable

@@ -116,6 +116,25 @@ class SettingsStore(private val context: Context) {
         val KEY_BIRTHDAY = stringPreferencesKey("birthday_md")
         val KEY_PROFILE_ASKED = booleanPreferencesKey("profile_asked")
         val KEY_BIRTHDAY_SHOWN = stringPreferencesKey("birthday_shown_date")
+        val KEY_REMINDERS_ENABLED =
+            booleanPreferencesKey("reminders_enabled")
+        val KEY_BEST_STREAK = intPreferencesKey("best_streak")
+        val KEY_STREAK_ANCHOR_DAY =
+            stringPreferencesKey("streak_anchor_day")
+        val KEY_STREAK_ANCHOR_VALUE =
+            intPreferencesKey("streak_anchor_value")
+        val KEY_LAST_REMINDER_DATE =
+            stringPreferencesKey("last_reminder_date")
+        val KEY_LAST_REMINDER_SENT_MS =
+            longPreferencesKey("last_reminder_sent_ms")
+        val KEY_IGNORED_REMINDERS =
+            intPreferencesKey("ignored_reminders")
+        val KEY_REMINDER_SILENCE_UNTIL =
+            stringPreferencesKey("reminder_silence_until")
+        val KEY_LAST_APP_OPEN_MS =
+            longPreferencesKey("last_app_open_ms")
+        val KEY_REMINDER_VARIANTS =
+            stringPreferencesKey("reminder_variants_json")
 
         // Novedades: funciones vistas y última versión anunciada.
         // La clave lleva v2 porque la primera versión de esta función
@@ -1826,6 +1845,103 @@ class SettingsStore(private val context: Context) {
     // ----------------------------- Perfil -----------------------------
 
     /** Nombre del usuario (null = no dado). Solo vive en este teléfono. */
+    /** Recordatorios con personalidad (racha, cumpleaños…). */
+    val remindersEnabled: Flow<Boolean> = context.dataStore.data.map {
+        it[KEY_REMINDERS_ENABLED] ?: true
+    }
+
+    suspend fun setRemindersEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_REMINDERS_ENABLED] = enabled }
+    }
+
+    /** Estado guardado de los recordatorios (para el worker). */
+    data class ReminderState(
+        val lastReminderDate: String? = null,
+        val lastReminderSentMs: Long = 0L,
+        val ignoredReminders: Int = 0,
+        val silenceUntil: String? = null,
+        val lastAppOpenMs: Long = 0L,
+        val variantsJson: String? = null
+    )
+
+    suspend fun reminderState(): ReminderState {
+        val prefs = context.dataStore.data.first()
+        return ReminderState(
+            lastReminderDate = prefs[KEY_LAST_REMINDER_DATE],
+            lastReminderSentMs = prefs[KEY_LAST_REMINDER_SENT_MS] ?: 0L,
+            ignoredReminders = prefs[KEY_IGNORED_REMINDERS] ?: 0,
+            silenceUntil = prefs[KEY_REMINDER_SILENCE_UNTIL],
+            lastAppOpenMs = prefs[KEY_LAST_APP_OPEN_MS] ?: 0L,
+            variantsJson = prefs[KEY_REMINDER_VARIANTS]
+        )
+    }
+
+    suspend fun markAppOpened() {
+        context.dataStore.edit {
+            it[KEY_LAST_APP_OPEN_MS] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setLastReminder(dateKey: String, sentMs: Long) {
+        context.dataStore.edit {
+            it[KEY_LAST_REMINDER_DATE] = dateKey
+            it[KEY_LAST_REMINDER_SENT_MS] = sentMs
+        }
+    }
+
+    suspend fun setIgnoredReminders(count: Int) {
+        context.dataStore.edit { it[KEY_IGNORED_REMINDERS] = count }
+    }
+
+    suspend fun setReminderSilenceUntil(dateKey: String?) {
+        context.dataStore.edit {
+            if (dateKey == null) it.remove(KEY_REMINDER_SILENCE_UNTIL)
+            else it[KEY_REMINDER_SILENCE_UNTIL] = dateKey
+        }
+    }
+
+    suspend fun setReminderVariant(caseKey: String, index: Int) {
+        context.dataStore.edit { prefs ->
+            val json = try {
+                JSONObject(prefs[KEY_REMINDER_VARIANTS] ?: "{}")
+            } catch (e: Exception) {
+                JSONObject()
+            }
+            json.put(caseKey, index)
+            prefs[KEY_REMINDER_VARIANTS] = json.toString()
+        }
+    }
+
+    /**
+     * Cruza la racha del historial con el ancla guardada (el
+     * historial poda a 30 días; el ancla deja vivir rachas más
+     * largas) y devuelve (racha actual, récord).
+     */
+    suspend fun updateStreakAnchor(info: StreakInfo): Pair<Int, Int> {
+        var current = info.currentStreak
+        var record = 0
+        context.dataStore.edit { prefs ->
+            val anchorDay = prefs[KEY_STREAK_ANCHOR_DAY]
+            val anchorValue = prefs[KEY_STREAK_ANCHOR_VALUE] ?: 0
+            current = when {
+                info.listenedToday && anchorDay == info.todayKey ->
+                    anchorValue
+                info.listenedToday && anchorDay == info.yesterdayKey ->
+                    anchorValue + 1
+                info.listenedToday -> info.currentStreak
+                anchorDay == info.yesterdayKey -> anchorValue
+                else -> info.currentStreak
+            }
+            if (info.listenedToday) {
+                prefs[KEY_STREAK_ANCHOR_DAY] = info.todayKey
+                prefs[KEY_STREAK_ANCHOR_VALUE] = current
+            }
+            record = maxOf(prefs[KEY_BEST_STREAK] ?: 0, current)
+            prefs[KEY_BEST_STREAK] = record
+        }
+        return current to record
+    }
+
     val userName: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[KEY_USER_NAME]
     }

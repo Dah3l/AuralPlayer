@@ -362,7 +362,11 @@ class PlaybackManager(private val context: Context) {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             publishState()
-            if (isPlaying) startTicker() else {
+            if (isPlaying) {
+                // El día de racha cuenta al comenzar a escuchar.
+                ioScope.launch { playHistory.markDayStarted() }
+                startTicker()
+            } else {
                 stopTicker()
                 flushTracking()
             }

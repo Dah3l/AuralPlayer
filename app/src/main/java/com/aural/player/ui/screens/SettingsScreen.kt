@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
@@ -112,6 +113,8 @@ fun SettingsScreen(
     onToggleComet: () -> Unit,
     auralLightColor: String,
     onLightColorChange: (String) -> Unit,
+    remindersEnabled: Boolean,
+    onToggleReminders: () -> Unit,
     viewModel: AuralViewModel
 ) {
     val context = LocalContext.current
@@ -261,6 +264,19 @@ fun SettingsScreen(
                     )
                 },
                 onClick = { showProfileDialog = true }
+            )
+            SettingsSection("Recordatorios")
+            SettingsRow(
+                icon = Icons.Rounded.Notifications,
+                title = "Recordatorios",
+                subtitle = "Racha, cumpleaños y tu semana; máximo 1 al día",
+                trailing = {
+                    Switch(
+                        checked = remindersEnabled,
+                        onCheckedChange = { onToggleReminders() }
+                    )
+                },
+                onClick = onToggleReminders
             )
             SettingsSection("Sonido")
             SettingsRow(

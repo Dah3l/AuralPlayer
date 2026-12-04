@@ -59,6 +59,15 @@ data class WeekStats(
     val topSongs: List<WeekSongStat> = emptyList()
 )
 
+/** Racha de escucha derivada del historial de días. */
+data class StreakInfo(
+    val currentStreak: Int = 0,
+    val listenedToday: Boolean = false,
+    val daysSinceLastListen: Int = -1,
+    val todayKey: String = "",
+    val yesterdayKey: String = ""
+)
+
 class PlayHistoryStore(private val context: Context) {
 
     private val mutex = Mutex()
@@ -144,6 +153,107 @@ class PlayHistoryStore(private val context: Context) {
             }
         } catch (e: Exception) {
             // El registro nunca debe romper la reproducción
+        }
+    }
+
+    /** Marca hoy como día escuchado al comenzar a sonar. */
+    suspend fun markDayStarted() {
+        try {
+            mutex.withLock {
+                val root = readRoot()
+                val days = root.optJSONObject("days")
+                    ?: JSONObject().also { root.put("days", it) }
+                val today = dayKey(Date())
+                if (days.optJSONObject(today) == null) {
+                    days.put(today, JSONObject().put("seconds", 0L))
+                    prune(root)
+                    file().writeText(root.toString())
+                }
+            }
+        } catch (e: Exception) {
+            // El registro nunca debe romper la reproducción
+        }
+    }
+
+    /** Último instante de escucha registrado (0 si nunca). */
+    suspend fun lastListenMs(): Long {
+        return withContext(Dispatchers.IO) {
+            try {
+                mutex.withLock {
+                    val days = readRoot().optJSONObject("days")
+                        ?: return@withContext 0L
+                    var last = 0L
+                    val dayKeys = days.keys()
+                    while (dayKeys.hasNext()) {
+                        val songs = days.optJSONObject(dayKeys.next())
+                            ?.optJSONObject("songs") ?: continue
+                        val songKeys = songs.keys()
+                        while (songKeys.hasNext()) {
+                            val played = songs
+                                .optJSONObject(songKeys.next())
+                                ?.optLong("lastPlayedAt") ?: 0L
+                            if (played > last) last = played
+                        }
+                    }
+                    last
+                }
+            } catch (e: Exception) {
+                0L
+            }
+        }
+    }
+
+    /** Racha: días consecutivos con escucha hasta hoy (o ayer). */
+    suspend fun getStreakInfo(): StreakInfo {
+        return withContext(Dispatchers.IO) {
+            try {
+                mutex.withLock {
+                    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    val cal = Calendar.getInstance()
+                    val todayKey = fmt.format(cal.time)
+                    cal.add(Calendar.DAY_OF_YEAR, -1)
+                    val yesterdayKey = fmt.format(cal.time)
+                    val days = readRoot().optJSONObject("days")
+                    val listened = mutableSetOf<String>()
+                    if (days != null) {
+                        val keys = days.keys()
+                        while (keys.hasNext()) listened += keys.next()
+                    }
+                    val listenedToday = todayKey in listened
+                    var streak = 0
+                    val cursor = Calendar.getInstance()
+                    if (!listenedToday) {
+                        cursor.add(Calendar.DAY_OF_YEAR, -1)
+                    }
+                    while (fmt.format(cursor.time) in listened) {
+                        streak++
+                        cursor.add(Calendar.DAY_OF_YEAR, -1)
+                    }
+                    val lastDay = listened.filter { it <= todayKey }
+                        .maxOrNull()
+                    val daysSince = if (lastDay == null) {
+                        -1
+                    } else {
+                        val last = fmt.parse(lastDay)
+                        val today = fmt.parse(todayKey)
+                        if (last == null || today == null) {
+                            -1
+                        } else {
+                            ((today.time - last.time) /
+                                86_400_000L).toInt()
+                        }
+                    }
+                    StreakInfo(
+                        currentStreak = streak,
+                        listenedToday = listenedToday,
+                        daysSinceLastListen = daysSince,
+                        todayKey = todayKey,
+                        yesterdayKey = yesterdayKey
+                    )
+                }
+            } catch (e: Exception) {
+                StreakInfo()
+            }
         }
     }
 
