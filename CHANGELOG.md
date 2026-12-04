@@ -4,6 +4,14 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+## v1.4.0 — 2026-12-04
+- **Actualizaciones dentro de la app** — cuando salga una versión nueva, Aural puede actualizarse sin bajar la APK completa: descarga solo lo que cambió (unos pocos MB), reconstruye la app, comprueba que quedó exacta y abre el instalador del teléfono. Al volver, tu cola sigue donde iba.
+- **Descargar álbumes y playlists completos** — en el detalle de un álbum o playlist en línea, el botón de descarga baja todas las canciones, avisando antes cuántas son y cuánto ocupan. El progreso y la cancelación viven en Descargas.
+- **Playlists y podcasts sin conexión** — las playlists guardadas conservan sus canciones e imágenes en el teléfono: sin internet se ven igual, sin huecos. Las canciones que descargues desde una playlist suenan desde el archivo dentro de ella. Cada podcast guarda su portada en el teléfono y la usa en todas partes.
+- **Despertador con carpeta** — la alarma acepta una carpeta de música como fuente, y los selectores de canción, playlist y carpeta tienen buscador.
+- **Carpetas a tu manera** — oculta varias carpetas de una vez, dile «no mostrar más» al aviso de ocultar, la lista recuerda dónde estabas al volver, y en Ajustes puedes quedarte solo con las carpetas que elijas.
+- **Archivos MP2 disfrazados** — si un archivo se llama .mp3 pero por dentro es MP2, Aural avisa en vez de quedarse mudo: conviértelo a MP3 para escucharlo.
+
 ## v1.3.1 — 2026-12-03
 - **Arranque en Android 8 y 9** — corregido el cierre al abrir la app en teléfonos con Android 8/9: el escaneo de la biblioteca pedía una columna que solo existe desde Android 10. Ahora en esos teléfonos la carpeta de cada canción se obtiene de su ruta, y Carpetas y las carpetas ocultas funcionan igual que en Android 10+.
 - **Guardar la tarjeta de letra** — en Android 8/9 guardar la tarjeta de letra en la galería ya no falla por las columnas nuevas de Android 10+.
