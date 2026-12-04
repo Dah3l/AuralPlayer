@@ -8,10 +8,10 @@ plugins {
 }
 
 // Cadena delta de debug: CI pasa versionCode/versionName crecientes
-// por build (-PdebugVersionCode / -PdebugVersionName); sin ellos,
+// por build (-PauralVersionCode / -PauralVersionName); sin ellos,
 // los valores de siempre.
-val debugVersionCode = (project.findProperty("debugVersionCode") as String?)?.toIntOrNull()
-val debugVersionName = project.findProperty("debugVersionName") as String?
+val debugVersionCode = (project.findProperty("auralVersionCode") as String?)?.toIntOrNull()
+val debugVersionName = project.findProperty("auralVersionName") as String?
 
 android {
     namespace = "com.aural.player"
