@@ -1050,6 +1050,7 @@ fun LibraryScreen(
                             onOpenFavorites = { onOpenPlaylist(FAVORITES_ID) },
                             onOpenTop10 = onOpenTop10,
                             onOpenDownloads = { onTabSelected(tabOrder.indexOf("downloads")) },
+                            isChristmas = isChristmas,
                             hasInternet = viewModel.hasInternet(),
                             onlineSuggestions = musicSuggestions,
                             onlineSongsUi = musicSuggestionsSongsUi,
@@ -2280,7 +2281,8 @@ private fun HomeTab(
     podcastContinueDownloaded: Boolean = false,
     podcastNewEpisodeCount: Int = 0,
     onPlayPodcastContinue: () -> Unit = {},
-    onOpenPodcastsTab: () -> Unit = {}
+    onOpenPodcastsTab: () -> Unit = {},
+    isChristmas: Boolean = false
 ) {
     val homeListState = rememberLazyListState()
     // La animación del odómetro solo corre cuando la tarjeta de la semana

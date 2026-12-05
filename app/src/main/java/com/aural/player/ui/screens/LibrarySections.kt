@@ -72,7 +72,7 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
@@ -490,11 +490,11 @@ internal fun MostPlayedSection(
             TextButton(
                 onClick = onSeeAll,
                 colors = if (christmas) {
-                    TextButtonDefaults.textButtonColors(
+                    ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.tertiary
                     )
                 } else {
-                    TextButtonDefaults.textButtonColors()
+                    ButtonDefaults.textButtonColors()
                 }
             ) { Text("Ver todas") }
         }
@@ -900,11 +900,11 @@ internal fun HomeRadioSection(
             TextButton(
                 onClick = onSeeAll,
                 colors = if (christmas) {
-                    TextButtonDefaults.textButtonColors(
+                    ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.tertiary
                     )
                 } else {
-                    TextButtonDefaults.textButtonColors()
+                    ButtonDefaults.textButtonColors()
                 }
             ) { Text("Ver todas") }
         }
@@ -1022,11 +1022,11 @@ internal fun HomePodcastsSection(
             TextButton(
                 onClick = onSeeAll,
                 colors = if (christmas) {
-                    TextButtonDefaults.textButtonColors(
+                    ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.tertiary
                     )
                 } else {
-                    TextButtonDefaults.textButtonColors()
+                    ButtonDefaults.textButtonColors()
                 }
             ) { Text("Ver todos") }
         }
