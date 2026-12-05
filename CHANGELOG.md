@@ -5,6 +5,7 @@ Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
 ## v1.4.0 — 2026-12-04
+- **Tarjeta de medios del sistema completa** — en Android 13+ y HyperOS la tarjeta muestra la barra de progreso arrastrable con tiempos y ahora también los botones de favorita y repetir; en pausa la tarjeta se mantiene.
 - **Compartir playlists por WhatsApp ya funciona** — el archivo sigue siendo .m3u y WhatsApp lo acepta como documento; al tocarlo, Aural se ofrece para abrirlo y lo importa. Al importar, la playlist baja su propia imagen en alta calidad, no la miniatura de una canción.
 - **Álbum descargado sin duplicar y con su portada buena** — al terminar de bajar, el álbum ya no sale dos veces hasta reiniciar: las canciones adoptan el álbum real en cuanto el escaneo lo conoce. Y la portada guardada de cada canción del álbum es la del álbum, no la miniatura del video; las portadas chicas de álbumes ya descargados se reparan solas.
 - **Racha viva y recordatorios con mejor pulso** — la tarjeta de racha se actualiza al empezar a sonar, sin cambiar de pestaña, con su llama saltando cuando el día cuenta. Los recordatorios ya no se silencian solos: avisan en momentos estratégicos (mañana, resumen del domingo, racha en peligro de noche), máximo dos al día de casos distintos, y manda el interruptor de Ajustes.

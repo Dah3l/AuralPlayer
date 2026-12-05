@@ -1,11 +1,14 @@
 // Servicio de reproducción en segundo plano basado en Media3
 package com.aural.player.playback
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -92,9 +95,9 @@ import kotlin.math.sin
  *
  * v1.0.7: notificación propia con botones personalizados — anterior,
  * play/pausa, siguiente (estándar de Media3) + favorita y rotación del
- * modo de repetición (custom layout). La barra de progreso arrastrable
- * NO es posible en notificaciones (RemoteViews); el seek con gestos vive
- * en la isla dinámica.
+ * modo de repetición. La barra de progreso arrastrable la dibuja el
+ * sistema desde la MediaSession (duración + posición/velocidad +
+ * ACTION_SEEK_TO que publica Media3); no es un RemoteViews.
  */
 @UnstableApi
 class MusicService : MediaSessionService() {
@@ -183,6 +186,10 @@ class MusicService : MediaSessionService() {
     private var lastAnalyzedSongId: Long? = null
 
     companion object {
+        /** Canal de reproducción v2: importancia normal para que los
+         *  ROM chinos no supriman la tarjeta de medios del sistema. */
+        private const val PLAYBACK_CHANNEL_ID = "aural_playback_v2"
+        private const val PLAYBACK_NOTIFICATION_ID = 1001
         const val CMD_TOGGLE_FAVORITE = "aural_toggle_favorite"
         const val CMD_CYCLE_REPEAT = "aural_cycle_repeat"
         /** Fundido al saltar a la siguiente/anterior (lo pide PlaybackManager). */
@@ -663,8 +670,27 @@ class MusicService : MediaSessionService() {
             .setCallback(AuralSessionCallback())
         mediaSession = sessionBuilder.build()
 
-        // Notificación multimedia propia de Media3 (usa el icono de la app del manifest)
-        setMediaNotificationProvider(DefaultMediaNotificationProvider(this))
+        // Notificación multimedia de Media3 sobre un canal propio con
+        // importancia normal (el canal por defecto de Media3 nace en
+        // baja y los ROM chinos suprimen la tarjeta de bloqueo). El
+        // canal se crea antes y después del provider para que la
+        // importancia normal gane cree el canal quien lo cree.
+        ensurePlaybackChannel()
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider(
+                this,
+                DefaultMediaNotificationProvider.NotificationIdProvider {
+                    PLAYBACK_NOTIFICATION_ID
+                },
+                PLAYBACK_CHANNEL_ID,
+                R.string.notification_channel_playback
+            )
+        )
+        ensurePlaybackChannel()
+        // En pausa el servicio sigue en primer plano: bajar a fondo
+        // hace que HyperOS/MIUI congelen el proceso y desaparezcan
+        // notificación y sesión.
+        setForegroundServiceTimeoutMs(Long.MAX_VALUE)
 
         // v1.0.7: botones personalizados en la notificación (favorita + repetición).
         // Se reconstruyen cuando cambian la canción, los favoritos o el modo.
@@ -941,6 +967,25 @@ class MusicService : MediaSessionService() {
 
     /** Callback de sesión: comandos personalizados de la notificación. */
     private inner class AuralSessionCallback : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            // Los comandos personalizados deben estar autorizados para
+            // que la tarjeta de medios del sistema (Android 13+) pinte
+            // los botones de favorita y repetir.
+            val sessionCommands =
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .add(SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CYCLE_REPEAT, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CROSSFADE_NEXT, Bundle.EMPTY))
+                    .add(SessionCommand(CMD_CROSSFADE_PREV, Bundle.EMPTY))
+                    .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .build()
+        }
+
         override fun onCustomCommand(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -1010,38 +1055,55 @@ class MusicService : MediaSessionService() {
                 .collect { (songId, isFav, repeatMode) ->
                     if (songId == null) return@collect
                     val repeatIcon = when (repeatMode) {
-                    RepeatMode.OFF -> R.drawable.ic_notif_repeat_off
-                    RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
-                    RepeatMode.ALL -> R.drawable.ic_notif_repeat
+                    RepeatMode.OFF -> CommandButton.ICON_REPEAT_OFF
+                    RepeatMode.ONE -> CommandButton.ICON_REPEAT_ONE
+                    RepeatMode.ALL -> CommandButton.ICON_REPEAT_ALL
                 }
                 val repeatName = when (repeatMode) {
                     RepeatMode.OFF -> "Repetir: desactivado"
                     RepeatMode.ONE -> "Repetir: una"
                     RepeatMode.ALL -> "Repetir: todas"
                 }
-                session.setCustomLayout(
+                session.setMediaButtonPreferences(
                     listOf(
-                        CommandButton.Builder()
+                        CommandButton.Builder(
+                            if (isFav) CommandButton.ICON_HEART_FILLED
+                            else CommandButton.ICON_HEART_UNFILLED
+                        )
                             .setDisplayName(if (isFav) "Quitar de favoritas" else "Marcar favorita")
-                            .setIconResId(
-                                if (isFav) R.drawable.ic_notif_favorite
-                                else R.drawable.ic_notif_favorite_border
-                            )
                             .setSessionCommand(
                                 SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY)
                             )
+                            .setSlots(CommandButton.SLOT_OVERFLOW)
                             .build(),
-                        CommandButton.Builder()
+                        CommandButton.Builder(repeatIcon)
                             .setDisplayName(repeatName)
-                            .setIconResId(repeatIcon)
                             .setSessionCommand(
                                 SessionCommand(CMD_CYCLE_REPEAT, Bundle.EMPTY)
                             )
+                            .setSlots(CommandButton.SLOT_OVERFLOW)
                             .build()
                     )
                 )
             }
         }
+    }
+
+    /** Crea (o reafirma) el canal de reproducción con importancia
+     *  normal, sin sonido ni vibración. */
+    private fun ensurePlaybackChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            PLAYBACK_CHANNEL_ID,
+            getString(R.string.notification_channel_playback),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(channel)
     }
 
     /** El sistema llama a este método para entregar la sesión a los clientes. */
