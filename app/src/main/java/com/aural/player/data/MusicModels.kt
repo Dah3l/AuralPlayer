@@ -156,7 +156,13 @@ data class UnavailableSong(
     val artist: String,
     val album: String = "",
     val durationMs: Long = 0L,
-    val position: Int = 0
+    val position: Int = 0,
+    /** Candidato de YouTube hallado en segundo plano (sin confirmar). */
+    val candidateVideoId: String? = null,
+    val candidateTitle: String? = null,
+    val candidateArtist: String? = null,
+    val candidateDurationSec: Long = 0L,
+    val candidateThumbnailUrl: String? = null
 )
 
 /** Emisora guardada por el usuario (Radio Browser). */

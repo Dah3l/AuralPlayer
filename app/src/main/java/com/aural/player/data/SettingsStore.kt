@@ -734,6 +734,26 @@ class SettingsStore(private val context: Context) {
                                         .put("album", entry.album)
                                         .put("durationMs", entry.durationMs)
                                         .put("position", entry.position)
+                                        .put(
+                                            "candidateVideoId",
+                                            entry.candidateVideoId ?: ""
+                                        )
+                                        .put(
+                                            "candidateTitle",
+                                            entry.candidateTitle ?: ""
+                                        )
+                                        .put(
+                                            "candidateArtist",
+                                            entry.candidateArtist ?: ""
+                                        )
+                                        .put(
+                                            "candidateDurationSec",
+                                            entry.candidateDurationSec
+                                        )
+                                        .put(
+                                            "candidateThumbnailUrl",
+                                            entry.candidateThumbnailUrl ?: ""
+                                        )
                                 )
                             }
                         }
@@ -765,7 +785,21 @@ class SettingsStore(private val context: Context) {
                                 artist = entry.optString("artist"),
                                 album = entry.optString("album"),
                                 durationMs = entry.optLong("durationMs"),
-                                position = entry.optInt("position")
+                                position = entry.optInt("position"),
+                                candidateVideoId = entry
+                                    .optString("candidateVideoId")
+                                    .takeIf { it.isNotBlank() },
+                                candidateTitle = entry
+                                    .optString("candidateTitle")
+                                    .takeIf { it.isNotBlank() },
+                                candidateArtist = entry
+                                    .optString("candidateArtist")
+                                    .takeIf { it.isNotBlank() },
+                                candidateDurationSec = entry
+                                    .optLong("candidateDurationSec"),
+                                candidateThumbnailUrl = entry
+                                    .optString("candidateThumbnailUrl")
+                                    .takeIf { it.isNotBlank() }
                             )
                         }
                     }

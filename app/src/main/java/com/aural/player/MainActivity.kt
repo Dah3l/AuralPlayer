@@ -43,6 +43,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -485,6 +490,248 @@ private fun AuralApp(viewModel: AuralViewModel,
             }
         )
     }
+    // Análisis de la playlist recibida: espera y vista previa.
+    val m3uAnalyzing by viewModel.m3uAnalyzing
+        .collectAsStateWithLifecycle()
+    val m3uImportPreview by viewModel.m3uImportPreview
+        .collectAsStateWithLifecycle()
+    if (m3uAnalyzing && m3uImportPreview == null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Playlist recibida") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp))
+                    Text(
+                        "  Analizando la playlist…",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            },
+            confirmButton = {}
+        )
+    }
+    val importContext = androidx.compose.ui.platform.LocalContext.current
+    m3uImportPreview?.let { preview ->
+        val localCount = preview.entries.count {
+            it.state == AuralViewModel.ImportEntryState.LOCAL
+        }
+        val onlineCount = preview.entries.count {
+            it.state == AuralViewModel.ImportEntryState.ONLINE
+        }
+        val unresolvedCount = preview.entries.count {
+            it.state == AuralViewModel.ImportEntryState.UNRESOLVED
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelM3uImport() },
+            title = { Text(preview.name) },
+            text = {
+                Column {
+                    Text(
+                        "$localCount en tu dispositivo · " +
+                            "$onlineCount en línea · " +
+                            "$unresolvedCount por resolver",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp)
+                            .padding(top = 10.dp)
+                    ) {
+                        items(preview.entries) { entry ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        entry.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (entry.artist.isNotBlank()) {
+                                        Text(
+                                            entry.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme
+                                                .onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    when (entry.state) {
+                                        AuralViewModel.ImportEntryState.LOCAL ->
+                                            "En tu dispositivo"
+                                        AuralViewModel.ImportEntryState.ONLINE ->
+                                            "En línea"
+                                        AuralViewModel.ImportEntryState.UNRESOLVED ->
+                                            "Por resolver"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (entry.state) {
+                                        AuralViewModel.ImportEntryState.LOCAL ->
+                                            MaterialTheme.colorScheme.primary
+                                        AuralViewModel.ImportEntryState.ONLINE ->
+                                            MaterialTheme.colorScheme.tertiary
+                                        AuralViewModel.ImportEntryState.UNRESOLVED ->
+                                            MaterialTheme.colorScheme.error
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmM3uImport(importContext) }) {
+                    Text("Añadir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelM3uImport() }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+    // Aviso al tocar una canción que no está en el dispositivo.
+    val missingSongPrompt by viewModel.missingSongPrompt
+        .collectAsStateWithLifecycle()
+    val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
+        .collectAsStateWithLifecycle()
+    missingSongPrompt?.let { prompt ->
+        when (prompt) {
+            is AuralViewModel.MissingSongPrompt.Online -> {
+                AlertDialog(
+                    onDismissRequest = { viewModel.clearMissingSongPrompt() },
+                    title = { Text("Canción no descargada") },
+                    text = {
+                        Text(
+                            "«${prompt.song.title}» no está en tu " +
+                                "dispositivo. ¿La descargas desde YouTube?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.clearMissingSongPrompt()
+                            val videoId = prompt.song.onlineVideoId
+                            if (videoId != null) {
+                                viewModel.downloadMissingOnlineSong(
+                                    youTubeManager,
+                                    com.aural.player.youtube.YTResult(
+                                        videoId = videoId,
+                                        title = prompt.song.title,
+                                        artist = prompt.song.artist,
+                                        durationSec =
+                                            prompt.song.durationMs / 1000L,
+                                        thumbnailUrl =
+                                            prompt.song.albumArtUri,
+                                        thumbnailLargeUrl =
+                                            prompt.song.albumArtLargeUri
+                                    )
+                                )
+                            }
+                        }) { Text("Descargar") }
+                    },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = {
+                                viewModel.clearMissingSongPrompt()
+                                viewModel.playSongs(
+                                    prompt.queue, prompt.index, false
+                                )
+                            }) { Text("Escuchar en línea") }
+                            TextButton(onClick = {
+                                viewModel.clearMissingSongPrompt()
+                            }) { Text("Cancelar") }
+                        }
+                    }
+                )
+            }
+            is AuralViewModel.MissingSongPrompt.Unresolved -> {
+                val playlistsForPrompt by viewModel.playlists
+                    .collectAsStateWithLifecycle()
+                val freshEntry = playlistsForPrompt
+                    .firstOrNull { it.id == prompt.playlistId }
+                    ?.unavailable
+                    ?.firstOrNull {
+                        it.position == prompt.entry.position &&
+                            it.title == prompt.entry.title
+                    } ?: prompt.entry
+                androidx.compose.runtime.LaunchedEffect(
+                    prompt.playlistId, freshEntry.candidateVideoId
+                ) {
+                    if (freshEntry.candidateVideoId == null) {
+                        viewModel.resolveUnavailableCandidates(
+                            youTubeManager, prompt.playlistId
+                        )
+                    }
+                }
+                AlertDialog(
+                    onDismissRequest = { viewModel.clearMissingSongPrompt() },
+                    title = { Text("Canción no disponible") },
+                    text = {
+                        Text(
+                            if (freshEntry.candidateVideoId != null) {
+                                "«${freshEntry.title}» no está en tu " +
+                                    "dispositivo. Encontramos: " +
+                                    "«${freshEntry.candidateTitle ?: ""}» de " +
+                                    "${freshEntry.candidateArtist ?: ""}. " +
+                                    "¿La descargas desde YouTube?"
+                            } else {
+                                "«${freshEntry.title}» no está en tu " +
+                                    "dispositivo. Buscando en YouTube…"
+                            }
+                        )
+                    },
+                    confirmButton = {
+                        if (freshEntry.candidateVideoId != null) {
+                            TextButton(onClick = {
+                                viewModel.acceptUnavailableCandidate(
+                                    youTubeManager, prompt.playlistId,
+                                    freshEntry, download = true
+                                )
+                            }) { Text("Descargar") }
+                        }
+                    },
+                    dismissButton = {
+                        Row {
+                            if (freshEntry.candidateVideoId != null) {
+                                TextButton(onClick = {
+                                    viewModel.acceptUnavailableCandidate(
+                                        youTubeManager, prompt.playlistId,
+                                        freshEntry, download = false
+                                    )
+                                }) { Text("Escuchar en línea") }
+                            }
+                            TextButton(onClick = {
+                                viewModel.clearMissingSongPrompt()
+                                viewModel.setSearchOnline(true)
+                                viewModel.setQuery(
+                                    listOf(freshEntry.artist, freshEntry.title)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" ")
+                                )
+                                libraryTab = viewModel.libraryTabOrder.value
+                                    .indexOf("songs").coerceAtLeast(0)
+                                screen = Screen.Library
+                            }) { Text("Buscar otra") }
+                            TextButton(onClick = {
+                                viewModel.clearMissingSongPrompt()
+                            }) { Text("Cancelar") }
+                        }
+                    }
+                )
+            }
+        }
+    }
     var songMenuTarget by remember { mutableStateOf<Song?>(null) }
     // Playlist desde la que se abrió el menú de canción (null si fue desde
     // la biblioteca, un álbum o un artista): cambia "Añadir a playlist"
@@ -766,6 +1013,18 @@ private fun AuralApp(viewModel: AuralViewModel,
                         } ?: emptyList()
                     }
 
+                    // Las por resolver buscan su enlace en segundo
+                    // plano al abrir la playlist (sin descargar nada).
+                    androidx.compose.runtime.LaunchedEffect(
+                        s.id,
+                        playlist?.unavailable?.count {
+                            it.candidateVideoId == null
+                        }
+                    ) {
+                        viewModel.resolveUnavailableCandidates(
+                            youTubeManager, s.id
+                        )
+                    }
                     DetailScreen(
                         viewModel = viewModel,
                         title = if (isFavorites) "Canciones favoritas"
@@ -817,6 +1076,26 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onRemoveUnavailable = { entry ->
                             viewModel.removeUnavailableSong(s.id, entry)
                         },
+                        onUnavailableTap = { entry ->
+                            viewModel.requestUnavailablePrompt(s.id, entry)
+                        },
+                        promptMissingOnline = playlist != null &&
+                            !isFavorites && !isDaily && !isRecent &&
+                            !isDownloads,
+                        onDownloadAll = if (
+                            playlist != null && !isFavorites && !isDaily &&
+                            !isRecent && !isDownloads &&
+                            (songs.any { song ->
+                                song.isOnline &&
+                                    downloadedOnlineMedia[song.onlineVideoId] == null
+                            } || playlist.unavailable.isNotEmpty())
+                        ) {
+                            {
+                                viewModel.downloadMissingInPlaylist(
+                                    youTubeManager, s.id
+                                )
+                            }
+                        } else null,
                         headerMenu = if (
                             playlist != null && !isFavorites &&
                             !isDaily && !isRecent

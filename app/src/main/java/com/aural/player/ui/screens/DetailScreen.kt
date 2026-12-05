@@ -414,9 +414,15 @@ fun DetailScreen(
     /** Entradas importadas por resolver (sin archivo ni fuente). */
     unavailableEntries: List<com.aural.player.data.UnavailableSong> = emptyList(),
     onSearchUnavailable: (com.aural.player.data.UnavailableSong) -> Unit = {},
-    onRemoveUnavailable: (com.aural.player.data.UnavailableSong) -> Unit = {}
+    onRemoveUnavailable: (com.aural.player.data.UnavailableSong) -> Unit = {},
+    /** Tocar una por resolver abre el aviso de descarga. */
+    onUnavailableTap: (com.aural.player.data.UnavailableSong) -> Unit = {},
+    /** En playlists importadas, tocar una en línea sin descargar avisa. */
+    promptMissingOnline: Boolean = false
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
+        .collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
@@ -779,7 +785,19 @@ fun DetailScreen(
                             durationMs = song.durationMs,
                             isPlaying = song.id == playerState.currentSong?.id,
                             onlineBadge = song.isOnline,
-                            onClick = { playDetailSongs(listSongs, index, false) },
+                            onClick = {
+                                if (
+                                    promptMissingOnline &&
+                                    song.isOnline &&
+                                    downloadedOnlineMedia[song.onlineVideoId] == null
+                                ) {
+                                    viewModel.requestOnlineMissingPrompt(
+                                        song, listSongs, index
+                                    )
+                                } else {
+                                    playDetailSongs(listSongs, index, false)
+                                }
+                            },
                             modifier = Modifier.graphicsLayer {
                                 scaleX = if (isDragging) 1.03f else 1f
                                 scaleY = if (isDragging) 1.03f else 1f
@@ -820,7 +838,19 @@ fun DetailScreen(
                         durationMs = song.durationMs,
                         isPlaying = song.id == playerState.currentSong?.id,
                         onlineBadge = song.isOnline,
-                        onClick = { playDetailSongs(listSongs, index, false) },
+                        onClick = {
+                                if (
+                                    promptMissingOnline &&
+                                    song.isOnline &&
+                                    downloadedOnlineMedia[song.onlineVideoId] == null
+                                ) {
+                                    viewModel.requestOnlineMissingPrompt(
+                                        song, listSongs, index
+                                    )
+                                } else {
+                                    playDetailSongs(listSongs, index, false)
+                                }
+                            },
                         trailing = {
                             TextButton(onClick = { onSongMenu(song) }) {
                                 Text("···", style = MaterialTheme.typography.titleMedium)
@@ -848,6 +878,7 @@ fun DetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable { onUnavailableTap(entry) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

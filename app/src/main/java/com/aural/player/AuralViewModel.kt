@@ -2856,8 +2856,82 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _m3uImportResult.value = null
     }
 
+    /** Estado de una canción de la playlist recibida tras el análisis. */
+    enum class ImportEntryState { LOCAL, ONLINE, UNRESOLVED }
+
+    data class ImportPreviewEntry(
+        val title: String,
+        val artist: String,
+        val album: String,
+        val durationMs: Long,
+        val state: ImportEntryState,
+        val localSongId: Long? = null,
+        val videoId: String? = null,
+        val thumbnailUrl: String? = null
+    )
+
+    data class ImportPreview(
+        val name: String,
+        val coverUrl: String?,
+        val entries: List<ImportPreviewEntry>
+    )
+
+    private val _m3uImportPreview = MutableStateFlow<ImportPreview?>(null)
+    /** Análisis de la playlist recibida, antes de añadirla. */
+    val m3uImportPreview: StateFlow<ImportPreview?> =
+        _m3uImportPreview.asStateFlow()
+
+    private val _m3uAnalyzing = MutableStateFlow(false)
+    /** True mientras se analiza la playlist recibida. */
+    val m3uAnalyzing: StateFlow<Boolean> = _m3uAnalyzing.asStateFlow()
+
+    fun cancelM3uImport() {
+        _m3uImportPreview.value = null
+    }
+
+    /** Aviso al tocar una canción que no está en el dispositivo. */
+    sealed interface MissingSongPrompt {
+        data class Online(
+            val song: Song,
+            val queue: List<Song>,
+            val index: Int
+        ) : MissingSongPrompt
+
+        data class Unresolved(
+            val playlistId: String,
+            val entry: com.aural.player.data.UnavailableSong
+        ) : MissingSongPrompt
+    }
+
+    private val _missingSongPrompt =
+        MutableStateFlow<MissingSongPrompt?>(null)
+    val missingSongPrompt: StateFlow<MissingSongPrompt?> =
+        _missingSongPrompt.asStateFlow()
+
+    fun requestOnlineMissingPrompt(
+        song: Song,
+        queue: List<Song>,
+        index: Int
+    ) {
+        _missingSongPrompt.value =
+            MissingSongPrompt.Online(song, queue, index)
+    }
+
+    fun requestUnavailablePrompt(
+        playlistId: String,
+        entry: com.aural.player.data.UnavailableSong
+    ) {
+        _missingSongPrompt.value =
+            MissingSongPrompt.Unresolved(playlistId, entry)
+    }
+
+    fun clearMissingSongPrompt() {
+        _missingSongPrompt.value = null
+    }
+
     fun importM3u(context: android.content.Context, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
+            _m3uAnalyzing.value = true
             try {
                 val maxBytes = 1024 * 1024
                 val bytes = context.contentResolver.openInputStream(uri)
@@ -2919,9 +2993,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     ?.let { cleanImported(it) }
                     ?.takeIf { it.isNotBlank() }
-                val baseName = fileName
-                    ?: m3uFile.title?.let { cleanImported(it) }
-                        ?.takeIf { it.isNotBlank() }
+                // El nombre original viaja dentro del archivo;
+                // WhatsApp renombra el adjunto, así que el nombre
+                // del archivo solo manda si el archivo no trae título.
+                val baseName = m3uFile.title?.let { cleanImported(it) }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: fileName
                     ?: run {
                         val date = java.text.SimpleDateFormat(
                             "dd/MM", java.util.Locale.getDefault()
@@ -2937,25 +3014,92 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val allSongs = visibleSongs()
                 val downloaded = downloadedOnlineMedia.value
-                val songIds = mutableListOf<Long>()
-                var onlineCount = 0
-                val unavailable =
-                    mutableListOf<com.aural.player.data.UnavailableSong>()
-                entries.forEachIndexed { index, rawEntry ->
+                val previewEntries = mutableListOf<ImportPreviewEntry>()
+                entries.forEach { rawEntry ->
                     val entry = rawEntry.copy(
                         title = cleanImported(rawEntry.title),
                         artist = cleanImported(rawEntry.artist),
                         album = cleanImported(rawEntry.album)
                     )
-                    if (entry.title.isBlank()) return@forEachIndexed
+                    if (entry.title.isBlank()) return@forEach
+                    val durationMs = if (entry.durationMs > 0) {
+                        entry.durationMs
+                    } else {
+                        entry.durationSec * 1000L
+                    }
                     val videoId = youtubeVideoId(entry.source)
                     val local = videoId?.let { downloaded[it] }
                         ?.let { mediaId ->
                             allSongs.firstOrNull { it.id == mediaId }
                         } ?: localMatchFor(entry, allSongs)
                     when {
-                        local != null -> songIds += local.id
-                        videoId != null -> {
+                        local != null -> previewEntries += ImportPreviewEntry(
+                            title = entry.title,
+                            artist = entry.artist,
+                            album = entry.album,
+                            durationMs = durationMs,
+                            state = ImportEntryState.LOCAL,
+                            localSongId = local.id
+                        )
+                        videoId != null -> previewEntries += ImportPreviewEntry(
+                            title = entry.title,
+                            artist = entry.artist,
+                            album = entry.album,
+                            durationMs = durationMs,
+                            state = ImportEntryState.ONLINE,
+                            videoId = videoId,
+                            thumbnailUrl = entry.thumbnailUrl
+                                ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                        )
+                        else -> previewEntries += ImportPreviewEntry(
+                            title = entry.title,
+                            artist = entry.artist,
+                            album = entry.album,
+                            durationMs = durationMs,
+                            state = ImportEntryState.UNRESOLVED
+                        )
+                    }
+                }
+                // La imagen de la playlist en alta, no la de
+                // una canción: se pide la grande aunque la
+                // cabecera traiga la pequeña.
+                val coverUrl = (m3uFile.coverLargeUrl ?: m3uFile.coverUrl)
+                    ?.let { com.aural.player.data.upscaleCoverUrl(it) }
+                _m3uImportPreview.value = ImportPreview(
+                    name = playlistName,
+                    coverUrl = coverUrl,
+                    entries = previewEntries
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("AuralViewModel", "Error importando: ${e.message}")
+                _m3uImportResult.value = "Error al importar el archivo"
+            } finally {
+                _m3uAnalyzing.value = false
+            }
+        }
+    }
+
+    /** Crea la playlist analizada cuando el usuario toca «Añadir». */
+    fun confirmM3uImport(context: android.content.Context) {
+        val preview = _m3uImportPreview.value ?: return
+        _m3uImportPreview.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val songIds = mutableListOf<Long>()
+                val unavailable =
+                    mutableListOf<com.aural.player.data.UnavailableSong>()
+                var localCount = 0
+                var onlineCount = 0
+                preview.entries.forEachIndexed { index, entry ->
+                    when (entry.state) {
+                        ImportEntryState.LOCAL -> {
+                            entry.localSongId?.let {
+                                songIds += it
+                                localCount++
+                            }
+                        }
+                        ImportEntryState.ONLINE -> {
+                            val videoId = entry.videoId ?: return@forEachIndexed
                             val thumb = entry.thumbnailUrl
                                 ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
                             val song = registerOnlineSong(
@@ -2963,11 +3107,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                     videoId = videoId,
                                     title = entry.title,
                                     artist = entry.artist,
-                                    durationSec = if (entry.durationMs > 0) {
-                                        entry.durationMs / 1000L
-                                    } else {
-                                        entry.durationSec
-                                    },
+                                    durationSec = entry.durationMs / 1000L,
                                     thumbnailUrl = thumb,
                                     thumbnailLargeUrl =
                                         com.aural.player.data
@@ -2977,29 +3117,28 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             songIds += song.id
                             onlineCount++
                         }
-                        else -> unavailable +=
+                        ImportEntryState.UNRESOLVED -> unavailable +=
                             com.aural.player.data.UnavailableSong(
                                 title = entry.title,
                                 artist = entry.artist,
                                 album = entry.album,
-                                durationMs = if (entry.durationMs > 0) {
-                                    entry.durationMs
-                                } else {
-                                    entry.durationSec * 1000L
-                                },
+                                durationMs = entry.durationMs,
                                 position = index
                             )
                     }
+                }
+                var playlistName = preview.name
+                var suffix = 2
+                val existingNames = playlists.value.map { it.name }.toSet()
+                while (playlistName in existingNames) {
+                    playlistName = "${preview.name} $suffix"
+                    suffix++
                 }
                 val newId = settings.createPlaylist(playlistName)
                 settings.setPlaylistEntries(newId, songIds, unavailable)
                 // La foto de la playlist, si el archivo la trae, se
                 // guarda como foto de la playlist local.
-                // La imagen de la playlist en alta, no la de
-                // una canción: se pide la grande aunque la
-                // cabecera traiga la pequeña.
-                val coverUrl = (m3uFile.coverLargeUrl ?: m3uFile.coverUrl)
-                    ?.let { com.aural.player.data.upscaleCoverUrl(it) }
+                val coverUrl = preview.coverUrl
                 if (!coverUrl.isNullOrBlank()) {
                     val coverFile = java.io.File(
                         java.io.File(context.filesDir, "playlist_covers"),
@@ -3012,10 +3151,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val localReady = songIds.size - onlineCount
                 _m3uImportResult.value =
-                    "Playlist «$playlistName» importada: " +
-                        "$localReady listas en tu dispositivo, " +
+                    "Playlist «$playlistName» añadida: " +
+                        "$localCount en tu dispositivo, " +
                         "$onlineCount en línea" +
                         if (unavailable.isNotEmpty()) {
                             " y ${unavailable.size} por resolver"
@@ -3023,9 +3161,228 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             ""
                         }
             } catch (e: Exception) {
-                android.util.Log.e("AuralViewModel", "Error importando: ${e.message}")
+                android.util.Log.e("AuralViewModel", "Error añadiendo: ${e.message}")
                 _m3uImportResult.value = "Error al importar el archivo"
             }
+        }
+    }
+
+    private val resolvingPlaylists = mutableSetOf<String>()
+
+    /**
+     * Resuelve en segundo plano las entradas por resolver: busca el
+     * enlace sin descargar nada. Si el candidato casa por título y
+     * duración, la entrada pasa a canción en línea; si no, el
+     * candidato queda guardado para confirmarlo al tocarla.
+     */
+    fun resolveUnavailableCandidates(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        playlistId: String
+    ) {
+        if (youTubeManager == null) return
+        if (!resolvingPlaylists.add(playlistId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                resolveUnavailableCandidatesNow(youTubeManager, playlistId)
+            } finally {
+                resolvingPlaylists.remove(playlistId)
+            }
+        }
+    }
+
+    private suspend fun resolveUnavailableCandidatesNow(
+        youTubeManager: com.aural.player.youtube.YouTubeManager,
+        playlistId: String
+    ) {
+        val playlist = playlists.value.firstOrNull { it.id == playlistId }
+            ?: return
+        val pending = playlist.unavailable.filter {
+            it.candidateVideoId == null
+        }
+        if (pending.isEmpty()) return
+        // Posiciones totales: canciones y por resolver comparten orden.
+        val total = playlist.songIds.size + playlist.unavailable.size
+        val unavailableByPos = playlist.unavailable.associateBy { it.position }
+        val newIds = mutableListOf<Long>()
+        val stillUnavailable =
+            mutableListOf<com.aural.player.data.UnavailableSong>()
+        var songIndex = 0
+        var changed = false
+        for (position in 0 until total) {
+            val entry = unavailableByPos[position]
+            if (entry == null) {
+                playlist.songIds.getOrNull(songIndex)?.let { newIds += it }
+                songIndex++
+                continue
+            }
+            if (entry.candidateVideoId != null) {
+                stillUnavailable += entry.copy(
+                    position = newIds.size + stillUnavailable.size
+                )
+                continue
+            }
+            val query = listOf(entry.artist, entry.title)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            val results = try {
+                youTubeManager.searchSongs(query)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val entryTitle = normalizeForMatch(entry.title)
+            val confident = results.firstOrNull { result ->
+                val resultTitle = normalizeForMatch(result.title)
+                val titleOk = resultTitle == entryTitle ||
+                    resultTitle.contains(entryTitle) ||
+                    entryTitle.contains(resultTitle)
+                val durationOk = entry.durationMs <= 0L ||
+                    result.durationSec <= 0L ||
+                    kotlin.math.abs(
+                        result.durationSec * 1000L - entry.durationMs
+                    ) <= 3000L
+                titleOk && durationOk
+            }
+            if (confident != null) {
+                val song = registerOnlineSong(confident)
+                newIds += song.id
+                changed = true
+            } else {
+                val candidate = results.firstOrNull()
+                stillUnavailable += entry.copy(
+                    position = newIds.size + stillUnavailable.size,
+                    candidateVideoId = candidate?.videoId,
+                    candidateTitle = candidate?.title,
+                    candidateArtist = candidate?.artist,
+                    candidateDurationSec = candidate?.durationSec ?: 0L,
+                    candidateThumbnailUrl = candidate?.thumbnailUrl
+                )
+                if (candidate != null) changed = true
+            }
+        }
+        if (changed) {
+            settings.setPlaylistEntries(playlistId, newIds, stillUnavailable)
+        }
+    }
+
+    /** Sustituye una entrada por resolver por su canción en línea. */
+    private suspend fun replaceUnavailableWithSong(
+        playlistId: String,
+        entry: com.aural.player.data.UnavailableSong,
+        songId: Long
+    ) {
+        val playlist = playlists.value.firstOrNull { it.id == playlistId }
+            ?: return
+        val total = playlist.songIds.size + playlist.unavailable.size
+        val unavailableByPos = playlist.unavailable.associateBy { it.position }
+        val newIds = mutableListOf<Long>()
+        val stillUnavailable =
+            mutableListOf<com.aural.player.data.UnavailableSong>()
+        var songIndex = 0
+        for (position in 0 until total) {
+            val current = unavailableByPos[position]
+            if (current == null) {
+                playlist.songIds.getOrNull(songIndex)?.let { newIds += it }
+                songIndex++
+            } else if (
+                current.position == entry.position &&
+                current.title == entry.title &&
+                current.artist == entry.artist
+            ) {
+                newIds += songId
+            } else {
+                stillUnavailable += current.copy(
+                    position = newIds.size + stillUnavailable.size
+                )
+            }
+        }
+        settings.setPlaylistEntries(playlistId, newIds, stillUnavailable)
+    }
+
+    /** Descarga una canción en línea y la deja en la biblioteca. */
+    fun downloadMissingOnlineSong(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        result: com.aural.player.youtube.YTResult
+    ) {
+        if (youTubeManager == null) return
+        youTubeManager.download(result) { fileName, mediaId, tagsEmbedded ->
+            if (fileName != null) {
+                addDownloadToPlaylist(fileName, mediaId, result, tagsEmbedded)
+                if (!tagsEmbedded) {
+                    applyYouTubeMetadataFallback(
+                        mediaId, result.title, result.artist,
+                        result.thumbnailUrl
+                    )
+                }
+                toastOnMain(getApplication<Application>(), "Canción descargada")
+            }
+        }
+    }
+
+    /**
+     * Acepta el candidato de una entrada por resolver: entra como
+     * canción en línea y, según la elección, se descarga o suena.
+     */
+    fun acceptUnavailableCandidate(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        playlistId: String,
+        entry: com.aural.player.data.UnavailableSong,
+        download: Boolean
+    ) {
+        val videoId = entry.candidateVideoId ?: return
+        clearMissingSongPrompt()
+        viewModelScope.launch {
+            val result = com.aural.player.youtube.YTResult(
+                videoId = videoId,
+                title = entry.candidateTitle ?: entry.title,
+                artist = entry.candidateArtist ?: entry.artist,
+                durationSec = entry.candidateDurationSec,
+                thumbnailUrl = entry.candidateThumbnailUrl
+                    ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+                thumbnailLargeUrl = com.aural.player.data.upscaleCoverUrl(
+                    entry.candidateThumbnailUrl
+                        ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                )
+            )
+            val song = registerOnlineSong(result)
+            replaceUnavailableWithSong(playlistId, entry, song.id)
+            if (download) {
+                downloadMissingOnlineSong(youTubeManager, result)
+            } else {
+                playSongs(listOf(song), 0, false)
+            }
+        }
+    }
+
+    /** Descarga todo lo que falta en una playlist local. */
+    fun downloadMissingInPlaylist(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        playlistId: String
+    ) {
+        if (youTubeManager == null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            resolveUnavailableCandidatesNow(youTubeManager, playlistId)
+            val playlist = playlists.value.firstOrNull { it.id == playlistId }
+                ?: return@launch
+            val downloaded = downloadedOnlineMedia.value
+            songsOfPlaylist(playlist)
+                .filter { song ->
+                    song.isOnline &&
+                        downloaded[song.onlineVideoId] == null
+                }
+                .forEach { song ->
+                    val videoId = song.onlineVideoId ?: return@forEach
+                    downloadMissingOnlineSong(
+                        youTubeManager,
+                        com.aural.player.youtube.YTResult(
+                            videoId = videoId,
+                            title = song.title,
+                            artist = song.artist,
+                            durationSec = song.durationMs / 1000L,
+                            thumbnailUrl = song.albumArtUri,
+                            thumbnailLargeUrl = song.albumArtLargeUri
+                        )
+                    )
+                }
         }
     }
 
