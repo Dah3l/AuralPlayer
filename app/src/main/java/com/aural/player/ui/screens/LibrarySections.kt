@@ -1949,6 +1949,100 @@ internal fun SaveDailyPlaylistDialog(onDismiss: () -> Unit, onConfirm: (String) 
 // --------------------------- Pestaña: Playlists ---------------------------
 
 @Composable
+/**
+ * Menú único de una playlist local: la tarjeta y el detalle usan
+ * esta misma definición para que nunca diverjan.
+ */
+@Composable
+internal fun LocalPlaylistMenuItems(
+    hasCover: Boolean,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onRemoveCover: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    DropdownMenuItem(
+        text = { Text("Renombrar") },
+        onClick = { onDismiss(); onRename() }
+    )
+    DropdownMenuItem(
+        text = { Text("Eliminar") },
+        onClick = { onDismiss(); onDelete() }
+    )
+    DropdownMenuItem(
+        text = { Text("Exportar lista") },
+        onClick = { onDismiss(); onExport() }
+    )
+    DropdownMenuItem(
+        text = { Text("Compartir") },
+        onClick = { onDismiss(); onShare() }
+    )
+    if (hasCover) {
+        DropdownMenuItem(
+            text = { Text("Quitar foto") },
+            onClick = { onDismiss(); onRemoveCover() }
+        )
+    }
+}
+
+/**
+ * Menú único de una playlist de YouTube guardada: la tarjeta y el
+ * detalle usan esta misma definición, imagen incluida.
+ */
+@Composable
+internal fun SavedPlaylistMenuItems(
+    saved: com.aural.player.data.SavedOnlinePlaylist,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onRemoveCover: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    DropdownMenuItem(
+        text = { Text("Renombrar") },
+        onClick = { onDismiss(); onRename() }
+    )
+    DropdownMenuItem(
+        text = { Text("Eliminar") },
+        onClick = { onDismiss(); onDelete() }
+    )
+    DropdownMenuItem(
+        text = { Text("Exportar lista") },
+        onClick = { onDismiss(); onExport() }
+    )
+    DropdownMenuItem(
+        text = { Text("Compartir") },
+        onClick = { onDismiss(); onShare() }
+    )
+    if (saved.localThumbnailPath != null) {
+        DropdownMenuItem(
+            text = { Text("Quitar foto") },
+            onClick = { onDismiss(); onRemoveCover() }
+        )
+    }
+    if (saved.url.startsWith("http")) {
+        DropdownMenuItem(
+            text = { Text("Abrir enlace") },
+            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+            onClick = {
+                onDismiss()
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(saved.url)
+                        )
+                    )
+                }
+            }
+        )
+    }
+}
+
 internal fun PlaylistsTab(
     playlists: List<Playlist>,
     songCount: (Playlist) -> Int,
@@ -1958,6 +2052,7 @@ internal fun PlaylistsTab(
     onRename: (Playlist) -> Unit,
     onDelete: (Playlist) -> Unit,
     onExport: (Playlist) -> Unit,
+    onShare: (Playlist) -> Unit = {},
     onImport: () -> Unit,
     hasFavorites: Boolean,
     onOpenFavorites: () -> Unit,
@@ -1982,6 +2077,7 @@ internal fun PlaylistsTab(
     onRemoveSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
     onRenameSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
     onExportSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
+    onShareSavedOnlinePlaylist: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {},
     onRemoveSavedOnlinePlaylistCover: (com.aural.player.data.SavedOnlinePlaylist) -> Unit = {}
 ) {
     LazyColumn(
@@ -2232,11 +2328,22 @@ internal fun PlaylistsTab(
                 savedOnlinePlaylists.distinctBy { it.url },
                 key = { "yt-" + it.url }
             ) { saved ->
-                val context = androidx.compose.ui.platform.LocalContext.current
+                // Mismo tratamiento que una playlist local: misma
+                // fila, misma presión, mismo conteo.
+                val rowInteraction = remember { MutableInteractionSource() }
+                val rowPressed by rowInteraction.collectIsPressedAsState()
+                val rowScale by animateFloatAsState(
+                    targetValue = if (rowPressed) 0.98f else 1f,
+                    label = "saved_playlist_press"
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenSavedOnlinePlaylist(saved) }
+                        .scale(rowScale)
+                        .clickable(
+                            interactionSource = rowInteraction,
+                            indication = androidx.compose.foundation.LocalIndication.current
+                        ) { onOpenSavedOnlinePlaylist(saved) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2257,15 +2364,11 @@ internal fun PlaylistsTab(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (saved.subtitle.isNotBlank()) {
-                            Text(
-                                saved.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            "${saved.songs.size} ${if (saved.songs.size == 1) "canción" else "canciones"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     IconButton(onClick = { onPlaySavedOnlinePlaylist(saved) }) {
                         Icon(
@@ -2282,54 +2385,14 @@ internal fun PlaylistsTab(
                             expanded = showSavedMenu,
                             onDismissRequest = { showSavedMenu = false }
                         ) {
-                            // Guardada = playlist del usuario: se
-                            // gestiona como una local.
-                            DropdownMenuItem(
-                                text = { Text("Renombrar") },
-                                onClick = {
-                                    showSavedMenu = false
-                                    onRenameSavedOnlinePlaylist(saved)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Eliminar") },
-                                onClick = {
-                                    showSavedMenu = false
-                                    onRemoveSavedOnlinePlaylist(saved)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Exportar lista") },
-                                onClick = {
-                                    showSavedMenu = false
-                                    onExportSavedOnlinePlaylist(saved)
-                                }
-                            )
-                            if (saved.localThumbnailPath != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Quitar foto") },
-                                    onClick = {
-                                        showSavedMenu = false
-                                        onRemoveSavedOnlinePlaylistCover(saved)
-                                    }
-                                )
-                            }
-                            if (saved.url.startsWith("http")) DropdownMenuItem(
-                                text = { Text("Abrir enlace") },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.OpenInNew, null)
-                                },
-                                onClick = {
-                                    showSavedMenu = false
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse(saved.url)
-                                            )
-                                        )
-                                    }
-                                }
+                            SavedPlaylistMenuItems(
+                                saved = saved,
+                                onRename = { onRenameSavedOnlinePlaylist(saved) },
+                                onDelete = { onRemoveSavedOnlinePlaylist(saved) },
+                                onExport = { onExportSavedOnlinePlaylist(saved) },
+                                onShare = { onShareSavedOnlinePlaylist(saved) },
+                                onRemoveCover = { onRemoveSavedOnlinePlaylistCover(saved) },
+                                onDismiss = { showSavedMenu = false }
                             )
                         }
                     }
@@ -2399,36 +2462,15 @@ internal fun PlaylistsTab(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Renombrar") },
-                                onClick = {
-                                    showMenu = false
-                                    onRename(pl)
-                                }
+                            LocalPlaylistMenuItems(
+                                hasCover = playlistCovers.containsKey(pl.id),
+                                onRename = { onRename(pl) },
+                                onDelete = { onDelete(pl) },
+                                onExport = { onExport(pl) },
+                                onShare = { onShare(pl) },
+                                onRemoveCover = { onRemoveCover(pl) },
+                                onDismiss = { showMenu = false }
                             )
-                            DropdownMenuItem(
-                                text = { Text("Eliminar") },
-                                onClick = {
-                                    showMenu = false
-                                    onDelete(pl)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Exportar lista") },
-                                onClick = {
-                                    showMenu = false
-                                    onExport(pl)
-                                }
-                            )
-                            if (playlistCovers.containsKey(pl.id)) {
-                                DropdownMenuItem(
-                                    text = { Text("Quitar foto") },
-                                    onClick = {
-                                        showMenu = false
-                                        onRemoveCover(pl)
-                                    }
-                                )
-                            }
                         }
                     }
                 }

@@ -707,6 +707,12 @@ private fun AuralApp(viewModel: AuralViewModel,
                     val isDaily = s.id == DAILY_PLAYLIST_ID
                     val isRecent = s.id == RECENTLY_ADDED_ID
                     val playlist = playlists.find { it.id == s.id }
+                    var showPlaylistRename by remember(s.id) {
+                        mutableStateOf(false)
+                    }
+                    var showPlaylistDelete by remember(s.id) {
+                        mutableStateOf(false)
+                    }
                     val isDownloads = playlist?.name == "Descargas"
                     // remember: favoriteSongs() construye dos mapas de toda
                     // la biblioteca y recentlyAddedSongs() ordena todo de
@@ -760,8 +766,157 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onGoToDownloadsTab = {
                             libraryTab = viewModel.libraryTabOrder.value.indexOf("downloads")
                             screen = Screen.Library
+                        },
+                        unavailableEntries = playlist?.unavailable
+                            ?: emptyList(),
+                        onSearchUnavailable = { entry ->
+                            viewModel.setSearchOnline(true)
+                            viewModel.setQuery(
+                                listOf(entry.artist, entry.title)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" ")
+                            )
+                            libraryTab = viewModel.libraryTabOrder.value
+                                .indexOf("songs").coerceAtLeast(0)
+                            screen = Screen.Library
+                        },
+                        onRemoveUnavailable = { entry ->
+                            viewModel.removeUnavailableSong(s.id, entry)
+                        },
+                        headerMenu = if (
+                            playlist != null && !isFavorites &&
+                            !isDaily && !isRecent
+                        ) {
+                            {
+                                var showPlaylistMenu by remember {
+                                    mutableStateOf(false)
+                                }
+                                val playlistCovers by viewModel
+                                    .playlistCovers
+                                    .collectAsStateWithLifecycle()
+                                val detailContext =
+                                    androidx.compose.ui.platform
+                                        .LocalContext.current
+                                androidx.compose.foundation.layout.Box {
+                                    IconButton(
+                                        onClick = {
+                                            showPlaylistMenu = true
+                                        },
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(
+                                                androidx.compose.foundation
+                                                    .shape
+                                                    .RoundedCornerShape(16.dp)
+                                            )
+                                            .background(
+                                                MaterialTheme.colorScheme
+                                                    .surfaceContainerHigh
+                                            )
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme
+                                                    .outlineVariant,
+                                                androidx.compose.foundation
+                                                    .shape
+                                                    .RoundedCornerShape(16.dp)
+                                            )
+                                    ) {
+                                        Icon(
+                                            androidx.compose.material.icons
+                                                .Icons.Rounded.MoreVert,
+                                            "Opciones",
+                                            tint = MaterialTheme.colorScheme
+                                                .onSurface,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    androidx.compose.material3
+                                        .DropdownMenu(
+                                            expanded = showPlaylistMenu,
+                                            onDismissRequest = {
+                                                showPlaylistMenu = false
+                                            }
+                                        ) {
+                                            com.aural.player.ui.screens
+                                                .LocalPlaylistMenuItems(
+                                                    hasCover = playlistCovers
+                                                        .containsKey(s.id),
+                                                    onRename = {
+                                                        showPlaylistRename =
+                                                            true
+                                                    },
+                                                    onDelete = {
+                                                        showPlaylistDelete =
+                                                            true
+                                                    },
+                                                    onExport = {
+                                                        viewModel
+                                                            .exportPlaylist(
+                                                                detailContext,
+                                                                s.id
+                                                            )
+                                                    },
+                                                    onShare = {
+                                                        viewModel
+                                                            .sharePlaylist(
+                                                                detailContext,
+                                                                s.id
+                                                            )
+                                                    },
+                                                    onRemoveCover = {
+                                                        viewModel
+                                                            .setPlaylistCover(
+                                                                s.id, ""
+                                                            )
+                                                    },
+                                                    onDismiss = {
+                                                        showPlaylistMenu =
+                                                            false
+                                                    }
+                                                )
+                                        }
+                                }
+                            }
+                        } else {
+                            null
                         }
                     )
+                    if (showPlaylistRename && playlist != null) {
+                        com.aural.player.ui.screens.RenamePlaylistDialog(
+                            currentName = playlist.name,
+                            onDismiss = { showPlaylistRename = false },
+                            onConfirm = { newName ->
+                                viewModel.renamePlaylist(s.id, newName)
+                                showPlaylistRename = false
+                            }
+                        )
+                    }
+                    if (showPlaylistDelete && playlist != null) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                showPlaylistDelete = false
+                            },
+                            title = { Text("Eliminar playlist") },
+                            text = {
+                                Text(
+                                    "¿Eliminar \"${playlist.name}\"?"
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    viewModel.deletePlaylist(s.id)
+                                    showPlaylistDelete = false
+                                    screen = Screen.Library
+                                }) { Text("Eliminar") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showPlaylistDelete = false
+                                }) { Text("Cancelar") }
+                            }
+                        )
+                    }
                 }
 
                 is Screen.MoodDetail -> {
@@ -1033,71 +1188,37 @@ private fun AuralApp(viewModel: AuralViewModel,
                                             showSavedMenu = false
                                         }
                                     ) {
-                                        androidx.compose.material3
-                                            .DropdownMenuItem(
-                                                text = { Text("Renombrar") },
-                                                onClick = {
-                                                    showSavedMenu = false
+                                        com.aural.player.ui.screens
+                                            .SavedPlaylistMenuItems(
+                                                saved = savedPlaylist,
+                                                onRename = {
                                                     showSavedRename = true
-                                                }
-                                            )
-                                        androidx.compose.material3
-                                            .DropdownMenuItem(
-                                                text = { Text("Eliminar") },
-                                                onClick = {
-                                                    showSavedMenu = false
-                                                    showSavedDelete = true
-                                                }
-                                            )
-                                        androidx.compose.material3
-                                            .DropdownMenuItem(
-                                                text = {
-                                                    Text("Exportar lista")
                                                 },
-                                                onClick = {
-                                                    showSavedMenu = false
+                                                onDelete = {
+                                                    showSavedDelete = true
+                                                },
+                                                onExport = {
                                                     viewModel
                                                         .exportSavedOnlinePlaylist(
                                                             detailContext,
                                                             s.collection.url
                                                         )
-                                                }
-                                            )
-                                        if (savedPlaylist
-                                                ?.localThumbnailPath != null
-                                        ) {
-                                            androidx.compose.material3
-                                                .DropdownMenuItem(
-                                                    text = {
-                                                        Text("Quitar foto")
-                                                    },
-                                                    onClick = {
-                                                        showSavedMenu = false
-                                                        viewModel
-                                                            .removeSavedOnlinePlaylistCover(
-                                                                s.collection.url
-                                                            )
-                                                    }
-                                                )
-                                        }
-                                        androidx.compose.material3
-                                            .DropdownMenuItem(
-                                                text = {
-                                                    Text("Abrir enlace")
                                                 },
-                                                onClick = {
+                                                onShare = {
+                                                    viewModel
+                                                        .shareSavedOnlinePlaylist(
+                                                            detailContext,
+                                                            s.collection.url
+                                                        )
+                                                },
+                                                onRemoveCover = {
+                                                    viewModel
+                                                        .removeSavedOnlinePlaylistCover(
+                                                            s.collection.url
+                                                        )
+                                                },
+                                                onDismiss = {
                                                     showSavedMenu = false
-                                                    runCatching {
-                                                        detailContext
-                                                            .startActivity(
-                                                                android.content.Intent(
-                                                                    android.content.Intent.ACTION_VIEW,
-                                                                    android.net.Uri.parse(
-                                                                        s.collection.url
-                                                                    )
-                                                                )
-                                                            )
-                                                    }
                                                 }
                                             )
                                     }

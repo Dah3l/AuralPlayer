@@ -1267,6 +1267,7 @@ fun LibraryScreen(
                                 onRename = { pl -> renameTarget = pl },
                                 onDelete = { pl -> deleteTarget = pl },
                                 onExport = { pl -> viewModel.exportPlaylist(appContext, pl.id) },
+                                onShare = { pl -> viewModel.sharePlaylist(appContext, pl.id) },
                                 onImport = { m3uPicker.launch("audio/x-mpegurl") },
                                 hasFavorites = favorites.isNotEmpty(),
                                 onOpenFavorites = { onOpenPlaylist(FAVORITES_ID) },
@@ -1344,6 +1345,11 @@ fun LibraryScreen(
                                 onRemoveSavedOnlinePlaylistCover = { saved ->
                                     viewModel.removeSavedOnlinePlaylistCover(
                                         saved.url
+                                    )
+                                },
+                                onShareSavedOnlinePlaylist = { saved ->
+                                    viewModel.shareSavedOnlinePlaylist(
+                                        appContext, saved.url
                                     )
                                 }
                             )

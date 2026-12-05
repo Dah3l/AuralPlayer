@@ -2,15 +2,55 @@
 package com.aural.player.data
 
 /**
- * Construye el contenido .m3u de una playlist.
- * Formato estándar: cabecera #EXTM3U + líneas #EXTINF con duración y título.
+ * Construye el .m3u extendido de una playlist local: #EXTINF estándar
+ * (cualquier reproductor lo lee) + líneas #AURAL-* con los metadatos
+ * completos y la fuente de YouTube cuando la canción la tiene.
+ * [sourceBySongId] = mediaId -> URL de YouTube de las descargadas.
+ * Las entradas por resolver viajan en su posición original.
  */
-fun buildM3u(songs: List<Song>): String = buildString {
+fun buildM3u(
+    songs: List<Song>,
+    playlistName: String = "",
+    unavailable: List<UnavailableSong> = emptyList(),
+    sourceBySongId: Map<Long, String> = emptyMap()
+): String = buildString {
     appendLine("#EXTM3U")
-    for (song in songs) {
-        val seconds = (song.durationMs / 1000).coerceAtLeast(0)
-        appendLine("#EXTINF:$seconds,${song.artist} - ${song.title}")
-        appendLine(song.uri)
+    if (playlistName.isNotBlank()) appendLine("#PLAYLIST:$playlistName")
+    val unavailableByPos = unavailable.associateBy { it.position }
+    val total = songs.size + unavailable.size
+    var songIndex = 0
+    for (position in 0 until total) {
+        val pending = unavailableByPos[position]
+        if (pending != null) {
+            appendLine(
+                "#EXTINF:${(pending.durationMs / 1000).coerceAtLeast(0)}," +
+                    "${pending.artist} - ${pending.title}"
+            )
+            appendLine("#AURAL-TITLE:${pending.title}")
+            appendLine("#AURAL-ARTIST:${pending.artist}")
+            if (pending.album.isNotBlank()) {
+                appendLine("#AURAL-ALBUM:${pending.album}")
+            }
+            appendLine("#AURAL-DURATION-MS:${pending.durationMs}")
+            appendLine("#AURAL-UNAVAILABLE:1")
+        } else if (songIndex < songs.size) {
+            val song = songs[songIndex]
+            songIndex++
+            val seconds = (song.durationMs / 1000).coerceAtLeast(0)
+            appendLine("#EXTINF:$seconds,${song.artist} - ${song.title}")
+            appendLine("#AURAL-TITLE:${song.title}")
+            appendLine("#AURAL-ARTIST:${song.artist}")
+            if (song.album.isNotBlank()) {
+                appendLine("#AURAL-ALBUM:${song.album}")
+            }
+            appendLine("#AURAL-DURATION-MS:${song.durationMs}")
+            val source = sourceBySongId[song.id]
+                ?: song.onlineVideoId?.let {
+                    "https://www.youtube.com/watch?v=$it"
+                }
+            if (source != null) appendLine("#AURAL-SOURCE:$source")
+            appendLine(source ?: song.uri)
+        }
     }
 }
 
@@ -28,6 +68,10 @@ fun buildSavedOnlineM3u(playlist: SavedOnlinePlaylist): String = buildString {
     playlist.thumbnailLargeUrl?.let { appendLine("#AURAL-COVER-LARGE:$it") }
     for (song in playlist.songs) {
         appendLine("#EXTINF:${song.durationSec.coerceAtLeast(0)},${song.artist} - ${song.title}")
+        appendLine("#AURAL-TITLE:${song.title}")
+        appendLine("#AURAL-ARTIST:${song.artist}")
+        appendLine("#AURAL-DURATION-MS:${song.durationSec.coerceAtLeast(0) * 1000}")
+        appendLine("#AURAL-SOURCE:https://www.youtube.com/watch?v=${song.videoId}")
         appendLine("https://www.youtube.com/watch?v=${song.videoId}")
         song.thumbnailUrl?.let { appendLine("#AURAL-THUMB:$it") }
     }
@@ -40,7 +84,9 @@ data class M3uEntry(
     val durationSec: Long = 0L,
     /** Línea de origen: ruta local o URL (YouTube si es online). */
     val source: String = "",
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val album: String = "",
+    val durationMs: Long = 0L
 )
 
 /** Archivo .m3u completo: cabecera Aural (si la trae) + entradas. */
@@ -71,6 +117,13 @@ fun parseM3uFile(content: String): M3uFile {
     var coverLargeUrl: String? = null
     val entries = mutableListOf<M3uEntry>()
     var pending: M3uEntry? = null
+
+    fun flushPending() {
+        val base = pending ?: return
+        if (base.title.isNotBlank()) entries += base
+        pending = null
+    }
+
     for (rawLine in content.lines()) {
         val line = rawLine.trim()
         if (line.isEmpty() || line.startsWith("#EXTM3U")) continue
@@ -94,7 +147,41 @@ fun parseM3uFile(content: String): M3uFile {
                         entries.last().copy(thumbnailUrl = thumb)
                 }
             }
+            line.startsWith("#AURAL-TITLE:") -> {
+                val value = line.removePrefix("#AURAL-TITLE:").trim()
+                if (value.isNotBlank()) {
+                    pending = (pending ?: M3uEntry(artist = "", title = ""))
+                        .copy(title = value)
+                }
+            }
+            line.startsWith("#AURAL-ARTIST:") -> {
+                val value = line.removePrefix("#AURAL-ARTIST:").trim()
+                pending = (pending ?: M3uEntry(artist = "", title = ""))
+                    .copy(artist = value)
+            }
+            line.startsWith("#AURAL-ALBUM:") -> {
+                val value = line.removePrefix("#AURAL-ALBUM:").trim()
+                pending = (pending ?: M3uEntry(artist = "", title = ""))
+                    .copy(album = value)
+            }
+            line.startsWith("#AURAL-DURATION-MS:") -> {
+                val value = line.removePrefix("#AURAL-DURATION-MS:")
+                    .trim().toLongOrNull()
+                if (value != null && value >= 0) {
+                    pending = (pending ?: M3uEntry(artist = "", title = ""))
+                        .copy(durationMs = value)
+                }
+            }
+            line.startsWith("#AURAL-SOURCE:") -> {
+                val value = line.removePrefix("#AURAL-SOURCE:").trim()
+                if (value.isNotBlank()) {
+                    pending = (pending ?: M3uEntry(artist = "", title = ""))
+                        .copy(source = value)
+                }
+            }
+            line.startsWith("#AURAL-UNAVAILABLE:") -> flushPending()
             line.startsWith("#EXTINF:") -> {
+                flushPending()
                 val info = line.substringAfter(",", "")
                 if (info.isBlank()) continue
                 val duration = line.removePrefix("#EXTINF:")
@@ -118,7 +205,9 @@ fun parseM3uFile(content: String): M3uFile {
             else -> {
                 val base = pending
                 if (base != null) {
-                    entries += base.copy(source = line)
+                    entries += base.copy(
+                        source = base.source.ifBlank { line }
+                    )
                     pending = null
                 } else {
                     val name = line.substringAfterLast("/")
@@ -134,6 +223,7 @@ fun parseM3uFile(content: String): M3uFile {
             }
         }
     }
+    flushPending()
     return M3uFile(
         title = title,
         playlistUrl = playlistUrl,

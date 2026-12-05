@@ -141,7 +141,22 @@ data class Album(
 data class Playlist(
     val id: String,
     val name: String,
-    val songIds: List<Long>
+    val songIds: List<Long>,
+    /** Entradas importadas sin archivo ni fuente: por resolver. */
+    val unavailable: List<UnavailableSong> = emptyList()
+)
+
+/**
+ * Canción de una playlist importada que no está en el teléfono ni
+ * trae fuente online: se muestra «no disponible» con su buscar.
+ * [position] es su sitio en la lista original (para exportar igual).
+ */
+data class UnavailableSong(
+    val title: String,
+    val artist: String,
+    val album: String = "",
+    val durationMs: Long = 0L,
+    val position: Int = 0
 )
 
 /** Emisora guardada por el usuario (Radio Browser). */

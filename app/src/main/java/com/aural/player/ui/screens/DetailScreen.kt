@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -409,7 +410,11 @@ fun DetailScreen(
     /** Identificación de descarga («Descargado», «Descarga parcial · 3/10»). */
     downloadBadge: String? = null,
     /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
-    headerMenu: (@Composable () -> Unit)? = null
+    headerMenu: (@Composable () -> Unit)? = null,
+    /** Entradas importadas por resolver (sin archivo ni fuente). */
+    unavailableEntries: List<com.aural.player.data.UnavailableSong> = emptyList(),
+    onSearchUnavailable: (com.aural.player.data.UnavailableSong) -> Unit = {},
+    onRemoveUnavailable: (com.aural.player.data.UnavailableSong) -> Unit = {}
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -822,6 +827,57 @@ fun DetailScreen(
                             }
                         }
                     )
+                }
+            }
+            if (unavailableEntries.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Por resolver",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(
+                            start = 16.dp, end = 16.dp,
+                            top = 16.dp, bottom = 4.dp
+                        )
+                    )
+                }
+                items(
+                    unavailableEntries,
+                    key = { "unavailable-${it.position}-${it.title}" }
+                ) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                entry.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (entry.artist.isBlank()) {
+                                    "No disponible"
+                                } else {
+                                    "${entry.artist} · No disponible"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = { onSearchUnavailable(entry) }) {
+                            Text("Buscar")
+                        }
+                        IconButton(onClick = { onRemoveUnavailable(entry) }) {
+                            Icon(Icons.Rounded.Close, "Quitar de la lista")
+                        }
+                    }
                 }
             }
         }

@@ -529,6 +529,27 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Renombra una playlist existente. */
+    /** Fija canciones y entradas por resolver de una playlist (importación). */
+    suspend fun setPlaylistEntries(
+        id: String,
+        songIds: List<Long>,
+        unavailable: List<UnavailableSong>
+    ) = mutatePlaylists { list ->
+        list.map {
+            if (it.id == id) {
+                it.copy(songIds = songIds, unavailable = unavailable)
+            } else it
+        }
+    }
+
+    /** Actualiza solo las entradas por resolver de una playlist. */
+    suspend fun setPlaylistUnavailable(
+        id: String,
+        unavailable: List<UnavailableSong>
+    ) = mutatePlaylists { list ->
+        list.map { if (it.id == id) it.copy(unavailable = unavailable) else it }
+    }
+
     suspend fun renamePlaylist(id: String, newName: String) = mutatePlaylists { list ->
         list.map { if (it.id == id) it.copy(name = newName.trim()) else it }
     }
@@ -700,6 +721,21 @@ class SettingsStore(private val context: Context) {
                     .put("id", pl.id)
                     .put("name", pl.name)
                     .put("songs", JSONArray(pl.songIds))
+                    .put(
+                        "unavailable",
+                        JSONArray().apply {
+                            pl.unavailable.forEach { entry ->
+                                put(
+                                    JSONObject()
+                                        .put("title", entry.title)
+                                        .put("artist", entry.artist)
+                                        .put("album", entry.album)
+                                        .put("durationMs", entry.durationMs)
+                                        .put("position", entry.position)
+                                )
+                            }
+                        }
+                    )
             )
         }
         return arr.toString()
@@ -712,10 +748,25 @@ class SettingsStore(private val context: Context) {
             (0 until arr.length()).map { i ->
                 val obj = arr.getJSONObject(i)
                 val ids = obj.getJSONArray("songs")
+                val unavailableArr = obj.optJSONArray("unavailable")
                 Playlist(
                     id = obj.getString("id"),
                     name = obj.getString("name"),
-                    songIds = (0 until ids.length()).map { ids.getLong(it) }
+                    songIds = (0 until ids.length()).map { ids.getLong(it) },
+                    unavailable = if (unavailableArr == null) {
+                        emptyList()
+                    } else {
+                        (0 until unavailableArr.length()).map { j ->
+                            val entry = unavailableArr.getJSONObject(j)
+                            UnavailableSong(
+                                title = entry.optString("title"),
+                                artist = entry.optString("artist"),
+                                album = entry.optString("album"),
+                                durationMs = entry.optLong("durationMs"),
+                                position = entry.optInt("position")
+                            )
+                        }
+                    }
                 )
             }
         } catch (e: Exception) {
