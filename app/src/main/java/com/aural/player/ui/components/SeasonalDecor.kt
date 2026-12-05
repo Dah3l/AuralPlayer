@@ -491,10 +491,10 @@ fun PeekingSkull(modifier: Modifier = Modifier) {
 // ===========================================================================
 
 private val ChristmasBulbColors = listOf(
-    Color(0xFFE63946), // rojo
-    Color(0xFFD4AF37), // dorado
-    Color(0xFF2D6A4F), // verde (se aclara al dibujar)
-    Color(0xFF4DA6FF), // azul
+    Color(0xFFD9B45B), // dorado champán
+    Color(0xFFC81E3A), // rojo cereza
+    Color(0xFF4C956C), // verde suave
+    Color(0xFFF3E5C0), // blanco cálido
 )
 
 @Composable
@@ -509,7 +509,7 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
     // Parpadeo de las luces.
     val twinkle by t.animateFloat(
         0.35f, 1f,
-        infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+        infiniteRepeatable(tween(2600), RepeatMode.Reverse),
         label = "twinkle"
     )
 
@@ -526,14 +526,14 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                 val dx = cos(a) * 11f
                 val dy = sin(a) * 11f
                 drawLine(
-                    Color.White.copy(alpha = 0.85f),
+                    Color.White.copy(alpha = 0.7f),
                     Offset(c.x - dx, c.y - dy),
                     Offset(c.x + dx, c.y + dy),
-                    strokeWidth = 2.2f,
+                    strokeWidth = 1.6f,
                     cap = StrokeCap.Round
                 )
             }
-            drawCircle(Color.White, radius = 2.4f, center = c)
+            drawCircle(Color.White, radius = 1.8f, center = c)
         }
     }
     // ---- Bombilla con brillo, pre-renderizada por color ----
@@ -548,14 +548,21 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
         }
     }
 
-    // Copos con posiciones pseudo-aleatorias estables.
+    // Copos con posiciones pseudo-aleatorias estables, en tres
+    // capas de profundidad: lejanos chicos y tenues, cercanos
+    // grandes y suaves (pocos).
     val flakes = remember {
         val rnd = Random(20261225)
-        List(14) {
+        List(26) { i ->
+            val size = when {
+                i % 5 == 0 -> 1.2f + rnd.nextFloat() * 0.5f
+                i % 2 == 0 -> 0.7f + rnd.nextFloat() * 0.4f
+                else -> 0.35f + rnd.nextFloat() * 0.3f
+            }
             Triple(
                 rnd.nextFloat(), // x: 0..1 del ancho
                 rnd.nextFloat(), // fase: 0..1 del ciclo
-                0.6f + rnd.nextFloat() * 0.9f // tamaño relativo
+                size // tamaño relativo (define capa y alfa)
             )
         }
     }
@@ -574,10 +581,10 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .size((14f * s).dp)
                     .graphicsLayer {
-                        translationX = fx * wPx + sin(p * 6.28f + i) * 18f * u
+                        translationX = fx * wPx + sin(p * 6.28f + i) * 12f * u
                         translationY = p * (hPx + 60f * u) - 60f * u
-                        rotationZ = p * 220f * (if (i % 2 == 0) 1f else -1f)
-                        alpha = 0.75f
+                        rotationZ = p * 130f * (if (i % 2 == 0) 1f else -1f)
+                        alpha = (0.22f + s * 0.38f).coerceIn(0.28f, 0.8f)
                     }
             )
         }
@@ -600,7 +607,7 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                     w, 70f * u
                 )
             }
-            drawPath(path, Color(0xFF2A332C), style = Stroke(width = 3f * u))
+            drawPath(path, Color(0xFF1E2B22), style = Stroke(width = 2.2f * u))
         }
         for (b in 0 until bulbCount) {
             val bx = (b + 0.5f) / bulbCount
@@ -619,11 +626,11 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                         x = (bx * 360f).dp,
                         y = byDp.dp
                     )
-                    .size(22.dp)
+                    .size(20.dp)
                     .graphicsLayer {
                         // Parpadeo desfasado por bombilla.
                         val ph = (twinkle + b * 0.13f) % 1f
-                        alpha = 0.45f + 0.55f * ph
+                        alpha = 0.6f + 0.4f * ph
                     }
             )
         }

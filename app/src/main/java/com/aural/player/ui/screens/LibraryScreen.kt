@@ -3,6 +3,7 @@ package com.aural.player.ui.screens
 
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.pager.HorizontalPager
@@ -779,6 +780,24 @@ fun LibraryScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(text = "🎃", fontSize = 28.sp)
                 }
+                // Estrella dorada junto al título (tema Navidad)
+                if (isChristmas) {
+                    Spacer(Modifier.width(8.dp))
+                    Canvas(Modifier.size(18.dp)) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val r = size.minDimension / 2f
+                        val star = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(cx, cy - r)
+                            quadraticBezierTo(cx, cy, cx + r, cy)
+                            quadraticBezierTo(cx, cy, cx, cy + r)
+                            quadraticBezierTo(cx, cy, cx - r, cy)
+                            quadraticBezierTo(cx, cy, cx, cy - r)
+                            close()
+                        }
+                        drawPath(star, Color(0xFFD9B45B))
+                    }
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(
@@ -798,6 +817,7 @@ fun LibraryScreen(
                 .border(
                     width = if (searchFocused) 2.dp else 1.dp,
                     color = if (searchFocused) MaterialTheme.colorScheme.primary
+                    else if (isChristmas) Color.White.copy(alpha = 0.22f)
                     else MaterialTheme.colorScheme.outline,
                     shape = MaterialTheme.shapes.large
                 )
@@ -2301,7 +2321,8 @@ private fun HomeTab(
                         topPlaylists = topPlaylists,
                         onOpenPlaylist = onOpenPlaylist,
                         onPlayPlaylist = onPlayPlaylist,
-                        onSeeAll = onSeeAllPlaylists
+                        onSeeAll = onSeeAllPlaylists,
+                        christmas = isChristmas
                     )
                     // «Para ti» expandido: tarjetas online desde
                     // la escucha real (sugerencias cacheadas).
@@ -2368,7 +2389,8 @@ private fun HomeTab(
                         stations = homeStations,
                         onPlay = onPlayRadioStation,
                         onSeeAll = onOpenRadioTab,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                        christmas = isChristmas
                     )
                 }
             }
@@ -2385,7 +2407,8 @@ private fun HomeTab(
                     newEpisodeCount = if (hasInternet) podcastNewEpisodeCount else 0,
                     onPlayContinue = onPlayPodcastContinue,
                     onSeeAll = onOpenPodcastsTab,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
+                    christmas = isChristmas
                 )
             }
         }

@@ -72,6 +72,7 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
@@ -475,7 +476,8 @@ internal fun MostPlayedSection(
     onOpenPlaylist: (String) -> Unit,
     onPlayPlaylist: (String) -> Unit,
     onSeeAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    christmas: Boolean = false
 ) {
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -485,7 +487,16 @@ internal fun MostPlayedSection(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onSeeAll) { Text("Ver todas") }
+            TextButton(
+                onClick = onSeeAll,
+                colors = if (christmas) {
+                    TextButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.tertiary
+                    )
+                } else {
+                    TextButtonDefaults.textButtonColors()
+                }
+            ) { Text("Ver todas") }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -874,7 +885,8 @@ internal fun HomeRadioSection(
     stations: List<RadioStation>,
     onPlay: (RadioStation) -> Unit,
     onSeeAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    christmas: Boolean = false
 ) {
     if (stations.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
@@ -885,7 +897,16 @@ internal fun HomeRadioSection(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onSeeAll) { Text("Ver todas") }
+            TextButton(
+                onClick = onSeeAll,
+                colors = if (christmas) {
+                    TextButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.tertiary
+                    )
+                } else {
+                    TextButtonDefaults.textButtonColors()
+                }
+            ) { Text("Ver todas") }
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(
@@ -964,7 +985,8 @@ internal fun HomePodcastsSection(
     newEpisodeCount: Int,
     onPlayContinue: () -> Unit,
     onSeeAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    christmas: Boolean = false
 ) {
     if (continueItem == null && newEpisodeCount <= 0) return
     Column(
@@ -997,7 +1019,16 @@ internal fun HomePodcastsSection(
                 }
                 Spacer(Modifier.width(4.dp))
             }
-            TextButton(onClick = onSeeAll) { Text("Ver todos") }
+            TextButton(
+                onClick = onSeeAll,
+                colors = if (christmas) {
+                    TextButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.tertiary
+                    )
+                } else {
+                    TextButtonDefaults.textButtonColors()
+                }
+            ) { Text("Ver todos") }
         }
         if (continueItem != null) {
             val episode = continueItem.episode

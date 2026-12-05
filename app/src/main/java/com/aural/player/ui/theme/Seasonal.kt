@@ -61,13 +61,13 @@ val HalloweenGhost = Color(0xFFF2F0EA)
 
 // ---- Colores de Navidad (los usa el decorado y el tema Christmas) ----
 /** Rojo navideño. */
-val ChristmasRed = Color(0xFFE63946)
+val ChristmasRed = Color(0xFFC81E3A)
 
 /** Verde pino. */
-val ChristmasGreen = Color(0xFF2D6A4F)
+val ChristmasGreen = Color(0xFF2F6B4F)
 
 /** Dorado de luces. */
-val ChristmasGold = Color(0xFFD4AF37)
+val ChristmasGold = Color(0xFFD9B45B)
 
 /** Blanco nieve. */
 val ChristmasSnow = Color(0xFFF8FAFC)

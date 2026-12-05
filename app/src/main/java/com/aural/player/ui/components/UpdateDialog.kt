@@ -59,6 +59,19 @@ import com.aural.player.R
 import com.aural.player.data.UpdateInfo
 import kotlin.math.roundToInt
 
+/** Texto de prueba del modal (solo debug, sin novedades reales). */
+private const val DEBUG_NOVEDADES_PRUEBA = """Texto de prueba para ver el modal completo.
+Así se ve la tarjeta de novedades con contenido real.
+La lista se puede desplazar cuando el texto es largo.
+La barra de desplazamiento aparece a la derecha.
+Los botones de descarga quedan fijos debajo.
+El tamaño de la descarga se muestra en su tile.
+«Más tarde» cierra el aviso y vuelve a avisar en 3 días.
+Con la casilla marcada, no vuelve a salir para esta versión.
+Este texto solo existe en la versión de prueba.
+En la versión final salen las novedades de verdad.
+Fin del texto de prueba."""
+
 /** URLs de descarga por tienda. */
 const val APKLIS_APP_URL = "https://apklis.cu/application/com.aural.player"
 const val GITHUB_RELEASES_URL = "https://github.com/Dah3l/AuralPlayer/releases/latest"
@@ -146,7 +159,16 @@ fun UpdateAvailableDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(14.dp))
 
-                info.novedades?.let { novedades ->
+                // En debug, sin novedades reales se muestra un
+                // texto de prueba para ver el modal completo.
+                val novedadesTexto = info.novedades
+                    ?.takeIf { it.isNotBlank() }
+                    ?: if (com.aural.player.BuildConfig.DEBUG) {
+                        DEBUG_NOVEDADES_PRUEBA
+                    } else {
+                        null
+                    }
+                novedadesTexto?.let { novedades ->
                     NovedadesBox(novedades)
                     Spacer(Modifier.height(16.dp))
                 }
