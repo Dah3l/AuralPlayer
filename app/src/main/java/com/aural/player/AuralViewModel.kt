@@ -1495,6 +1495,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             if (firstLoad) _library.value = _library.value.copy(isLoading = true)
             try {
                 val songs = mergePendingDownloads(repository.scanSongs())
+                    .distinctBy { it.id }
                 playback.setLibrary(songs)
                 _library.value = _library.value.copy(songs = songs, isLoading = false)
                 repairDownloadedAlbumCovers(songs)
@@ -3801,7 +3802,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // Locales visibles + online registradas (lo oculto
             // sigue fuera: libraryById ya lo filtra).
             val byId = libraryById()
+            // Dos ids del historial (online y local) pueden resolver
+            // a la misma canción descargada: sin repetidas por id
+            // resuelto, la fila de recientes crasheaba por clave
+            // duplicada.
             _recentSongs.value = ids.mapNotNull { byId[it] }
+                .distinctBy { it.id }
         }
     }
 
