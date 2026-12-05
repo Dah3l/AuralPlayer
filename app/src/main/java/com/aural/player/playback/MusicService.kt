@@ -676,8 +676,7 @@ class MusicService : MediaSessionService() {
         // canal se crea antes y después del provider para que la
         // importancia normal gane cree el canal quien lo cree.
         ensurePlaybackChannel()
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider(
+        val notificationProvider = DefaultMediaNotificationProvider(
                 this,
                 DefaultMediaNotificationProvider.NotificationIdProvider {
                     PLAYBACK_NOTIFICATION_ID
@@ -685,7 +684,10 @@ class MusicService : MediaSessionService() {
                 PLAYBACK_CHANNEL_ID,
                 R.string.notification_channel_playback
             )
-        )
+        // Icono propio de Aural en la tarjeta/notificación (el de
+        // Media3 por defecto es un play genérico).
+        notificationProvider.setSmallIcon(R.drawable.ic_stat_aural)
+        setMediaNotificationProvider(notificationProvider)
         ensurePlaybackChannel()
         // En pausa el servicio sigue en primer plano: bajar a fondo
         // hace que HyperOS/MIUI congelen el proceso y desaparezcan
@@ -1055,9 +1057,9 @@ class MusicService : MediaSessionService() {
                 .collect { (songId, isFav, repeatMode) ->
                     if (songId == null) return@collect
                     val repeatIcon = when (repeatMode) {
-                    RepeatMode.OFF -> CommandButton.ICON_REPEAT_OFF
-                    RepeatMode.ONE -> CommandButton.ICON_REPEAT_ONE
-                    RepeatMode.ALL -> CommandButton.ICON_REPEAT_ALL
+                    RepeatMode.OFF -> R.drawable.ic_notif_repeat_off
+                    RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
+                    RepeatMode.ALL -> R.drawable.ic_notif_repeat
                 }
                 val repeatName = when (repeatMode) {
                     RepeatMode.OFF -> "Repetir: desactivado"
@@ -1066,17 +1068,19 @@ class MusicService : MediaSessionService() {
                 }
                 session.setMediaButtonPreferences(
                     listOf(
-                        CommandButton.Builder(
-                            if (isFav) CommandButton.ICON_HEART_FILLED
-                            else CommandButton.ICON_HEART_UNFILLED
-                        )
+                        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                            .setCustomIconResId(
+                                if (isFav) R.drawable.ic_notif_favorite
+                                else R.drawable.ic_notif_favorite_border
+                            )
                             .setDisplayName(if (isFav) "Quitar de favoritas" else "Marcar favorita")
                             .setSessionCommand(
                                 SessionCommand(CMD_TOGGLE_FAVORITE, Bundle.EMPTY)
                             )
                             .setSlots(CommandButton.SLOT_OVERFLOW)
                             .build(),
-                        CommandButton.Builder(repeatIcon)
+                        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                            .setCustomIconResId(repeatIcon)
                             .setDisplayName(repeatName)
                             .setSessionCommand(
                                 SessionCommand(CMD_CYCLE_REPEAT, Bundle.EMPTY)
