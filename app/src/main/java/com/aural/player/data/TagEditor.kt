@@ -153,7 +153,7 @@ object TagEditor {
             val verified = try {
                 resolver.openInputStream(uri)?.use { input ->
                     verify.outputStream().use { input.copyTo(it) }
-                } != null && tagsMatch(verify, title, artist, album)
+                } != null && tagsMatch(verify, title, artist, album, coverArt != null)
             } catch (e: Exception) {
                 Log.w(TAG, "No se pudo verificar la escritura: ${e.message}")
                 false
@@ -382,12 +382,22 @@ object TagEditor {
     }
 
     /** ¿El archivo [file] lleva estos tags escritos? */
-    private fun tagsMatch(file: File, title: String, artist: String, album: String): Boolean {
+    private fun tagsMatch(
+        file: File,
+        title: String,
+        artist: String,
+        album: String,
+        expectCover: Boolean = false
+    ): Boolean {
         return try {
             val tag = AudioFileIO.read(file).tag ?: return false
             tag.getFirst(FieldKey.TITLE) == title &&
                 tag.getFirst(FieldKey.ARTIST) == artist &&
-                tag.getFirst(FieldKey.ALBUM) == album
+                tag.getFirst(FieldKey.ALBUM) == album &&
+                // Si se mandó foto, el archivo tiene que llevarla:
+                // sin esto un archivo sin portada pasaba por bueno.
+                (!expectCover ||
+                    tag.firstArtwork?.binaryData?.isNotEmpty() == true)
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo releer el archivo: ${e.message}")
             false

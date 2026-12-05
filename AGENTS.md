@@ -1,3 +1,4 @@
+- 2026-12-05 (Codi, segunda cuenta): portada incrustada en TODAS las descargas (luz verde de Dahel tras el resumen de diferencias álbum vs resto). embedMetadata usa cadena de respaldo (portada grande → miniatura → hqdefault derivado del videoId) y acepta fuentes file:// y content:// (coverBytesFor/processCoverBytes); TagEditor verifica que la foto quedó en el archivo cuando se mandó una (tagsMatch con expectCover); insertDownloadedSong guarda la foto propia siempre, aunque la incrustación falle, con respaldo derivado; SongCoverStore.saveFromUrl acepta archivo local. Archivos: YouTubeManager.kt, TagEditor.kt, AuralViewModel.kt, SongCoverStore.kt, AGENTS.md.
 # AGENTS.md — AuralPlayer
 
 Guía para los agentes que trabajan en este repo. Si eres un agente nuevo,

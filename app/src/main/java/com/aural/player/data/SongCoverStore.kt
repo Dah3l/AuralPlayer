@@ -35,7 +35,13 @@ object SongCoverStore {
         withContext(Dispatchers.IO) {
             try {
                 val bitmap = decodeDownscaledStream {
-                    openCoverConnection(url)?.inputStream
+                    if (url.startsWith("file://")) {
+                        java.io.FileInputStream(
+                            java.io.File(url.removePrefix("file://"))
+                        )
+                    } else {
+                        openCoverConnection(url)?.inputStream
+                    }
                 } ?: return@withContext null
                 saveBitmap(context, songId, bitmap)
             } catch (e: Exception) {

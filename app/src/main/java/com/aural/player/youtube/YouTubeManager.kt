@@ -1690,10 +1690,15 @@ class YouTubeManager(private val context: Context) {
             val uri = android.content.ContentUris.withAppendedId(
                 android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId
             ).toString()
-            // En un álbum manda su portada; fuera de álbum, la
-            // miniatura del video, como siempre.
+            // En un álbum manda su portada; fuera de álbum, la foto
+            // del video con respaldo: grande, miniatura y, si todo
+            // falla, la portada derivada del id del video.
             val coverArt = albumCover
-                ?: (result.thumbnailLargeUrl ?: result.thumbnailUrl)?.let { downloadThumbnail(it) }
+                ?: coverBytesFor(result.thumbnailLargeUrl)
+                ?: coverBytesFor(result.thumbnailUrl)
+                ?: coverBytesFor(
+                    "https://i.ytimg.com/vi/${result.videoId}/hqdefault.jpg"
+                )
             TagEditor.writeTags(
                 context, uri, result.title, result.artist, albumName ?: "", coverArt,
                 trackNumber
@@ -1701,6 +1706,36 @@ class YouTubeManager(private val context: Context) {
         } catch (e: Exception) {
             android.util.Log.w("YouTubeManager", "No se pudo incrustar metadata: ${e.message}")
             false
+        }
+    }
+
+    /**
+     * Bytes de portada desde cualquier fuente: red, archivo local
+     * (miniaturas ya guardadas) o contenido del sistema.
+     */
+    private fun coverBytesFor(url: String?): Pair<ByteArray, String>? {
+        if (url.isNullOrBlank()) return null
+        return try {
+            when {
+                url.startsWith("file://") -> {
+                    val file = java.io.File(url.removePrefix("file://"))
+                    if (!file.exists()) return null
+                    processCoverBytes(file.readBytes(), "image/jpeg")
+                }
+                url.startsWith("content://") -> {
+                    val uri = android.net.Uri.parse(url)
+                    val bytes = context.contentResolver
+                        .openInputStream(uri)?.use { it.readBytes() }
+                        ?: return null
+                    processCoverBytes(bytes, "image/jpeg")
+                }
+                else -> downloadThumbnail(url)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(
+                "YouTubeManager", "No se pudo leer la portada: ${e.message}"
+            )
+            null
         }
     }
 
@@ -1714,9 +1749,23 @@ class YouTubeManager(private val context: Context) {
             if (conn.responseCode != 200) return null
             val bytes = conn.inputStream.use { it.readBytes() }
             if (bytes.isEmpty()) return null
-            // Calidad responsable: máximo 640 px por lado y
-            // JPEG 85 — la portada vive dentro del archivo,
-            // no como original pesado.
+            processCoverBytes(bytes, conn.contentType)
+        } catch (e: Exception) {
+            android.util.Log.w("YouTubeManager", "No se pudo bajar la miniatura: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Calidad responsable: máximo 640 px por lado y JPEG 85 — la
+     * portada vive dentro del archivo, no como original pesado.
+     */
+    private fun processCoverBytes(
+        bytes: ByteArray,
+        contentType: String?
+    ): Pair<ByteArray, String>? {
+        return try {
+            if (bytes.isEmpty()) return null
             val bitmap = android.graphics.BitmapFactory
                 .decodeByteArray(bytes, 0, bytes.size)
             if (bitmap != null) {
@@ -1741,12 +1790,12 @@ class YouTubeManager(private val context: Context) {
                 )
                 out.toByteArray() to "image/jpeg"
             } else {
-                val mime = conn.contentType?.substringBefore(";")?.trim()
+                val mime = contentType?.substringBefore(";")?.trim()
                     ?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
                 bytes to mime
             }
         } catch (e: Exception) {
-            android.util.Log.w("YouTubeManager", "No se pudo bajar la miniatura: ${e.message}")
+            android.util.Log.w("YouTubeManager", "No se pudo procesar la portada: ${e.message}")
             null
         }
     }

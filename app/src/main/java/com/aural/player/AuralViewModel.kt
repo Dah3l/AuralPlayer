@@ -2674,7 +2674,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // la guardada por canción pisaba el arte bueno del álbum.
         val coverForDownload = albumCoverUrl
             ?: result.thumbnailLargeUrl ?: result.thumbnailUrl
-        if (tagsEmbedded && !coverForDownload.isNullOrBlank()) {
+            ?: "https://i.ytimg.com/vi/${result.videoId}/hqdefault.jpg"
+        // La foto propia se guarda siempre: aunque la incrustación
+        // falle, la canción no queda sin foto dentro de Aural.
+        if (coverForDownload.isNotBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
                 SongCoverStore.saveFromUrl(
                     getApplication<Application>(), mediaId, coverForDownload
