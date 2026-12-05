@@ -1133,7 +1133,9 @@ class YouTubeManager(private val context: Context) {
      *  de respaldo donde ya funciona. La UI no cambia. */
     private fun searchSongsHybrid(service: StreamingService, query: String): List<YTResult> {
         val inner = runCatching { InnerTubeSearch.searchSongs(query) }.getOrDefault(emptyList())
-        return inner.ifEmpty { searchSongs(service, query) }
+        val merged = inner.ifEmpty { searchSongs(service, query) }
+        // Con álbum primero: esas descargan con metadata completa.
+        return merged.sortedByDescending { !it.album.isNullOrBlank() }
     }
 
     private fun searchAlbumsHybrid(
@@ -2083,7 +2085,10 @@ object InnerTubeSearch {
                 if (results.isEmpty()) results = run(null)
             }
         }
-        return results.distinctBy { it.videoId }.take(20)
+        // Con álbum primero: esas descargan con metadata completa.
+        return results.distinctBy { it.videoId }
+            .sortedByDescending { !it.album.isNullOrBlank() }
+            .take(20)
     }
 
     fun searchAlbums(query: String): List<OnlineCollectionResult> {
