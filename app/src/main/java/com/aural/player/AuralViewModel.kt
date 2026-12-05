@@ -1455,6 +1455,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 val songs = mergePendingDownloads(repository.scanSongs())
                 playback.setLibrary(songs)
                 _library.value = _library.value.copy(songs = songs, isLoading = false)
+                repairDownloadedAlbumCovers(songs)
                 resolveUnavailableEntries(songs)
                 tryRestoreLastPlayback(songs)
                 onDone?.invoke()
@@ -1483,13 +1484,69 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val byId = scanned.associateBy { it.id }
         pendingDownloadSongs.entries.removeAll { (id, pending) ->
             byId[id]?.let {
-                it.title == pending.first.title && it.artist == pending.first.artist
+                it.title == pending.first.title &&
+                    it.artist == pending.first.artist &&
+                    (pending.first.album.isBlank() ||
+                        it.album == pending.first.album)
             } == true
         }
         if (pendingDownloadSongs.isEmpty()) return scanned
-        val merged = scanned.map { s -> pendingDownloadSongs[s.id]?.first ?: s } +
-            pendingDownloadSongs.values.map { it.first }.filter { it.id !in byId }
+        // La descarga pendiente nace con albumId 0; si el escaneo ya
+        // conoce el álbum real, la pendiente adopta su ID y su arte.
+        // Sin esto el mismo álbum se parte en dos (ID 0 e ID real)
+        // hasta reiniciar la app.
+        val albumIdByName = scanned
+            .filter { it.albumId > 0L && it.album.isNotBlank() }
+            .associate { (it.album to it.artist) to it.albumId }
+        fun adopted(pending: Song): Song {
+            val scannedRow = byId[pending.id]
+            val realAlbumId = scannedRow?.albumId?.takeIf { it > 0L }
+                ?: albumIdByName[pending.album to pending.artist]
+                ?: pending.albumId
+            return pending.copy(
+                albumId = realAlbumId,
+                albumArtUri = scannedRow?.albumArtUri ?: pending.albumArtUri
+            )
+        }
+        val merged = scanned.map { s ->
+            pendingDownloadSongs[s.id]?.first?.let { adopted(it) } ?: s
+        } + pendingDownloadSongs.values.map { adopted(it.first) }
+            .filter { it.id !in byId }
         return merged.sortedBy { it.title }
+    }
+
+    /**
+     * Repara portadas de álbumes descargados antes del arreglo: la
+     * descarga guardaba la miniatura del video como portada propia
+     * y esa mandaba sobre la portada del álbum incrustada. Si la
+     * portada guardada de una canción de álbum descargado es chica
+     * (<500 px), se quita y manda el arte del álbum de MediaStore.
+     */
+    private fun repairDownloadedAlbumCovers(songs: List<Song>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val downloadedIds = downloadedOnlineMedia.value.values.toSet()
+            if (downloadedIds.isEmpty()) return@launch
+            val covers = settings.customCovers.first()
+            if (covers.isEmpty()) return@launch
+            for (song in songs) {
+                if (song.id !in downloadedIds || song.album.isBlank()) continue
+                val value = covers[song.id] ?: continue
+                val path = when {
+                    value.startsWith("file://") ->
+                        value.removePrefix("file://")
+                    value.startsWith("/") -> value
+                    else -> continue
+                }
+                val bounds = android.graphics.BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                android.graphics.BitmapFactory.decodeFile(path, bounds)
+                val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                if (maxDim in 1..499) {
+                    settings.setCustomCover(song.id, "")
+                }
+            }
+        }
     }
 
     /** La restauración al abrir solo se intenta una vez por proceso. */
@@ -2487,7 +2544,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         result: YTResult,
         tagsEmbedded: Boolean,
         albumName: String = "",
-        trackNumber: Int = 0
+        trackNumber: Int = 0,
+        albumCoverUrl: String? = null
     ) {
         if (mediaId <= 0L) return
         viewModelScope.launch {
@@ -2505,7 +2563,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val destino = playlistId ?: return@launch
             // La canción entra en la biblioteca AL INSTANTE (ver
             // insertDownloadedSong): no se espera al escaneo.
-            insertDownloadedSong(mediaId, result, tagsEmbedded, albumName, trackNumber)
+            insertDownloadedSong(
+                mediaId, result, tagsEmbedded, albumName, trackNumber,
+                albumCoverUrl
+            )
             // Registro general: la canción online ya está en el
             // dispositivo (el menú no debe ofrecer descargarla otra vez).
             settings.recordPlaylistDownload(
@@ -2533,7 +2594,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         result: YTResult,
         tagsEmbedded: Boolean,
         albumName: String = "",
-        trackNumber: Int = 0
+        trackNumber: Int = 0,
+        albumCoverUrl: String? = null
     ) {
         val song = Song(
             id = mediaId,
@@ -2555,8 +2617,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _library.value = _library.value.copy(songs = songs)
         playback.refreshSongMetadata(song)
         pendingDownloadSongs[mediaId] = song to System.currentTimeMillis()
-        val coverForDownload =
-            result.thumbnailLargeUrl ?: result.thumbnailUrl
+        // En un álbum manda su portada, no la miniatura del video:
+        // la guardada por canción pisaba el arte bueno del álbum.
+        val coverForDownload = albumCoverUrl
+            ?: result.thumbnailLargeUrl ?: result.thumbnailUrl
         if (tagsEmbedded && !coverForDownload.isNullOrBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
                 SongCoverStore.saveFromUrl(

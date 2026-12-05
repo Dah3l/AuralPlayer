@@ -1379,7 +1379,11 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                 } else "",
                                                 trackNumber = if (isAlbumForInsert) {
                                                     results.indexOf(result) + 1
-                                                } else 0
+                                                } else 0,
+                                                albumCoverUrl = if (isAlbumForInsert) {
+                                                    s.collection.thumbnailLargeUrl
+                                                        ?: s.collection.thumbnailUrl
+                                                } else null
                                             )
                                             val isAlbum = s.collection.kind ==
                                                 com.aural.player.youtube
