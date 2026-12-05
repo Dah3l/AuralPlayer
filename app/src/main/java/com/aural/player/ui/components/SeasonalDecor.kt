@@ -491,11 +491,86 @@ fun PeekingSkull(modifier: Modifier = Modifier) {
 // ===========================================================================
 
 private val ChristmasBulbColors = listOf(
-    Color(0xFFD9B45B), // dorado champán
-    Color(0xFFC81E3A), // rojo cereza
-    Color(0xFF4C956C), // verde suave
-    Color(0xFFF3E5C0), // blanco cálido
+    Color(0xFF2F7D5C), // verde
+    Color(0xFFF2A93B), // amarillo
+    Color(0xFF3556A8), // azul
+    Color(0xFFE93A7B), // rosa
+    Color(0xFFD93A3A), // rojo
+    Color(0xFFEE7B3A), // naranja
+    Color(0xFF4FB3A9), // turquesa
+    Color(0xFF9B59B6), // morado
 )
+
+/** Copo de nieve: 6 brazos gruesos con ramitas en Y (referencia de Dahel). */
+private fun DrawScope.drawSnowflakeFigure(
+    cx: Float,
+    cy: Float,
+    r: Float,
+    color: Color,
+    strokeWidth: Float
+) {
+    val style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+    for (i in 0 until 6) {
+        val a = (-PI / 2 + i * PI / 3).toFloat()
+        val tip = Offset(cx + cos(a) * r, cy + sin(a) * r)
+        drawLine(color, Offset(cx, cy), tip, strokeWidth = strokeWidth, cap = StrokeCap.Round)
+        // Ramitas en Y cerca de la punta.
+        val bx = cx + cos(a) * r * 0.58f
+        val by = cy + sin(a) * r * 0.58f
+        for (side in listOf(-1f, 1f)) {
+            val ba = a + side * 0.7f
+            drawLine(
+                color,
+                Offset(bx, by),
+                Offset(bx + cos(ba) * r * 0.42f, by + sin(ba) * r * 0.42f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+    drawCircle(color, radius = strokeWidth * 0.55f, center = Offset(cx, cy))
+}
+
+/** Copo suelto reutilizable (bolita del slider en Navidad). */
+@Composable
+fun ChristmasSnowflake(modifier: Modifier = Modifier, color: Color = Color.White) {
+    androidx.compose.foundation.Canvas(modifier) {
+        drawSnowflakeFigure(
+            cx = size.width / 2f,
+            cy = size.height / 2f,
+            r = size.minDimension / 2f * 0.92f,
+            color = color,
+            strokeWidth = size.minDimension * 0.11f
+        )
+    }
+}
+
+/** Bombilla lágrima con casquillo negro y brillo (espacio 44x44). */
+private fun DrawScope.drawBulbFigure(color: Color) {
+    // Brillo suave detrás.
+    drawCircle(color.copy(alpha = 0.16f), radius = 20f, center = Offset(22f, 24f))
+    // Casquillo negro.
+    drawRoundRect(
+        Color(0xFF1A1A1A),
+        Offset(17f, 2f),
+        Size(10f, 10f),
+        CornerRadius(2f, 2f)
+    )
+    // Cuerpo en lágrima.
+    val body = Path().apply {
+        moveTo(22f, 11f)
+        cubicTo(30f, 16f, 31f, 24f, 22f, 40f)
+        cubicTo(13f, 24f, 14f, 16f, 22f, 11f)
+        close()
+    }
+    drawPath(body, color)
+    // Brillo.
+    drawOval(
+        Color.White.copy(alpha = 0.35f),
+        Offset(16.5f, 17f),
+        Size(4.5f, 9f)
+    )
+}
 
 @Composable
 fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
@@ -516,35 +591,26 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val u = density.density
 
-    // ---- Copo de nieve: asterisco de 6 brazos, pre-renderizado ----
+    // ---- Copo de nieve: 6 brazos con ramitas en Y, pre-renderizado ----
     val flakePx = (28f * u * 2f).toInt()
     val flakeBmp = rememberRenderedBitmap(flakePx, flakePx) {
         scale(flakePx / 28f, flakePx / 28f, pivot = Offset.Zero) {
-            val c = Offset(14f, 14f)
-            for (i in 0 until 6) {
-                val a = (i * 60f * PI / 180f).toFloat()
-                val dx = cos(a) * 11f
-                val dy = sin(a) * 11f
-                drawLine(
-                    Color.White.copy(alpha = 0.7f),
-                    Offset(c.x - dx, c.y - dy),
-                    Offset(c.x + dx, c.y + dy),
-                    strokeWidth = 1.6f,
-                    cap = StrokeCap.Round
-                )
-            }
-            drawCircle(Color.White, radius = 1.8f, center = c)
+            drawSnowflakeFigure(
+                cx = 14f,
+                cy = 14f,
+                r = 11.5f,
+                color = Color.White.copy(alpha = 0.92f),
+                strokeWidth = 3f
+            )
         }
     }
-    // ---- Bombilla con brillo, pre-renderizada por color ----
+    // ---- Bombillas lágrima: un bitmap pre-renderizado por color ----
     val bulbPx = (44f * u * 2f).toInt()
-    val bulbBmps = rememberRenderedBitmap(bulbPx, bulbPx) {
-        // Se dibuja un brillo genérico blanco; el color va en el tint de la capa.
-        scale(bulbPx / 44f, bulbPx / 44f, pivot = Offset.Zero) {
-            val c = Offset(22f, 22f)
-            drawCircle(Color.White.copy(alpha = 0.25f), radius = 20f, center = c)
-            drawCircle(Color.White.copy(alpha = 0.5f), radius = 13f, center = c)
-            drawCircle(Color.White, radius = 7f, center = c)
+    val bulbBmps = ChristmasBulbColors.map { col ->
+        rememberRenderedBitmap(bulbPx, bulbPx) {
+            scale(bulbPx / 44f, bulbPx / 44f, pivot = Offset.Zero) {
+                drawBulbFigure(col)
+            }
         }
     }
 
@@ -566,7 +632,7 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
             )
         }
     }
-    val bulbCount = 9
+    val bulbCount = 13
 
     BoxWithConstraints(modifier) {
         val wPx = constraints.maxWidth.toFloat()
@@ -607,7 +673,7 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                     w, 70f * u
                 )
             }
-            drawPath(path, Color(0xFF1E2B22), style = Stroke(width = 2.2f * u))
+            drawPath(path, Color(0xFF141414), style = Stroke(width = 2.2f * u))
         }
         for (b in 0 until bulbCount) {
             val bx = (b + 0.5f) / bulbCount
@@ -616,21 +682,18 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                 bx < 0.5f -> 8f + (bx / 0.5f) * 52f
                 else -> 60f - ((bx - 0.5f) / 0.5f) * 36f
             }
-            val col = ChristmasBulbColors[b % ChristmasBulbColors.size]
             Image(
-                bitmap = bulbBmps,
+                bitmap = bulbBmps[b % bulbBmps.size],
                 contentDescription = null,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(col),
                 modifier = Modifier
-                    .offset(
-                        x = (bx * 360f).dp,
-                        y = byDp.dp
-                    )
-                    .size(20.dp)
+                    .size(24.dp)
                     .graphicsLayer {
+                        translationX = bx * wPx - 12f * u
+                        translationY = byDp * u
+                        rotationZ = (bx - 0.5f) * 10f
                         // Parpadeo desfasado por bombilla.
                         val ph = (twinkle + b * 0.13f) % 1f
-                        alpha = 0.6f + 0.4f * ph
+                        alpha = 0.75f + 0.25f * ph
                     }
             )
         }

@@ -1,6 +1,7 @@
 // Mini-reproductor persistente en la parte inferior de la pantalla
 package com.aural.player.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aural.player.playback.PlayerUiState
@@ -43,15 +49,20 @@ fun MiniPlayer(
     onTogglePlay: () -> Unit,
     modifier: Modifier = Modifier,
     customCoverUri: String? = null,
-    customMetadata: Triple<String, String, String>? = null
+    customMetadata: Triple<String, String, String>? = null,
+    christmas: Boolean = false
 ) {
     val song = state.currentSong ?: return
 
-    // Tarjeta flotante con superficie propia para separarla del fondo
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+    // Tarjeta flotante con superficie propia para separarla del fondo
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
             .shadow(8.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -109,5 +120,40 @@ fun MiniPlayer(
                 }
             }
         }
+    }
+    // Montoncito de nieve sobre el borde superior (Navidad):
+    // bajito, a todo el ancho, sin tocar textos ni botones.
+    if (christmas) {
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(14.dp)
+                .offset(y = (-6).dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val snow = Path().apply {
+                moveTo(0f, h)
+                cubicTo(w * 0.08f, h * 0.25f, w * 0.22f, h * 0.05f, w * 0.34f, h * 0.45f)
+                cubicTo(w * 0.42f, h * 0.65f, w * 0.50f, h * 0.55f, w * 0.58f, h * 0.38f)
+                cubicTo(w * 0.70f, h * 0.10f, w * 0.88f, h * 0.20f, w, h * 0.75f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(snow, Color(0xFFF8FAFC))
+            // Sombra suave en la base de las lomitas.
+            drawOval(
+                Color(0xFFD7DEE8).copy(alpha = 0.55f),
+                Offset(w * 0.18f, h * 0.72f),
+                Size(w * 0.30f, h * 0.22f)
+            )
+            drawOval(
+                Color(0xFFD7DEE8).copy(alpha = 0.45f),
+                Offset(w * 0.62f, h * 0.74f),
+                Size(w * 0.26f, h * 0.20f)
+            )
+        }
+    }
     }
 }

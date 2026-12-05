@@ -4,6 +4,11 @@ package com.aural.player.ui.screens
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.pager.HorizontalPager
@@ -759,44 +764,78 @@ fun LibraryScreen(
                 .padding(top = 12.dp, bottom = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(id = com.aural.player.R.drawable.ic_launcher_foreground),
-                    contentDescription = "Logo",
-                    modifier = Modifier.size(44.dp),
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                        MaterialTheme.colorScheme.primary
+                if (isChristmas) {
+                    // La A de Aural como arbolito: verde, estrella
+                    // dorada y tronco oscuro.
+                    Canvas(Modifier.size(width = 30.dp, height = 36.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val cx = w / 2f
+                        // Estrella dorada de 5 puntas.
+                        val starCy = h * 0.13f
+                        val outer = w * 0.20f
+                        val star = androidx.compose.ui.graphics.Path().apply {
+                            for (k in 0 until 10) {
+                                val ang = (-90f + k * 36f) * PI.toFloat() / 180f
+                                val rad = if (k % 2 == 0) outer else outer * 0.45f
+                                val px = cx + cos(ang) * rad
+                                val py = starCy + sin(ang) * rad
+                                if (k == 0) moveTo(px, py) else lineTo(px, py)
+                            }
+                            close()
+                        }
+                        drawPath(star, Color(0xFFD9B45B))
+                        // Árbol de tres pisos.
+                        val tree = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(cx, h * 0.22f)
+                            lineTo(w * 0.68f, h * 0.42f)
+                            lineTo(w * 0.60f, h * 0.42f)
+                            lineTo(w * 0.78f, h * 0.62f)
+                            lineTo(w * 0.66f, h * 0.62f)
+                            lineTo(w * 0.92f, h * 0.86f)
+                            lineTo(w * 0.08f, h * 0.86f)
+                            lineTo(w * 0.34f, h * 0.62f)
+                            lineTo(w * 0.22f, h * 0.62f)
+                            lineTo(w * 0.40f, h * 0.42f)
+                            lineTo(w * 0.32f, h * 0.42f)
+                            close()
+                        }
+                        drawPath(tree, Color(0xFF2F6B4F))
+                        // Tronco.
+                        drawRect(
+                            Color(0xFF2B2B2B),
+                            Offset(w * 0.42f, h * 0.86f),
+                            Size(w * 0.16f, h * 0.11f)
+                        )
+                    }
+                    Text(
+                        text = "ural",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Aural",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = if (isHalloween) HalloweenFontFamily else null,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                } else {
+                    Image(
+                        painter = painterResource(id = com.aural.player.R.drawable.ic_launcher_foreground),
+                        contentDescription = "Logo",
+                        modifier = Modifier.size(44.dp),
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                            MaterialTheme.colorScheme.primary
+                        )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Aural",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = if (isHalloween) HalloweenFontFamily else null,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 // Calabaza junto al título (tema Halloween activo)
                 if (isHalloween) {
                     Spacer(Modifier.width(6.dp))
                     Text(text = "🎃", fontSize = 28.sp)
-                }
-                // Estrella dorada junto al título (tema Navidad)
-                if (isChristmas) {
-                    Spacer(Modifier.width(8.dp))
-                    Canvas(Modifier.size(18.dp)) {
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        val r = size.minDimension / 2f
-                        val star = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(cx, cy - r)
-                            quadraticBezierTo(cx, cy, cx + r, cy)
-                            quadraticBezierTo(cx, cy, cx, cy + r)
-                            quadraticBezierTo(cx, cy, cx - r, cy)
-                            quadraticBezierTo(cx, cy, cx, cy - r)
-                            close()
-                        }
-                        drawPath(star, Color(0xFFD9B45B))
-                    }
                 }
             }
             Spacer(Modifier.height(4.dp))

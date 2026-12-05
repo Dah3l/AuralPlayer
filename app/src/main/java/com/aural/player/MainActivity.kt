@@ -2017,7 +2017,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onOpen = { showNowPlaying = true },
                     onTogglePlay = viewModel.playback::togglePlayPause,
                     customCoverUri = playerState.currentSong?.let { customCovers[it.id] },
-                    customMetadata = playerState.currentSong?.let { customMetadata[it.id] }
+                    customMetadata = playerState.currentSong?.let { customMetadata[it.id] },
+                    christmas = splashChristmas
                 )
             }
         }

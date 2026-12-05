@@ -110,6 +110,7 @@ import com.aural.player.playback.RepeatMode
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
+import com.aural.player.ui.components.ChristmasSnowflake
 import com.aural.player.ui.components.HalloweenGhosts
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.ui.theme.AppTheme
@@ -223,6 +224,7 @@ fun NowPlayingScreen(
     // Decoración Halloween: solo si el tema activo es Halloween (tema real del menú).
     val themeName by viewModel.appTheme.collectAsStateWithLifecycle()
     val isHalloweenTheme = themeName == AppTheme.HALLOWEEN.name
+    val isChristmasTheme = themeName == AppTheme.CHRISTMAS.name
     val song = state.currentSong
     val songBpm = song?.let { bpmMap[it.id] }
     val isOnlineStream = song?.isOnlineStream == true
@@ -862,19 +864,29 @@ fun NowPlayingScreen(
                     inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
                 thumb = {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                            )
-                            .background(
-                                MaterialTheme.colorScheme.primary,
-                                shape = androidx.compose.foundation.shape.CircleShape
-                            )
-                    )
+                    if (isChristmasTheme) {
+                        // Bolita como copo de nieve en Navidad.
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ChristmasSnowflake(Modifier.size(24.dp))
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                )
+                                .background(
+                                    MaterialTheme.colorScheme.primary,
+                                    shape = androidx.compose.foundation.shape.CircleShape
+                                )
+                        )
+                    }
                 },
                 track = { sliderState ->
                     val fraction = if (sliderState.valueRange.endInclusive > 0) {
