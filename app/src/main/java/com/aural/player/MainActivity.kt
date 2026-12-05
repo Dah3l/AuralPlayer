@@ -284,8 +284,24 @@ class MainActivity : ComponentActivity() {
         if (data.scheme != "content" && data.scheme != "file") return
         val type = intent.type?.lowercase().orEmpty()
         val path = data.path?.lowercase().orEmpty()
+        // WhatsApp lo entrega como documento genérico: manda
+        // el nombre del archivo, no el tipo.
+        val displayName = try {
+            contentResolver.query(
+                data,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (e: Exception) {
+            null
+        }?.lowercase().orEmpty()
         val isM3u = type.contains("mpegurl") ||
-            path.endsWith(".m3u") || path.endsWith(".m3u8")
+            path.endsWith(".m3u") || path.endsWith(".m3u8") ||
+            displayName.endsWith(".m3u") ||
+            displayName.endsWith(".m3u8") ||
+            displayName.endsWith(".m3u.txt")
         if (!isM3u) return
         pendingIslandTab = viewModel.libraryTabOrder.value
             .indexOf("playlists").takeIf { it >= 0 }
