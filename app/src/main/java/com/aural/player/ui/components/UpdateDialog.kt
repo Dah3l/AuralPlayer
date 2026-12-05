@@ -120,8 +120,14 @@ fun UpdateAvailableDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
+                            text = info.version,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
                             text = buildString {
-                                append("${info.version} · tienes la $installedVersion")
+                                append("tienes la $installedVersion")
                                 info.apkSize?.let { append(" · $it") }
                             },
                             style = MaterialTheme.typography.bodySmall,
