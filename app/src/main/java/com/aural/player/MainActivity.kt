@@ -2182,21 +2182,23 @@ private fun AuralApp(viewModel: AuralViewModel,
     // ---- Instalación delta en la app ----
     var updateInstallProgress by remember { mutableStateOf<Float?>(null) }
     var updateInstallJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var updateInstallCancelled by remember { mutableStateOf(false) }
     fun startInAppUpdate(info: com.aural.player.data.UpdateInfo) {
         if (!com.aural.player.data.canInstallPackages(updateContext)) {
             com.aural.player.data.openInstallPermissionSettings(updateContext)
             return
         }
+        updateInstallCancelled = false
         updateInstallProgress = 0f
         updateInstallJob = updateScope.launch {
             val file = com.aural.player.data.prepareUpdateApk(updateContext, info) {
-                updateInstallProgress = it
+                if (!updateInstallCancelled) updateInstallProgress = it
             }
             updateInstallProgress = null
-            if (file != null) {
+            if (!updateInstallCancelled && file != null) {
                 viewModel.playback.savePlaybackForUpdate()
                 com.aural.player.data.launchInstaller(updateContext, file)
-            } else {
+            } else if (!updateInstallCancelled) {
                 android.widget.Toast.makeText(
                     updateContext,
                     "No se pudo preparar la actualización",
@@ -2222,7 +2224,9 @@ private fun AuralApp(viewModel: AuralViewModel,
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = {
+                    updateInstallCancelled = true
                     updateInstallJob?.cancel()
+                    updateInstallJob = null
                     updateInstallProgress = null
                 }) { Text("Cancelar") }
             }

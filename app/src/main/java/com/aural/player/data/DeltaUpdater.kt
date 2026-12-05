@@ -175,13 +175,15 @@ private fun copyRange(
     source: RandomAccessFile,
     start: Long,
     length: Long,
-    output: java.io.OutputStream
+    output: java.io.OutputStream,
+    shouldContinue: () -> Boolean = { true }
 ): Boolean {
     if (start < 0 || length < 0 || start + length > source.length()) return false
     source.seek(start)
     val buffer = ByteArray(64 * 1024)
     var remaining = length
     while (remaining > 0) {
+        if (!shouldContinue()) return false
         val read = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
         if (read <= 0) return false
         output.write(buffer, 0, read)
@@ -198,7 +200,8 @@ private fun digestHex(digest: MessageDigest): String =
 private fun applyDeltaPatchToFile(
     installedApk: File,
     patchFile: File,
-    outputFile: File
+    outputFile: File,
+    shouldContinue: () -> Boolean = { true }
 ): Boolean {
     return try {
         RandomAccessFile(patchFile, "r").use { patch ->
@@ -225,6 +228,7 @@ private fun applyDeltaPatchToFile(
                 ).use { raw ->
                     val output = java.security.DigestOutputStream(raw, digest)
                     for (index in 0 until entries.length()) {
+                        if (!shouldContinue()) return false
                         val entry = entries.optJSONObject(index) ?: return false
                         val name = entry.optString("name")
                         val ok = when (entry.optString("source")) {
@@ -232,14 +236,16 @@ private fun applyDeltaPatchToFile(
                                 val range = ranges[name] ?: return false
                                 copyRange(
                                     installed, range.first,
-                                    range.last - range.first + 1, output
+                                    range.last - range.first + 1, output,
+                                    shouldContinue
                                 )
                             }
                             "new" -> copyRange(
                                 patch,
                                 payloadStart + entry.optInt("offset"),
                                 entry.optInt("length").toLong(),
-                                output
+                                output,
+                                shouldContinue
                             )
                             else -> false
                         }
@@ -249,7 +255,8 @@ private fun applyDeltaPatchToFile(
                         patch,
                         payloadStart + header.optInt("tailOffset"),
                         header.optInt("tailLength").toLong(),
-                        output
+                        output,
+                        shouldContinue
                     )
                     if (!tailOk) return false
                     output.flush()
@@ -268,7 +275,8 @@ private fun applyDeltaPatchToFile(
 private fun downloadToFile(
     url: String,
     target: File,
-    onProgress: (Float) -> Unit
+    onProgress: (Float) -> Unit,
+    shouldContinue: () -> Boolean = { true }
 ): String? {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
@@ -288,6 +296,7 @@ private fun downloadToFile(
                 val buffer = ByteArray(64 * 1024)
                 var downloaded = 0L
                 while (true) {
+                    if (!shouldContinue()) return null
                     val read = input.read(buffer)
                     if (read <= 0) break
                     output.write(buffer, 0, read)
@@ -316,31 +325,57 @@ suspend fun prepareUpdateApk(
     onProgress: (Float) -> Unit
 ): File? = withContext(Dispatchers.IO) {
     try {
+        val job = kotlinx.coroutines.currentCoroutineContext()[
+            kotlinx.coroutines.Job
+        ]
+        fun active(): Boolean = job?.isActive != false
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(dir, "auralplayer-${info.version}.apk")
         fun fullApk(): Boolean {
-            if (info.apkUrl.isNullOrBlank()) return false
-            val hash = downloadToFile(info.apkUrl, file, onProgress)
+            if (!active() || info.apkUrl.isNullOrBlank()) return false
+            val hash = downloadToFile(info.apkUrl, file, onProgress) { active() }
                 ?: return false
             return info.apkSha256.isNullOrBlank() || hash == info.apkSha256
         }
         fun patchedApk(): Boolean {
-            if (info.patchUrl.isNullOrBlank()) return false
+            if (!active() || info.patchUrl.isNullOrBlank()) return false
             val patchFile = File(dir, "auralplayer-${info.version}.adl1")
-            val patchHash = downloadToFile(info.patchUrl, patchFile, onProgress)
-                ?: return false
+            val patchHash = downloadToFile(
+                info.patchUrl, patchFile, onProgress
+            ) { active() }
+            if (patchHash == null) {
+                patchFile.delete()
+                return false
+            }
             if (!info.patchSha256.isNullOrBlank() &&
                 patchHash != info.patchSha256
-            ) return false
+            ) {
+                patchFile.delete()
+                return false
+            }
+            if (!active()) {
+                patchFile.delete()
+                return false
+            }
             val installed = File(context.applicationInfo.sourceDir)
-            val ok = applyDeltaPatchToFile(installed, patchFile, file)
+            val ok = applyDeltaPatchToFile(
+                installed, patchFile, file
+            ) { active() }
             patchFile.delete()
             return ok
         }
         // Si la vía del parche falla (descarga corrupta, hash que
         // no cuadra, reconstrucción rota), se reintenta con la
-        // APK completa del manifiesto antes de rendirse.
-        if (patchedApk() || fullApk()) file else null
+        // APK completa del manifiesto antes de rendirse. Si el
+        // usuario canceló, no se reintenta nada.
+        val patched = patchedApk()
+        if (patched) {
+            file
+        } else if (active() && fullApk()) {
+            file
+        } else {
+            null
+        }
     } catch (_: Exception) {
         null
     }
