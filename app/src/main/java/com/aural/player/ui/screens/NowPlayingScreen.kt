@@ -1346,15 +1346,29 @@ private fun NowPlayingMenu(
     // v1.0.9: eliminar la canción actual (borra el archivo del dispositivo).
     var showDeleteConfirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var pendingDeleteId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Long?>(null) }
-    val deleteLauncher = rememberLauncherForActivityResult(
+    // lateinit: el callback puede relanzar el propio launcher (Android 10).
+    lateinit var deleteLauncher: androidx.activity.compose.ManagedActivityResultLauncher<androidx.activity.result.IntentSenderRequest, androidx.activity.result.ActivityResult>
+    deleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         val id = pendingDeleteId
-        if (result.resultCode == android.app.Activity.RESULT_OK && id != null) {
+        // En Android 10 puede hacer falta otro diálogo: confirmDelete
+        // devuelve el siguiente y se relanza sin soltar la canción.
+        val nextConsent = if (result.resultCode == android.app.Activity.RESULT_OK && id != null) {
             viewModel.confirmDelete(listOf(id))
-            android.widget.Toast.makeText(context, "Canción eliminada", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            null
         }
-        pendingDeleteId = null
+        if (nextConsent != null) {
+            deleteLauncher.launch(
+                androidx.activity.result.IntentSenderRequest.Builder(nextConsent.intentSender).build()
+            )
+        } else {
+            if (result.resultCode == android.app.Activity.RESULT_OK && id != null) {
+                android.widget.Toast.makeText(context, "Canción eliminada", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            pendingDeleteId = null
+        }
     }
 
     // v1.2.0: permiso de escritura de MediaStore para editar los tags reales.

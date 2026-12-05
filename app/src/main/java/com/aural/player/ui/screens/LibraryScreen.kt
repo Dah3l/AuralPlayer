@@ -427,21 +427,35 @@ fun LibraryScreen(
     val appContext = LocalContext.current
     // v1.0.9: confirmación del sistema para borrar archivos (API 30+).
     // Al volver con OK se confirma la eliminación en el ViewModel.
-    val deleteSongsLauncher = rememberLauncherForActivityResult(
+    // lateinit: el callback puede relanzar el propio launcher (Android 10).
+    lateinit var deleteSongsLauncher: androidx.activity.compose.ManagedActivityResultLauncher<androidx.activity.result.IntentSenderRequest, androidx.activity.result.ActivityResult>
+    deleteSongsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
+        // En Android 10 puede hacer falta otro diálogo por canción:
+        // confirmDelete devuelve el siguiente y se relanza sin limpiar.
+        val nextConsent = if (result.resultCode == android.app.Activity.RESULT_OK) {
             viewModel.confirmDelete(pendingDeleteIds)
-            android.widget.Toast.makeText(
-                appContext,
-                if (pendingDeleteIds.size == 1) "Canción eliminada"
-                else "${pendingDeleteIds.size} canciones eliminadas",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+        } else {
+            null
         }
-        pendingDeleteIds = emptyList()
-        selectionMode = false
-        selectedIds.clear()
+        if (nextConsent != null) {
+            deleteSongsLauncher.launch(
+                androidx.activity.result.IntentSenderRequest.Builder(nextConsent.intentSender).build()
+            )
+        } else {
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                android.widget.Toast.makeText(
+                    appContext,
+                    if (pendingDeleteIds.size == 1) "Canción eliminada"
+                    else "${pendingDeleteIds.size} canciones eliminadas",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            pendingDeleteIds = emptyList()
+            selectionMode = false
+            selectedIds.clear()
+        }
     }
     // ---- Búsqueda unificada 1.3.0: local + online ----
     val onlineResultsFlow = remember(youTubeManager) {

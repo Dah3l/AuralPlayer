@@ -30,6 +30,7 @@ import com.aural.player.data.buildM3u
 import com.aural.player.data.parseM3uFile
 import com.aural.player.data.youtubeVideoId
 import android.app.PendingIntent
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
@@ -1247,7 +1248,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         album: String
     ): PendingIntent? {
         val coverArt = withContext(Dispatchers.IO) { resolveCoverArt(song, song.id) }
-        return when (TagEditor.writeTags(getApplication(), song.uri, title, artist, album, coverArt)) {
+        val result = TagEditor.writeTags(getApplication(), song.uri, title, artist, album, coverArt)
+        return when (result) {
             TagWriteResult.Success -> {
                 // El archivo ya lleva la verdad: limpiar el overlay,
                 // refrescar la biblioteca en memoria al instante y
@@ -1260,7 +1262,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 rescan { refreshLibrarySong(song, song.id, title, artist, album) }
                 null
             }
-            TagWriteResult.NeedsPermission -> {
+            is TagWriteResult.NeedsPermission -> {
                 pendingTagEdit = PendingTagEdit(song.id, song.uri, title, artist, album)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     try {
@@ -1272,6 +1274,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         applyOverlayFallback(song.id, title, artist, album)
                         null
                     }
+                } else if (result.recoverableIntent != null) {
+                    // Android 10: el diálogo viene en la excepción
+                    // recuperable; al aceptarlo, confirmTagWrite reintenta.
+                    result.recoverableIntent
                 } else {
                     applyOverlayFallback(song.id, title, artist, album)
                     null
@@ -2211,6 +2217,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 null
             }
+        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            // Android 10: borrar media ajena lanza la excepción
+            // recuperable con el diálogo de permiso. Se intenta ya para
+            // poder devolver ese diálogo a la UI; al aceptarlo,
+            // confirmDelete reintenta y limpia.
+            val (deleted, consent) = tryDeleteUris(uris)
+            if (consent != null) {
+                consent
+            } else {
+                if (deleted > 0) confirmDelete(ids)
+                null
+            }
         } else {
             viewModelScope.launch {
                 var deleted = 0
@@ -2227,12 +2245,46 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Intenta borrar [uris] en Android 10. Devuelve el diálogo de
+     * permiso de la primera excepción recuperable, o null si no hizo
+     * falta ninguno (borradas o fallo sin diálogo).
+     */
+    private fun tryDeleteUris(uris: List<Uri>): Pair<Int, PendingIntent?> {
+        val resolver = getApplication<Application>().contentResolver
+        var deleted = 0
+        var consent: PendingIntent? = null
+        uris.forEach { uri ->
+            try {
+                if (resolver.delete(uri, null, null) > 0) deleted++
+            } catch (e: SecurityException) {
+                if (consent == null &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    e is RecoverableSecurityException
+                ) {
+                    consent = e.userAction.actionIntent
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return deleted to consent
+    }
+
+    /**
      * Tras confirmar la eliminación (diálogo del sistema o borrado
      * directo): limpia favoritos, playlists, metadatos, portadas y letras
      * de esos ids, las saca de la cola y reescanea la biblioteca. v1.0.9.
      */
-    fun confirmDelete(ids: List<Long>) {
-        if (ids.isEmpty()) return
+    fun confirmDelete(ids: List<Long>): PendingIntent? {
+        if (ids.isEmpty()) return null
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            // Tras el diálogo de Android 10: reintentar el borrado. Si
+            // otra canción pide su propio permiso, se devuelve su
+            // diálogo y la limpieza espera a la siguiente vuelta.
+            val byId = libraryById()
+            val uris = ids.mapNotNull { byId[it]?.uri?.let { uri -> Uri.parse(uri) } }
+            val consent = tryDeleteUris(uris).second
+            if (consent != null) return consent
+        }
         val set = ids.toSet()
         playback.removeSongsFromQueue(set)
         viewModelScope.launch {
@@ -2243,6 +2295,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             settings.clearSongData(ids)
             rescan()
         }
+        return null
     }
 
     fun renamePlaylist(id: String, newName: String) {
