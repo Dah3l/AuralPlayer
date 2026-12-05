@@ -128,8 +128,8 @@ fun MiniPlayer(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(14.dp)
-                .offset(y = (-6).dp)
+                .height(12.dp)
+                .offset(y = (-11).dp)
         ) {
             val w = size.width
             val h = size.height

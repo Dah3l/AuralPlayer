@@ -256,6 +256,8 @@ class SettingsStore(private val context: Context) {
      * acoplar la capa de datos con ui.theme.)
      */
     suspend fun runSeasonalAutoTheme(isHalloweenWindow: Boolean, year: Int) {
+        // En DEBUG el tema se elige a mano: sin auto-aplicado ni restauración.
+        if (com.aural.player.BuildConfig.DEBUG) return
         context.dataStore.edit { prefs ->
             val appliedKey = booleanPreferencesKey("halloween_applied_$year")
             val current = prefs[KEY_THEME] ?: "BOSQUE"
@@ -286,6 +288,8 @@ class SettingsStore(private val context: Context) {
      *   tema previo (o Aural Classic si no hay).
      */
     suspend fun runChristmasAutoTheme(isChristmasWindow: Boolean, year: Int) {
+        // En DEBUG el tema se elige a mano: sin auto-aplicado ni restauración.
+        if (com.aural.player.BuildConfig.DEBUG) return
         context.dataStore.edit { prefs ->
             val appliedKey = booleanPreferencesKey("christmas_applied_$year")
             val current = prefs[KEY_THEME] ?: "BOSQUE"

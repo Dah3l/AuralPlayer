@@ -97,7 +97,7 @@ fun UpdateAvailableDialog(
         Surface(
             modifier = Modifier
                 .width(320.dp)
-                .height(512.dp),
+                .height(556.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
@@ -138,11 +138,23 @@ fun UpdateAvailableDialog(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        val headerSize = when {
+                            info.patchSize > 0L ->
+                                formatTileSize(info.patchSize)
+                            info.apkSizeBytes > 0L ->
+                                formatTileSize(info.apkSizeBytes)
+                            else -> info.apkSize
+                        }
+                        headerSize?.let { size ->
+                            Text(
+                                text = "Descarga de ~$size",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(
-                            text = buildString {
-                                append("tienes la $installedVersion")
-                                info.apkSize?.let { append(" · $it") }
-                            },
+                            text = "tienes la $installedVersion",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

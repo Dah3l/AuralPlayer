@@ -60,10 +60,12 @@ fun ThemesScreen(
     gridState: LazyGridState
 ) {
     // Halloween aparece en el menú solo durante su ventana (27-oct..1-nov).
-    // Navidad aparece solo durante la suya (20-dic..26-dic).
+    // Navidad aparece solo durante la suya (5-dic..26-dic).
+    // En DEBUG todos los temas quedan desbloqueados todo el año.
     val visibleThemes = AppTheme.entries.filter {
-        (it != AppTheme.HALLOWEEN || isHalloweenWindow()) &&
-            (it != AppTheme.CHRISTMAS || isChristmasWindow())
+        com.aural.player.BuildConfig.DEBUG ||
+            ((it != AppTheme.HALLOWEEN || isHalloweenWindow()) &&
+                (it != AppTheme.CHRISTMAS || isChristmasWindow()))
     }
     Column(Modifier.fillMaxSize()) {
         Row(

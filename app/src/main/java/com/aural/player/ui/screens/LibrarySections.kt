@@ -116,6 +116,7 @@ import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.HalloweenHomeAmbient
+import com.aural.player.ui.components.ChristmasGarland
 import com.aural.player.ui.components.ChristmasHomeAmbient
 import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.ui.components.NewsModal
@@ -498,7 +499,15 @@ internal fun MostPlayedSection(
                 }
             ) { Text("Ver todas") }
         }
-        Spacer(Modifier.height(8.dp))
+        if (christmas) {
+            ChristmasGarland(
+                Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             topPlaylists.forEach { tp ->
                 // Tarjeta definida: fondo propio + borde 1dp + radio 16dp,

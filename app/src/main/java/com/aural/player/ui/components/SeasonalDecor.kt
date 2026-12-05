@@ -581,13 +581,6 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
         infiniteRepeatable(tween(9000), RepeatMode.Restart),
         label = "snowP"
     )
-    // Parpadeo de las luces.
-    val twinkle by t.animateFloat(
-        0.35f, 1f,
-        infiniteRepeatable(tween(2600), RepeatMode.Reverse),
-        label = "twinkle"
-    )
-
     val density = LocalDensity.current
     val u = density.density
 
@@ -602,15 +595,6 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                 color = Color.White.copy(alpha = 0.92f),
                 strokeWidth = 3f
             )
-        }
-    }
-    // ---- Bombillas lágrima: un bitmap pre-renderizado por color ----
-    val bulbPx = (44f * u * 2f).toInt()
-    val bulbBmps = ChristmasBulbColors.map { col ->
-        rememberRenderedBitmap(bulbPx, bulbPx) {
-            scale(bulbPx / 44f, bulbPx / 44f, pivot = Offset.Zero) {
-                drawBulbFigure(col)
-            }
         }
     }
 
@@ -632,7 +616,6 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
             )
         }
     }
-    val bulbCount = 13
 
     BoxWithConstraints(modifier) {
         val wPx = constraints.maxWidth.toFloat()
@@ -654,34 +637,47 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                     }
             )
         }
+    }
+}
 
-        // ---- Guirnalda: cable combado + bombillas parpadeantes ----
-        // El cable se dibuja con un Canvas simple (estático, sin animación).
+/** Guirnalda de luces para la zona «Para ti»: cable con comba y
+ *  bombillas lágrima colgando, con parpadeo suave. */
+@Composable
+fun ChristmasGarland(modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "xmGarland")
+    val twinkle by t.animateFloat(
+        0.35f, 1f,
+        infiniteRepeatable(tween(2600), RepeatMode.Reverse),
+        label = "twinkle"
+    )
+    val density = LocalDensity.current
+    val u = density.density
+    val bulbPx = (44f * u * 2f).toInt()
+    val bulbBmps = ChristmasBulbColors.map { col ->
+        rememberRenderedBitmap(bulbPx, bulbPx) {
+            scale(bulbPx / 44f, bulbPx / 44f, pivot = Offset.Zero) {
+                drawBulbFigure(col)
+            }
+        }
+    }
+    val bulbCount = 13
+    BoxWithConstraints(modifier) {
+        val wPx = constraints.maxWidth.toFloat()
         androidx.compose.foundation.Canvas(
             modifier = Modifier.fillMaxSize()
         ) {
             val w = size.width
-            // Cable: curva suave de lado a lado, colgando ~90dp.
             val path = Path().apply {
-                moveTo(0f, 8f * u)
-                quadraticBezierTo(
-                    w * 0.25f, 96f * u,
-                    w * 0.5f, 60f * u
-                )
-                quadraticBezierTo(
-                    w * 0.75f, 24f * u,
-                    w, 70f * u
-                )
+                moveTo(0f, 4f * u)
+                quadraticBezierTo(w * 0.25f, 22f * u, w * 0.5f, 16f * u)
+                quadraticBezierTo(w * 0.75f, 10f * u, w, 18f * u)
             }
             drawPath(path, Color(0xFF141414), style = Stroke(width = 2.2f * u))
         }
         for (b in 0 until bulbCount) {
             val bx = (b + 0.5f) / bulbCount
-            // Altura sobre la curva (aprox. la misma forma del cable).
-            val byDp = when {
-                bx < 0.5f -> 8f + (bx / 0.5f) * 52f
-                else -> 60f - ((bx - 0.5f) / 0.5f) * 36f
-            }
+            val sag = 1f - (2f * bx - 1f) * (2f * bx - 1f)
+            val byDp = 4f + sag * 12f
             Image(
                 bitmap = bulbBmps[b % bulbBmps.size],
                 contentDescription = null,
@@ -689,9 +685,8 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
                     .size(24.dp)
                     .graphicsLayer {
                         translationX = bx * wPx - 12f * u
-                        translationY = byDp * u
+                        translationY = byDp * u - 2f * u
                         rotationZ = (bx - 0.5f) * 10f
-                        // Parpadeo desfasado por bombilla.
                         val ph = (twinkle + b * 0.13f) % 1f
                         alpha = 0.75f + 0.25f * ph
                     }
