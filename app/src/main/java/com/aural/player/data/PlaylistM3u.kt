@@ -12,10 +12,21 @@ fun buildM3u(
     songs: List<Song>,
     playlistName: String = "",
     unavailable: List<UnavailableSong> = emptyList(),
-    sourceBySongId: Map<Long, String> = emptyMap()
+    sourceBySongId: Map<Long, String> = emptyMap(),
+    coverUrl: String? = null,
+    coverLargeUrl: String? = null
 ): String = buildString {
     appendLine("#EXTM3U")
     if (playlistName.isNotBlank()) appendLine("#PLAYLIST:$playlistName")
+    // La foto de la playlist viaja en la cabecera (si es un
+    // enlace): quien importa baja la imagen de la playlist,
+    // no la miniatura de una canción.
+    coverUrl?.takeIf { it.isNotBlank() }?.let {
+        appendLine("#AURAL-COVER:$it")
+    }
+    coverLargeUrl?.takeIf { it.isNotBlank() }?.let {
+        appendLine("#AURAL-COVER-LARGE:$it")
+    }
     val unavailableByPos = unavailable.associateBy { it.position }
     val total = songs.size + unavailable.size
     var songIndex = 0
@@ -65,7 +76,11 @@ fun buildSavedOnlineM3u(playlist: SavedOnlinePlaylist): String = buildString {
     appendLine("#PLAYLIST:${playlist.title}")
     appendLine("#AURAL-PLAYLIST-URL:${playlist.url}")
     playlist.thumbnailUrl?.let { appendLine("#AURAL-COVER:$it") }
-    playlist.thumbnailLargeUrl?.let { appendLine("#AURAL-COVER-LARGE:$it") }
+    // La grande se pide en alta aunque lo guardado traiga la
+    // pequeña: la imagen de la playlist, no la de una canción.
+    (playlist.thumbnailLargeUrl ?: playlist.thumbnailUrl)?.let {
+        appendLine("#AURAL-COVER-LARGE:${upscaleCoverUrl(it)}")
+    }
     for (song in playlist.songs) {
         appendLine("#EXTINF:${song.durationSec.coerceAtLeast(0)},${song.artist} - ${song.title}")
         appendLine("#AURAL-TITLE:${song.title}")

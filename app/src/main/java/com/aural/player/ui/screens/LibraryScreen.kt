@@ -652,7 +652,7 @@ fun LibraryScreen(
         youTubeManager?.search(query)
     }
     val m3uPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
+        ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importM3u(appContext, it) } }
     val refreshScope = rememberCoroutineScope()
     // Pull-to-refresh clásico de Material (método de Aguacero): su
@@ -1270,7 +1270,22 @@ fun LibraryScreen(
                                 onDelete = { pl -> deleteTarget = pl },
                                 onExport = { pl -> viewModel.exportPlaylist(appContext, pl.id) },
                                 onShare = { pl -> viewModel.sharePlaylist(appContext, pl.id) },
-                                onImport = { m3uPicker.launch("audio/x-mpegurl") },
+                                onImport = {
+                                    // El .m3u viaja como documento
+                                    // (WhatsApp lo rechaza como
+                                    // audio): el selector acepta
+                                    // también ese tipo.
+                                    m3uPicker.launch(
+                                        arrayOf(
+                                            "audio/x-mpegurl",
+                                            "audio/mpegurl",
+                                            "application/x-mpegurl",
+                                            "application/vnd.apple.mpegurl",
+                                            "application/octet-stream",
+                                            "text/plain"
+                                        )
+                                    )
+                                },
                                 hasFavorites = favorites.isNotEmpty(),
                                 onOpenFavorites = { onOpenPlaylist(FAVORITES_ID) },
                                 downloadsCount = downloadsPl?.let { viewModel.songsOfPlaylist(it).size } ?: 0,

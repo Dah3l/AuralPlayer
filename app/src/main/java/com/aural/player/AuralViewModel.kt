@@ -2671,7 +2671,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         songs,
                         playlist.name,
                         playlist.unavailable,
-                        sourceBySongId()
+                        sourceBySongId(),
+                        coverUrl = remotePlaylistCover(playlistId),
+                        coverLargeUrl = remotePlaylistCover(playlistId)
+                            ?.let { com.aural.player.data.upscaleCoverUrl(it) }
                     )
                 )
                 toastOnMain(context, "Playlist exportada a Descargas")
@@ -2712,7 +2715,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, "$name.m3u")
-            put(MediaStore.Downloads.MIME_TYPE, "audio/x-mpegurl")
+            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
         }
         val uri = resolver.insert(
@@ -2948,7 +2951,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                         entry.durationSec
                                     },
                                     thumbnailUrl = thumb,
-                                    thumbnailLargeUrl = thumb
+                                    thumbnailLargeUrl =
+                                        com.aural.player.data
+                                            .upscaleCoverUrl(thumb)
                                 )
                             )
                             songIds += song.id
@@ -2971,7 +2976,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 settings.setPlaylistEntries(newId, songIds, unavailable)
                 // La foto de la playlist, si el archivo la trae, se
                 // guarda como foto de la playlist local.
-                val coverUrl = m3uFile.coverLargeUrl ?: m3uFile.coverUrl
+                // La imagen de la playlist en alta, no la de
+                // una canción: se pide la grande aunque la
+                // cabecera traiga la pequeña.
+                val coverUrl = (m3uFile.coverLargeUrl ?: m3uFile.coverUrl)
+                    ?.let { com.aural.player.data.upscaleCoverUrl(it) }
                 if (!coverUrl.isNullOrBlank()) {
                     val coverFile = java.io.File(
                         java.io.File(context.filesDir, "playlist_covers"),
@@ -3008,6 +3017,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             mediaId to "https://www.youtube.com/watch?v=$videoId"
         }
 
+    /** Foto de la playlist si es un enlace (una local no viaja en el .m3u). */
+    private fun remotePlaylistCover(playlistId: String): String? =
+        playlistCovers.value[playlistId]
+            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+
     /** Comparte una playlist local como archivo .m3u en el mismo gesto. */
     fun sharePlaylist(context: android.content.Context, playlistId: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -3025,7 +3039,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     songs,
                     playlist.name,
                     playlist.unavailable,
-                    sourceBySongId()
+                    sourceBySongId(),
+                    coverUrl = remotePlaylistCover(playlistId),
+                    coverLargeUrl = remotePlaylistCover(playlistId)
+                        ?.let { com.aural.player.data.upscaleCoverUrl(it) }
                 )
             )
         }
@@ -3069,7 +3086,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 val intent = android.content.Intent(
                     android.content.Intent.ACTION_SEND
                 ).apply {
-                    type = "audio/x-mpegurl"
+                    // Como documento, no como audio: WhatsApp
+                    // rechaza el .m3u si lo trata como canción.
+                    type = "application/octet-stream"
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     addFlags(
                         android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
