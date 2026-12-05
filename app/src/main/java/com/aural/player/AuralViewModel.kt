@@ -1498,6 +1498,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 playback.setLibrary(songs)
                 _library.value = _library.value.copy(songs = songs, isLoading = false)
                 repairDownloadedAlbumCovers(songs)
+                repairMissingCovers(songs)
                 resolveUnavailableEntries(songs)
                 tryRestoreLastPlayback(songs)
                 onDone?.invoke()
@@ -1587,6 +1588,42 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 if (maxDim in 1..499) {
                     settings.setCustomCover(song.id, "")
                 }
+            }
+        }
+    }
+
+    /**
+     * Respaldo de foto: una descarga sin arte de álbum (sin álbum,
+     * MediaStore no crea arte) lee su foto incrustada del archivo
+     * y la guarda como foto propia. El modal de Android la veía
+     * porque lee el archivo directo; Aural lee el arte de álbum.
+     */
+    private fun repairMissingCovers(songs: List<Song>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val downloadedIds = downloadedOnlineMedia.value.values.toSet()
+            if (downloadedIds.isEmpty()) return@launch
+            val covers = settings.customCovers.first()
+            for (song in songs) {
+                if (song.id !in downloadedIds) continue
+                if (!song.albumArtUri.isNullOrBlank()) continue
+                if (!covers[song.id].isNullOrBlank()) continue
+                val bytes = try {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(
+                            getApplication<Application>(),
+                            android.net.Uri.parse(song.uri)
+                        )
+                        retriever.embeddedPicture
+                    } finally {
+                        retriever.release()
+                    }
+                } catch (e: Exception) {
+                    null
+                } ?: continue
+                com.aural.player.data.SongCoverStore.saveFromEmbedded(
+                    getApplication<Application>(), song.id, bytes
+                )?.let { local -> settings.setCustomCover(song.id, local) }
             }
         }
     }

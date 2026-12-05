@@ -88,6 +88,23 @@ object SongCoverStore {
         }
     }
 
+    /** Guarda la portada incrustada en el archivo como foto propia. */
+    suspend fun saveFromEmbedded(
+        context: Context,
+        songId: Long,
+        bytes: ByteArray
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val bitmap = decodeDownscaledStream {
+                java.io.ByteArrayInputStream(bytes)
+            } ?: return@withContext null
+            saveBitmap(context, songId, bitmap)
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo guardar portada incrustada: ${e.message}")
+            null
+        }
+    }
+
     private fun saveBitmap(context: Context, songId: Long, bitmap: Bitmap): String? {
         return try {
             val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }

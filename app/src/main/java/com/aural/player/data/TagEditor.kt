@@ -175,6 +175,29 @@ object TagEditor {
                 Log.w(TAG, "No se pudo actualizar MediaStore: ${e.message}")
                 // No fatal: el re-escaneo de la biblioteca lo puede corregir.
             }
+            // Re-escanear el archivo: MediaStore extrae el arte de
+            // álbum desde la portada incrustada y los demás
+            // reproductores la ven. Sin esto, una canción sin álbum
+            // queda sin arte visible aunque el archivo lleve foto.
+            try {
+                val path = resolver.query(
+                    uri,
+                    arrayOf(MediaStore.Audio.Media.DATA),
+                    null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                if (!path.isNullOrBlank()) {
+                    android.media.MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(path),
+                        arrayOf(resolver.getType(uri) ?: "audio/mp4"),
+                        null
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo re-escanear: ${e.message}")
+            }
             TagWriteResult.Success
         } catch (e: SecurityException) {
             TagWriteResult.NeedsPermission(recoverableIntent(e))
