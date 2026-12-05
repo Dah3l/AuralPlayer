@@ -163,6 +163,8 @@ private fun DetailHeader(
     onAddSongs: (() -> Unit)? = null,
     /** Descargar la colección completa (solo detalle online). */
     onDownloadAll: (() -> Unit)? = null,
+    /** Identificación de descarga («Descargado», «Descarga parcial · 3/10»). */
+    downloadBadge: String? = null,
     /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
     headerMenu: (@Composable () -> Unit)? = null,
     /** v1.0.9: si no es null, muestra el selector de periodo junto a los botones. */
@@ -274,6 +276,19 @@ private fun DetailHeader(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
+                if (downloadBadge != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = downloadBadge,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
         // Botones: los mismos de siempre (reproducir + aleatorio)
@@ -391,6 +406,8 @@ fun DetailScreen(
     onVisibleSongsIdle: (List<Song>) -> Unit = {},
     /** Descargar la colección completa (solo detalle online). */
     onDownloadAll: (() -> Unit)? = null,
+    /** Identificación de descarga («Descargado», «Descarga parcial · 3/10»). */
+    downloadBadge: String? = null,
     /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
     headerMenu: (@Composable () -> Unit)? = null
 ) {
@@ -729,6 +746,7 @@ fun DetailScreen(
                         { showPicker = true }
                     } else null,
                     onDownloadAll = onDownloadAll,
+                    downloadBadge = downloadBadge,
                     headerMenu = headerMenu,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
                     periodFilter = if (showPeriodFilter) recentPeriod else null,

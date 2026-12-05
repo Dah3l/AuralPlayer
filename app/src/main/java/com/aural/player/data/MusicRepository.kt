@@ -157,7 +157,15 @@ class MusicRepository(private val context: Context) {
                     id = (key.first to key.second).hashCode().toLong(),
                     title = key.second,
                     artist = list.first().artist,
-                    songs = list.sortedBy { it.trackNumber }
+                    // Orden del álbum: número de pista; sin pista
+                    // (descargas viejas), el orden en que se agregaron.
+                    songs = list.sortedWith(
+                        compareBy(
+                            { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE },
+                            { it.dateAddedSec },
+                            { it.title.lowercase() }
+                        )
+                    )
                 )
             }
             .sortedBy { it.title.lowercase() }

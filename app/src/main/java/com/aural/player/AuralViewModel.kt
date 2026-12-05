@@ -174,6 +174,51 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         thumbnailLargeUrl = playlist.thumbnailLargeUrl
                     )
                 )
+                // Al guardarla, su portada y miniaturas bajan ya:
+                // se ve sin conexión aunque no se descargue
+                // ni una canción.
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    var espera = 0
+                    while (
+                        savedOnlinePlaylists.value.none { it.url == playlist.url } &&
+                        espera < 10
+                    ) {
+                        kotlinx.coroutines.delay(200)
+                        espera++
+                    }
+                    val fetched = runCatching {
+                        com.aural.player.youtube.YouTubeManager(
+                            getApplication<Application>()
+                        ).fetchCollectionSongs(playlist)
+                    }.getOrDefault(emptyList())
+                    if (fetched.isNotEmpty()) {
+                        saveSavedPlaylistSnapshot(playlist, fetched)
+                    } else {
+                        // Sin lista (sin conexión): al menos la portada.
+                        val dir = playlistArtDir(playlist.url)
+                        val coverOk = downloadArtTo(
+                            java.io.File(dir, "cover.jpg"), playlist.thumbnailUrl
+                        )
+                        val largeOk = downloadArtTo(
+                            java.io.File(dir, "cover_large.jpg"),
+                            playlist.thumbnailLargeUrl ?: playlist.thumbnailUrl
+                        )
+                        savedOnlinePlaylists.value
+                            .firstOrNull { it.url == playlist.url }
+                            ?.let { saved ->
+                                settings.updateSavedOnlinePlaylist(
+                                    saved.copy(
+                                        localThumbnailPath = if (coverOk) {
+                                            java.io.File(dir, "cover.jpg").absolutePath
+                                        } else saved.localThumbnailPath,
+                                        localThumbnailLargePath = if (largeOk) {
+                                            java.io.File(dir, "cover_large.jpg").absolutePath
+                                        } else saved.localThumbnailLargePath
+                                    )
+                                )
+                            }
+                    }
+                }
             }
         }
     }
@@ -2362,7 +2407,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         fileName: String?,
         mediaId: Long,
         result: YTResult,
-        tagsEmbedded: Boolean
+        tagsEmbedded: Boolean,
+        albumName: String = "",
+        trackNumber: Int = 0
     ) {
         if (mediaId <= 0L) return
         viewModelScope.launch {
@@ -2380,7 +2427,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val destino = playlistId ?: return@launch
             // La canción entra en la biblioteca AL INSTANTE (ver
             // insertDownloadedSong): no se espera al escaneo.
-            insertDownloadedSong(mediaId, result, tagsEmbedded)
+            insertDownloadedSong(mediaId, result, tagsEmbedded, albumName, trackNumber)
             addToPlaylist(destino, mediaId)
         }
     }
@@ -2398,12 +2445,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      * indexe el archivo y su portada). Queda en pendientes para que un
      * rescan temprano no la borre ni la devuelva con la metadata mala.
      */
-    private fun insertDownloadedSong(mediaId: Long, result: YTResult, tagsEmbedded: Boolean) {
+    private fun insertDownloadedSong(
+        mediaId: Long,
+        result: YTResult,
+        tagsEmbedded: Boolean,
+        albumName: String = "",
+        trackNumber: Int = 0
+    ) {
         val song = Song(
             id = mediaId,
             title = result.title,
             artist = result.artist,
-            album = "",
+            album = albumName,
+            trackNumber = trackNumber,
             albumId = 0L,
             durationMs = result.durationSec.coerceAtLeast(0L) * 1000L,
             uri = ContentUris.withAppendedId(

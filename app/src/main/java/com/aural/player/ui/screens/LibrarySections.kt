@@ -2328,6 +2328,20 @@ internal fun PlaylistsTab(
                 }
             }
         }
+        // Las locales con su propio cartel: sin él quedaban
+        // visualmente bajo el «De YouTube» de arriba.
+        if (savedOnlinePlaylists.isNotEmpty() || playlists.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Tus playlists",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(
+                        start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp
+                    )
+                )
+            }
+        }
         if (playlists.isEmpty()) {
             item { EmptyState("Todavía no has creado playlists") }
         } else {

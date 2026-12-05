@@ -67,7 +67,8 @@ object TagEditor {
         title: String,
         artist: String,
         album: String,
-        coverArt: Pair<ByteArray, String>? = null
+        coverArt: Pair<ByteArray, String>? = null,
+        trackNumber: Int = 0
     ): TagWriteResult = withContext(Dispatchers.IO) {
         val uri = Uri.parse(songUri)
         val resolver = context.contentResolver
@@ -103,7 +104,7 @@ object TagEditor {
             if (!fragmented) {
                 // Escritura directa (MP3, FLAC y MP4 progresivos).
                 try {
-                    writeTagsWithJaudiotagger(work, title, artist, album, coverArt)
+                    writeTagsWithJaudiotagger(work, title, artist, album, coverArt, trackNumber)
                     edited = work
                 } catch (e: Exception) {
                     Log.w(TAG, "Escritura directa falló: ${e.message}")
@@ -119,7 +120,7 @@ object TagEditor {
                 val art = coverArt ?: readExistingArtwork(original)
                 if (remuxMp4(original, remuxed)) {
                     try {
-                        writeTagsWithJaudiotagger(remuxed, title, artist, album, art)
+                        writeTagsWithJaudiotagger(remuxed, title, artist, album, art, trackNumber)
                         edited = remuxed
                     } catch (e: Exception) {
                         Log.w(TAG, "Escritura tras remux falló: ${e.message}")
@@ -200,13 +201,15 @@ object TagEditor {
         title: String,
         artist: String,
         album: String,
-        coverArt: Pair<ByteArray, String>?
+        coverArt: Pair<ByteArray, String>?,
+        trackNumber: Int = 0
     ) {
         val audioFile = AudioFileIO.read(file)
         val tag = audioFile.tagOrCreateAndSetDefault
         tag.setField(FieldKey.TITLE, title)
         tag.setField(FieldKey.ARTIST, artist)
         tag.setField(FieldKey.ALBUM, album)
+        if (trackNumber > 0) tag.setField(FieldKey.TRACK, trackNumber.toString())
         if (coverArt != null) {
             val artwork = AndroidArtwork()
             artwork.binaryData = coverArt.first

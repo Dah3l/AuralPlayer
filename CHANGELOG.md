@@ -5,6 +5,7 @@ Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
 ## v1.4.0 — 2026-12-04
+- **Álbumes descargados en orden y sin duplicar** — un álbum descargado queda en el orden de sus canciones (no alfabético) y con su nombre al terminar la descarga; si ya lo tienes, Aural lo marca «Descargado» (o «Descarga parcial» y completa solo lo que falta) y avisa si ya existe un álbum con ese nombre en tu biblioteca. En Playlists, tus playlists locales tienen su propio encabezado y las guardadas de YouTube bajan su portada y miniaturas al guardarlas.
 - **Ajuste de sincronía de la letra** — si la letra va adelantada o atrasada respecto a la canción, «Ajustar sincronía» la mueve hasta 5 segundos en cualquier sentido, con vista previa mientras suena. El ajuste se guarda por canción; el audio no se toca.
 - **Actualizaciones dentro de la app** — cuando salga una versión nueva, Aural puede actualizarse sin bajar la APK completa: descarga solo lo que cambió (unos pocos MB), reconstruye la app, comprueba que quedó exacta y abre el instalador del teléfono. Al volver, tu cola sigue donde iba.
 - **Descargar álbumes y playlists completos** — en el detalle de un álbum o playlist en línea, el botón de descarga baja todas las canciones, avisando antes cuántas son y cuánto ocupan. El progreso y la cancelación viven en Descargas.

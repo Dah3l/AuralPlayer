@@ -630,7 +630,13 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // del reproductor; sin esto, filtrar+ordenar corría
                     // 2 veces por segundo.
                     val songs = remember(allSongs, s.title) {
-                        allSongs.filter { it.album == s.title }.sortedBy { it.trackNumber }
+                        allSongs.filter { it.album == s.title }.sortedWith(
+                            compareBy(
+                                { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE },
+                                { it.dateAddedSec },
+                                { it.title.lowercase() }
+                            )
+                        )
                     }
                     DetailScreen(
                         viewModel = viewModel,
@@ -870,6 +876,49 @@ private fun AuralApp(viewModel: AuralViewModel,
                     var showDownloadAllConfirm by remember(s.collection.url) {
                         mutableStateOf(false)
                     }
+                    var showAlbumDownloaded by remember(s.collection.url) {
+                        mutableStateOf(false)
+                    }
+                    var showAlbumNameWarning by remember(s.collection.url) {
+                        mutableStateOf(false)
+                    }
+                    // ¿Este álbum ya está descargado? Registro de
+                    // descargas + álbum local de igual nombre y
+                    // artista (descargas anteriores al registro).
+                    val isAlbumCollection = s.collection.kind ==
+                        com.aural.player.youtube.OnlineCollectionKind.ALBUM
+                    fun normAlbumText(value: String) = value.lowercase().trim()
+                    val albumArtist = results.firstOrNull()?.artist ?: ""
+                    val localByIdForAlbum = libraryState.songs.associateBy { it.id }
+                    val albumRegistry = playlistDownloads[s.collection.url]
+                        ?: emptyMap()
+                    val localAlbumSongs = if (isAlbumCollection) {
+                        libraryState.songs.filter {
+                            normAlbumText(it.album) ==
+                                normAlbumText(s.collection.title) &&
+                                (albumArtist.isBlank() ||
+                                    normAlbumText(it.artist) ==
+                                    normAlbumText(albumArtist))
+                        }
+                    } else emptyList()
+                    val downloadedAlbumIds = if (isAlbumCollection) {
+                        results.filter { r ->
+                            albumRegistry[r.videoId]
+                                ?.let { it in localByIdForAlbum } == true ||
+                                localAlbumSongs.any {
+                                    normAlbumText(it.title) == normAlbumText(r.title)
+                                }
+                        }.map { it.videoId }.toSet()
+                    } else emptySet()
+                    val albumDownloadedCount = downloadedAlbumIds.size
+                    val albumFullyDownloaded = isAlbumCollection &&
+                        results.isNotEmpty() &&
+                        albumDownloadedCount >= results.size
+                    val albumPartiallyDownloaded = isAlbumCollection &&
+                        albumDownloadedCount in 1 until results.size
+                    val albumNameClash = isAlbumCollection &&
+                        !albumFullyDownloaded && !albumPartiallyDownloaded &&
+                        localAlbumSongs.isNotEmpty()
                     var showSavedRename by remember(s.collection.url) {
                         mutableStateOf(false)
                     }
@@ -904,9 +953,23 @@ private fun AuralApp(viewModel: AuralViewModel,
                             viewModel.playOnlineSongs(list, index, shuffle)
                         },
                         onDownloadAll = if (results.isNotEmpty()) {
-                            { showDownloadAllConfirm = true }
+                            {
+                                when {
+                                    albumFullyDownloaded ->
+                                        showAlbumDownloaded = true
+                                    albumNameClash ->
+                                        showAlbumNameWarning = true
+                                    else -> showDownloadAllConfirm = true
+                                }
+                            }
                         } else {
                             null
+                        },
+                        downloadBadge = when {
+                            albumFullyDownloaded -> "Descargado"
+                            albumPartiallyDownloaded ->
+                                "Descarga parcial · $albumDownloadedCount/${results.size}"
+                            else -> null
                         },
                         headerMenu = if (savedPlaylist != null) {
                             {
@@ -1066,18 +1129,65 @@ private fun AuralApp(viewModel: AuralViewModel,
                             }
                         )
                     }
+                    if (showAlbumDownloaded) {
+                        AlertDialog(
+                            onDismissRequest = { showAlbumDownloaded = false },
+                            title = { Text("Álbum descargado") },
+                            text = {
+                                Text(
+                                    "Este álbum ya está descargado en tu biblioteca."
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showAlbumDownloaded = false
+                                }) { Text("Entendido") }
+                            }
+                        )
+                    }
+                    if (showAlbumNameWarning) {
+                        AlertDialog(
+                            onDismissRequest = { showAlbumNameWarning = false },
+                            title = { Text("Álbum ya en tu biblioteca") },
+                            text = {
+                                Text(
+                                    "Ya tienes un álbum con este nombre en tu biblioteca. " +
+                                        "¿Descargar este también?"
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showAlbumNameWarning = false
+                                    showDownloadAllConfirm = true
+                                }) { Text("Descargar igual") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showAlbumNameWarning = false
+                                }) { Text("Cancelar") }
+                            }
+                        )
+                    }
                     if (showDownloadAllConfirm) {
                         val downloadQuality by viewModel.downloadQuality
                             .collectAsStateWithLifecycle()
                         val kbps = if (downloadQuality == "quality") 128 else 48
-                        val totalSec = results.sumOf { it.durationSec }
+                        val pendingResults = if (albumPartiallyDownloaded) {
+                            results.filter { it.videoId !in downloadedAlbumIds }
+                        } else results
+                        val totalSec = pendingResults.sumOf { it.durationSec }
                         val estimatedMb = totalSec * kbps / 8.0 / 1024.0
                         AlertDialog(
                             onDismissRequest = { showDownloadAllConfirm = false },
-                            title = { Text("Descargar todo") },
+                            title = {
+                                Text(
+                                    if (albumPartiallyDownloaded) "Completar descarga"
+                                    else "Descargar todo"
+                                )
+                            },
                             text = {
                                 Text(
-                                    "Se descargarán ${results.size} canciones " +
+                                    "Se descargarán ${pendingResults.size} canciones " +
                                         "(unos ${"%.1f".format(estimatedMb)} MB)." +
                                         if (viewModel.isMeteredConnection()) {
                                             "\n\nEstás con datos móviles: " +
@@ -1096,11 +1206,27 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         results = results,
                                         kind = s.collection.kind,
                                         coverUrl = s.collection.thumbnailLargeUrl
-                                            ?: s.collection.thumbnailUrl
+                                            ?: s.collection.thumbnailUrl,
+                                        alreadyDownloaded = downloadedAlbumIds,
+                                        // Al terminar, la biblioteca se
+                                        // actualiza: el álbum coge su
+                                        // nombre sin esperar.
+                                        onCollectionComplete = {
+                                            viewModel.rescan()
+                                        }
                                     ) { result, fileName, mediaId, tagsEmbedded ->
                                         if (fileName != null) {
+                                            val isAlbumForInsert = s.collection.kind ==
+                                                com.aural.player.youtube
+                                                    .OnlineCollectionKind.ALBUM
                                             viewModel.addDownloadToPlaylist(
-                                                fileName, mediaId, result, tagsEmbedded
+                                                fileName, mediaId, result, tagsEmbedded,
+                                                albumName = if (isAlbumForInsert) {
+                                                    s.collection.title
+                                                } else "",
+                                                trackNumber = if (isAlbumForInsert) {
+                                                    results.indexOf(result) + 1
+                                                } else 0
                                             )
                                             val isAlbum = s.collection.kind ==
                                                 com.aural.player.youtube
@@ -1124,7 +1250,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                                             }
                                             if (s.collection.kind ==
                                                 com.aural.player.youtube
-                                                    .OnlineCollectionKind.PLAYLIST
+                                                    .OnlineCollectionKind.PLAYLIST ||
+                                                s.collection.kind ==
+                                                com.aural.player.youtube
+                                                    .OnlineCollectionKind.ALBUM
                                             ) {
                                                 viewModel.recordPlaylistDownload(
                                                     s.collection.url,
@@ -1155,7 +1284,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                             onDownloaded = { downloaded, mediaId ->
                                 if (s.collection.kind ==
                                     com.aural.player.youtube
-                                        .OnlineCollectionKind.PLAYLIST
+                                        .OnlineCollectionKind.PLAYLIST ||
+                                    s.collection.kind ==
+                                    com.aural.player.youtube
+                                        .OnlineCollectionKind.ALBUM
                                 ) {
                                     viewModel.recordPlaylistDownload(
                                         s.collection.url,
