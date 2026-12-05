@@ -1601,12 +1601,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun repairMissingCovers(songs: List<Song>) {
         viewModelScope.launch(Dispatchers.IO) {
-            val downloadedIds = downloadedOnlineMedia.value.values.toSet()
+            // Directo del registro guardado: el StateFlow combinado
+            // puede llegar vacío justo tras el escaneo.
+            val downloadedIds = settings.playlistDownloads.first().values
+                .flatMap { it.values }.toSet()
             if (downloadedIds.isEmpty()) return@launch
             val covers = settings.customCovers.first()
             for (song in songs) {
                 if (song.id !in downloadedIds) continue
-                if (!song.albumArtUri.isNullOrBlank()) continue
+                // Sin álbum real no hay arte: albumArtUriFor devuelve
+                // albumart/0, que no carga nada.
+                if (song.albumId > 0L) continue
                 if (!covers[song.id].isNullOrBlank()) continue
                 val bytes = try {
                     val retriever = android.media.MediaMetadataRetriever()
