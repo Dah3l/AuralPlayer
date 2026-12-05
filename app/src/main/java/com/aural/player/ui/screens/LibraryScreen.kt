@@ -2231,6 +2231,15 @@ private fun HomeTab(
                 item.offset + item.size <= info.viewportEndOffset - bottomClearancePx
         }
     }
+    val streakFullyVisible by remember {
+        derivedStateOf {
+            val info = homeListState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == "streak" }
+            item != null &&
+                item.offset >= info.viewportStartOffset &&
+                item.offset + item.size <= info.viewportEndOffset - bottomClearancePx
+        }
+    }
     LazyColumn(
         state = homeListState,
         modifier = Modifier.fillMaxSize(),
@@ -2359,6 +2368,8 @@ private fun HomeTab(
         item(key = "streak") {
             StreakSection(
                 streak = streak,
+                visible = streakFullyVisible,
+                onListenNow = onShuffleAll,
                 modifier = Modifier.padding(
                     start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp
                 )
@@ -2591,12 +2602,20 @@ private fun OdometerNumber(
     )
 }
 
-/** Tarjeta de racha: días seguidos escuchando y récord. */
+/** Tarjeta de racha: llama viva, semana, meta y récord. */
 @Composable
 private fun StreakSection(
     streak: com.aural.player.AuralViewModel.StreakUiState,
+    visible: Boolean,
+    onListenNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val flameState = when {
+        streak.current == 0 -> FlameState.EMBER
+        streak.listenedToday -> FlameState.ALIVE
+        else -> FlameState.AT_RISK
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -2609,29 +2628,337 @@ private fun StreakSection(
             )
             .padding(16.dp)
     ) {
-        if (streak.current > 0) {
-            Text(
-                "🔥 ${streak.current} " +
-                    if (streak.current == 1) "día de racha" else "días de racha",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (streak.record > streak.current) {
-                Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedFlame(
+                    state = flameState,
+                    animate = visible,
+                    modifier = Modifier.size(42.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    OdometerNumber(
+                        value = streak.current,
+                        visible = visible,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = primary
+                    )
+                    Text(
+                        " " + if (streak.current == 1) {
+                            "día de racha"
+                        } else {
+                            "días de racha"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 Text(
-                    "Tu récord: ${streak.record}",
+                    text = when {
+                        streak.current == 0 ->
+                            "Escucha una canción y arranca tu racha"
+                        streak.listenedToday -> "Hoy ya cuenta ✓"
+                        else -> "Escucha hoy para mantenerla"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        } else {
-            Text(
-                "Escucha una canción y arranca tu racha 🔥",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+            if (streak.record > 0) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        "Récord ${streak.record}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        // Últimos 7 días: marcado el día escuchado, hoy con anillo.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val letters = remember { last7DayLetters() }
+            streak.last7Days.forEachIndexed { index, heard ->
+                val isToday = index == streak.last7Days.lastIndex
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(
+                                if (heard) {
+                                    primary
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .surfaceVariant
+                                }
+                            )
+                            .border(
+                                width = if (isToday) 2.dp else 0.dp,
+                                color = if (isToday) {
+                                    primary
+                                } else {
+                                    androidx.compose.ui.graphics.Color
+                                        .Transparent
+                                },
+                                shape = androidx.compose.foundation.shape
+                                    .CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (heard) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        letters.getOrElse(index) { "" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isToday) {
+                            primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (isToday) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Normal
+                        }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        // Barra hacia la próxima meta.
+        val milestones = listOf(3, 7, 14, 30, 60, 100, 200, 365)
+        val nextGoal = milestones.firstOrNull { it > streak.current }
+            ?: (streak.current + 100)
+        val progress = (streak.current.toFloat() / nextGoal)
+            .coerceIn(0f, 1f)
+        val animatedProgress by androidx.compose.animation.core
+            .animateFloatAsState(
+                targetValue = if (visible) progress else 0f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 900,
+                    easing = androidx.compose.animation.core
+                        .FastOutSlowInEasing
+                ),
+                label = "streak_goal"
             )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(animatedProgress)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(primary)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Te faltan ${nextGoal - streak.current} para $nextGoal días",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!streak.listenedToday) {
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.material3.Button(
+                onClick = onListenNow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Escuchar ahora")
+            }
+        }
+    }
+}
+
+private fun last7DayLetters(): List<String> {
+    val cal = java.util.Calendar.getInstance()
+    cal.add(java.util.Calendar.DAY_OF_YEAR, -6)
+    return (0 until 7).map {
+        val letter = when (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
+            java.util.Calendar.MONDAY -> "L"
+            java.util.Calendar.TUESDAY -> "M"
+            java.util.Calendar.WEDNESDAY -> "X"
+            java.util.Calendar.THURSDAY -> "J"
+            java.util.Calendar.FRIDAY -> "V"
+            java.util.Calendar.SATURDAY -> "S"
+            else -> "D"
+        }
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        letter
+    }
+}
+
+private enum class FlameState { ALIVE, AT_RISK, EMBER }
+
+/**
+ * Llama dibujada con curvas en Canvas: tres capas que se
+ * mueven con ondas distintas y chispas que suben. Sin
+ * imágenes ni librerías; solo anima con la tarjeta visible.
+ */
+@Composable
+private fun AnimatedFlame(
+    state: FlameState,
+    animate: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = androidx.compose.animation.core
+        .rememberInfiniteTransition(label = "flame")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core
+            .infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 1800,
+                    easing = androidx.compose.animation.core
+                        .LinearEasing
+                ),
+                repeatMode = androidx.compose.animation.core
+                    .RepeatMode.Restart
+            ),
+        label = "flame_phase"
+    )
+    val t = if (animate) phase else 0.25f
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val bottom = h * 0.96f
+        val twoPi = (2.0 * Math.PI).toFloat()
+        val intensity = when (state) {
+            FlameState.ALIVE -> 1f
+            FlameState.AT_RISK -> 0.75f
+            FlameState.EMBER -> 0.5f
+        }
+        // Brillo detrás de la llama.
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush
+                .radialGradient(
+                    colors = listOf(
+                        androidx.compose.ui.graphics.Color(0xFFFF8A00)
+                            .copy(alpha = 0.35f * intensity),
+                        androidx.compose.ui.graphics.Color.Transparent
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(
+                        cx, h * 0.62f
+                    ),
+                    radius = w * 0.62f
+                ),
+            radius = w * 0.62f,
+            center = androidx.compose.ui.geometry.Offset(cx, h * 0.62f)
+        )
+        fun flamePath(
+            scale: Float,
+            sway: Float,
+            tipLift: Float
+        ): androidx.compose.ui.graphics.Path {
+            val fw = w * 0.62f * scale
+            val fh = h * 0.88f * scale * intensity
+            val tipX = cx + sway
+            val tipY = bottom - fh + tipLift
+            return androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx - fw / 2f, bottom)
+                cubicTo(
+                    cx - fw * 0.55f, bottom - fh * 0.35f,
+                    tipX - fw * 0.18f, bottom - fh * 0.72f,
+                    tipX, tipY
+                )
+                cubicTo(
+                    tipX + fw * 0.22f, bottom - fh * 0.68f,
+                    cx + fw * 0.55f, bottom - fh * 0.32f,
+                    cx + fw / 2f, bottom
+                )
+                quadraticBezierTo(
+                    cx, bottom - fh * 0.16f,
+                    cx - fw / 2f, bottom
+                )
+                close()
+            }
+        }
+        val swayOuter = kotlin.math.sin(t * twoPi) * w * 0.07f
+        val swayMid = kotlin.math.sin(t * twoPi * 1.7f + 1.3f) *
+            w * 0.05f
+        val swayCore = kotlin.math.sin(t * twoPi * 2.3f + 2.6f) *
+            w * 0.03f
+        val lift = kotlin.math.sin(t * twoPi * 2f) * h * 0.03f
+        val outerColor = when (state) {
+            FlameState.EMBER ->
+                androidx.compose.ui.graphics.Color(0xFF8D6E63)
+            else -> androidx.compose.ui.graphics.Color(0xFFFF6D00)
+        }
+        val midColor = when (state) {
+            FlameState.EMBER ->
+                androidx.compose.ui.graphics.Color(0xFFA1887F)
+            else -> androidx.compose.ui.graphics.Color(0xFFFFB300)
+        }
+        val coreColor = when (state) {
+            FlameState.EMBER ->
+                androidx.compose.ui.graphics.Color(0xFFBCAAA4)
+            else -> androidx.compose.ui.graphics.Color(0xFFFFECB3)
+        }
+        drawPath(
+            flamePath(1f, swayOuter, lift),
+            brush = androidx.compose.ui.graphics.Brush
+                .verticalGradient(
+                    colors = listOf(
+                        outerColor.copy(alpha = 0.95f),
+                        outerColor.copy(alpha = 0.75f)
+                    )
+                )
+        )
+        drawPath(
+            flamePath(0.7f, swayMid, lift * 0.7f),
+            color = midColor.copy(alpha = 0.95f)
+        )
+        drawPath(
+            flamePath(0.42f, swayCore, lift * 0.4f),
+            color = coreColor
+        )
+        // Chispas que suben y se apagan.
+        if (state == FlameState.ALIVE) {
+            for (i in 0 until 5) {
+                val p = (t + i * 0.21f) % 1f
+                val ex = cx + kotlin.math.sin(i * 2.3f) * w * 0.22f +
+                    kotlin.math.sin(p * 6f + i) * w * 0.03f
+                val ey = bottom - p * h * 0.92f
+                drawCircle(
+                    color = androidx.compose.ui.graphics.Color(0xFFFFB300)
+                        .copy(alpha = (1f - p) * 0.85f),
+                    radius = (2.6f - p * 1.4f).coerceAtLeast(0.8f),
+                    center = androidx.compose.ui.geometry.Offset(ex, ey)
+                )
+            }
         }
     }
 }

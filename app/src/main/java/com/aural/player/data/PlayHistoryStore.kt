@@ -65,7 +65,9 @@ data class StreakInfo(
     val listenedToday: Boolean = false,
     val daysSinceLastListen: Int = -1,
     val todayKey: String = "",
-    val yesterdayKey: String = ""
+    val yesterdayKey: String = "",
+    /** Últimos 7 días (del más viejo a hoy): ¿escuchó ese día? */
+    val last7Days: List<Boolean> = emptyList()
 )
 
 class PlayHistoryStore(private val context: Context) {
@@ -243,12 +245,20 @@ class PlayHistoryStore(private val context: Context) {
                                 86_400_000L).toInt()
                         }
                     }
+                    val weekCursor = Calendar.getInstance()
+                    weekCursor.add(Calendar.DAY_OF_YEAR, -6)
+                    val last7 = (0 until 7).map {
+                        val heard = fmt.format(weekCursor.time) in listened
+                        weekCursor.add(Calendar.DAY_OF_YEAR, 1)
+                        heard
+                    }
                     StreakInfo(
                         currentStreak = streak,
                         listenedToday = listenedToday,
                         daysSinceLastListen = daysSince,
                         todayKey = todayKey,
-                        yesterdayKey = yesterdayKey
+                        yesterdayKey = yesterdayKey,
+                        last7Days = last7
                     )
                 }
             } catch (e: Exception) {

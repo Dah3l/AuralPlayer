@@ -2814,7 +2814,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     data class StreakUiState(
         val current: Int = 0,
         val record: Int = 0,
-        val listenedToday: Boolean = false
+        val listenedToday: Boolean = false,
+        val last7Days: List<Boolean> = emptyList()
     )
 
     private val _streak = MutableStateFlow(StreakUiState())
@@ -2857,7 +2858,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _streak.value = StreakUiState(
                 current = current,
                 record = record,
-                listenedToday = info.listenedToday
+                listenedToday = info.listenedToday,
+                last7Days = info.last7Days
             )
         }
     }
