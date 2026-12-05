@@ -3225,7 +3225,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
             val results = try {
-                youTubeManager.searchSongs(query)
+                com.aural.player.youtube.InnerTubeSearch.searchSongs(query)
             } catch (e: Exception) {
                 emptyList()
             }
