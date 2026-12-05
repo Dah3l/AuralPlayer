@@ -1015,6 +1015,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 com.aural.player.data.DataSaverGate.enabled = it
             }
         }
+        // La racha se refresca al empezar a sonar: el día
+        // cuenta en el acto y la tarjeta de Inicio lo refleja
+        // sin cambiar de pestaña (el odómetro anima el salto).
+        viewModelScope.launch {
+            var wasPlaying = false
+            playerState.collect { state ->
+                if (state.isPlaying && !wasPlaying) refreshStreak()
+                wasPlaying = state.isPlaying
+            }
+        }
         // Progreso de podcast: se guarda al pausar y cada 5 s
         // de avance mientras el episodio suena.
         viewModelScope.launch {

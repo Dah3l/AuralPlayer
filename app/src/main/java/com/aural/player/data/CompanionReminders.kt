@@ -1,6 +1,8 @@
 // Recordatorios con personalidad: racha, cumpleaños,
-// desaparecido y resumen del domingo. Todo local, máximo
-// una notificación al día entre 09:00 y 21:30.
+// desaparecido y resumen del domingo. Todo local, en
+// momentos estratégicos (09:00, dom. 18:00, 20:00), máximo
+// dos al día de casos distintos y sin silencio automático:
+// manda el interruptor de Ajustes.
 package com.aural.player.data
 
 import android.app.Notification
@@ -146,54 +148,62 @@ class ReminderWorker(
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayKey = fmt.format(now.time)
         val state = settings.reminderState()
-        if (state.lastReminderDate == todayKey) return
-        if (state.silenceUntil != null && todayKey <= state.silenceUntil) {
-            return
-        }
         val history = PlayHistoryStore(context)
-        // ¿Ignoró el último? Sin escucha ni apertura desde el
-        // aviso, cuenta como ignorado; 3 seguidos = 7 días callado.
-        if (state.lastReminderDate != null &&
-            state.lastReminderDate < todayKey
-        ) {
-            val responded = history.lastListenMs() >
-                state.lastReminderSentMs ||
-                state.lastAppOpenMs > state.lastReminderSentMs
-            val ignored = if (responded) 0 else state.ignoredReminders + 1
-            if (ignored >= 3) {
-                val until = Calendar.getInstance()
-                until.add(Calendar.DAY_OF_YEAR, 7)
-                settings.setReminderSilenceUntil(fmt.format(until.time))
-                settings.setIgnoredReminders(0)
-                return
-            }
-            settings.setIgnoredReminders(ignored)
-        }
         val info = history.getStreakInfo()
         val (current, _) = settings.updateStreakAnchor(info)
         val name = settings.userName.first()?.trim().orEmpty()
         val birthday = settings.birthday.first()
         val hour = now.get(Calendar.HOUR_OF_DAY)
-        val caseKey = when {
-            !birthday.isNullOrBlank() && name.isNotBlank() &&
-                isBirthdayToday(birthday) -> "birthday"
-            current >= 2 && !info.listenedToday && hour >= 20 -> "streak"
-            info.daysSinceLastListen >= 3 -> "gone"
-            now.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY &&
-                hour >= 18 -> "sunday"
-            else -> null
-        } ?: return
-        if (!CompanionReminders.hasPermission(context)) return
-        val week = if (caseKey == "sunday") {
+        val isSunday = now.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+        val week = if (isSunday && hour >= 18) {
             history.getWeekStats()
         } else {
             null
         }
-        if (caseKey == "sunday" &&
-            (week == null || week.distinctSongs == 0)
-        ) {
-            return
+        // Desaparecido: día 3, día 5 y luego semanal. Insistente
+        // sin ser pesado, y sin silencio automático.
+        val goneDays = info.daysSinceLastListen
+        val goneDue = goneDays == 3 || goneDays == 5 ||
+            (goneDays > 5 && (goneDays - 5) % 7 == 0)
+        // Momentos estratégicos: cada caso en su hora. Máximo
+        // dos avisos al día, de casos distintos.
+        val candidates = listOfNotNull(
+            if (!birthday.isNullOrBlank() && name.isNotBlank() &&
+                isBirthdayToday(birthday)
+            ) {
+                "birthday"
+            } else {
+                null
+            },
+            if (current >= 2 && !info.listenedToday && hour >= 20) {
+                "streak"
+            } else {
+                null
+            },
+            if (isSunday && hour >= 18 &&
+                week != null && week.distinctSongs > 0
+            ) {
+                "sunday"
+            } else {
+                null
+            },
+            if (goneDue) "gone" else null
+        )
+        val caseDates = try {
+            JSONObject(state.caseDatesJson ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
         }
+        val sentToday = candidates.filter {
+            caseDates.optString(it) == todayKey
+        }.toSet()
+        val sentTodayCount = caseDates.keys().asSequence().count {
+            caseDates.optString(it) == todayKey
+        }
+        if (sentTodayCount >= 2) return
+        val caseKey = candidates.firstOrNull { it !in sentToday }
+            ?: return
+        if (!CompanionReminders.hasPermission(context)) return
         val variants = variantsFor(caseKey)
         val lastIndex = try {
             JSONObject(state.variantsJson ?: "{}")
@@ -211,6 +221,7 @@ class ReminderWorker(
         )
         CompanionReminders.send(context, text)
         settings.setLastReminder(todayKey, System.currentTimeMillis())
+        settings.setReminderCaseDate(caseKey, todayKey)
         settings.setReminderVariant(caseKey, index)
     }
 

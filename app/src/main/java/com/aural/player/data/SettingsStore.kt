@@ -136,6 +136,8 @@ class SettingsStore(private val context: Context) {
             longPreferencesKey("last_app_open_ms")
         val KEY_REMINDER_VARIANTS =
             stringPreferencesKey("reminder_variants_json")
+        val KEY_REMINDER_CASE_DATES =
+            stringPreferencesKey("reminder_case_dates_json")
 
         // Novedades: funciones vistas y última versión anunciada.
         // La clave lleva v2 porque la primera versión de esta función
@@ -1947,7 +1949,8 @@ class SettingsStore(private val context: Context) {
         val ignoredReminders: Int = 0,
         val silenceUntil: String? = null,
         val lastAppOpenMs: Long = 0L,
-        val variantsJson: String? = null
+        val variantsJson: String? = null,
+        val caseDatesJson: String? = null
     )
 
     suspend fun reminderState(): ReminderState {
@@ -1958,7 +1961,8 @@ class SettingsStore(private val context: Context) {
             ignoredReminders = prefs[KEY_IGNORED_REMINDERS] ?: 0,
             silenceUntil = prefs[KEY_REMINDER_SILENCE_UNTIL],
             lastAppOpenMs = prefs[KEY_LAST_APP_OPEN_MS] ?: 0L,
-            variantsJson = prefs[KEY_REMINDER_VARIANTS]
+            variantsJson = prefs[KEY_REMINDER_VARIANTS],
+            caseDatesJson = prefs[KEY_REMINDER_CASE_DATES]
         )
     }
 
@@ -1983,6 +1987,19 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit {
             if (dateKey == null) it.remove(KEY_REMINDER_SILENCE_UNTIL)
             else it[KEY_REMINDER_SILENCE_UNTIL] = dateKey
+        }
+    }
+
+    /** Marca un caso como avisado hoy (tope por caso y día). */
+    suspend fun setReminderCaseDate(caseKey: String, dateKey: String) {
+        context.dataStore.edit { prefs ->
+            val json = try {
+                JSONObject(prefs[KEY_REMINDER_CASE_DATES] ?: "{}")
+            } catch (e: Exception) {
+                JSONObject()
+            }
+            json.put(caseKey, dateKey)
+            prefs[KEY_REMINDER_CASE_DATES] = json.toString()
         }
     }
 

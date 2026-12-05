@@ -149,6 +149,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -2651,9 +2653,19 @@ private fun StreakSection(
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Al contar el día, la llama da un pequeño salto.
+            val flameScale by animateFloatAsState(
+                targetValue = if (streak.listenedToday) 1.08f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow
+                ),
+                label = "streak_flame_pulse"
+            )
             Box(
                 Modifier
                     .size(56.dp)
+                    .scale(flameScale)
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
