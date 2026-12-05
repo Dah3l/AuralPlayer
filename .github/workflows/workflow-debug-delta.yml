@@ -73,50 +73,64 @@ jobs:
 
       - name: Generar parche delta y manifiesto de prueba
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.DEBUG_REPO_TOKEN }}
         run: |
           mkdir -p delta_out prev
           cp app/build/outputs/apk/debug/app-debug.apk "delta_out/auralplayer.${TAG}.apk"
           # La debug publicada anterior (si existe) es el origen del parche.
-          prev_tag=$(gh release list --limit 30 --json tagName -q '.[].tagName' \
+          prev_tag=$(gh release list --repo Dah3l/AuralPlayer-debug --limit 30 --json tagName -q '.[].tagName' \
             | grep "^v${BASE_VERSION}-debug\." | head -n 1 || true)
           if [ -n "$prev_tag" ]; then
-            gh release download "$prev_tag" --pattern '*.apk' --dir "prev/$prev_tag" || true
+            gh release download "$prev_tag" --repo Dah3l/AuralPlayer-debug --pattern '*.apk' --dir "prev/$prev_tag" || true
           fi
           python3 tools/make_delta.py --new "delta_out/auralplayer.${TAG}.apk" \
-            --version "$TAG" --prev-dir prev --out delta_out
+            --version "$TAG" --prev-dir prev --out delta_out \
+            --repo Dah3l/AuralPlayer-debug
 
       - name: Crear prerelease con la APK y el parche
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.TAG }}
-          name: Debug ${{ env.VERSION_NAME }}
-          prerelease: true
-          files: |
-            delta_out/auralplayer.${{ env.TAG }}.apk
-            delta_out/*.delta
+        env:
+          GH_TOKEN: ${{ secrets.DEBUG_REPO_TOKEN }}
+        run: |
+          assets=("delta_out/auralplayer.${TAG}.apk")
+          for f in delta_out/*.delta; do
+            [ -e "$f" ] && assets+=("$f")
+          done
+          gh release create "$TAG" "${assets[@]}" \
+            --repo Dah3l/AuralPlayer-debug \
+            --prerelease \
+            --title "Debug ${VERSION_NAME}" \
+            --notes "Build de prueba ${VERSION_NAME}"
+
+      - name: Limpiar prereleases debug viejas (quedan 3)
+        env:
+          GH_TOKEN: ${{ secrets.DEBUG_REPO_TOKEN }}
+        run: |
+          old_tags=$(gh release list --repo Dah3l/AuralPlayer-debug --limit 50 \
+            --json tagName,createdAt,isPrerelease \
+            -q '[.[] | select(.isPrerelease and (.tagName | test("^v.*-debug\\.")))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName')
+          for t in $old_tags; do
+            gh release delete "$t" --repo Dah3l/AuralPlayer-debug --yes --cleanup-tag || true
+          done
 
       - name: Publicar manifiesto de prueba en Pages (de último)
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.DEBUG_REPO_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if git fetch origin pages; then
-            git worktree add ../pages origin/pages
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/Dah3l/AuralPlayer-debug.git" ../warehouse
+          cd ../warehouse
+          if git ls-remote --exit-code --heads origin pages >/dev/null 2>&1; then
+            git checkout pages
           else
-            git worktree add --detach ../pages
-            cd ../pages
             git checkout --orphan pages
             git rm -rf . >/dev/null 2>&1 || true
-            cd -
           fi
-          cp delta_out/manifest.json ../pages/manifest-debug.json
-          cd ../pages
+          cp ../delta_out/manifest.json manifest-debug.json
           git add manifest-debug.json
           git commit -m "Manifiesto debug ${{ env.VERSION_NAME }}" || echo "sin cambios"
           git push origin HEAD:pages
-          gh api -X POST "repos/${{ github.repository }}/pages" -f 'source[branch]=pages' -f 'source[path]=/' || true
+          gh api -X POST "repos/Dah3l/AuralPlayer-debug/pages" -f 'source[branch]=pages' -f 'source[path]=/' || true
 
 # ============================================================
 #  NOTA — el gancho en app/build.gradle.kts (lo pone Codi):
