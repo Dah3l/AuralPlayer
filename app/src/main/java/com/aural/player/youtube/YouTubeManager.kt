@@ -512,7 +512,7 @@ class YouTubeManager(private val context: Context) {
     // --- Caché en disco de búsquedas con texto (24 h) ---
 
     private fun searchCacheFile(): File =
-        File(context.filesDir, "online_search_cache.json")
+        File(context.filesDir, "online_search_cache_v2.json")
 
     private fun loadSearchCacheEntry(cacheKey: String): SearchCacheEntry? {
         synchronized(onlineSearchCache) {
@@ -628,6 +628,7 @@ class YouTubeManager(private val context: Context) {
                     put("title", song.title)
                     put("artist", song.artist)
                     put("durationSec", song.durationSec)
+                    song.album?.let { put("album", it) }
                     song.thumbnailUrl?.let { put("thumbnailUrl", it) }
                     song.thumbnailLargeUrl?.let {
                         put("thumbnailLargeUrl", it)
@@ -752,7 +753,7 @@ class YouTubeManager(private val context: Context) {
         cleanSeeds.map { it.lowercase() }.sorted().joinToString("|")
 
     private fun suggestionsCacheFile(): File =
-        File(context.filesDir, "suggestions_cache.json")
+        File(context.filesDir, "suggestions_cache_v2.json")
 
     private fun loadSuggestionsCacheEntry(
         seedKey: String
@@ -838,6 +839,7 @@ class YouTubeManager(private val context: Context) {
                     put("title", song.title)
                     put("artist", song.artist)
                     put("durationSec", song.durationSec)
+                    song.album?.let { put("album", it) }
                     song.thumbnailUrl?.let { put("thumbnailUrl", it) }
                     song.thumbnailLargeUrl?.let {
                         put("thumbnailLargeUrl", it)
@@ -893,6 +895,8 @@ class YouTubeManager(private val context: Context) {
                         thumbnailUrl = obj.optString("thumbnailUrl")
                             .takeIf { it.isNotBlank() },
                         thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
+                            .takeIf { it.isNotBlank() },
+                        album = obj.optString("album")
                             .takeIf { it.isNotBlank() }
                     )
                 )
@@ -2520,6 +2524,38 @@ object InnerTubeSearch {
         return 0L
     }
 
+    /** Texto del run que enlaza a un álbum (browseId MPREb),
+     *  esté en la columna que esté. */
+    private fun albumRunText(item: org.json.JSONObject): String? {
+        fun fromRuns(runs: org.json.JSONArray?): String? {
+            if (runs == null) return null
+            for (j in 0 until runs.length()) {
+                val run = runs.optJSONObject(j) ?: continue
+                val nav = run.optJSONObject("navigationEndpoint")
+                    ?: continue
+                val browseId = findString(nav, "browseId")
+                if (browseId?.startsWith("MPREb") == true) {
+                    return run.optString("text").trim()
+                        .takeIf { it.isNotBlank() }
+                }
+            }
+            return null
+        }
+        val columns = item.optJSONArray("flexColumns")
+        if (columns != null) {
+            for (i in 0 until columns.length()) {
+                val runs = columns.optJSONObject(i)
+                    ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                    ?.optJSONObject("text")
+                    ?.optJSONArray("runs")
+                fromRuns(runs)?.let { return it }
+            }
+        }
+        return fromRuns(
+            item.optJSONObject("subtitle")?.optJSONArray("runs")
+        )
+    }
+
     private fun parseSongs(root: org.json.JSONObject): List<YTResult> =
         renderers(root).mapNotNull { item ->
             val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")
@@ -2529,20 +2565,21 @@ object InnerTubeSearch {
             val columns = flexRuns(item)
             val title = columns.getOrNull(0)?.joinToString("")?.trim()
                 ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val second = columns.getOrNull(1) ?: emptyList()
-            val metaRuns = second.map { it.trim() }.filter {
+            val metaColumns = columns.drop(1).flatten()
+            val metaRuns = metaColumns.map { it.trim() }.filter {
                 it.isNotBlank() && it != "•" &&
                     it.lowercase() !in typeLabels &&
                     !Regex("^\\d+:\\d{2}(:\\d{2})?$").matches(it)
             }
             val artist = metaRuns.firstOrNull() ?: "Artista misterioso"
-            val album = metaRuns.getOrNull(1)?.takeIf { it.isNotBlank() }
+            val album = albumRunText(item)
+                ?: metaRuns.getOrNull(1)?.takeIf { it.isNotBlank() }
             val thumbs = thumbnailVariants(item)
             YTResult(
                 videoId = videoId,
                 title = title,
                 artist = artist,
-                durationSec = parseDurationSec(second),
+                durationSec = parseDurationSec(metaColumns),
                 thumbnailUrl = thumbs.small,
                 thumbnailLargeUrl = thumbs.large,
                 album = album

@@ -3,11 +3,14 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Logo de Aural: punto y tres barras. -->
+    <!-- Logo de Aural (punto y tres barras) recortado dentro
+         de un disco: se lee por la forma sobre cualquier fondo. -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M2,12a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0
-            M8,7h2.6v10H8z
-            M12.2,4.5h2.6v15h-2.6z
-            M16.4,7.5h2.6v9h-2.6z"/>
+        android:fillType="evenOdd"
+        android:pathData="M12,2a10,10 0,1 0,0.001 0z
+            M4.7,12a1.7,1.7 0,1 0,3.4 0a1.7,1.7 0,1 0,-3.4 0
+            M9.3,8.2h1.8v7.6H9.3z
+            M12.3,5.8h1.8v12.4h-1.8z
+            M15.3,8.8h1.8v6.4h-1.8z"/>
 </vector>
