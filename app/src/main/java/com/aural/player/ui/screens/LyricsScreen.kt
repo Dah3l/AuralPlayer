@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -45,6 +46,8 @@ fun LyricsScreen(
     onBack: () -> Unit,
     showTranslateDot: Boolean = false,
     onTranslateInteracted: () -> Unit = {},
+    lyricOffsetMs: Int = 0,
+    onLyricOffsetChange: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -58,6 +61,7 @@ fun LyricsScreen(
         mutableStateOf(listState.firstVisibleItemIndex > 0)
     }
     var showCardSheet by remember { mutableStateOf(false) }
+    var showOffsetDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -197,7 +201,7 @@ fun LyricsScreen(
     // la línea activa cuando cambia de verdad. Con el ticker de 500 ms
     // la línea iba hasta medio segundo por detrás del audio.
     var activeIndex by remember { mutableStateOf(-1) }
-    LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs) { index ->
+    LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs, offsetMs = lyricOffsetMs) { index ->
         if (index != activeIndex) activeIndex = index
     }
     // Líneas que se muestran: traducidas si el usuario activó la traducción
@@ -290,6 +294,15 @@ fun LyricsScreen(
                                 .padding(top = 8.dp, end = 8.dp)
                         )
                     }
+                }
+            }
+            if (lines.isNotEmpty() && LrcParser.isSynced(lines)) {
+                IconButton(onClick = { showOffsetDialog = true }) {
+                    Icon(
+                        Icons.Filled.Tune,
+                        contentDescription = "Ajustar sincronía",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
             }
             if (lines.isNotEmpty()) {
@@ -500,6 +513,14 @@ fun LyricsScreen(
     }
 
     // Diálogo de confirmación antes de bajar los modelos de traducción
+    if (showOffsetDialog) {
+        LyricOffsetDialog(
+            offsetMs = lyricOffsetMs,
+            onOffsetChange = onLyricOffsetChange,
+            onDismiss = { showOffsetDialog = false }
+        )
+    }
+
     if (showDownloadDialog) {
         val langName = detectedLang?.let { LyricsTranslator.displayName(it) } ?: ""
         AlertDialog(
@@ -538,6 +559,7 @@ fun LyricsScreen(
 private fun LyricsActiveLineTracker(
     lines: List<LrcLine>,
     currentPositionMs: () -> Long,
+    offsetMs: Int = 0,
     onActiveIndex: (Int) -> Unit
 ) {
     var tick by remember { mutableStateOf(0L) }
@@ -548,8 +570,9 @@ private fun LyricsActiveLineTracker(
         }
     }
     val synced = remember(lines) { LrcParser.isSynced(lines) }
-    val index = remember(lines, tick) {
-        if (lines.isNotEmpty() && synced) LrcParser.currentIndex(lines, currentPositionMs())
+    val index = remember(lines, tick, offsetMs) {
+        if (lines.isNotEmpty() && synced)
+            LrcParser.currentIndexWithOffset(lines, currentPositionMs(), offsetMs)
         else -1
     }
     LaunchedEffect(index) { onActiveIndex(index) }

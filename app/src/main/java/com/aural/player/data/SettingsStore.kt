@@ -106,6 +106,7 @@ class SettingsStore(private val context: Context) {
         val KEY_PLAYLIST_DOWNLOADS = stringPreferencesKey("playlist_downloads_json")
         // BPM por canción (songId -> BPM real): análisis en segundo plano.
         val KEY_BPM_MAP = stringPreferencesKey("bpm_map_json")
+        val KEY_LYRIC_OFFSET_MAP = stringPreferencesKey("lyric_offset_map_json")
         // v1.0.8: orden de pestañas de la biblioteca + aura de la isla.
         val KEY_TAB_ORDER = stringPreferencesKey("library_tab_order")
         // v1.1.0: despertador (JSON de AlarmConfig).
@@ -1690,6 +1691,40 @@ class SettingsStore(private val context: Context) {
         return obj.toString()
     }
 
+    /** Ajuste de sincronía de la letra por canción (songId -> ms,
+     *  −5000..+5000; + adelanta la letra). Solo entran las ajustadas;
+     *  0 = sin ajuste y no se guarda entrada. */
+    val lyricOffsetMap: Flow<Map<Long, Int>> = context.dataStore.data.map { prefs ->
+        decodeLyricOffsetMap(prefs[KEY_LYRIC_OFFSET_MAP])
+    }
+
+    suspend fun setLyricOffset(songId: Long, offsetMs: Int) {
+        val clamped = offsetMs.coerceIn(-5000, 5000)
+        context.dataStore.edit { prefs ->
+            val current = decodeLyricOffsetMap(prefs[KEY_LYRIC_OFFSET_MAP]).toMutableMap()
+            if (clamped == 0) current.remove(songId) else current[songId] = clamped
+            prefs[KEY_LYRIC_OFFSET_MAP] = encodeLyricOffsetMap(current)
+        }
+    }
+
+    private fun decodeLyricOffsetMap(json: String?): Map<Long, Int> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            buildMap {
+                obj.keys().forEach { k ->
+                    k.toLongOrNull()?.let { put(it, obj.optInt(k).coerceIn(-5000, 5000)) }
+                }
+            }
+        } catch (e: Exception) { emptyMap() }
+    }
+
+    private fun encodeLyricOffsetMap(map: Map<Long, Int>): String {
+        val obj = JSONObject()
+        for ((k, v) in map) obj.put(k.toString(), v)
+        return obj.toString()
+    }
+
     /** Duración del fundido en segundos (1..12, 5 por defecto). */
     val crossfadeSeconds: Flow<Int> = context.dataStore.data.map { prefs ->
         (prefs[KEY_CROSSFADE_SECONDS] ?: 5).coerceIn(1, 12)
@@ -2040,6 +2075,7 @@ class SettingsStore(private val context: Context) {
         "playlist_play_counts_json" to KEY_PLAYLIST_PLAY_COUNTS,
         "custom_metadata_json" to KEY_CUSTOM_METADATA,
         "bpm_map_json" to KEY_BPM_MAP,
+        "lyric_offset_map_json" to KEY_LYRIC_OFFSET_MAP,
         "download_quality" to KEY_DOWNLOAD_QUALITY,
         "hidden_folders_json" to KEY_HIDDEN_FOLDERS,
         "included_folders_json" to KEY_INCLUDED_FOLDERS,
@@ -2208,6 +2244,8 @@ class SettingsStore(private val context: Context) {
                                     encodeMetadata(remapKeyedMap(decodeMetadata(raw), remap))
                                 "bpm_map_json" ->
                                     encodeBpmMap(remapKeyedMap(decodeBpmMap(raw), remap))
+                                "lyric_offset_map_json" ->
+                                    encodeLyricOffsetMap(remapKeyedMap(decodeLyricOffsetMap(raw), remap))
                                 // El mapa de letras se reescribe abajo con rutas nuevas.
                                 "lrc_map_json" -> raw
                                 "alarm_json" -> remapAlarm(raw, remap)

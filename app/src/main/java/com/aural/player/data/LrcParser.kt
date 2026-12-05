@@ -67,6 +67,19 @@ object LrcParser {
     }
 
     /**
+     * Línea activa con el ajuste de sincronía del usuario aplicado.
+     * Signo: + adelanta la letra (si va atrasada), − la atrasa (si va
+     * adelantada). Es el único sitio donde se aplica el offset: Now
+     * Playing, la pantalla de Letras y Karaoke lo comparten para no
+     * desincronizarse entre sí. El audio nunca se toca.
+     */
+    fun currentIndexWithOffset(
+        lines: List<LrcLine>,
+        positionMs: Long,
+        userOffsetMs: Int
+    ): Int = currentIndex(lines, positionMs + userOffsetMs)
+
+    /**
      * ¿La letra está sincronizada de verdad? Una letra plana (respaldo
      * de lyrics.ovh) trae todas las líneas en [00:00.00]: sin tiempos
      * distintos no hay línea activa que seguir.

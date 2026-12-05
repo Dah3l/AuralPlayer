@@ -1900,6 +1900,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.Eagerly, emptyMap()
     )
 
+    /** Ajuste de sincronía de la letra por canción (songId -> ms). */
+    val lyricOffsetMap: StateFlow<Map<Long, Int>> = settings.lyricOffsetMap.stateIn(
+        viewModelScope, SharingStarted.Eagerly, emptyMap()
+    )
+
+    fun setLyricOffset(songId: Long, offsetMs: Int) {
+        viewModelScope.launch { settings.setLyricOffset(songId, offsetMs) }
+    }
+
     /** Aural Light de Dynamic Aural activado. */
     val cometEnabled: StateFlow<Boolean> = settings.cometEnabled.stateIn(
         viewModelScope, SharingStarted.Eagerly, true

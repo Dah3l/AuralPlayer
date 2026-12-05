@@ -198,7 +198,9 @@ fun NowPlayingScreen(
     var showMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showLyricOffset by remember { mutableStateOf(false) }
     val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
+    val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
@@ -594,9 +596,10 @@ fun NowPlayingScreen(
                     val synced = remember(lrcLines) {
                         com.aural.player.data.LrcParser.isSynced(lrcLines)
                     }
+                    val lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0
                     val currentLine = if (synced) {
-                        val currentIdx = com.aural.player.data.LrcParser.currentIndex(
-                            lrcLines, livePositionMs
+                        val currentIdx = com.aural.player.data.LrcParser.currentIndexWithOffset(
+                            lrcLines, livePositionMs, lyricOffsetMs
                         )
                         lrcLines.getOrNull(currentIdx)?.text ?: ""
                     } else {
@@ -604,18 +607,25 @@ fun NowPlayingScreen(
                         lrcLines.firstOrNull()?.text ?: ""
                     }
                     if (currentLine.isNotBlank()) {
-                        Text(
-                            currentLine,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 3,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp)
-                                .clickable { showLyrics = true }
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                currentLine,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 3,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp)
+                                    .clickable { showLyrics = true }
+                            )
+                            if (synced) {
+                                TextButton(onClick = { showLyricOffset = true }) {
+                                    Text("Ajustar sincronía")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1244,11 +1254,26 @@ fun NowPlayingScreen(
                     currentPositionMs = { viewModel.currentPositionMs() },
                     onBack = { showLyrics = false },
                     showTranslateDot = FeatureKeys.TRANSLATE !in seenFeatures,
-                    onTranslateInteracted = { viewModel.markFeatureSeen(FeatureKeys.TRANSLATE) }
+                    onTranslateInteracted = { viewModel.markFeatureSeen(FeatureKeys.TRANSLATE) },
+                    lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0,
+                    onLyricOffsetChange = { ms ->
+                        song?.let { viewModel.setLyricOffset(it.id, ms) }
+                    }
                 )
             }
         } else {
             showLyrics = false
+        }
+    }
+
+    // Diálogo de ajuste de sincronía de la letra (por canción).
+    if (showLyricOffset) {
+        song?.let { s ->
+            LyricOffsetDialog(
+                offsetMs = lyricOffsetMapState[s.id] ?: 0,
+                onOffsetChange = { ms -> viewModel.setLyricOffset(s.id, ms) },
+                onDismiss = { showLyricOffset = false }
+            )
         }
     }
 }
