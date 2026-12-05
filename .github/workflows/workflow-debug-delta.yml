@@ -105,13 +105,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.DEBUG_REPO_TOKEN }}
         run: |
-          old_tags=$(gh release list --repo Dah3l/AuralPlayer-debug --limit 50 \
-            --json tagName,createdAt,isPrerelease \
-            -q '[.[] | select(.isPrerelease and (.tagName | test("^v.*-debug\\.")))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName')
-          for t in $old_tags; do
-            gh release delete "$t" --repo Dah3l/AuralPlayer-debug --yes --cleanup-tag || true
-          done
-
+          gh release list --repo Dah3l/AuralPlayer-debug --limit 50 \
+            --json tagName,isPrerelease \
+            -q '.[] | select(.isPrerelease) | .tagName' \
+            | grep -E '^v.*-debug\.[0-9]+$' \
+            | sort -t. -k4 -n -r \
+            | tail -n +4 \
+            | while read -r t; do
+                [ "$t" = "$TAG" ] && continue
+                gh release delete "$t" --repo Dah3l/AuralPlayer-debug --yes --cleanup-tag || true
+              done
+              
       - name: Publicar manifiesto de prueba en Pages (de último)
         env:
           GH_TOKEN: ${{ secrets.DEBUG_REPO_TOKEN }}
