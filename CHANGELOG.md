@@ -5,6 +5,7 @@ Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
 ## v1.4.0 — 2026-12-04
+- **Menús y descargas con sentido** — en la vista online una playlist guardada ya no se quita desde ahí (quitarla vive en Playlists); el botón de descargar una playlist desaparece cuando ya está todo descargado y, si falta algo, baja solo lo que falta; en el Now Playing, «Eliminar canción» solo aparece si el archivo está en el teléfono y «Descargar» se va al terminar la descarga.
 - **Android 10: editar y borrar como debe ser** — en teléfonos con Android 10, editar los datos de una canción ya escribe de verdad en el archivo y borrar canciones funciona: cuando hace falta, Aural pide el permiso del sistema y reintenta al aceptarlo.
 - **Álbumes descargados en orden y sin duplicar** — un álbum descargado queda en el orden de sus canciones (no alfabético) y con su nombre al terminar la descarga; si ya lo tienes, Aural lo marca «Descargado» (o «Descarga parcial» y completa solo lo que falta) y avisa si ya existe un álbum con ese nombre en tu biblioteca. En Playlists, tus playlists locales tienen su propio encabezado y las guardadas de YouTube bajan su portada y miniaturas al guardarlas.
 - **Ajuste de sincronía de la letra** — si la letra va adelantada o atrasada respecto a la canción, «Ajustar sincronía» la mueve hasta 5 segundos en cualquier sentido, con vista previa mientras suena. El ajuste se guarda por canción; el audio no se toca.

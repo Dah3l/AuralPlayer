@@ -1219,7 +1219,15 @@ internal fun OnlinePlaylistsTab(
                 collection = playlist,
                 onOpen = onOpen,
                 trailing = {
-                    IconButton(onClick = { onToggleSaved(playlist) }) {
+                    // En la vista online solo se guarda: quitarla de
+                    // guardadas vive en Playlists, no aquí.
+                    IconButton(
+                        onClick = {
+                            if (playlist.url !in savedUrls) {
+                                onToggleSaved(playlist)
+                            }
+                        }
+                    ) {
                         Icon(
                             if (playlist.url in savedUrls) {
                                 Icons.Rounded.Bookmark
@@ -1227,7 +1235,7 @@ internal fun OnlinePlaylistsTab(
                                 Icons.Rounded.BookmarkBorder
                             },
                             if (playlist.url in savedUrls) {
-                                "Quitar de guardadas"
+                                "Guardada"
                             } else {
                                 "Guardar playlist"
                             },

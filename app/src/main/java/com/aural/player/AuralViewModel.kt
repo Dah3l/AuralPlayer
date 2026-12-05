@@ -273,6 +273,20 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope, SharingStarted.Eagerly, emptyMap()
         )
 
+    /**
+     * Canciones online ya descargadas (videoId -> mediaId local), solo
+     * las cuyo archivo sigue en la biblioteca. Sirve para no ofrecer
+     * «Descargar» otra vez y para borrar el archivo correcto.
+     */
+    val downloadedOnlineMedia: StateFlow<Map<String, Long>> =
+        combine(playlistDownloads, _library) { registries, lib ->
+            val localIds = lib.songs.map { it.id }.toSet()
+            registries.values
+                .flatMap { it.entries }
+                .filter { it.value in localIds }
+                .associate { it.key to it.value }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     fun recordPlaylistDownload(playlistUrl: String, videoId: String, mediaId: Long) {
         if (mediaId <= 0L) return
         viewModelScope.launch {
@@ -2481,6 +2495,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // La canción entra en la biblioteca AL INSTANTE (ver
             // insertDownloadedSong): no se espera al escaneo.
             insertDownloadedSong(mediaId, result, tagsEmbedded, albumName, trackNumber)
+            // Registro general: la canción online ya está en el
+            // dispositivo (el menú no debe ofrecer descargarla otra vez).
+            settings.recordPlaylistDownload(
+                "aural:descargas", result.videoId, mediaId
+            )
             addToPlaylist(destino, mediaId)
         }
     }

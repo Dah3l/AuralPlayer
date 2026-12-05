@@ -1298,6 +1298,8 @@ private fun NowPlayingMenu(
             ?: kotlinx.coroutines.flow.MutableStateFlow(emptySet<String>())
     }
     val ytDownloading by ytDownloadingFlow.collectAsStateWithLifecycle()
+    val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
+        .collectAsStateWithLifecycle()
     val ytDetailsFlow = remember(youTubeManager) {
         youTubeManager?.details
             ?: kotlinx.coroutines.flow.MutableStateFlow(
@@ -1481,7 +1483,11 @@ private fun NowPlayingMenu(
             leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
             onClick = { onDismiss(); showPlaylists = true }
         )
-        if (song != null && song.isOnline && youTubeManager != null) {
+        // «Descargar» solo mientras la canción no esté en el
+        // dispositivo; al completarse la descarga, desaparece.
+        if (song != null && song.isOnline && youTubeManager != null &&
+            song.onlineVideoId?.let { it in downloadedOnlineMedia } != true
+        ) {
             val videoId = song.onlineVideoId
             val downloading = videoId != null && videoId in ytDownloading
             val progress = videoId?.let { ytDownloadProgress[it] }
@@ -1666,17 +1672,25 @@ private fun NowPlayingMenu(
                 }
             }
         )
-        DropdownMenuItem(
-            text = { Text("Eliminar canción", color = MaterialTheme.colorScheme.error) },
-            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-            onClick = {
-                onDismiss()
-                song?.let {
-                    pendingDeleteId = it.id
+        // «Eliminar canción» solo si el archivo está en el
+        // dispositivo: en streaming no hay nada que borrar.
+        val downloadedMediaId = song?.onlineVideoId?.let {
+            downloadedOnlineMedia[it]
+        }
+        if (song != null &&
+            ((!song.isOnlineStream && !song.isPodcastEpisode) ||
+                downloadedMediaId != null)
+        ) {
+            DropdownMenuItem(
+                text = { Text("Eliminar canción", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = {
+                    onDismiss()
+                    pendingDeleteId = downloadedMediaId ?: song.id
                     showDeleteConfirm = true
                 }
-            }
-        )
+            )
+        }
     }
 
     // v1.0.9: hoja única de compartir (archivo / Aural link / Aural Card).

@@ -919,6 +919,25 @@ private fun AuralApp(viewModel: AuralViewModel,
                     val albumNameClash = isAlbumCollection &&
                         !albumFullyDownloaded && !albumPartiallyDownloaded &&
                         localAlbumSongs.isNotEmpty()
+                    // Playlist: qué canciones ya están descargadas
+                    // (registro de la playlist + archivo presente).
+                    val isPlaylistCollection = s.collection.kind ==
+                        com.aural.player.youtube
+                            .OnlineCollectionKind.PLAYLIST
+                    val downloadedPlaylistIds = if (isPlaylistCollection) {
+                        val registry = playlistDownloads[s.collection.url]
+                            ?: emptyMap()
+                        val localIds = libraryState.songs
+                            .map { it.id }.toSet()
+                        results.filter { r ->
+                            registry[r.videoId]?.let { it in localIds } == true
+                        }.map { it.videoId }.toSet()
+                    } else emptySet()
+                    val playlistFullyDownloaded = isPlaylistCollection &&
+                        results.isNotEmpty() &&
+                        downloadedPlaylistIds.size >= results.size
+                    val playlistPartiallyDownloaded = isPlaylistCollection &&
+                        downloadedPlaylistIds.size in 1 until results.size
                     var showSavedRename by remember(s.collection.url) {
                         mutableStateOf(false)
                     }
@@ -952,7 +971,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(list, index, shuffle)
                         },
-                        onDownloadAll = if (results.isNotEmpty()) {
+                        onDownloadAll = if (
+                            results.isNotEmpty() && !playlistFullyDownloaded
+                        ) {
                             {
                                 when {
                                     albumFullyDownloaded ->
@@ -1172,16 +1193,26 @@ private fun AuralApp(viewModel: AuralViewModel,
                         val downloadQuality by viewModel.downloadQuality
                             .collectAsStateWithLifecycle()
                         val kbps = if (downloadQuality == "quality") 128 else 48
-                        val pendingResults = if (albumPartiallyDownloaded) {
-                            results.filter { it.videoId !in downloadedAlbumIds }
-                        } else results
+                        val pendingResults = when {
+                            albumPartiallyDownloaded ->
+                                results.filter {
+                                    it.videoId !in downloadedAlbumIds
+                                }
+                            playlistPartiallyDownloaded ->
+                                results.filter {
+                                    it.videoId !in downloadedPlaylistIds
+                                }
+                            else -> results
+                        }
                         val totalSec = pendingResults.sumOf { it.durationSec }
                         val estimatedMb = totalSec * kbps / 8.0 / 1024.0
                         AlertDialog(
                             onDismissRequest = { showDownloadAllConfirm = false },
                             title = {
                                 Text(
-                                    if (albumPartiallyDownloaded) "Completar descarga"
+                                    if (albumPartiallyDownloaded ||
+                                        playlistPartiallyDownloaded
+                                    ) "Completar descarga"
                                     else "Descargar todo"
                                 )
                             },
@@ -1207,7 +1238,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         kind = s.collection.kind,
                                         coverUrl = s.collection.thumbnailLargeUrl
                                             ?: s.collection.thumbnailUrl,
-                                        alreadyDownloaded = downloadedAlbumIds,
+                                        alreadyDownloaded = downloadedAlbumIds +
+                                            downloadedPlaylistIds,
                                         // Al terminar, la biblioteca se
                                         // actualiza: el álbum coge su
                                         // nombre sin esperar.
