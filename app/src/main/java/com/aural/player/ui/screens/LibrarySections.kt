@@ -1948,7 +1948,6 @@ internal fun SaveDailyPlaylistDialog(onDismiss: () -> Unit, onConfirm: (String) 
 
 // --------------------------- Pestaña: Playlists ---------------------------
 
-@Composable
 /**
  * Menú único de una playlist local: la tarjeta y el detalle usan
  * esta misma definición para que nunca diverjan.
@@ -2043,6 +2042,7 @@ internal fun SavedPlaylistMenuItems(
     }
 }
 
+@Composable
 internal fun PlaylistsTab(
     playlists: List<Playlist>,
     songCount: (Playlist) -> Int,
