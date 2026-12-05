@@ -1217,7 +1217,49 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     fun setPlaylistCover(playlistId: String, coverUri: String) {
-        viewModelScope.launch { settings.setPlaylistCover(playlistId, coverUri) }
+        viewModelScope.launch {
+            settings.setPlaylistCover(playlistId, coverUri)
+            if (
+                coverUri.startsWith("http://") ||
+                coverUri.startsWith("https://")
+            ) {
+                settings.setPlaylistCoverUrl(playlistId, coverUri)
+            }
+        }
+    }
+
+    /** Dirección original de la foto de cada playlist. */
+    val playlistCoverUrls: StateFlow<Map<String, String>> =
+        settings.playlistCoverUrls.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptyMap()
+        )
+
+    /** Aviso de datos incompletos al compartir: una sola vez. */
+    val shareWarningSeen: StateFlow<Boolean> =
+        settings.shareWarningSeen.stateIn(
+            viewModelScope, SharingStarted.Eagerly, false
+        )
+
+    sealed interface PendingShare {
+        data class Local(val playlistId: String) : PendingShare
+        data class Saved(val url: String) : PendingShare
+    }
+
+    private val _pendingShare = MutableStateFlow<PendingShare?>(null)
+    val pendingShare: StateFlow<PendingShare?> = _pendingShare.asStateFlow()
+
+    fun confirmShareWarning(context: android.content.Context) {
+        val pending = _pendingShare.value ?: return
+        _pendingShare.value = null
+        viewModelScope.launch { settings.setShareWarningSeen() }
+        when (pending) {
+            is PendingShare.Local -> doSharePlaylist(context, pending.playlistId)
+            is PendingShare.Saved -> doShareSavedOnlinePlaylist(context, pending.url)
+        }
+    }
+
+    fun cancelShareWarning() {
+        _pendingShare.value = null
     }
 
     /** Reproducciones por playlist: playlistId -> veces que se puso a sonar. */
@@ -2683,8 +2725,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         playlist.name,
                         playlist.unavailable,
                         sourceBySongId(),
-                        coverUrl = remotePlaylistCover(playlistId),
-                        coverLargeUrl = remotePlaylistCover(playlistId)
+                        coverUrl = shareCoverUrl(playlistId, songs),
+                        coverLargeUrl = shareCoverUrl(playlistId, songs)
                             ?.let { com.aural.player.data.upscaleCoverUrl(it) }
                     )
                 )
@@ -3147,6 +3189,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val newId = settings.createPlaylist(playlistName)
                 settings.setPlaylistEntries(newId, songIds, unavailable)
+                // La dirección original de la foto queda guardada
+                // para que la playlist la lleve al compartirla.
+                preview.coverUrl?.takeIf { it.isNotBlank() }?.let {
+                    settings.setPlaylistCoverUrl(newId, it)
+                }
                 // La foto de la playlist, si el archivo la trae, se
                 // guarda como foto de la playlist local.
                 val coverUrl = preview.coverUrl
@@ -3364,8 +3411,28 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Descarga todo lo que falta en una playlist local. */
-    fun downloadMissingInPlaylist(
+    /** Descarga de lo que falta, esperando confirmación con tamaño. */
+    data class MissingDownloadConfirm(
+        val playlistId: String,
+        val title: String,
+        val results: List<com.aural.player.youtube.YTResult>
+    )
+
+    private val _missingDownloadConfirm =
+        MutableStateFlow<MissingDownloadConfirm?>(null)
+    val missingDownloadConfirm: StateFlow<MissingDownloadConfirm?> =
+        _missingDownloadConfirm.asStateFlow()
+
+    fun cancelMissingDownload() {
+        _missingDownloadConfirm.value = null
+    }
+
+    /**
+     * Prepara la descarga de lo que falta: resuelve enlaces y
+     * pide confirmación con la cantidad y el tamaño estimado,
+     * igual que en álbumes y playlists online.
+     */
+    fun requestMissingDownload(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
         playlistId: String
     ) {
@@ -3375,25 +3442,63 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val playlist = playlists.value.firstOrNull { it.id == playlistId }
                 ?: return@launch
             val downloaded = downloadedOnlineMedia.value
-            songsOfPlaylist(playlist)
+            val results = songsOfPlaylist(playlist)
                 .filter { song ->
                     song.isOnline &&
                         downloaded[song.onlineVideoId] == null
                 }
-                .forEach { song ->
-                    val videoId = song.onlineVideoId ?: return@forEach
-                    downloadMissingOnlineSong(
-                        youTubeManager,
-                        com.aural.player.youtube.YTResult(
-                            videoId = videoId,
-                            title = song.title,
-                            artist = song.artist,
-                            durationSec = song.durationMs / 1000L,
-                            thumbnailUrl = song.albumArtUri,
-                            thumbnailLargeUrl = song.albumArtLargeUri
-                        )
+                .mapNotNull { song ->
+                    val videoId = song.onlineVideoId ?: return@mapNotNull null
+                    com.aural.player.youtube.YTResult(
+                        videoId = videoId,
+                        title = song.title,
+                        artist = song.artist,
+                        durationSec = song.durationMs / 1000L,
+                        thumbnailUrl = song.albumArtUri,
+                        thumbnailLargeUrl = song.albumArtLargeUri
                     )
                 }
+            if (results.isEmpty()) {
+                toastOnMain(
+                    getApplication<Application>(),
+                    "No hay canciones por descargar"
+                )
+                return@launch
+            }
+            _missingDownloadConfirm.value = MissingDownloadConfirm(
+                playlistId = playlistId,
+                title = playlist.name,
+                results = results
+            )
+        }
+    }
+
+    /** Descarga en cola, una detrás de otra, lo confirmado. */
+    fun confirmMissingDownload(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?
+    ) {
+        val confirm = _missingDownloadConfirm.value ?: return
+        _missingDownloadConfirm.value = null
+        if (youTubeManager == null) return
+        youTubeManager.downloadCollection(
+            key = "local-playlist:${confirm.playlistId}",
+            title = confirm.title,
+            results = confirm.results,
+            kind = com.aural.player.youtube.OnlineCollectionKind.PLAYLIST,
+            alreadyDownloaded = downloadedOnlineMedia.value.keys,
+            onCollectionComplete = { rescan() }
+        ) { result, fileName, mediaId, tagsEmbedded ->
+            if (fileName != null) {
+                addDownloadToPlaylist(
+                    fileName, mediaId, result, tagsEmbedded
+                )
+                if (!tagsEmbedded) {
+                    applyYouTubeMetadataFallback(
+                        mediaId, result.title, result.artist,
+                        result.thumbnailUrl
+                    )
+                }
+            }
         }
     }
 
@@ -3408,8 +3513,42 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         playlistCovers.value[playlistId]
             ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
 
+    /**
+     * Enlace de la foto para compartir: la dirección original
+     * guardada; si no hay, la de la primera canción en línea.
+     */
+    private fun shareCoverUrl(playlistId: String, songs: List<Song>): String? =
+        playlistCoverUrls.value[playlistId]?.takeIf { it.isNotBlank() }
+            ?: remotePlaylistCover(playlistId)
+            ?: songs.firstNotNullOfOrNull { song ->
+                song.onlineVideoId?.let {
+                    "https://i.ytimg.com/vi/$it/hqdefault.jpg"
+                } ?: song.albumArtLargeUri?.takeIf {
+                    it.startsWith("https://")
+                } ?: song.albumArtUri?.takeIf {
+                    it.startsWith("https://")
+                }
+            }
+
     /** Comparte una playlist local como archivo .m3u en el mismo gesto. */
     fun sharePlaylist(context: android.content.Context, playlistId: String) {
+        val playlist = playlists.value.firstOrNull { it.id == playlistId }
+            ?: return
+        if (
+            songsOfPlaylist(playlist).isEmpty() &&
+            playlist.unavailable.isEmpty()
+        ) {
+            toastOnMain(context, "La playlist está vacía")
+            return
+        }
+        if (!shareWarningSeen.value) {
+            _pendingShare.value = PendingShare.Local(playlistId)
+            return
+        }
+        doSharePlaylist(context, playlistId)
+    }
+
+    private fun doSharePlaylist(context: android.content.Context, playlistId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val playlist = playlists.value.firstOrNull { it.id == playlistId }
                 ?: return@launch
@@ -3426,8 +3565,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     playlist.name,
                     playlist.unavailable,
                     sourceBySongId(),
-                    coverUrl = remotePlaylistCover(playlistId),
-                    coverLargeUrl = remotePlaylistCover(playlistId)
+                    coverUrl = shareCoverUrl(playlistId, songs),
+                    coverLargeUrl = shareCoverUrl(playlistId, songs)
                         ?.let { com.aural.player.data.upscaleCoverUrl(it) }
                 )
             )
@@ -3436,6 +3575,20 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Comparte una playlist online guardada como archivo .m3u. */
     fun shareSavedOnlinePlaylist(context: android.content.Context, url: String) {
+        val saved = savedOnlinePlaylists.value.firstOrNull { it.url == url }
+            ?: return
+        if (saved.songs.isEmpty()) {
+            toastOnMain(context, "La playlist está vacía")
+            return
+        }
+        if (!shareWarningSeen.value) {
+            _pendingShare.value = PendingShare.Saved(url)
+            return
+        }
+        doShareSavedOnlinePlaylist(context, url)
+    }
+
+    private fun doShareSavedOnlinePlaylist(context: android.content.Context, url: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val saved = savedOnlinePlaylists.value.firstOrNull { it.url == url }
                 ?: return@launch

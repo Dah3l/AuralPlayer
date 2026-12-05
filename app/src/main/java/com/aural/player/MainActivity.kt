@@ -732,6 +732,71 @@ private fun AuralApp(viewModel: AuralViewModel,
             }
         }
     }
+    // Confirmación de descarga con tamaño, como en álbumes.
+    val missingDownloadConfirm by viewModel.missingDownloadConfirm
+        .collectAsStateWithLifecycle()
+    missingDownloadConfirm?.let { confirm ->
+        val downloadQuality by viewModel.downloadQuality
+            .collectAsStateWithLifecycle()
+        val kbps = if (downloadQuality == "quality") 128 else 48
+        val totalSec = confirm.results.sumOf { it.durationSec }
+        val estimatedMb = totalSec * kbps / 8.0 / 1024.0
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelMissingDownload() },
+            title = { Text("Descargar lo que falta") },
+            text = {
+                Text(
+                    "Se descargarán ${confirm.results.size} canciones " +
+                        "(unos ${"%.1f".format(estimatedMb)} MB), " +
+                        "una detrás de otra." +
+                        if (viewModel.isMeteredConnection()) {
+                            "\n\nEstás con datos móviles: " +
+                                "la descarga consumirá ese saldo."
+                        } else {
+                            ""
+                        }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.confirmMissingDownload(youTubeManager)
+                }) { Text("Descargar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelMissingDownload() }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+    // Aviso de datos incompletos la primera vez que se comparte.
+    val pendingShare by viewModel.pendingShare
+        .collectAsStateWithLifecycle()
+    if (pendingShare != null) {
+        val shareContext = androidx.compose.ui.platform.LocalContext.current
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelShareWarning() },
+            title = { Text("Antes de compartir") },
+            text = {
+                Text(
+                    "Si alguna canción tiene el título o el artista " +
+                        "incompleto, quien reciba la playlist podría " +
+                        "no encontrarla o escuchar otra versión. " +
+                        "Un repaso rápido a los datos evita sorpresas."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.confirmShareWarning(shareContext)
+                }) { Text("Compartir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelShareWarning() }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
     var songMenuTarget by remember { mutableStateOf<Song?>(null) }
     // Playlist desde la que se abrió el menú de canción (null si fue desde
     // la biblioteca, un álbum o un artista): cambia "Añadir a playlist"
@@ -1097,7 +1162,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             } || playlist.unavailable.isNotEmpty())
                         ) {
                             {
-                                viewModel.downloadMissingInPlaylist(
+                                viewModel.requestMissingDownload(
                                     youTubeManager, s.id
                                 )
                             }

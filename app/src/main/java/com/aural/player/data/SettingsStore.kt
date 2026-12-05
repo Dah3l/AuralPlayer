@@ -59,6 +59,8 @@ class SettingsStore(private val context: Context) {
         val KEY_CUSTOM_COVERS = stringPreferencesKey("custom_covers_json")
         val KEY_FAVORITE_ORDER = stringPreferencesKey("favorite_order_json")
         val KEY_PLAYLIST_COVERS = stringPreferencesKey("playlist_covers_json")
+        val KEY_PLAYLIST_COVER_URLS = stringPreferencesKey("playlist_cover_urls_json")
+        val KEY_SHARE_WARNING_SEEN = booleanPreferencesKey("share_warning_seen")
         val KEY_PLAYLIST_PLAY_COUNTS = stringPreferencesKey("playlist_play_counts_json")
         val KEY_CUSTOM_METADATA = stringPreferencesKey("custom_metadata_json")
         val KEY_DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")
@@ -180,6 +182,34 @@ class SettingsStore(private val context: Context) {
                 current[playlistId] = coverUri
             }
             prefs[KEY_PLAYLIST_COVERS] = encodePlaylistCovers(current)
+        }
+    }
+
+    /** Dirección original de la foto de cada playlist (para compartirla). */
+    val playlistCoverUrls: Flow<Map<String, String>> = context.dataStore.data.map { prefs ->
+        decodePlaylistCovers(prefs[KEY_PLAYLIST_COVER_URLS])
+    }
+
+    suspend fun setPlaylistCoverUrl(playlistId: String, coverUrl: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodePlaylistCovers(prefs[KEY_PLAYLIST_COVER_URLS]).toMutableMap()
+            if (coverUrl.isBlank()) {
+                current.remove(playlistId)
+            } else {
+                current[playlistId] = coverUrl
+            }
+            prefs[KEY_PLAYLIST_COVER_URLS] = encodePlaylistCovers(current)
+        }
+    }
+
+    /** Aviso de datos incompletos ya mostrado al compartir. */
+    val shareWarningSeen: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SHARE_WARNING_SEEN] ?: false
+    }
+
+    suspend fun setShareWarningSeen() {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_SHARE_WARNING_SEEN] = true
         }
     }
 
