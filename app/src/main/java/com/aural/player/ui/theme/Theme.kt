@@ -263,7 +263,7 @@ private val HalloweenColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFD0D0)
 )
 
-// ---- Tema Navidad: temporada 20-dic..26-dic (noche + rojo navideño + dorado) ----
+// ---- Tema Navidad: temporada 5-dic..26-dic (noche + rojo navideño + dorado) ----
 private val ChristmasColorScheme = darkColorScheme(
     primary = Color(0xFFC81E3A),
     onPrimary = Color(0xFFFFFFFF),

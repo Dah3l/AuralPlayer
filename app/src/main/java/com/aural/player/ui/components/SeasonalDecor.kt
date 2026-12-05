@@ -6,7 +6,7 @@
 // (transforms resueltos por el GPU/RenderThread): cero redibujo por frame,
 // fluido incluso en gamas medias. Ningún decorado consume toques.
 //
-// Navidad (20-26 dic): STUB — ver punto de enganche al final del archivo.
+// Navidad (5-26 dic): STUB — ver punto de enganche al final del archivo.
 package com.aural.player.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -467,7 +467,7 @@ fun PeekingSkull(modifier: Modifier = Modifier) {
 }
 
 // ---------------------------------------------------------------------------
-// NAVIDAD (20-26 dic): PUNTO DE ENGANCHE (mismo patrón que Halloween).
+// NAVIDAD (5-26 dic): PUNTO DE ENGANCHE (mismo patrón que Halloween).
 //
 // El pack navideño se construye en diciembre:
 //   - AppTheme.CHRISTMAS("Navidad", icono) + ChristmasColorScheme en Theme.kt
@@ -484,7 +484,7 @@ fun PeekingSkull(modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------------------
 
 // ===========================================================================
-// NAVIDAD (20-26 dic): nieve cayendo + guirnalda de luces en el home.
+// NAVIDAD (5-26 dic): nieve cayendo + guirnalda de luces en el home.
 // Mismo patrón que Halloween: motivos pre-renderizados una vez con
 // rememberRenderedBitmap, animación 100% en graphicsLayer (GPU).
 // Se muestra cuando el tema activo == CHRISTMAS.

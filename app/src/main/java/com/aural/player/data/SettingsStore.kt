@@ -278,7 +278,7 @@ class SettingsStore(private val context: Context) {
 
     /**
      * Auto-aplicado del tema Navidad. Mismo patrón que Halloween:
-     * - Dentro de la ventana (20-dic..26-dic): la PRIMERA vez activa
+     * - Dentro de la ventana (5-dic..26-dic): la PRIMERA vez activa
      *   CHRISTMAS, guardando el tema previo en theme_before_christmas y
      *   marcando el flag christmas_applied_<año>. Si el usuario luego elige
      *   otro tema en el picker, se respeta: no se re-aplica.

@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
         requestNeededPermissions()
 
         // Auto-aplicado de los temas de temporada (una vez por arranque,
-        // antes de pintar): Halloween (27-oct..1-nov) y Navidad (20-dic..26-dic).
+        // antes de pintar): Halloween (27-oct..1-nov) y Navidad (5-dic..26-dic).
         lifecycleScope.launch {
             val store = SettingsStore(this@MainActivity)
             val year = LocalDate.now().year

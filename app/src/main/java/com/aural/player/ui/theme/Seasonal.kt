@@ -10,8 +10,7 @@
 //     tema previo en DataStore y lo restaura al terminar la ventana).
 //   · Si el usuario elige otro tema en el picker, se respeta: no se
 //     re-aplica.
-// - Navidad: 20 – 26 de diciembre (STUB: mismo patrón, el pack navideño
-//   se construye en diciembre — ver "PATRÓN NAVIDAD" abajo).
+// - Navidad: 5 – 26 de diciembre (mismo patrón que Halloween).
 package com.aural.player.ui.theme
 
 import androidx.compose.ui.graphics.Color
@@ -28,7 +27,7 @@ sealed interface SeasonalTheme {
 // ---- Ventanas (MonthDay: no dependen del año) ----
 private val HALLOWEEN_START = MonthDay.of(10, 27)
 private val HALLOWEEN_END = MonthDay.of(11, 1)
-private val CHRISTMAS_START = MonthDay.of(12, 20)
+private val CHRISTMAS_START = MonthDay.of(12, 5)
 private val CHRISTMAS_END = MonthDay.of(12, 26)
 
 /** Temporada según la fecha LOCAL del dispositivo. */
@@ -45,7 +44,7 @@ fun currentSeasonalTheme(today: LocalDate = LocalDate.now()): SeasonalTheme {
 fun isHalloweenWindow(today: LocalDate = LocalDate.now()): Boolean =
     currentSeasonalTheme(today) == SeasonalTheme.Halloween
 
-/** ¿Estamos dentro de la ventana de Navidad? (stub: se usa en diciembre) */
+/** ¿Estamos dentro de la ventana de Navidad? (muestra el tema en el picker) */
 fun isChristmasWindow(today: LocalDate = LocalDate.now()): Boolean =
     currentSeasonalTheme(today) == SeasonalTheme.Christmas
 
