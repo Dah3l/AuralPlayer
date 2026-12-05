@@ -6,7 +6,6 @@ package com.aural.player.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,13 +52,33 @@ fun LyricOffsetDialog(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AssistChip(onClick = { apply(value.roundToInt() - 1000) }, label = { Text("−1 s") })
-                    AssistChip(onClick = { apply(value.roundToInt() - 250) }, label = { Text("−250 ms") })
-                    AssistChip(onClick = { apply(value.roundToInt() + 250) }, label = { Text("+250 ms") })
-                    AssistChip(onClick = { apply(value.roundToInt() + 1000) }, label = { Text("+1 s") })
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() - 1000) },
+                        label = { Text("−1 s") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() - 250) },
+                        label = { Text("−250 ms") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() + 250) },
+                        label = { Text("+250 ms") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() + 1000) },
+                        label = { Text("+1 s") },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

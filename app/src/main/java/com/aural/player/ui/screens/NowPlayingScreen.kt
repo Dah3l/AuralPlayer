@@ -198,7 +198,6 @@ fun NowPlayingScreen(
     var showMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
-    var showLyricOffset by remember { mutableStateOf(false) }
     val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
     val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
@@ -620,11 +619,6 @@ fun NowPlayingScreen(
                                     .padding(horizontal = 24.dp)
                                     .clickable { showLyrics = true }
                             )
-                            if (synced) {
-                                TextButton(onClick = { showLyricOffset = true }) {
-                                    Text("Ajustar sincronía")
-                                }
-                            }
                         }
                     }
                 }
@@ -1266,16 +1260,6 @@ fun NowPlayingScreen(
         }
     }
 
-    // Diálogo de ajuste de sincronía de la letra (por canción).
-    if (showLyricOffset) {
-        song?.let { s ->
-            LyricOffsetDialog(
-                offsetMs = lyricOffsetMapState[s.id] ?: 0,
-                onOffsetChange = { ms -> viewModel.setLyricOffset(s.id, ms) },
-                onDismiss = { showLyricOffset = false }
-            )
-        }
-    }
 }
 
 /**
