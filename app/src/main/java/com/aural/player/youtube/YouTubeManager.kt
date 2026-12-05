@@ -1419,7 +1419,7 @@ class YouTubeManager(private val context: Context) {
         // Álbum efectivo: el de la colección manda; si no, el real
         // de la canción. Sin álbum conocido no se inventa ninguno:
         // la foto incrustada sigue viajando en el archivo.
-        val effectiveAlbum = albumName
+        var effectiveAlbum = albumName
             ?: result.album?.takeIf { it.isNotBlank() }
         _downloading.value = _downloading.value + result.videoId
         _progress.value = _progress.value + (result.videoId to 0f)
@@ -1478,6 +1478,19 @@ class YouTubeManager(private val context: Context) {
                     ?: streamInfo.audioStreams.maxByOrNull { it.averageBitrate }
 
                 if (audioStream != null) {
+                    // Si el resultado llegó sin álbum (respaldo
+                    // NewPipe, playlist guardada, candidato), se
+                    // busca el álbum real por el id del video
+                    // antes de guardar: sin álbum, MediaStore no
+                    // crea el arte y la foto no se ve fuera.
+                    if (effectiveAlbum.isNullOrBlank()) {
+                        effectiveAlbum = runCatching {
+                            InnerTubeSearch.searchSongs(
+                                "${result.artist} ${result.title}"
+                            ).firstOrNull { it.videoId == result.videoId }
+                                ?.album?.takeIf { it.isNotBlank() }
+                        }.getOrNull()
+                    }
                     val ext = if (audioStream.format == MediaFormat.M4A) "m4a" else "webm"
                     val fileName = sanitize("${result.artist} - ${result.title}.$ext")
                     var lastPercent = -1

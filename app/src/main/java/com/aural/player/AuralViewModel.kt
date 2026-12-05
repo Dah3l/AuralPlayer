@@ -2736,11 +2736,29 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // falle, la canción no queda sin foto dentro de Aural.
         if (coverForDownload.isNotBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
-                SongCoverStore.saveFromUrl(
-                    getApplication<Application>(), mediaId, coverForDownload
-                )?.let { local ->
-                    settings.setCustomCover(mediaId, local)
+                val app = getApplication<Application>()
+                val local = SongCoverStore.saveFromUrl(
+                    app, mediaId, coverForDownload
+                ) ?: run {
+                    // Respaldo: la foto incrustada en el archivo
+                    // recién descargado, sin depender de la red.
+                    val bytes = try {
+                        val retriever =
+                            android.media.MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(app, android.net.Uri.parse(song.uri))
+                            retriever.embeddedPicture
+                        } finally {
+                            retriever.release()
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    bytes?.let {
+                        SongCoverStore.saveFromEmbedded(app, mediaId, it)
+                    }
                 }
+                local?.let { settings.setCustomCover(mediaId, it) }
             }
         }
     }
