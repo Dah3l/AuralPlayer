@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
         handleAudioSearchIntent(intent)
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
+        handleM3uViewIntent(intent)
         youTubeManager = com.aural.player.youtube.YouTubeManager(this)
         handleDownloadIntent(intent)
         enableEdgeToEdge()
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity() {
         handleAudioSearchIntent(intent)
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
+        handleM3uViewIntent(intent)
         handleDownloadIntent(intent)
     }
 
@@ -270,6 +272,25 @@ class MainActivity : ComponentActivity() {
             .indexOf("downloads").takeIf { it >= 0 } ?: 4
         pendingIslandHome = true
         viewModel.requestYouTubeSearch(query)
+    }
+
+    /**
+     * Un archivo .m3u abierto con Aural (p. ej. desde WhatsApp)
+     * se importa como playlist en el acto.
+     */
+    private fun handleM3uViewIntent(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        val data = intent.data ?: return
+        if (data.scheme != "content" && data.scheme != "file") return
+        val type = intent.type?.lowercase().orEmpty()
+        val path = data.path?.lowercase().orEmpty()
+        val isM3u = type.contains("mpegurl") ||
+            path.endsWith(".m3u") || path.endsWith(".m3u8")
+        if (!isM3u) return
+        pendingIslandTab = viewModel.libraryTabOrder.value
+            .indexOf("playlists").takeIf { it >= 0 }
+        pendingIslandHome = true
+        viewModel.importM3u(this, data)
     }
 
     companion object {

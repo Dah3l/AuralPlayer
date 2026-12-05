@@ -3081,11 +3081,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             dir.mkdirs()
             val safeName = name.replace(Regex("[^A-Za-z0-9 _-]"), "_")
                 .trim().ifBlank { "playlist" }
-            // WhatsApp rechaza la extensión .m3u aunque el
-            // tipo sea documento: viaja como .m3u.txt (el
-            // contenido sigue siendo el .m3u de siempre) y
-            // Aural lo importa igual.
-            val file = java.io.File(dir, "$safeName.m3u.txt")
+            val file = java.io.File(dir, "$safeName.m3u")
             file.writeText(m3u)
             val uri = androidx.core.content.FileProvider.getUriForFile(
                 context,
@@ -3096,7 +3092,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 val intent = android.content.Intent(
                     android.content.Intent.ACTION_SEND
                 ).apply {
-                    type = "text/plain"
+                    // Documento, no audio; el proveedor también
+                    // lo anuncia así (AuralFileProvider).
+                    type = "application/octet-stream"
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     addFlags(
                         android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
