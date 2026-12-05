@@ -1001,15 +1001,21 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // ticker del reproductor. Las claves cubren todo lo
                     // que alimenta el cálculo (favoritos, su orden, la
                     // del día, las playlists y la biblioteca).
+                    val onlineSongsForDetail by viewModel.onlineSongs
+                        .collectAsStateWithLifecycle()
                     val songs = remember(
-                        allSongs, favorites, favoriteOrder, dailyPlaylist, playlists, s.id
+                        allSongs, favorites, favoriteOrder, dailyPlaylist,
+                        playlists, s.id, onlineSongsForDetail,
+                        downloadedOnlineMedia
                     ) {
                         if (isFavorites) viewModel.favoriteSongs()
                         else if (isDaily) viewModel.dailyPlaylistSongs()
                         else if (isRecent) viewModel.recentlyAddedSongs()
+                        // La playlist se resuelve completa (locales +
+                        // en línea); armarla solo con la biblioteca
+                        // local dejaba fuera las canciones en línea.
                         else playlist?.let { pl ->
-                            val byId = allSongs.associateBy { it.id }
-                            pl.songIds.mapNotNull { byId[it] }
+                            viewModel.songsOfPlaylist(pl)
                         } ?: emptyList()
                     }
 

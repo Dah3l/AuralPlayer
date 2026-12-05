@@ -2106,24 +2106,35 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private var libraryByIdCache:
         Triple<List<Song>, Pair<Set<String>, Set<String>>, Map<Long, Song>>? = null
     private var libraryByIdOnlineCache: Map<Long, com.aural.player.data.OnlineSongRecord>? = null
+    private var libraryByIdDownloadedCache: Map<String, Long>? = null
     private fun libraryById(): Map<Long, Song> {
         val songs = songsFlow.value
         val hidden = hiddenFolders.value
         val included = includedFolders.value
         val online = onlineSongs.value
+        val downloaded = downloadedOnlineMedia.value
         val cached = libraryByIdCache
         if (cached != null && cached.first === songs &&
             cached.second.first === hidden && cached.second.second === included &&
-            libraryByIdOnlineCache === online
+            libraryByIdOnlineCache === online &&
+            libraryByIdDownloadedCache === downloaded
         ) return cached.third
         val visible = songs.filter {
             isFolderVisible(it.folderPath, hidden, included)
         }
+        val visibleById = visible.associateBy { it.id }
         // Locales visibles + online registradas: playlists y
         // favoritos resuelven ambas sin mezclar espacios de id.
-        val merged = visible.associateBy { it.id } +
-            online.values.associate { it.id to it.toSong() }
+        // Una online ya descargada resuelve a su archivo local,
+        // con sus metadatos y foto reales.
+        val merged = visibleById +
+            online.values.associate { onlineSong ->
+                val local = downloaded[onlineSong.videoId]
+                    ?.let { visibleById[it] }
+                onlineSong.id to (local ?: onlineSong.toSong())
+            }
         libraryByIdOnlineCache = online
+        libraryByIdDownloadedCache = downloaded
         return merged.also { libraryByIdCache = Triple(songs, hidden to included, it) }
     }
 

@@ -693,6 +693,23 @@ fun DetailScreen(
             }
         }
         val listSongs = if (reorderable) displaySongs else visibleSongs
+        // Orden unificado con las por resolver en su posición:
+        // (índice de canción, canción) o (posición, null).
+        val unifiedRows = remember(listSongs, unavailableEntries) {
+            val byPos = unavailableEntries.associateBy { it.position }
+            val total = listSongs.size + unavailableEntries.size
+            val rows = mutableListOf<Pair<Int, Song?>>()
+            var songIndex = 0
+            for (position in 0 until total) {
+                if (byPos.containsKey(position)) {
+                    rows += position to null
+                } else if (songIndex < listSongs.size) {
+                    rows += songIndex to listSongs[songIndex]
+                    songIndex++
+                }
+            }
+            rows
+        }
         // Clave compuesta estable (id + nº de aparición): una
         // playlist puede traer la misma canción dos veces y la
         // clave solo-id crashearía con «Key was already used».
@@ -767,6 +784,7 @@ fun DetailScreen(
                     modifier = Modifier.onSizeChanged { headerHeightPx = it.height }
                 )
             }
+            if (unavailableEntries.isEmpty()) {
             itemsIndexed(listSongs, key = { index, _ -> listKeys[index] }) { index, song ->
                 if (reorderable) {
                     ReorderableItem(reorderableState, key = listKeys[index]) { isDragging ->
@@ -859,54 +877,95 @@ fun DetailScreen(
                     )
                 }
             }
-            if (unavailableEntries.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Por resolver",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(
-                            start = 16.dp, end = 16.dp,
-                            top = 16.dp, bottom = 4.dp
-                        )
-                    )
-                }
+            } else {
+                // Lista unificada en el orden original: las por
+                // resolver ocupan su posición, no el fondo. Mientras
+                // queden por resolver no se reordena arrastrando.
                 items(
-                    unavailableEntries,
-                    key = { "unavailable-${it.position}-${it.title}" }
-                ) { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUnavailableTap(entry) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                entry.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                if (entry.artist.isBlank()) {
-                                    "No disponible"
+                    unifiedRows,
+                    key = { row ->
+                        val song = row.second
+                        if (song != null) {
+                            "song-${song.id}-${row.first}"
+                        } else {
+                            "unavailable-${row.first}"
+                        }
+                    }
+                ) { row ->
+                    val song = row.second
+                    if (song != null) {
+                        val index = row.first
+                        SongRow(
+                            title = customMetadata[song.id]?.first?.ifBlank { song.title } ?: song.title,
+                            subtitle = customMetadata[song.id]?.second?.ifBlank { song.artist } ?: song.artist,
+                            coverUri = customCovers[song.id] ?: song.albumArtUri,
+                            coverLargeUri = if (customCovers[song.id] == null) {
+                                song.albumArtLargeUri
+                            } else {
+                                null
+                            },
+                            coverEntityKey = song.onlineVideoId
+                                ?.let { "song:$it" }
+                                ?: song.podcastFeedUrl?.let { "podcast:$it" },
+                            durationMs = song.durationMs,
+                            isPlaying = song.id == playerState.currentSong?.id,
+                            onlineBadge = song.isOnline,
+                            onClick = {
+                                if (
+                                    promptMissingOnline &&
+                                    song.isOnline &&
+                                    downloadedOnlineMedia[song.onlineVideoId] == null
+                                ) {
+                                    viewModel.requestOnlineMissingPrompt(
+                                        song, listSongs, index
+                                    )
                                 } else {
-                                    "${entry.artist} · No disponible"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                                    playDetailSongs(listSongs, index, false)
+                                }
+                            },
+                            trailing = {
+                                TextButton(onClick = { onSongMenu(song) }) {
+                                    Text("···", style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        )
+                    } else {
+                        val entry = unavailableEntries.first {
+                            it.position == row.first
                         }
-                        TextButton(onClick = { onSearchUnavailable(entry) }) {
-                            Text("Buscar")
-                        }
-                        IconButton(onClick = { onRemoveUnavailable(entry) }) {
-                            Icon(Icons.Rounded.Close, "Quitar de la lista")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onUnavailableTap(entry) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    if (entry.artist.isBlank()) {
+                                        "No disponible"
+                                    } else {
+                                        "${entry.artist} · No disponible"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(onClick = { onSearchUnavailable(entry) }) {
+                                Text("Buscar")
+                            }
+                            IconButton(onClick = { onRemoveUnavailable(entry) }) {
+                                Icon(Icons.Rounded.Close, "Quitar de la lista")
+                            }
                         }
                     }
                 }
