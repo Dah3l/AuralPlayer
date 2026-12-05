@@ -1609,9 +1609,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val covers = settings.customCovers.first()
             for (song in songs) {
                 if (song.id !in downloadedIds) continue
-                // Sin álbum real no hay arte: albumArtUriFor devuelve
-                // albumart/0, que no carga nada.
-                if (song.albumId > 0L) continue
+                // Saltar solo si el arte de álbum carga de verdad:
+                // un albumId asignado sin arte extraído no sirve.
+                if (hasLoadableAlbumArt(song)) continue
                 if (!covers[song.id].isNullOrBlank()) continue
                 val bytes = try {
                     val retriever = android.media.MediaMetadataRetriever()
@@ -1631,6 +1631,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     getApplication<Application>(), song.id, bytes
                 )?.let { local -> settings.setCustomCover(song.id, local) }
             }
+        }
+    }
+
+    /** ¿El arte de álbum de MediaStore carga bytes reales? */
+    private fun hasLoadableAlbumArt(song: Song): Boolean {
+        val uri = song.albumArtUri ?: return false
+        if (song.albumId <= 0L) return false
+        return try {
+            getApplication<Application>().contentResolver
+                .openInputStream(android.net.Uri.parse(uri))
+                ?.use { it.read() >= 0 } == true
+        } catch (e: Exception) {
+            false
         }
     }
 
@@ -1914,6 +1927,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             videoId = result.videoId,
             title = result.title,
             artist = result.artist,
+            album = result.album ?: "",
             durationMs = result.durationSec * 1000L,
             thumbnailUrl = result.thumbnailUrl,
             thumbnailLargeUrl = result.thumbnailLargeUrl
@@ -2697,7 +2711,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             id = mediaId,
             title = result.title,
             artist = result.artist,
-            album = albumName,
+            album = albumName.ifBlank { result.album ?: "" },
             trackNumber = trackNumber,
             albumId = 0L,
             durationMs = result.durationSec.coerceAtLeast(0L) * 1000L,
@@ -3501,7 +3515,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         artist = song.artist,
                         durationSec = song.durationMs / 1000L,
                         thumbnailUrl = song.albumArtUri,
-                        thumbnailLargeUrl = song.albumArtLargeUri
+                        thumbnailLargeUrl = song.albumArtLargeUri,
+                        album = song.album.takeIf { it.isNotBlank() }
                     )
                 }
             if (results.isEmpty()) {

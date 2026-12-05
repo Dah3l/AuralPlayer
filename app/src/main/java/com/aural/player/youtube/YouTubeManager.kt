@@ -46,7 +46,9 @@ data class YTResult(
     /** Miniatura pequeña para filas (48–56 dp). */
     val thumbnailUrl: String?,
     /** Miniatura grande para detalle/Now Playing. */
-    val thumbnailLargeUrl: String? = null
+    val thumbnailLargeUrl: String? = null,
+    /** Álbum real de la canción cuando la fuente lo da. */
+    val album: String? = null
 )
 
 /** Tipo de colección online en la búsqueda unificada. */
@@ -1350,6 +1352,11 @@ class YouTubeManager(private val context: Context) {
         onComplete: (fileName: String?, mediaId: Long, tagsEmbedded: Boolean) -> Unit
     ) {
         if (_downloading.value.contains(result.videoId)) return
+        // Álbum efectivo: el de la colección manda; si no, el real
+        // de la canción. Sin álbum conocido no se inventa ninguno:
+        // la foto incrustada sigue viajando en el archivo.
+        val effectiveAlbum = albumName
+            ?: result.album?.takeIf { it.isNotBlank() }
         _downloading.value = _downloading.value + result.videoId
         _progress.value = _progress.value + (result.videoId to 0f)
         val initialDetail = com.aural.player.data.ActiveDownload(
@@ -1411,7 +1418,7 @@ class YouTubeManager(private val context: Context) {
                     val fileName = sanitize("${result.artist} - ${result.title}.$ext")
                     var lastPercent = -1
                     var lastNotificationMs = 0L
-                    val mediaId = downloadToMusic(audioStream.content, fileName, result, result.videoId, albumName, trackNumber) { detail ->
+                    val mediaId = downloadToMusic(audioStream.content, fileName, result, result.videoId, effectiveAlbum, trackNumber) { detail ->
                         finalDetail = detail
                         _progress.value = _progress.value +
                             (result.videoId to detail.fraction)
@@ -1441,7 +1448,7 @@ class YouTubeManager(private val context: Context) {
                         // .webm no se puede etiquetar: queda con lo
                         // de MediaStore y el fallback de la app.
                         tagsEmbedded = if (ext == "m4a") {
-                            embedMetadata(mediaId, result, albumName, albumCoverProvider?.invoke(), trackNumber)
+                            embedMetadata(mediaId, result, effectiveAlbum, albumCoverProvider?.invoke(), trackNumber)
                         } else false
                     } else {
                         errorMsg = "No se pudo guardar el archivo"
@@ -2460,9 +2467,13 @@ object InnerTubeSearch {
             val title = columns.getOrNull(0)?.joinToString("")?.trim()
                 ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val second = columns.getOrNull(1) ?: emptyList()
-            val artist = second.firstOrNull {
-                it.isNotBlank() && it.trim() != "•" && it.trim().lowercase() !in typeLabels
-            }?.trim() ?: "Artista misterioso"
+            val metaRuns = second.map { it.trim() }.filter {
+                it.isNotBlank() && it != "•" &&
+                    it.lowercase() !in typeLabels &&
+                    !Regex("^\\d+:\\d{2}(:\\d{2})?$").matches(it)
+            }
+            val artist = metaRuns.firstOrNull() ?: "Artista misterioso"
+            val album = metaRuns.getOrNull(1)?.takeIf { it.isNotBlank() }
             val thumbs = thumbnailVariants(item)
             YTResult(
                 videoId = videoId,
@@ -2470,7 +2481,8 @@ object InnerTubeSearch {
                 artist = artist,
                 durationSec = parseDurationSec(second),
                 thumbnailUrl = thumbs.small,
-                thumbnailLargeUrl = thumbs.large
+                thumbnailLargeUrl = thumbs.large,
+                album = album
             )
         }
 
