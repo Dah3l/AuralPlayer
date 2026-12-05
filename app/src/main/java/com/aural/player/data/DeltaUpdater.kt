@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -107,95 +108,168 @@ private fun readIntLE(bytes: ByteArray, offset: Int): Int =
         ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
         ((bytes[offset + 3].toInt() and 0xFF) shl 24)
 
-/** Segmentos (cabecera local + datos) de un APK, por nombre. */
-private fun apkSegments(apk: ByteArray): Map<String, ByteArray>? {
-    var eocd = -1
-    var i = apk.size - 22
-    while (i >= 0) {
-        if (apk[i] == 0x50.toByte() && apk[i + 1] == 0x4B.toByte() &&
-            apk[i + 2] == 0x05.toByte() && apk[i + 3] == 0x06.toByte()
-        ) {
-            eocd = i
-            break
-        }
-        i--
-    }
-    if (eocd < 0) return null
-    val cdSize = readIntLE(apk, eocd + 12)
-    val cdOffset = readIntLE(apk, eocd + 16)
-    val entries = mutableListOf<Pair<String, Int>>()
-    var pos = cdOffset
-    while (pos < cdOffset + cdSize && pos + 46 <= apk.size) {
-        if (!(apk[pos] == 0x50.toByte() && apk[pos + 1] == 0x4B.toByte() &&
-                apk[pos + 2] == 0x01.toByte() && apk[pos + 3] == 0x02.toByte())
-        ) break
-        val nameLen = readShortLE(apk, pos + 28)
-        val extraLen = readShortLE(apk, pos + 30)
-        val commentLen = readShortLE(apk, pos + 32)
-        val localOffset = readIntLE(apk, pos + 42)
-        val name = String(apk, pos + 46, nameLen, Charsets.UTF_8)
-        entries += name to localOffset
-        pos += 46 + nameLen + extraLen + commentLen
-    }
-    val sorted = entries.sortedBy { it.second }
-    val segments = mutableMapOf<String, ByteArray>()
-    for (index in sorted.indices) {
-        val (name, offset) = sorted[index]
-        val end = if (index + 1 < sorted.size) sorted[index + 1].second else cdOffset
-        if (offset < 0 || end < offset || end > apk.size) return null
-        segments[name] = apk.copyOfRange(offset, end)
-    }
-    return segments
-}
-
-/** Reconstruye el APK nuevo desde el instalado y el parche ADL1. */
-fun applyDeltaPatch(installedApk: ByteArray, patch: ByteArray): ByteArray? {
+/** Rangos [inicio, fin) de cada segmento (cabecera local + datos)
+ *  de un APK, por nombre, leyendo solo el directorio central. */
+private fun apkSegmentRanges(apk: File): Map<String, LongRange>? {
     return try {
-        if (patch.size < 8) return null
-        if (!(patch[0] == 'A'.code.toByte() && patch[1] == 'D'.code.toByte() &&
-                patch[2] == 'L'.code.toByte() && patch[3] == '1'.code.toByte())
-        ) return null
-        val headerLength = readIntBE(patch, 4)
-        if (headerLength <= 0 || 8 + headerLength > patch.size) return null
-        val header = JSONObject(String(patch, 8, headerLength, Charsets.UTF_8))
-        val payloadStart = 8 + headerLength
-        val oldSegments = apkSegments(installedApk) ?: return null
-        val output = java.io.ByteArrayOutputStream()
-        val entries = header.optJSONArray("entries") ?: return null
-        for (index in 0 until entries.length()) {
-            val entry = entries.optJSONObject(index) ?: return null
-            val name = entry.optString("name")
-            when (entry.optString("source")) {
-                "old" -> output.write(oldSegments[name] ?: return null)
-                "new" -> {
-                    val offset = payloadStart + entry.optInt("offset")
-                    val length = entry.optInt("length")
-                    if (offset < 0 || length < 0 || offset + length > patch.size) {
-                        return null
-                    }
-                    output.write(patch, offset, length)
+        RandomAccessFile(apk, "r").use { raf ->
+            val length = raf.length()
+            if (length < 22) return null
+            val tailSize = minOf(length, 64 * 1024 + 22L).toInt()
+            val tail = ByteArray(tailSize)
+            raf.seek(length - tailSize)
+            raf.readFully(tail)
+            var eocd = -1
+            var i = tailSize - 22
+            while (i >= 0) {
+                if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4B.toByte() &&
+                    tail[i + 2] == 0x05.toByte() && tail[i + 3] == 0x06.toByte()
+                ) {
+                    eocd = i
+                    break
                 }
-                else -> return null
+                i--
             }
+            if (eocd < 0) return null
+            val cdSize = readIntLE(tail, eocd + 12).toLong() and 0xFFFFFFFFL
+            val cdOffset = readIntLE(tail, eocd + 16).toLong() and 0xFFFFFFFFL
+            if (cdOffset < 0 || cdOffset + cdSize > length) return null
+            val entries = mutableListOf<Pair<String, Long>>()
+            var pos = cdOffset
+            val header = ByteArray(46)
+            while (pos + 46 <= cdOffset + cdSize) {
+                raf.seek(pos)
+                raf.readFully(header)
+                if (!(header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+                        header[2] == 0x01.toByte() && header[3] == 0x02.toByte())
+                ) break
+                val nameLen = readShortLE(header, 28)
+                val extraLen = readShortLE(header, 30)
+                val commentLen = readShortLE(header, 32)
+                val localOffset = readIntLE(header, 42).toLong() and 0xFFFFFFFFL
+                val nameBytes = ByteArray(nameLen)
+                raf.readFully(nameBytes)
+                entries += String(nameBytes, Charsets.UTF_8) to localOffset
+                pos += 46L + nameLen + extraLen + commentLen
+            }
+            val sorted = entries.sortedBy { it.second }
+            val ranges = mutableMapOf<String, LongRange>()
+            for (index in sorted.indices) {
+                val (name, offset) = sorted[index]
+                val end = if (index + 1 < sorted.size) {
+                    sorted[index + 1].second
+                } else {
+                    cdOffset
+                }
+                if (offset < 0 || end < offset || end > length) return null
+                ranges[name] = offset until end
+            }
+            ranges
         }
-        val tailOffset = payloadStart + header.optInt("tailOffset")
-        val tailLength = header.optInt("tailLength")
-        if (tailOffset < 0 || tailLength < 0 || tailOffset + tailLength > patch.size) {
-            return null
-        }
-        output.write(patch, tailOffset, tailLength)
-        val rebuilt = output.toByteArray()
-        val expected = header.optString("sha256")
-        if (expected.isBlank() || sha256Hex(rebuilt) != expected) null else rebuilt
     } catch (_: Exception) {
         null
     }
 }
 
-private fun downloadBytes(
+private fun copyRange(
+    source: RandomAccessFile,
+    start: Long,
+    length: Long,
+    output: java.io.OutputStream
+): Boolean {
+    if (start < 0 || length < 0 || start + length > source.length()) return false
+    source.seek(start)
+    val buffer = ByteArray(64 * 1024)
+    var remaining = length
+    while (remaining > 0) {
+        val read = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+        if (read <= 0) return false
+        output.write(buffer, 0, read)
+        remaining -= read
+    }
+    return true
+}
+
+private fun digestHex(digest: MessageDigest): String =
+    digest.digest().joinToString("") { "%02x".format(it) }
+
+/** Reconstruye el APK nuevo en disco desde el instalado y el
+ *  parche ADL1, sin cargar archivos completos en memoria. */
+private fun applyDeltaPatchToFile(
+    installedApk: File,
+    patchFile: File,
+    outputFile: File
+): Boolean {
+    return try {
+        RandomAccessFile(patchFile, "r").use { patch ->
+            if (patch.length() < 8) return false
+            val magic = ByteArray(8)
+            patch.readFully(magic)
+            if (!(magic[0] == 'A'.code.toByte() && magic[1] == 'D'.code.toByte() &&
+                    magic[2] == 'L'.code.toByte() && magic[3] == '1'.code.toByte())
+            ) return false
+            val headerLength = readIntBE(magic, 4)
+            if (headerLength <= 0 || headerLength > 16 * 1024 * 1024 ||
+                8L + headerLength > patch.length()
+            ) return false
+            val headerBytes = ByteArray(headerLength)
+            patch.readFully(headerBytes)
+            val header = JSONObject(String(headerBytes, Charsets.UTF_8))
+            val payloadStart = 8L + headerLength
+            val ranges = apkSegmentRanges(installedApk) ?: return false
+            val entries = header.optJSONArray("entries") ?: return false
+            val digest = MessageDigest.getInstance("SHA-256")
+            RandomAccessFile(installedApk, "r").use { installed ->
+                java.io.BufferedOutputStream(
+                    java.io.FileOutputStream(outputFile)
+                ).use { raw ->
+                    val output = java.security.DigestOutputStream(raw, digest)
+                    for (index in 0 until entries.length()) {
+                        val entry = entries.optJSONObject(index) ?: return false
+                        val name = entry.optString("name")
+                        val ok = when (entry.optString("source")) {
+                            "old" -> {
+                                val range = ranges[name] ?: return false
+                                copyRange(
+                                    installed, range.first,
+                                    range.last - range.first + 1, output
+                                )
+                            }
+                            "new" -> copyRange(
+                                patch,
+                                payloadStart + entry.optInt("offset"),
+                                entry.optInt("length").toLong(),
+                                output
+                            )
+                            else -> false
+                        }
+                        if (!ok) return false
+                    }
+                    val tailOk = copyRange(
+                        patch,
+                        payloadStart + header.optInt("tailOffset"),
+                        header.optInt("tailLength").toLong(),
+                        output
+                    )
+                    if (!tailOk) return false
+                    output.flush()
+                }
+            }
+            val expected = header.optString("sha256")
+            expected.isNotBlank() && digestHex(digest) == expected
+        }
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/** Descarga a un archivo calculando su SHA-256 al vuelo.
+ *  Devuelve el hash o null si la descarga falló. */
+private fun downloadToFile(
     url: String,
+    target: File,
     onProgress: (Float) -> Unit
-): ByteArray? {
+): String? {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "GET"
@@ -205,19 +279,25 @@ private fun downloadBytes(
         connection.instanceFollowRedirects = true
         if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
         val total = connection.contentLengthLong
-        val output = java.io.ByteArrayOutputStream()
+        val digest = MessageDigest.getInstance("SHA-256")
         connection.inputStream.use { input ->
-            val buffer = ByteArray(64 * 1024)
-            var downloaded = 0L
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                output.write(buffer, 0, read)
-                downloaded += read
-                if (total > 0L) onProgress(downloaded.toFloat() / total)
+            java.io.BufferedOutputStream(
+                java.io.FileOutputStream(target)
+            ).use { raw ->
+                val output = java.security.DigestOutputStream(raw, digest)
+                val buffer = ByteArray(64 * 1024)
+                var downloaded = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    if (total > 0L) onProgress(downloaded.toFloat() / total)
+                }
+                output.flush()
             }
         }
-        return output.toByteArray()
+        return digestHex(digest)
     } catch (_: Exception) {
         return null
     } finally {
@@ -236,32 +316,31 @@ suspend fun prepareUpdateApk(
     onProgress: (Float) -> Unit
 ): File? = withContext(Dispatchers.IO) {
     try {
-        suspend fun fullApkBytes(): ByteArray? {
-            if (info.apkUrl.isNullOrBlank()) return null
-            val full = downloadBytes(info.apkUrl, onProgress) ?: return null
-            if (!info.apkSha256.isNullOrBlank() &&
-                sha256Hex(full) != info.apkSha256
-            ) return null
-            return full
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val file = File(dir, "auralplayer-${info.version}.apk")
+        fun fullApk(): Boolean {
+            if (info.apkUrl.isNullOrBlank()) return false
+            val hash = downloadToFile(info.apkUrl, file, onProgress)
+                ?: return false
+            return info.apkSha256.isNullOrBlank() || hash == info.apkSha256
         }
-        suspend fun patchedApkBytes(): ByteArray? {
-            if (info.patchUrl.isNullOrBlank()) return null
-            val patch = downloadBytes(info.patchUrl, onProgress) ?: return null
+        fun patchedApk(): Boolean {
+            if (info.patchUrl.isNullOrBlank()) return false
+            val patchFile = File(dir, "auralplayer-${info.version}.adl1")
+            val patchHash = downloadToFile(info.patchUrl, patchFile, onProgress)
+                ?: return false
             if (!info.patchSha256.isNullOrBlank() &&
-                sha256Hex(patch) != info.patchSha256
-            ) return null
-            val installed = File(context.applicationInfo.sourceDir).readBytes()
-            return applyDeltaPatch(installed, patch)
+                patchHash != info.patchSha256
+            ) return false
+            val installed = File(context.applicationInfo.sourceDir)
+            val ok = applyDeltaPatchToFile(installed, patchFile, file)
+            patchFile.delete()
+            return ok
         }
         // Si la vía del parche falla (descarga corrupta, hash que
         // no cuadra, reconstrucción rota), se reintenta con la
         // APK completa del manifiesto antes de rendirse.
-        val apkBytes: ByteArray = patchedApkBytes() ?: fullApkBytes()
-            ?: return@withContext null
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val file = File(dir, "auralplayer-${info.version}.apk")
-        file.writeBytes(apkBytes)
-        file
+        if (patchedApk() || fullApk()) file else null
     } catch (_: Exception) {
         null
     }

@@ -1294,11 +1294,22 @@ class YouTubeManager(private val context: Context) {
                     albumCover
                 }
             } else null
+        val downloadedIds = mutableMapOf<String, Long>()
         fun next(index: Int) {
             val state = _collectionDownloads.value[key] ?: return
             if (index >= pending.size) {
                 _collectionDownloads.value = _collectionDownloads.value - key
-                onCollectionComplete()
+                if (albumName != null) {
+                    // Renumerar todo el álbum según el orden actual
+                    // de la colección: si el orden online cambió
+                    // entre descargas, no quedan pistas mezcladas.
+                    scope.launch {
+                        renumberAlbumTracks(albumName, results, downloadedIds)
+                        onCollectionComplete()
+                    }
+                } else {
+                    onCollectionComplete()
+                }
                 return
             }
             val result = pending[index]
@@ -1318,6 +1329,7 @@ class YouTubeManager(private val context: Context) {
                 results.indexOf(result) + 1
             } else 0
             download(result, albumName, albumCoverProvider, trackNumber) { fileName, mediaId, tagsEmbedded ->
+                if (mediaId > 0L) downloadedIds[result.videoId] = mediaId
                 val current = _collectionDownloads.value[key] ?: return@download
                 onSongComplete(result, fileName, mediaId, tagsEmbedded)
                 _collectionDownloads.value = _collectionDownloads.value +
@@ -1329,6 +1341,52 @@ class YouTubeManager(private val context: Context) {
             }
         }
         next(0)
+    }
+
+    /** Deja los números de pista del álbum según el orden de la
+     *  colección, también para las canciones bajadas antes. */
+    private fun renumberAlbumTracks(
+        albumName: String,
+        results: List<YTResult>,
+        knownIds: Map<String, Long>
+    ) {
+        runCatching {
+            val byTitleArtist = mutableMapOf<String, Long>()
+            context.contentResolver.query(
+                android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(
+                    android.provider.MediaStore.Audio.Media._ID,
+                    android.provider.MediaStore.Audio.Media.TITLE,
+                    android.provider.MediaStore.Audio.Media.ARTIST
+                ),
+                "${android.provider.MediaStore.Audio.Media.ALBUM} = ?",
+                arrayOf(albumName),
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val key = (cursor.getString(1)?.trim()?.lowercase() ?: "") +
+                        "|" + (cursor.getString(2)?.trim()?.lowercase() ?: "")
+                    byTitleArtist.putIfAbsent(key, cursor.getLong(0))
+                }
+            }
+            results.forEachIndexed { index, result ->
+                val key = result.title.trim().lowercase() + "|" +
+                    result.artist.trim().lowercase()
+                val mediaId = knownIds[result.videoId]
+                    ?: byTitleArtist[key] ?: return@forEachIndexed
+                val uri = android.content.ContentUris.withAppendedId(
+                    android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    mediaId
+                )
+                val values = android.content.ContentValues().apply {
+                    put(
+                        android.provider.MediaStore.Audio.Media.TRACK,
+                        index + 1
+                    )
+                }
+                runCatching { context.contentResolver.update(uri, values, null, null) }
+            }
+        }
     }
 
     /** Portada local del álbum descargado (una por colección). */

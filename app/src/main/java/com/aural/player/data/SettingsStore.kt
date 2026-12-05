@@ -1726,6 +1726,21 @@ class SettingsStore(private val context: Context) {
             byVideo[videoId] = mediaId
             current[playlistUrl] = byVideo
             prefs[KEY_PLAYLIST_DOWNLOADS] = encodePlaylistDownloads(current)
+            // El ajuste de sincronía de la letra pasa del id
+            // online al id local al descargar la canción.
+            val onlineId = decodeOnlineSongs(prefs[KEY_ONLINE_SONGS])
+                .values.firstOrNull { it.videoId == videoId }?.id
+            if (onlineId != null && onlineId != mediaId) {
+                val offsets = decodeLyricOffsetMap(
+                    prefs[KEY_LYRIC_OFFSET_MAP]
+                ).toMutableMap()
+                val offset = offsets.remove(onlineId)
+                if (offset != null) {
+                    offsets[mediaId] = offset
+                    prefs[KEY_LYRIC_OFFSET_MAP] =
+                        encodeLyricOffsetMap(offsets)
+                }
+            }
         }
     }
 

@@ -739,7 +739,9 @@ private fun AuralApp(viewModel: AuralViewModel,
         val downloadQuality by viewModel.downloadQuality
             .collectAsStateWithLifecycle()
         val kbps = if (downloadQuality == "quality") 128 else 48
-        val totalSec = confirm.results.sumOf { it.durationSec }
+        val totalSec = confirm.results.sumOf {
+            if (it.durationSec > 0) it.durationSec else 210L
+        }
         val estimatedMb = totalSec * kbps / 8.0 / 1024.0
         AlertDialog(
             onDismissRequest = { viewModel.cancelMissingDownload() },
@@ -1709,7 +1711,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 }
                             else -> results
                         }
-                        val totalSec = pendingResults.sumOf { it.durationSec }
+                        val totalSec = pendingResults.sumOf {
+                            if (it.durationSec > 0) it.durationSec else 210L
+                        }
                         val estimatedMb = totalSec * kbps / 8.0 / 1024.0
                         AlertDialog(
                             onDismissRequest = { showDownloadAllConfirm = false },

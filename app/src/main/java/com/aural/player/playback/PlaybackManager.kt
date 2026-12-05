@@ -1291,8 +1291,36 @@ class PlaybackManager(private val context: Context) {
             if (!displayName.lowercase().endsWith(".mp3")) return false
             val input = context.contentResolver.openInputStream(uri) ?: return false
             input.use { stream ->
-                val bytes = ByteArray(256 * 1024)
-                var total = 0
+                // Saltar la etiqueta ID3 completa: con una portada
+                // grande puede pasar de 256 KB y esconder el frame.
+                val head = ByteArray(10)
+                var headRead = 0
+                while (headRead < head.size) {
+                    val read = stream.read(head, headRead, head.size - headRead)
+                    if (read <= 0) break
+                    headRead += read
+                }
+                var prefix = head.copyOf(headRead)
+                if (headRead >= 10 && head[0] == 'I'.code.toByte() &&
+                    head[1] == 'D'.code.toByte() &&
+                    head[2] == '3'.code.toByte()
+                ) {
+                    val tagSize = ((head[6].toInt() and 0x7F) shl 21) or
+                        ((head[7].toInt() and 0x7F) shl 14) or
+                        ((head[8].toInt() and 0x7F) shl 7) or
+                        (head[9].toInt() and 0x7F)
+                    var toSkip = tagSize.toLong() +
+                        if ((head[5].toInt() and 0x10) != 0) 10L else 0L
+                    while (toSkip > 0) {
+                        val skipped = stream.skip(toSkip)
+                        if (skipped <= 0) break
+                        toSkip -= skipped
+                    }
+                    prefix = ByteArray(0)
+                }
+                val bytes = ByteArray(prefix.size + 256 * 1024)
+                prefix.copyInto(bytes)
+                var total = prefix.size
                 while (total < bytes.size) {
                     val read = stream.read(bytes, total, bytes.size - total)
                     if (read <= 0) break

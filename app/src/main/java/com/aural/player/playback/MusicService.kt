@@ -693,6 +693,16 @@ class MusicService : MediaSessionService() {
         // hace que HyperOS/MIUI congelen el proceso y desaparezcan
         // notificación y sesión.
         setForegroundServiceTimeoutMs(Long.MAX_VALUE)
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // En pausa el primer plano se mantiene; al terminar
+                // la cola el servicio baja a fondo.
+                setForegroundServiceTimeoutMs(
+                    if (playbackState == Player.STATE_ENDED) 0L
+                    else Long.MAX_VALUE
+                )
+            }
+        })
 
         // v1.0.7: botones personalizados en la notificación (favorita + repetición).
         // Se reconstruyen cuando cambian la canción, los favoritos o el modo.
@@ -940,9 +950,14 @@ class MusicService : MediaSessionService() {
                 val order = idArray.withIndex().associate { it.value to it.index }
                 // Mismo filtro de ocultas: si la carpeta se ocultó
                 // tras programarla, esa canción no suena.
-                val songs = withContext(Dispatchers.IO) {
+                val matched = withContext(Dispatchers.IO) {
                     MusicRepository(this@MusicService).scanSongs()
-                }.filter { it.id in order && isServiceFolderVisible(it.folderPath) }
+                }.filter { it.id in order }
+                // Mismo filtro de ocultas, pero la alarma suena
+                // igual si todo quedó oculto tras programarla.
+                val songs = matched
+                    .filter { isServiceFolderVisible(it.folderPath) }
+                    .ifEmpty { matched }
                     .sortedBy { order[it.id] }
                 if (songs.isEmpty()) return@launch
                 val items = songs.map { song ->
