@@ -76,7 +76,7 @@ android {
             // manifiesto de producción.
             buildConfigField(
                 "String", "UPDATE_MANIFEST_URL",
-                "\"https://dah3l.github.io/AuralPlayer/manifest-debug.json\""
+                "\"https://dah3l.github.io/AuralPlayer-debug/manifest-debug.json\""
             )
             if (!System.getenv("AURAL_DEBUG_KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("ciDebug")
