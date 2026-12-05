@@ -21,6 +21,8 @@
 // MP4) cuando la canción tiene una portada personalizada guardada.
 package com.aural.player.data
 
+import android.app.PendingIntent
+import android.app.RecoverableSecurityException
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaCodec
@@ -28,6 +30,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +47,12 @@ import java.util.Locale
 sealed class TagWriteResult {
     object Success : TagWriteResult()
 
-    /** Falta el permiso de escritura de MediaStore: pedirlo y reintentar. */
-    object NeedsPermission : TagWriteResult()
+    /**
+     * Falta el permiso de escritura de MediaStore: pedirlo y reintentar.
+     * En Android 10 no existe createWriteRequest: el sistema entrega el
+     * diálogo en la excepción recuperable y viaja en [recoverableIntent].
+     */
+    class NeedsPermission(val recoverableIntent: PendingIntent?) : TagWriteResult()
 
     /** No se pudo escribir (formato no soportado, error de E/S...). */
     object Failed : TagWriteResult()
@@ -135,7 +142,7 @@ object TagEditor {
                     editedFile.inputStream().use { it.copyTo(out) }
                 } ?: return@withContext TagWriteResult.Failed
             } catch (e: SecurityException) {
-                return@withContext TagWriteResult.NeedsPermission
+                return@withContext TagWriteResult.NeedsPermission(recoverableIntent(e))
             }
             // 4. Verificar: releer el archivo desde el URI y comprobar que
             // los tags quedaron escritos de verdad. Sin esta comprobación,
@@ -170,7 +177,7 @@ object TagEditor {
             }
             TagWriteResult.Success
         } catch (e: SecurityException) {
-            TagWriteResult.NeedsPermission
+            TagWriteResult.NeedsPermission(recoverableIntent(e))
         } catch (e: Exception) {
             Log.w(TAG, "Error escribiendo tags: ${e.message}")
             tryRestore(context, uri, backupFile)
@@ -194,6 +201,21 @@ object TagEditor {
             }
         }
     }
+
+    /**
+     * Diálogo de permiso que Android 10 (API 29) adjunta a la excepción
+     * recuperable al escribir media ajena; null en el resto de casos.
+     * La comprobación de tipo va tras el chequeo de SDK: la clase no
+     * existe antes de API 29.
+     */
+    private fun recoverableIntent(e: SecurityException): PendingIntent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            e is RecoverableSecurityException
+        ) {
+            e.userAction.actionIntent
+        } else {
+            null
+        }
 
     /** Escribe título/artista/álbum (+ portada si viene) con jaudiotagger. */
     private fun writeTagsWithJaudiotagger(
