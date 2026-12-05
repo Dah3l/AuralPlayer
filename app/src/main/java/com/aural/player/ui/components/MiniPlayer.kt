@@ -128,6 +128,7 @@ fun MiniPlayer(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .height(12.dp)
                 .offset(y = (-11).dp)
         ) {

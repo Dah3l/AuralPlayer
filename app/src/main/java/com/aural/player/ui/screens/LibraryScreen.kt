@@ -1048,6 +1048,7 @@ fun LibraryScreen(
                     // v1.0.8: las páginas se resuelven por clave, no por índice fijo.
                     when (tabOrder.getOrNull(page)) {
                         "home" -> HomeTab(
+                            isCurrent = pagerState.currentPage == page,
                             topPlaylists = topPlaylists,
                             onOpenPlaylist = onOpenPlaylist,
                             onPlayPlaylist = { id ->
@@ -2321,7 +2322,8 @@ private fun HomeTab(
     podcastNewEpisodeCount: Int = 0,
     onPlayPodcastContinue: () -> Unit = {},
     onOpenPodcastsTab: () -> Unit = {},
-    isChristmas: Boolean = false
+    isChristmas: Boolean = false,
+    isCurrent: Boolean = true
 ) {
     val homeListState = rememberLazyListState()
     // La animación del odómetro solo corre cuando la tarjeta de la semana
@@ -2347,6 +2349,23 @@ private fun HomeTab(
                 item.offset >= info.viewportStartOffset &&
                 item.offset + item.size <= info.viewportEndOffset - bottomClearancePx
         }
+    }
+    // El odómetro anima una sola vez por entrada a Inicio: al hacerse
+    // visible la tarjeta queda "enganchado" y no se repite al salir y
+    // volver en el scroll; solo se reinicia al salir de la pestaña.
+    var streakOdometerLatched by remember { mutableStateOf(false) }
+    var weekOdometerLatched by remember { mutableStateOf(false) }
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) {
+            streakOdometerLatched = false
+            weekOdometerLatched = false
+        }
+    }
+    LaunchedEffect(streakFullyVisible) {
+        if (streakFullyVisible) streakOdometerLatched = true
+    }
+    LaunchedEffect(weekFullyVisible) {
+        if (weekFullyVisible) weekOdometerLatched = true
     }
     LazyColumn(
         state = homeListState,
@@ -2479,7 +2498,7 @@ private fun HomeTab(
         item(key = "streak") {
             StreakSection(
                 streak = streak,
-                visible = streakFullyVisible,
+                visible = streakFullyVisible || streakOdometerLatched,
                 onListenNow = onShuffleAll,
                 modifier = Modifier.padding(
                     start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp
@@ -2493,7 +2512,7 @@ private fun HomeTab(
                     weekTopSong = weekTopSong,
                     customCovers = customCovers,
                     onPlayWeekTopSong = onPlayWeekTopSong,
-                    odometerVisible = weekFullyVisible,
+                    odometerVisible = weekFullyVisible || weekOdometerLatched,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
                 )
             }
