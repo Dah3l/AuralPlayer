@@ -2848,6 +2848,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      * teléfono suena al instante, lo que trae fuente de YouTube entra
      * en línea y el resto queda por resolver. Nada se descarga solo.
      */
+    private val _m3uImportResult = MutableStateFlow<String?>(null)
+    /** Resultado visible de importar un .m3u (diálogo, no solo aviso). */
+    val m3uImportResult: StateFlow<String?> = _m3uImportResult.asStateFlow()
+
+    fun clearM3uImportResult() {
+        _m3uImportResult.value = null
+    }
+
     fun importM3u(context: android.content.Context, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -2866,25 +2874,28 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         buffer.toByteArray()
                     } ?: run {
-                    toastOnMain(
-                        context,
+                    _m3uImportResult.value =
                         "El archivo es demasiado grande para importarlo"
-                    )
                     return@launch
                 }
                 val content = String(bytes, Charsets.UTF_8)
                 val m3uFile = parseM3uFile(content)
                 val entries = m3uFile.entries
                 if (entries.isEmpty()) {
-                    toastOnMain(context, "No se encontraron canciones en el archivo")
+                    _m3uImportResult.value =
+                        "No se encontraron canciones en el archivo"
                     return@launch
                 }
                 if (entries.size > 2000) {
-                    toastOnMain(
-                        context,
+                    _m3uImportResult.value =
                         "El archivo tiene demasiadas canciones para importarlo"
-                    )
                     return@launch
+                }
+                // Al abrir el archivo desde fuera, la app puede estar
+                // arrancando: se espera a que la biblioteca cargue
+                // para casar lo que ya está en el dispositivo.
+                withTimeoutOrNull(20_000L) {
+                    library.first { !it.isLoading }
                 }
                 val fileName = try {
                     context.contentResolver.query(
@@ -2927,6 +2938,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 val allSongs = visibleSongs()
                 val downloaded = downloadedOnlineMedia.value
                 val songIds = mutableListOf<Long>()
+                var onlineCount = 0
                 val unavailable =
                     mutableListOf<com.aural.player.data.UnavailableSong>()
                 entries.forEachIndexed { index, rawEntry ->
@@ -2963,6 +2975,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                 )
                             )
                             songIds += song.id
+                            onlineCount++
                         }
                         else -> unavailable +=
                             com.aural.player.data.UnavailableSong(
@@ -2999,20 +3012,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val ready = songIds.size
-                toastOnMain(
-                    context,
-                    "Playlist importada: $ready de ${entries.size} " +
-                        "canciones listas" +
+                val localReady = songIds.size - onlineCount
+                _m3uImportResult.value =
+                    "Playlist «$playlistName» importada: " +
+                        "$localReady listas en tu dispositivo, " +
+                        "$onlineCount en línea" +
                         if (unavailable.isNotEmpty()) {
-                            "; ${unavailable.size} por resolver"
+                            " y ${unavailable.size} por resolver"
                         } else {
                             ""
                         }
-                )
             } catch (e: Exception) {
                 android.util.Log.e("AuralViewModel", "Error importando: ${e.message}")
-                toastOnMain(context, "Error al importar el archivo")
+                _m3uImportResult.value = "Error al importar el archivo"
             }
         }
     }

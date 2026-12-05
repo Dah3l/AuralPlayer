@@ -282,27 +282,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != android.content.Intent.ACTION_VIEW) return
         val data = intent.data ?: return
         if (data.scheme != "content" && data.scheme != "file") return
-        val type = intent.type?.lowercase().orEmpty()
-        val path = data.path?.lowercase().orEmpty()
-        // WhatsApp lo entrega como documento genérico: manda
-        // el nombre del archivo, no el tipo.
-        val displayName = try {
-            contentResolver.query(
-                data,
-                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-                null, null, null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        } catch (e: Exception) {
-            null
-        }?.lowercase().orEmpty()
-        val isM3u = type.contains("mpegurl") ||
-            path.endsWith(".m3u") || path.endsWith(".m3u8") ||
-            displayName.endsWith(".m3u") ||
-            displayName.endsWith(".m3u8") ||
-            displayName.endsWith(".m3u.txt")
-        if (!isM3u) return
+        // El filtro del manifiesto ya decide qué archivos llegan
+        // aquí; no se rechaza en silencio por el tipo que declare
+        // la app que lo entrega (WhatsApp lo da como documento).
         pendingIslandTab = viewModel.libraryTabOrder.value
             .indexOf("playlists").takeIf { it >= 0 }
         pendingIslandHome = true
@@ -487,6 +469,21 @@ private fun AuralApp(viewModel: AuralViewModel,
             showTop10Screen = false
             onConsumeIslandHome()
         }
+    }
+    // Resultado de importar un .m3u: diálogo visible, no solo aviso.
+    val m3uImportResult by viewModel.m3uImportResult
+        .collectAsStateWithLifecycle()
+    m3uImportResult?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearM3uImportResult() },
+            title = { Text("Importar playlist") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearM3uImportResult() }) {
+                    Text("Entendido")
+                }
+            }
+        )
     }
     var songMenuTarget by remember { mutableStateOf<Song?>(null) }
     // Playlist desde la que se abrió el menú de canción (null si fue desde
