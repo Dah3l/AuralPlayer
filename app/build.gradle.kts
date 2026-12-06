@@ -23,8 +23,8 @@ android {
         applicationId = "com.aural.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = debugVersionCode ?: 15
-        versionName = debugVersionName ?: "1.4.0"
+        versionCode = debugVersionCode ?: 16
+        versionName = debugVersionName ?: "1.4.1"
 
         // Solo ABIs de teléfonos reales (sin x86 de emuladores): las
         // librerías nativas de ML Kit pesan mucho y esto recorta el APK.
