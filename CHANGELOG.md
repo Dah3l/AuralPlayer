@@ -4,6 +4,10 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+## v1.4.1 — 2026-12-06
+- **Archivos MP2 que sí suenan** — Aural deja que la canción intente sonar primero: si tu teléfono puede con ella, suena sin aviso; si de verdad no puede, avisa a los pocos segundos en vez de quedarse mudo. Y ya no confunde una portada grande con un archivo dañado.
+- **Favoritas sin duplicar** — al descargar una canción que ya tenías en Favoritas, queda una sola vez, con el corazón igual en todas partes; quitarla desde cualquier sitio la quita de verdad.
+
 ## v1.4.0 — 2026-12-04
 - **Tema Navidad más elegante** — la temporada navideña, desde el 5 de diciembre, estrena un aire más fino: verde pino profundo, rojo cereza y dorado champán, guirnalda de luces cálidas sin colores estridentes, nieve en capas suaves, la A de Aural como arbolito, la bolita del reproductor como copo y un montoncito de nieve sobre el mini-reproductor; la guirnalda vive sobre «Para ti» para no tapar el saludo y los odómetros de racha y semana animan una sola vez por entrada a Inicio. El arranque muestra solo el logo unos segundos, con copitos cayendo en Navidad.
 - **Tarjeta de medios del sistema completa** — en Android 13+ y HyperOS la tarjeta muestra la barra de progreso arrastrable con tiempos y ahora también los botones de favorita y repetir; en pausa la tarjeta se mantiene.
