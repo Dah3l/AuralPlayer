@@ -291,7 +291,25 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (mediaId <= 0L) return
         viewModelScope.launch {
             settings.recordPlaylistDownload(playlistUrl, videoId, mediaId)
+            migrateDownloadedIdentity(videoId, mediaId)
         }
+    }
+
+    /**
+     * Al completarse una descarga, la favorita y las
+     * playlists pasan del id online al local: la canción
+     * queda con una sola identidad.
+     */
+    private suspend fun migrateDownloadedIdentity(
+        videoId: String,
+        mediaId: Long,
+        result: YTResult? = null
+    ) {
+        val onlineId = result?.let { registerOnlineSong(it).id }
+            ?: onlineSongs.value.values
+                .firstOrNull { it.videoId == videoId }?.id
+            ?: return
+        settings.migrateSongIdentity(onlineId, mediaId)
     }
 
     private fun artKey(value: String): String {
@@ -1158,8 +1176,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** IDs de canciones favoritas. */
-    val favorites: StateFlow<Set<Long>> = settings.favorites.stateIn(
+    /**
+     * IDs de canciones favoritas, con AMBAS caras de cada
+     * canción (id online negativo e id local de su descarga):
+     * el corazón se ve igual desde cualquier pestaña. El set
+     * guardado guarda una sola cara; aquí solo se expande
+     * para pintar.
+     */
+    val favorites: StateFlow<Set<Long>> = combine(
+        settings.favorites, settings.onlineSongs, playlistDownloads
+    ) { favs, online, registries ->
+        expandFavoriteFaces(favs, online, registries)
+    }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet()
     )
     /** Tema seleccionado de la app. */
@@ -2237,21 +2265,100 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         return merged.also { libraryByIdCache = Triple(songs, hidden to included, it) }
     }
 
+    /**
+     * Favoritas por canción canónica: una online descargada
+     * y su archivo local son UNA sola fila (la local). Si el
+     * archivo ya no está, la favorita vuelve a su cara
+     * online en vez de perderse.
+     */
     fun favoriteSongs(): List<Song> {
-        val order = favoriteOrder.value.withIndex().associate { it.value to it.index }
-        val songs = visibleSongs()
-        val indexById = songs.withIndex().associate { it.value.id to it.index }
-        return libraryById().values
-            .filter { favorites.value.contains(it.id) }
-            .sortedWith(
-                compareBy<Song> { order[it.id] ?: Int.MAX_VALUE }
-                    .thenBy { indexById[it.id] ?: Int.MAX_VALUE }
-            )
+        val byId = libraryById()
+        val order = favoriteOrder.value
+            .map { canonicalSongId(it) }
+            .distinct()
+            .withIndex().associate { it.value to it.index }
+        val indexById = visibleSongs().withIndex()
+            .associate { it.value.id to it.index }
+        val seen = mutableSetOf<Long>()
+        val result = mutableListOf<Song>()
+        for (raw in favorites.value) {
+            val song = byId[canonicalSongId(raw)]
+                ?: byId[raw]
+                ?: onlineSongForDownloadedId(raw)
+            if (song != null && seen.add(song.id)) result.add(song)
+        }
+        return result.sortedWith(
+            compareBy<Song> { order[it.id] ?: Int.MAX_VALUE }
+                .thenBy { indexById[it.id] ?: Int.MAX_VALUE }
+        )
+    }
+
+    /** Id canónico: el local si la online ya está descargada. */
+    private fun canonicalSongId(songId: Long): Long {
+        if (songId >= 0) return songId
+        val record = onlineSongs.value[songId] ?: return songId
+        return downloadedOnlineMedia.value[record.videoId] ?: songId
+    }
+
+    /** Id online (negativo) de una descarga registrada, o null. */
+    private fun onlineIdForDownloadedId(localId: Long): Long? {
+        if (localId < 0) return localId
+        val videoId = playlistDownloads.value.values
+            .flatMap { it.entries }
+            .firstOrNull { it.value == localId }?.key ?: return null
+        return onlineSongs.value.values
+            .firstOrNull { it.videoId == videoId }?.id
+    }
+
+    /** Todas las caras conocidas de una canción (online y local). */
+    private fun favoriteFacesOf(songId: Long): Set<Long> =
+        setOfNotNull(songId, canonicalSongId(songId), onlineIdForDownloadedId(songId))
+
+    /**
+     * Cara online de una favorita cuyo archivo descargado ya
+     * no está en la biblioteca (borrado): sigue viva online.
+     * Si el archivo existe pero está oculto, no resucita.
+     */
+    private fun onlineSongForDownloadedId(localId: Long): Song? {
+        if (localId < 0) return null
+        if (songsFlow.value.any { it.id == localId }) return null
+        val onlineId = onlineIdForDownloadedId(localId) ?: return null
+        return onlineSongs.value[onlineId]?.toSong()
+    }
+
+    /** Expande cada favorita a sus dos caras para pintar corazones. */
+    private fun expandFavoriteFaces(
+        favs: Set<Long>,
+        online: Map<Long, com.aural.player.data.OnlineSongRecord>,
+        registries: Map<String, Map<String, Long>>
+    ): Set<Long> {
+        if (favs.isEmpty()) return favs
+        val mediaByVideo = registries.values
+            .flatMap { it.entries }
+            .associate { it.key to it.value }
+        val videoByMedia = mediaByVideo.entries
+            .associate { it.value to it.key }
+        val expanded = favs.toMutableSet()
+        for (id in favs) {
+            if (id < 0) {
+                online[id]?.videoId?.let { mediaByVideo[it] }
+                    ?.let { expanded.add(it) }
+            } else {
+                videoByMedia[id]?.let { videoId ->
+                    online.values.firstOrNull { it.videoId == videoId }
+                        ?.let { expanded.add(it.id) }
+                }
+            }
+        }
+        return expanded
     }
 
     fun songsOfPlaylist(playlist: Playlist): List<Song> {
         val byId = libraryById()
+        // Una online descargada resuelve a su archivo local:
+        // si la playlist guardaba ambas caras, sale una vez.
         return playlist.songIds.mapNotNull { byId[it] }
+            .distinctBy { it.id }
     }
 
     /** Canciones de la Playlist del día (resueltas contra la biblioteca). */
@@ -2305,8 +2412,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         playback.playQueue(songs, index, shuffle)
     }
 
+    /**
+     * Alterna favorita sobre la canción canónica: si
+     * cualquier cara (online o local) ya es favorita, se
+     * quitan todas; si no, entra la canónica.
+     */
     fun toggleFavorite(songId: Long) {
-        viewModelScope.launch { settings.toggleFavorite(songId) }
+        viewModelScope.launch {
+            val faces = favoriteFacesOf(songId)
+            val current = settings.favorites.first()
+            if (current.any { it in faces }) {
+                settings.removeFavorites(faces)
+            } else {
+                settings.toggleFavorite(canonicalSongId(songId))
+            }
+        }
     }
 
     /** Favorito de una canción online: se registra primero
@@ -2316,7 +2436,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleFavoriteOnline(result: YTResult) {
         viewModelScope.launch {
             val song = registerOnlineSong(result)
-            settings.toggleFavorite(song.id)
+            toggleFavorite(song.id)
         }
     }
 
@@ -2626,19 +2746,30 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addToPlaylist(playlistId: String, songId: Long) {
-        viewModelScope.launch { settings.addToPlaylist(playlistId, songId) }
+        viewModelScope.launch {
+            settings.addToPlaylist(playlistId, canonicalSongId(songId))
+        }
     }
 
     /** Añade varias canciones a una playlist (selección múltiple). v1.0.7. */
     fun addAllToPlaylist(playlistId: String, songIds: List<Long>) {
         if (songIds.isEmpty()) return
-        viewModelScope.launch { settings.addAllToPlaylist(playlistId, songIds) }
+        viewModelScope.launch {
+            settings.addAllToPlaylist(
+                playlistId,
+                songIds.map { canonicalSongId(it) }.distinct()
+            )
+        }
     }
 
     /** Marca varias canciones como favoritas (selección múltiple). v1.0.7. */
     fun addFavorites(songIds: List<Long>) {
         if (songIds.isEmpty()) return
-        viewModelScope.launch { settings.addFavorites(songIds) }
+        viewModelScope.launch {
+            settings.addFavorites(
+                songIds.map { canonicalSongId(it) }.distinct()
+            )
+        }
     }
 
     /**
@@ -2682,6 +2813,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             settings.recordPlaylistDownload(
                 "aural:descargas", result.videoId, mediaId
             )
+            migrateDownloadedIdentity(result.videoId, mediaId, result)
             addToPlaylist(destino, mediaId)
         }
     }
@@ -2764,7 +2896,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeFromPlaylist(playlistId: String, songId: Long) {
-        viewModelScope.launch { settings.removeFromPlaylist(playlistId, songId) }
+        viewModelScope.launch {
+            // Fuera ambas caras: la playlist pudo guardar la
+            // online antes de que existiera la descarga.
+            for (face in favoriteFacesOf(songId)) {
+                settings.removeFromPlaylist(playlistId, face)
+            }
+        }
     }
 
     fun moveSongInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
@@ -2773,7 +2911,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Guarda el orden completo de una playlist (la UI reordena en local y confirma al soltar). */
     fun setPlaylistOrder(playlistId: String, songIds: List<Long>) {
-        viewModelScope.launch { settings.setPlaylistSongs(playlistId, songIds) }
+        viewModelScope.launch {
+            settings.setPlaylistSongs(
+                playlistId,
+                songIds.map { canonicalSongId(it) }.distinct()
+            )
+        }
     }
 
     // ------------------- Importar / exportar playlists (.m3u) -------------------
