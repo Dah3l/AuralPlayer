@@ -599,17 +599,17 @@ fun AlphabetFastScroller(
 fun SplashScreen(isHalloween: Boolean = false, isChristmas: Boolean = false) {
     var visible by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(100)
+        kotlinx.coroutines.delay(50)
         visible = true
     }
     val scale by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (visible) 1f else 0.7f,
-        animationSpec = androidx.compose.animation.core.tween(600),
+        animationSpec = androidx.compose.animation.core.tween(350),
         label = "splash_scale"
     )
     val alpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(600),
+        animationSpec = androidx.compose.animation.core.tween(350),
         label = "splash_alpha"
     )
     Box(
@@ -629,50 +629,25 @@ fun SplashScreen(isHalloween: Boolean = false, isChristmas: Boolean = false) {
             },
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(
-                    id = com.aural.player.R.drawable.ic_launcher_foreground
-                ),
-                contentDescription = "Aural",
-                modifier = Modifier
-                    .size(140.dp)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        this.alpha = alpha
-                    },
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                    MaterialTheme.colorScheme.primary
-                )
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "Aural",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isHalloween) HalloweenFontFamily else null,
-                color = if (isHalloween || isChristmas) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.graphicsLayer { this.alpha = alpha }
-            )
-            if (isChristmas) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "❄ Felices fiestas ❄",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.graphicsLayer { this.alpha = alpha }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "El sonido, sin ruido",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.graphicsLayer { this.alpha = alpha }
-            )
+        if (isChristmas) {
+            ChristmasHomeAmbient(Modifier.fillMaxSize())
         }
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(
+                id = com.aural.player.R.drawable.ic_launcher_foreground
+            ),
+            contentDescription = "Aural",
+            modifier = Modifier
+                .size(160.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                },
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                MaterialTheme.colorScheme.primary
+            )
+        )
     }
 }
 

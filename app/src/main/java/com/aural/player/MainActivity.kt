@@ -404,8 +404,8 @@ private fun AuralApp(viewModel: AuralViewModel,
     val library by viewModel.library.collectAsStateWithLifecycle()
     var showSplash by remember { mutableStateOf(true) }
     // El splash se oculta cuando la biblioteca termina de cargar, con
-    // un mínimo de 600 ms para que el logo se lea y 1,8 s de tope:
-    // antes era 1,8 s fijos aunque el escaneo terminara en 200 ms.
+    // un mínimo de 1,8 s para que el logo se lea y dé tiempo a cargar
+    // los componentes, y 3 s de tope.
     val splashThemeName by settingsStore.appTheme.collectAsState(initial = "BOSQUE")
     val splashHalloween = splashThemeName == AppTheme.HALLOWEEN.name
     val splashChristmas = splashThemeName == AppTheme.CHRISTMAS.name
@@ -413,12 +413,12 @@ private fun AuralApp(viewModel: AuralViewModel,
     androidx.compose.runtime.LaunchedEffect(library.isLoading) {
         if (!library.isLoading) {
             val elapsed = System.currentTimeMillis() - splashStartedAt
-            if (elapsed < 600) kotlinx.coroutines.delay(600 - elapsed)
+            if (elapsed < 1800) kotlinx.coroutines.delay(1800 - elapsed)
             showSplash = false
         }
     }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1800L)
+        kotlinx.coroutines.delay(3000L)
         showSplash = false
     }
     // Estados elevados: sobreviven a la navegación para recordar posición
