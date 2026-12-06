@@ -3018,57 +3018,52 @@ private fun AnimatedFlame(
             radius = w * 0.62f,
             center = androidx.compose.ui.geometry.Offset(cx, h * 0.62f)
         )
-        fun flamePath(
-            scale: Float,
-            sway: Float,
-            tipLift: Float
-        ): androidx.compose.ui.graphics.Path {
-            val fw = w * 0.62f * scale
-            val fh = h * 0.88f * scale * intensity
-            val tipX = cx + sway
-            val tipY = bottom - fh + tipLift
+        // Siluetas con lengüetas laterales (espacio 100x120), deformadas
+        // por el balanceo: la base queda fija y la punta se mueve.
+        val sx = w / 100f
+        val sy = h / 120f
+        fun silhouette(layer: Int, sway: Float): androidx.compose.ui.graphics.Path {
+            fun px(x: Float, y: Float): Float =
+                cx + (x - 50f) * sx + sway * ((116f - y) / 116f)
+            fun py(y: Float): Float =
+                bottom - (116f - y) * sy * intensity -
+                    lift * ((116f - y) / 116f)
             return androidx.compose.ui.graphics.Path().apply {
-                moveTo(cx - fw / 2f, bottom)
-                cubicTo(
-                    cx - fw * 0.55f, bottom - fh * 0.35f,
-                    tipX - fw * 0.18f, bottom - fh * 0.72f,
-                    tipX, tipY
-                )
-                cubicTo(
-                    tipX + fw * 0.22f, bottom - fh * 0.68f,
-                    cx + fw * 0.55f, bottom - fh * 0.32f,
-                    cx + fw / 2f, bottom
-                )
-                quadraticBezierTo(
-                    cx, bottom - fh * 0.16f,
-                    cx - fw / 2f, bottom
-                )
+                when (layer) {
+                    0 -> {
+                        moveTo(px(50f, 116f), py(116f))
+                        cubicTo(px(20f, 116f), py(116f), px(5f, 94f), py(94f), px(9f, 72f), py(72f))
+                        cubicTo(px(11f, 61f), py(61f), px(16f, 55f), py(55f), px(17f, 67f), py(67f))
+                        cubicTo(px(18f, 78f), py(78f), px(25f, 79f), py(79f), px(28f, 67f), py(67f))
+                        cubicTo(px(30f, 45f), py(45f), px(51f, 37f), py(37f), px(45f, 4f), py(4f))
+                        cubicTo(px(67f, 24f), py(24f), px(80f, 39f), py(39f), px(73f, 65f), py(65f))
+                        cubicTo(px(70f, 81f), py(81f), px(77f, 87f), py(87f), px(82f, 74f), py(74f))
+                        cubicTo(px(88f, 57f), py(57f), px(90f, 65f), py(65f), px(91f, 77f), py(77f))
+                        cubicTo(px(96f, 101f), py(101f), px(76f, 116f), py(116f), px(50f, 116f), py(116f))
+                    }
+                    1 -> {
+                        moveTo(px(50f, 110f), py(110f))
+                        cubicTo(px(27f, 110f), py(110f), px(14f, 94f), py(94f), px(15f, 78f), py(78f))
+                        cubicTo(px(25f, 94f), py(94f), px(39f, 89f), py(89f), px(41f, 70f), py(70f))
+                        cubicTo(px(42f, 54f), py(54f), px(61f, 45f), py(45f), px(56f, 27f), py(27f))
+                        cubicTo(px(77f, 51f), py(51f), px(69f, 72f), py(72f), px(73f, 91f), py(91f))
+                        cubicTo(px(77f, 100f), py(100f), px(88f, 92f), py(92f), px(87f, 83f), py(83f))
+                        cubicTo(px(91f, 103f), py(103f), px(72f, 110f), py(110f), px(50f, 110f), py(110f))
+                    }
+                    else -> {
+                        moveTo(px(50f, 109f), py(109f))
+                        cubicTo(px(33f, 109f), py(109f), px(25f, 96f), py(96f), px(30f, 82f), py(82f))
+                        cubicTo(px(32f, 72f), py(72f), px(42f, 65f), py(65f), px(45f, 51f), py(51f))
+                        cubicTo(px(57f, 62f), py(62f), px(60f, 73f), py(73f), px(56f, 87f), py(87f))
+                        cubicTo(px(55f, 98f), py(98f), px(65f, 99f), py(99f), px(69f, 91f), py(91f))
+                        cubicTo(px(69f, 103f), py(103f), px(59f, 109f), py(109f), px(50f, 109f), py(109f))
+                    }
+                }
                 close()
             }
         }
-        val swayOuter = kotlin.math.sin(t * twoPi) * w * 0.07f
-        val swayMid = kotlin.math.sin(t * twoPi * 1.7f + 1.3f) *
-            w * 0.05f
-        val swayCore = kotlin.math.sin(t * twoPi * 2.3f + 2.6f) *
-            w * 0.03f
-        val lift = kotlin.math.sin(t * twoPi * 2f) * h * 0.03f
-        val outerColor = when (state) {
-            FlameState.EMBER ->
-                androidx.compose.ui.graphics.Color(0xFF8D6E63)
-            else -> androidx.compose.ui.graphics.Color(0xFFFF6D00)
-        }
-        val midColor = when (state) {
-            FlameState.EMBER ->
-                androidx.compose.ui.graphics.Color(0xFFA1887F)
-            else -> androidx.compose.ui.graphics.Color(0xFFFFB300)
-        }
-        val coreColor = when (state) {
-            FlameState.EMBER ->
-                androidx.compose.ui.graphics.Color(0xFFBCAAA4)
-            else -> androidx.compose.ui.graphics.Color(0xFFFFECB3)
-        }
         drawPath(
-            flamePath(1f, swayOuter, lift),
+            silhouette(0, swayOuter),
             brush = androidx.compose.ui.graphics.Brush
                 .verticalGradient(
                     colors = listOf(
@@ -3078,11 +3073,11 @@ private fun AnimatedFlame(
                 )
         )
         drawPath(
-            flamePath(0.7f, swayMid, lift * 0.7f),
+            silhouette(1, swayMid),
             color = midColor.copy(alpha = 0.95f)
         )
         drawPath(
-            flamePath(0.42f, swayCore, lift * 0.4f),
+            silhouette(2, swayCore),
             color = coreColor
         )
         // Chispas que suben y se apagan.
