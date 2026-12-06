@@ -3068,6 +3068,21 @@ private fun AnimatedFlame(
                 close()
             }
         }
+        val outerColor = when (state) {
+            FlameState.EMBER ->
+                androidx.compose.ui.graphics.Color(0xFF8D6E63)
+            else -> androidx.compose.ui.graphics.Color(0xFFFF6D00)
+        }
+        val midColor = when (state) {
+            FlameState.EMBER ->
+                androidx.compose.ui.graphics.Color(0xFFA1887F)
+            else -> androidx.compose.ui.graphics.Color(0xFFFFB300)
+        }
+        val coreColor = when (state) {
+            FlameState.EMBER ->
+                androidx.compose.ui.graphics.Color(0xFFBCAAA4)
+            else -> androidx.compose.ui.graphics.Color(0xFFFFECB3)
+        }
         drawPath(
             silhouette(0, swayOuter),
             brush = androidx.compose.ui.graphics.Brush
