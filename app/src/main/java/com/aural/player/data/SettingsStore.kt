@@ -732,6 +732,39 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /**
+     * Migra la identidad social de una canción online recién
+     * descargada a su id local: la favorita pasa del id
+     * negativo al local en la misma posición del orden, y las
+     * playlists que contenían el id online quedan con el
+     * local, sin duplicar si ya estaba.
+     */
+    suspend fun migrateSongIdentity(fromId: Long, toId: Long) {
+        if (fromId == toId) return
+        context.dataStore.edit { prefs ->
+            val favs = decodeFavorites(prefs[KEY_FAVORITES]).toMutableSet()
+            if (favs.remove(fromId)) favs.add(toId)
+            val order = decodeFavoriteOrder(prefs[KEY_FAVORITE_ORDER]).toMutableList()
+            val idx = order.indexOf(fromId)
+            if (idx >= 0) {
+                if (toId in order) order.removeAt(idx) else order[idx] = toId
+            }
+            prefs[KEY_FAVORITES] = JSONArray(favs.toList()).toString()
+            prefs[KEY_FAVORITE_ORDER] = JSONArray(order).toString()
+        }
+        mutatePlaylists { list ->
+            list.map { pl ->
+                if (fromId in pl.songIds) {
+                    pl.copy(
+                        songIds = pl.songIds
+                            .map { if (it == fromId) toId else it }
+                            .distinct()
+                    )
+                } else pl
+            }
+        }
+    }
+
     /** Quita varias canciones de TODAS las playlists. v1.0.9. */
     suspend fun removeSongsFromAllPlaylists(songIds: Collection<Long>) =
         mutatePlaylists { list ->
