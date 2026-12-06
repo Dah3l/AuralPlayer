@@ -137,8 +137,15 @@ class PlaybackManager(private val context: Context) {
     /** Índices online que ya fallaron en esta cola (anti-bucle al saltar). */
     private val failedOnlineIndices = mutableSetOf<Int>()
 
-    /** Resultado cacheado de la detección MP2-disfrazado por canción. */
+    /**
+     * Resultado cacheado de la detección MP2-disfrazado por canción.
+     * Solo se rellena tras un fallo real de arranque (o cuando la
+     * pista suena bien: false), nunca como compuerta previa.
+     */
     private val mp2DisguisedById = mutableMapOf<Long, Boolean>()
+
+    /** Vigilante de arranque MP2: espera ~2,5 s a que la posición avance. */
+    private var mp2WatchdogJob: kotlinx.coroutines.Job? = null
 
     /** Peldaños de la escalera sin VPN ya intentados por video:
      *  1 NewPipe fresco, 2 InnerTube, 3 progresivo. Se limpia
@@ -433,13 +440,13 @@ class PlaybackManager(private val context: Context) {
                 cleanTrackVideoId = newVideoId
                 cleanTrackLateRebuffer = false
             }
-            // MP2 disfrazado: si la pista que entra es local y
-            // el reproductor intenta sonar, se comprueba su
-            // cabecera y se avisa en vez de quedarse mudo.
+            // MP2 disfrazado: primero sonar. Si la pista local
+            // que entra no avanza en ~2,5 s, el vigilante mira
+            // la cabecera y avisa en vez de quedarse mudo.
             val entered = mediaItem?.mediaId?.toLongOrNull()
                 ?.let { libraryById[it] }
             if (entered != null && controller?.playWhenReady == true) {
-                checkDisguisedMp2(entered)
+                armMp2Watchdog(entered)
             }
         }
 
@@ -453,7 +460,7 @@ class PlaybackManager(private val context: Context) {
             if (!current.isOnline) {
                 // Error local: si es un MP2 con nombre .mp3 se
                 // avisa y se pausa; no se salta en silencio.
-                checkDisguisedMp2(current)
+                checkMp2AfterStall(current)
                 return
             }
             // Error cerca del final: ventana corta de ~5 s y
@@ -694,13 +701,8 @@ class PlaybackManager(private val context: Context) {
         c.shuffleModeEnabled = shuffle
         c.prepare()
         val startSong = songs[startIndex.coerceIn(0, items.size - 1)]
-        if (mp2DisguisedById[startSong.id] == true) {
-            warnDisguisedMp2()
-            c.playWhenReady = false
-        } else {
-            c.playWhenReady = true
-            checkDisguisedMp2(startSong)
-        }
+        c.playWhenReady = true
+        armMp2Watchdog(startSong)
         publishState()
     }
 
@@ -779,13 +781,8 @@ class PlaybackManager(private val context: Context) {
             c.pause()
         } else {
             val current = currentSongFor(c)
-            if (current != null && mp2DisguisedById[current.id] == true) {
-                warnDisguisedMp2()
-                c.pause()
-            } else {
-                c.play()
-                if (current != null) checkDisguisedMp2(current)
-            }
+            c.play()
+            if (current != null) armMp2Watchdog(current)
         }
         publishState()
     }
@@ -945,13 +942,8 @@ class PlaybackManager(private val context: Context) {
         if (index in 0 until c.mediaItemCount) {
             c.seekTo(index, 0L)
             val target = songAtTimelineIndex(index)
-            if (target != null && mp2DisguisedById[target.id] == true) {
-                warnDisguisedMp2()
-                c.playWhenReady = false
-            } else {
-                c.playWhenReady = true
-                if (target != null) checkDisguisedMp2(target)
-            }
+            c.playWhenReady = true
+            if (target != null) armMp2Watchdog(target)
         }
         publishState()
     }
@@ -1250,26 +1242,57 @@ class PlaybackManager(private val context: Context) {
     }
 
     /**
-     * Detecta un MP2 disfrazado de MP3 al intentar sonar.
-     * Caso verificado: MediaStore sí indexa el archivo y
-     * conoce su duración; el fallo está en la cadena de
-     * reproducción, que espera MPEG Layer III y se queda
-     * muda ante Layer II. Detectar al reproducir evita
-     * abrir cada MP3 durante el escaneo de la biblioteca.
+     * MP2 disfrazado de MP3: la pista intenta sonar primero
+     * y solo si no avanza se mira la cabecera. Caso
+     * verificado: MediaStore sí indexa el archivo y conoce
+     * su duración; en algunos teléfonos la cadena de
+     * reproducción se queda muda ante Layer II, pero otros
+     * sí lo decodifican, así que bloquear por la cabecera
+     * castigaba canciones que sí podían sonar.
      */
-    private fun checkDisguisedMp2(song: Song) {
+    /**
+     * Vigilante de arranque: la pista local intenta sonar sin
+     * compuerta previa (hay teléfonos que sí decodifican Layer
+     * II). Si a los ~2,5 s en playWhenReady la posición no
+     * avanzó, recién entonces se mira la cabecera.
+     */
+    private fun armMp2Watchdog(song: Song) {
         if (song.isOnlineStream || song.isPodcastEpisode || song.isRadioStation) return
-        val cached = mp2DisguisedById[song.id]
-        if (cached != null) {
-            if (cached) pauseForDisguisedMp2(song)
-            return
-        }
-        scope.launch {
-            val disguised = withContext(Dispatchers.IO) {
-                isMp2DisguisedAsMp3(song)
+        if (mp2DisguisedById[song.id] == false) return
+        mp2WatchdogJob?.cancel()
+        val startPos = controller?.currentPosition?.coerceAtLeast(0) ?: 0L
+        mp2WatchdogJob = scope.launch {
+            delay(2500)
+            val c = controller ?: return@launch
+            if (!c.playWhenReady) return@launch
+            if (currentSongFor(c)?.id != song.id) return@launch
+            val pos = c.currentPosition.coerceAtLeast(0)
+            if (pos > startPos + 200 || pos > 1000) {
+                // Suena: este teléfono lo decodifica y punto.
+                mp2DisguisedById[song.id] = false
+                return@launch
             }
-            mp2DisguisedById[song.id] = disguised
-            if (disguised) pauseForDisguisedMp2(song)
+            checkMp2AfterStall(song)
+        }
+    }
+
+    /**
+     * Tras un arranque sin avance (o un error del reproductor):
+     * si la cabecera confirma MP2, pausa y aviso; si no, se
+     * trata como un error local normal, sin aviso MP2.
+     */
+    private fun checkMp2AfterStall(song: Song) {
+        if (song.isOnlineStream || song.isPodcastEpisode || song.isRadioStation) return
+        when (mp2DisguisedById[song.id]) {
+            true -> pauseForDisguisedMp2(song)
+            false -> Unit
+            null -> scope.launch {
+                val disguised = withContext(Dispatchers.IO) {
+                    isMp2DisguisedAsMp3(song)
+                }
+                mp2DisguisedById[song.id] = disguised
+                if (disguised) pauseForDisguisedMp2(song)
+            }
         }
     }
 
@@ -1350,6 +1373,14 @@ class PlaybackManager(private val context: Context) {
         }
     }
 
+    /**
+     * MP2 solo si DOS frames consecutivos consistentes lo
+     * confirman: con el primer candidato se calcula el tamaño
+     * del frame y se exige otro sync válido (misma versión,
+     * capa y frecuencia) en el offset exacto siguiente. Sin
+     * esa confirmación se sigue escaneando: así los syncs
+     * falsos dentro de portadas y etiquetas rotas no cuentan.
+     */
     private fun firstMpegLayerIsMp2(bytes: ByteArray, total: Int): Boolean {
         if (total < 4) return false
         var offset = 0
@@ -1364,23 +1395,85 @@ class PlaybackManager(private val context: Context) {
         }
         var i = offset.coerceAtLeast(0)
         while (i + 3 < total) {
-            val b0 = bytes[i].toInt() and 0xFF
-            val b1 = bytes[i + 1].toInt() and 0xFF
-            if (b0 == 0xFF && (b1 and 0xE0) == 0xE0) {
-                val version = (b1 shr 3) and 0x03
-                val layer = (b1 shr 1) and 0x03
-                val bitrateIndex = (bytes[i + 2].toInt() shr 4) and 0x0F
-                val sampleIndex = (bytes[i + 2].toInt() shr 2) and 0x03
-                if (version != 1 && layer != 0 && bitrateIndex != 0 &&
-                    bitrateIndex != 15 && sampleIndex != 3
+            val header = mpegHeaderAt(bytes, i, total)
+            if (header != null) {
+                val second = mpegHeaderAt(bytes, i + header.frameLength, total)
+                if (second != null &&
+                    second.version == header.version &&
+                    second.layer == header.layer &&
+                    second.sampleIndex == header.sampleIndex
                 ) {
                     // Bits de capa MPEG: 10 = Layer II (MP2).
-                    return layer == 2
+                    return header.layer == 2
                 }
             }
             i++
         }
         return false
+    }
+
+    private data class MpegHeader(
+        val version: Int,
+        val layer: Int,
+        val sampleIndex: Int,
+        val frameLength: Int
+    )
+
+    private fun mpegHeaderAt(bytes: ByteArray, i: Int, total: Int): MpegHeader? {
+        if (i + 3 >= total) return null
+        val b0 = bytes[i].toInt() and 0xFF
+        val b1 = bytes[i + 1].toInt() and 0xFF
+        if (b0 != 0xFF || (b1 and 0xE0) != 0xE0) return null
+        val version = (b1 shr 3) and 0x03
+        val layer = (b1 shr 1) and 0x03
+        val bitrateIndex = (bytes[i + 2].toInt() shr 4) and 0x0F
+        val sampleIndex = (bytes[i + 2].toInt() shr 2) and 0x03
+        val padding = (bytes[i + 2].toInt() shr 1) and 0x01
+        if (version == 1 || layer == 0 || bitrateIndex == 0 ||
+            bitrateIndex == 15 || sampleIndex == 3
+        ) return null
+        val bitrate = mpegBitrateKbps(version, layer, bitrateIndex)
+        val sampleRate = mpegSampleRate(version, sampleIndex)
+        if (bitrate <= 0 || sampleRate <= 0) return null
+        val frameLength = when (layer) {
+            3 -> ((12 * bitrate * 1000 / sampleRate) + padding) * 4
+            2 -> 144 * bitrate * 1000 / sampleRate + padding
+            else -> if (version == 3) {
+                144 * bitrate * 1000 / sampleRate + padding
+            } else {
+                72 * bitrate * 1000 / sampleRate + padding
+            }
+        }
+        if (frameLength < 4) return null
+        return MpegHeader(version, layer, sampleIndex, frameLength)
+    }
+
+    private fun mpegBitrateKbps(version: Int, layer: Int, index: Int): Int {
+        val table = when {
+            version == 3 && layer == 3 -> intArrayOf(
+                0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448
+            )
+            version == 3 && layer == 2 -> intArrayOf(
+                0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384
+            )
+            version == 3 -> intArrayOf(
+                0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320
+            )
+            layer == 3 -> intArrayOf(
+                0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256
+            )
+            else -> intArrayOf(
+                0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160
+            )
+        }
+        return table.getOrElse(index) { 0 }
+    }
+
+    private fun mpegSampleRate(version: Int, index: Int): Int = when (version) {
+        3 -> intArrayOf(44100, 48000, 32000)[index]
+        2 -> intArrayOf(22050, 24000, 16000)[index]
+        0 -> intArrayOf(11025, 12000, 8000)[index]
+        else -> 0
     }
 
     /** Convierte una canción en MediaItem con metadatos para la notificación. */
