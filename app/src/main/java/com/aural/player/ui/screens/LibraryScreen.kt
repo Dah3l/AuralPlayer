@@ -3018,6 +3018,12 @@ private fun AnimatedFlame(
             radius = w * 0.62f,
             center = androidx.compose.ui.geometry.Offset(cx, h * 0.62f)
         )
+        val swayOuter = kotlin.math.sin(t * twoPi) * w * 0.07f
+        val swayMid = kotlin.math.sin(t * twoPi * 1.7f + 1.3f) *
+            w * 0.05f
+        val swayCore = kotlin.math.sin(t * twoPi * 2.3f + 2.6f) *
+            w * 0.03f
+        val lift = kotlin.math.sin(t * twoPi * 2f) * h * 0.03f
         // Siluetas con lengüetas laterales (espacio 100x120), deformadas
         // por el balanceo: la base queda fija y la punta se mueve.
         val sx = w / 100f
