@@ -84,7 +84,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -547,54 +546,53 @@ fun NowPlayingScreen(
                 }
             }
 
-            // Fundido visual de la portada: capa con la portada anterior
-            // que se desvanece en los mismos segundos del fundido de
-            // audio, solo cuando un fundido de audio realmente corre.
+            // Fundido visual de la portada: la portada ENTRANTE se
+            // revela sobre la anterior con el avance real del fundido
+            // de audio (lo publica MusicService), en la misma ventana
+            // de crossfadeSeconds: empieza cuando el fundido arranca
+            // —desde la canción anterior— y termina justo al entrar
+            // la siguiente. Solo existe si un fundido de audio corre:
+            // con «Fundido al saltar» apagado, Prev/Next es instantáneo
+            // y no hay capa (ni audio ni imagen); repetir una y la
+            // parada programada tampoco arrancan fundido en el servicio.
             val crossfadeOn by viewModel.crossfadeEnabled
                 .collectAsStateWithLifecycle()
             val visualFadeOn by viewModel.visualCrossfadeEnabled
                 .collectAsStateWithLifecycle()
-            val skipFadeOn by viewModel.skipFadeEnabled
+            val crossfadeVisual by viewModel.playback.crossfadeVisual
                 .collectAsStateWithLifecycle()
-            val fadeSecs by viewModel.crossfadeSeconds
-                .collectAsStateWithLifecycle()
-            val stopModeOn by viewModel.playback.stopMode
-                .collectAsStateWithLifecycle()
-            var lastCoverItem by remember { mutableStateOf<CoverItem?>(null) }
-            var fadingCover by remember { mutableStateOf<CoverItem?>(null) }
-            val fadeAlpha = remember {
-                androidx.compose.animation.core.Animatable(0f)
-            }
-            var lastPosMs by remember { mutableLongStateOf(0L) }
-            var lastDurMs by remember { mutableLongStateOf(0L) }
-            LaunchedEffect(state.positionMs, state.durationMs) {
-                if (state.durationMs > 0L) {
-                    lastPosMs = state.positionMs
-                    lastDurMs = state.durationMs
-                }
-            }
             val currentCoverItem = coverItems.getOrNull(coverCenterPage)
-            LaunchedEffect(song?.id) {
-                val prev = lastCoverItem
-                // Con el fundido al saltar apagado, un cambio lejos del
-                // final es salto manual: portada instantánea. Cerca del
-                // final es el cambio natural y sí funde.
-                val nearEnd = lastDurMs > 0L &&
-                    lastPosMs >= lastDurMs - fadeSecs * 1000L - 2_000L
-                if (prev != null && prev.id != song?.id &&
-                    crossfadeOn && visualFadeOn &&
-                    (skipFadeOn || nearEnd) &&
-                    state.repeatMode != RepeatMode.ONE &&
-                    stopModeOn == null &&
-                    !coverPagerState.isScrollInProgress
-                ) {
-                    fadingCover = prev
-                    fadeAlpha.snapTo(1f)
-                    fadeAlpha.animateTo(0f, tween(fadeSecs * 1000))
-                    fadingCover = null
-                }
-                lastCoverItem = currentCoverItem
+            val fadeState = crossfadeVisual
+            val incomingCover = if (
+                crossfadeOn && visualFadeOn && fadeState != null &&
+                !coverPagerState.isScrollInProgress
+            ) {
+                val toId = fadeState.toSongId
+                coverItems.firstOrNull { it?.id == toId }
+                    ?: state.queue.firstOrNull { it.id == toId }?.let { s ->
+                        CoverItem(
+                            id = s.id,
+                            title = s.title,
+                            artist = s.artist,
+                            uri = customCovers[s.id] ?: s.albumArtUri,
+                            largeUri = if (customCovers[s.id] == null) {
+                                s.albumArtLargeUri
+                            } else {
+                                null
+                            },
+                            entityKey = s.onlineVideoId?.let { "song:$it" }
+                                ?: s.podcastFeedUrl?.let { "podcast:$it" }
+                                ?: s.albumId.takeIf { it != 0L }
+                                    ?.let { "album:$it" }
+                        )
+                    }
+            } else {
+                null
             }
+            // Misma curva de potencia igual que el volumen entrante.
+            val incomingAlpha = fadeState?.let {
+                kotlin.math.sin(it.progress * kotlin.math.PI / 2).toFloat()
+            } ?: 0f
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val coverBoxWidth = maxWidth
                 CoverCarousel(
@@ -604,19 +602,20 @@ fun NowPlayingScreen(
                         ?: MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth()
                 )
-                fadingCover?.let { old ->
+                incomingCover?.takeIf { it.id != currentCoverItem?.id }
+                    ?.let { incoming ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(coverBoxWidth)
                             .padding(top = 8.dp)
-                            .graphicsLayer { alpha = fadeAlpha.value },
+                            .graphicsLayer { alpha = incomingAlpha },
                         contentAlignment = Alignment.Center
                     ) {
                         com.aural.player.ui.components.CoverArt(
-                            uri = old.uri,
-                            largeUri = old.largeUri,
-                            entityKey = old.entityKey,
+                            uri = incoming.uri,
+                            largeUri = incoming.largeUri,
+                            entityKey = incoming.entityKey,
                             preferLarge = true,
                             size = coverBoxWidth - 40.dp,
                             cornerRadius = 16.dp,

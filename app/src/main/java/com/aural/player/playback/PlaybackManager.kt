@@ -36,6 +36,20 @@ enum class RepeatMode { OFF, ONE, ALL }
 /** Parada programada: al terminar la canción actual o la lista entera. */
 enum class StopMode { SONG, QUEUE }
 
+/**
+ * Fundido de audio EN CURSO (lo publica MusicService): la canción que
+ * sale, la que entra y el avance 0..1 de la rampa de volumen. La UI
+ * revela la portada entrante con ese mismo avance, en la misma ventana
+ * temporal del fundido de audio. Null = no hay fundido corriendo (con
+ * el fundido al saltar apagado, Prev/Next nunca lo publica: el cambio
+ * manual es instantáneo, sin fundido de audio ni de imagen).
+ */
+data class CrossfadeVisualState(
+    val fromSongId: Long?,
+    val toSongId: Long?,
+    val progress: Float
+)
+
 /** Nivel de conexión del stream online según la velocidad real
  *  de carga medida (rangos pensados para Cuba): alimenta la
  *  pill de conexión del Now Playing. */
@@ -230,6 +244,23 @@ class PlaybackManager(private val context: Context) {
     // de asignarlo, el acceso da NullPointerException (crash 2026-11-15).
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    /** Fundido de audio en curso para el fundido visual de la portada. */
+    private val _crossfadeVisual = MutableStateFlow<CrossfadeVisualState?>(null)
+    val crossfadeVisual: StateFlow<CrossfadeVisualState?> =
+        _crossfadeVisual.asStateFlow()
+
+    /** Lo llama MusicService al arrancar y en cada paso de la rampa. */
+    fun publishCrossfadeVisual(fromSongId: Long?, toSongId: Long?, progress: Float) {
+        _crossfadeVisual.value = CrossfadeVisualState(
+            fromSongId, toSongId, progress.coerceIn(0f, 1f)
+        )
+    }
+
+    /** Lo llama MusicService al cerrar o cancelar el fundido. */
+    fun clearCrossfadeVisual() {
+        _crossfadeVisual.value = null
+    }
 
     // Scopes reutilizados: crear un CoroutineScope por llamada no
     // cancela nada y reserva objetos de más (los dos collectors del

@@ -1332,6 +1332,14 @@ class MusicService : MediaSessionService() {
         if (effective < 1000) return false
         fadeEffectiveMs = effective
         crossfadeActive = true
+        // Fundido visual: la portada entrante se revela con el avance
+        // de esta misma rampa, desde que el fundido arranca (no tras
+        // el cambio de canción, que llega al cerrar el fundido).
+        (application as? AuralApp)?.playback?.publishCrossfadeVisual(
+            main.currentMediaItem?.mediaId?.toLongOrNull(),
+            main.getMediaItemAt(targetIndex).mediaId.toLongOrNull(),
+            0f
+        )
         // Un glide anterior no sigue: la nueva mezcla manda.
         stopTempoRecovery()
         fade.volume = 0f
@@ -1349,6 +1357,11 @@ class MusicService : MediaSessionService() {
                 // pausa en pleno fundido, la rampa se congela y sigue al
                 // reanudar, sin saltos de volumen.
                 val t = (fade.currentPosition.toFloat() / fadeEffectiveMs).coerceIn(0f, 1f)
+                (application as? AuralApp)?.playback?.publishCrossfadeVisual(
+                    main.currentMediaItem?.mediaId?.toLongOrNull(),
+                    fade.currentMediaItem?.mediaId?.toLongOrNull(),
+                    t
+                )
                 fade.volume = sin(t * PI / 2).toFloat()
                 main.volume = cos(t * PI / 2).toFloat()
                 if (bassSwap) {
@@ -1378,6 +1391,7 @@ class MusicService : MediaSessionService() {
     private fun finishFade() {
         if (!crossfadeActive) return
         crossfadeActive = false
+        (application as? AuralApp)?.playback?.clearCrossfadeVisual()
         rampJob?.cancel()
         rampJob = null
         val oldMain = mediaSession?.player as? ExoPlayer ?: return
@@ -1416,6 +1430,7 @@ class MusicService : MediaSessionService() {
     private fun abortFade() {
         if (!crossfadeActive) return
         crossfadeActive = false
+        (application as? AuralApp)?.playback?.clearCrossfadeVisual()
         rampJob?.cancel()
         rampJob = null
         fadePlayer?.pause()
