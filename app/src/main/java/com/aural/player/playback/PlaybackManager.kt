@@ -255,9 +255,13 @@ class PlaybackManager(private val context: Context) {
 
     /** Ajustes del fundido en caché (los saltos los leen sin suspender). */
     private var crossfadeEnabledCache = false
+    private var skipFadeEnabledCache = true
+    private var djMixEnabledCache = false
 
     init {
         ioScope.launch { settings.crossfadeEnabled.collect { crossfadeEnabledCache = it } }
+        ioScope.launch { settings.skipFadeEnabled.collect { skipFadeEnabledCache = it } }
+        ioScope.launch { settings.djMixEnabled.collect { djMixEnabledCache = it } }
         // Observar cambios en personalizaciones y refrescar notificación si afecta la canción actual
         ioScope.launch {
             settings.customMetadata.collect { newMeta ->
@@ -825,7 +829,7 @@ class PlaybackManager(private val context: Context) {
         }
         // Con fundido, el salto lo hace el servicio (segundo reproductor
         // y cruce de volúmenes); si no se pudo, salto normal.
-        if (crossfadeEnabledCache) {
+        if (crossfadeEnabledCache && (skipFadeEnabledCache || djMixEnabledCache)) {
             sendCrossfadeCommand(MusicService.CMD_CROSSFADE_NEXT) {
                 c.seekToNext()
                 publishState()
@@ -850,7 +854,7 @@ class PlaybackManager(private val context: Context) {
             publishState()
             return
         }
-        if (crossfadeEnabledCache) {
+        if (crossfadeEnabledCache && (skipFadeEnabledCache || djMixEnabledCache)) {
             sendCrossfadeCommand(MusicService.CMD_CROSSFADE_PREV) {
                 c.seekToPrevious()
                 publishState()
@@ -867,7 +871,7 @@ class PlaybackManager(private val context: Context) {
      *  se salta directo al índice anterior. */
     fun seekToPreviousSong() {
         val c = controller ?: return
-        if (crossfadeEnabledCache) {
+        if (crossfadeEnabledCache && (skipFadeEnabledCache || djMixEnabledCache)) {
             sendCrossfadeCommand(MusicService.CMD_CROSSFADE_PREV) {
                 val prevIndex = c.currentMediaItemIndex - 1
                 if (prevIndex >= 0) c.seekTo(prevIndex, 0L) else c.seekTo(0L)

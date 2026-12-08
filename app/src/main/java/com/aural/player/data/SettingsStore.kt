@@ -81,6 +81,9 @@ class SettingsStore(private val context: Context) {
         // Fundido entre canciones (crossfade): apagado por defecto, 5 s.
         val KEY_CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val KEY_CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
+        val KEY_SKIP_FADE_ENABLED = booleanPreferencesKey("skip_fade_enabled")
+        val KEY_VISUAL_CROSSFADE_ENABLED =
+            booleanPreferencesKey("visual_crossfade_enabled")
         // Mezcla DJ: tempo + bajos. Apagada por defecto.
         val KEY_DJ_MIX_ENABLED = booleanPreferencesKey("dj_mix_enabled")
         val KEY_BATTERY_SAVER_PLAYBACK =
@@ -1902,6 +1905,29 @@ class SettingsStore(private val context: Context) {
     suspend fun setCrossfadeSeconds(seconds: Int) {
         context.dataStore.edit { prefs ->
             prefs[KEY_CROSSFADE_SECONDS] = seconds.coerceIn(1, 12)
+        }
+    }
+
+    /** Fundido al saltar con Next/Prev (por defecto encendido =
+     *  comportamiento actual). Apagado, el salto es instantáneo y el
+     *  fundido queda solo para el cambio natural. */
+    val skipFadeEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SKIP_FADE_ENABLED] ?: true
+    }
+
+    suspend fun setSkipFadeEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[KEY_SKIP_FADE_ENABLED] = enabled }
+    }
+
+    /** Fundido visual de la portada con la misma duración que el de
+     *  audio (por defecto encendido). */
+    val visualCrossfadeEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_VISUAL_CROSSFADE_ENABLED] ?: true
+    }
+
+    suspend fun setVisualCrossfadeEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_VISUAL_CROSSFADE_ENABLED] = enabled
         }
     }
 

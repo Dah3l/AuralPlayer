@@ -1856,6 +1856,23 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setCrossfadeSeconds(seconds) }
     }
 
+    val skipFadeEnabled: StateFlow<Boolean> = settings.skipFadeEnabled.stateIn(
+        viewModelScope, SharingStarted.Eagerly, true
+    )
+
+    fun setSkipFadeEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setSkipFadeEnabled(enabled) }
+    }
+
+    val visualCrossfadeEnabled: StateFlow<Boolean> =
+        settings.visualCrossfadeEnabled.stateIn(
+            viewModelScope, SharingStarted.Eagerly, true
+        )
+
+    fun setVisualCrossfadeEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setVisualCrossfadeEnabled(enabled) }
+    }
+
     /** Mezcla DJ activada (implica fundido; el fundido solo sigue
      *  siendo la opción sencilla). */
     val djMixEnabled: StateFlow<Boolean> = settings.djMixEnabled.stateIn(

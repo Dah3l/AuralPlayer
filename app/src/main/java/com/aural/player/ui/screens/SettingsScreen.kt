@@ -105,6 +105,10 @@ fun SettingsScreen(
     onToggleCrossfade: () -> Unit,
     crossfadeSeconds: Int,
     onCrossfadeSeconds: (Int) -> Unit,
+    skipFadeEnabled: Boolean,
+    onToggleSkipFade: () -> Unit,
+    visualCrossfadeEnabled: Boolean,
+    onToggleVisualCrossfade: () -> Unit,
     islandEnabled: Boolean,
     onToggleIsland: () -> Unit,
     islandAppearance: String,
@@ -338,6 +342,30 @@ fun SettingsScreen(
                         steps = 10
                     )
                 }
+                SettingsRow(
+                    icon = Icons.Rounded.PlayArrow,
+                    title = "Fundido al saltar de canción",
+                    subtitle = "Al cambiar con los botones siguiente/anterior, el sonido se funde. Apagado, el cambio es instantáneo",
+                    trailing = {
+                        Switch(
+                            checked = skipFadeEnabled,
+                            onCheckedChange = { onToggleSkipFade() }
+                        )
+                    },
+                    onClick = onToggleSkipFade
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.MusicNote,
+                    title = "Fundido visual de la portada",
+                    subtitle = "La portada cambia con el mismo fundido que el sonido",
+                    trailing = {
+                        Switch(
+                            checked = visualCrossfadeEnabled,
+                            onCheckedChange = { onToggleVisualCrossfade() }
+                        )
+                    },
+                    onClick = onToggleVisualCrossfade
+                )
             }
             SettingsRow(
                 icon = Icons.Rounded.QueueMusic,
