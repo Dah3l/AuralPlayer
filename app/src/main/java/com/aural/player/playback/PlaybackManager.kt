@@ -775,6 +775,28 @@ class PlaybackManager(private val context: Context) {
         publishState()
     }
 
+    private var pausedForOwnMic = false
+
+    /** Punto 10: el micrófono de reconocimiento propio pausa la música
+     *  mientras escucha; reanuda al cerrar solo si estaba sonando. */
+    fun pauseForOwnMic() {
+        val c = controller ?: return
+        if (c.playWhenReady && !pausedForOwnMic) {
+            pausedForOwnMic = true
+            c.pause()
+            publishState()
+        }
+    }
+
+    fun resumeAfterOwnMic() {
+        val c = controller ?: return
+        if (pausedForOwnMic) {
+            pausedForOwnMic = false
+            c.play()
+            publishState()
+        }
+    }
+
     fun togglePlayPause() {
         val c = controller ?: return
         if (c.isPlaying) {

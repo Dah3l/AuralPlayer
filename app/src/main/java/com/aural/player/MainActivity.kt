@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
         handleM3uViewIntent(intent)
+        handleAudioFileIntent(intent)
         youTubeManager = com.aural.player.youtube.YouTubeManager(this)
         handleDownloadIntent(intent)
         enableEdgeToEdge()
@@ -211,6 +212,7 @@ class MainActivity : ComponentActivity() {
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
         handleM3uViewIntent(intent)
+        handleAudioFileIntent(intent)
         handleDownloadIntent(intent)
     }
 
@@ -287,6 +289,19 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != android.content.Intent.ACTION_VIEW) return
         val data = intent.data ?: return
         if (data.scheme != "content" && data.scheme != "file") return
+        // Punto 11: solo .m3u entra por aquí; un archivo de audio
+        // abierto con Aural va a handleAudioFileIntent, no se importa.
+        val type = intent.type?.lowercase() ?: ""
+        val path = (data.path ?: "").lowercase()
+        val isM3u = type.contains("mpegurl") ||
+            path.endsWith(".m3u") || path.endsWith(".m3u8") ||
+            path.endsWith(".m3u.txt") ||
+            ((type == "application/octet-stream" || type == "text/plain") &&
+                displayNameOf(data).lowercase().let {
+                    it.endsWith(".m3u") || it.endsWith(".m3u8") ||
+                        it.endsWith(".m3u.txt")
+                })
+        if (!isM3u) return
         // El filtro del manifiesto ya decide qué archivos llegan
         // aquí; no se rechaza en silencio por el tipo que declare
         // la app que lo entrega (WhatsApp lo da como documento).
@@ -294,6 +309,38 @@ class MainActivity : ComponentActivity() {
             .indexOf("playlists").takeIf { it >= 0 }
         pendingIslandHome = true
         viewModel.importM3u(this, data)
+    }
+
+    private fun displayNameOf(uri: android.net.Uri): String {
+        var name = ""
+        runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: "" }
+        }
+        return name
+    }
+
+    /**
+     * Punto 11: archivo de audio abierto con Aural («Abrir con»).
+     * Suena directo, sin importarlo a la biblioteca.
+     */
+    private fun handleAudioFileIntent(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        val data = intent.data ?: return
+        if (data.scheme != "content" && data.scheme != "file") return
+        val type = intent.type?.lowercase() ?: ""
+        if (type.contains("mpegurl")) return
+        val name = displayNameOf(data).lowercase()
+        val path = (data.path ?: "").lowercase()
+        val exts = listOf(".mp3", ".m4a", ".flac", ".ogg", ".wav", ".opus")
+        val isAudio = type.startsWith("audio/") ||
+            exts.any { name.endsWith(it) || path.endsWith(it) }
+        if (!isAudio) return
+        pendingIslandHome = true
+        viewModel.playExternalAudioFile(this, data)
     }
 
     companion object {

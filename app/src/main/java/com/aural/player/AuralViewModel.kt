@@ -3872,8 +3872,68 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private val _showAudioSearch = MutableStateFlow(false)
     val showAudioSearch: StateFlow<Boolean> = _showAudioSearch.asStateFlow()
 
-    fun openAudioSearch() { _showAudioSearch.value = true }
-    fun closeAudioSearch() { _showAudioSearch.value = false }
+    fun openAudioSearch() {
+        playback.pauseForOwnMic()
+        _showAudioSearch.value = true
+    }
+    fun closeAudioSearch() {
+        _showAudioSearch.value = false
+        playback.resumeAfterOwnMic()
+    }
+
+    /** Punto 11: archivo de audio abierto con Aural desde otra app.
+     *  Suena directo con el permiso temporal del Uri, sin copiarlo ni
+     *  importarlo a la biblioteca. */
+    fun playExternalAudioFile(context: android.content.Context, uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            var name: String? = null
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null, null, null
+                )?.use { c ->
+                    if (c.moveToFirst()) name = c.getString(0)
+                }
+            }
+            var title: String? = null
+            var artist: String? = null
+            var album: String? = null
+            var durationMs = 0L
+            runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                r.setDataSource(context, uri)
+                title = r.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_TITLE
+                )
+                artist = r.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST
+                )
+                album = r.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM
+                )
+                durationMs = r.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull() ?: 0L
+                r.release()
+            }
+            val fallbackTitle = (name ?: uri.lastPathSegment ?: "Audio")
+                .substringBeforeLast('.')
+            val song = Song(
+                id = -9_000_000_000L - (uri.toString().hashCode().toLong() and 0xFFFFFFFL),
+                title = title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
+                artist = artist?.takeIf { it.isNotBlank() } ?: "",
+                album = album ?: "",
+                albumId = 0L,
+                durationMs = durationMs,
+                uri = uri.toString(),
+                albumArtUri = null
+            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                playSongs(listOf(song), 0, false)
+            }
+        }
+    }
 
     /**
      * Solicitud pendiente de buscar en YouTube (viene del reconocimiento

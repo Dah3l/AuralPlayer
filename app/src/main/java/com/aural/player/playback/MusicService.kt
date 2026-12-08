@@ -118,6 +118,8 @@ class MusicService : MediaSessionService() {
     private var fadeEqListener: androidx.media3.common.Player.Listener? = null
     private var lastFadeEqSessionId: Int = 0
     private var fadeWatchJob: Job? = null
+    private var recordingCallback: android.media.AudioManager.AudioRecordingCallback? = null
+    private var pausedForMicCapture = false
     private var rampJob: Job? = null
     private var crossfadeActive = false
     /** Índice del timeline para el que está preparado el segundo
@@ -638,6 +640,39 @@ class MusicService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.addAnalyticsListener(connectionAnalyticsListener)
+
+        // Punto 10: Android no manda pérdida de foco cuando otra app
+        // graba con el micrófono (nota de voz, grabadora). Se escucha la
+        // captura ajena y se pausa mientras dure; al terminar reanuda
+        // solo si estaba sonando. La captura propia (reconocimiento de
+        // Aural) se maneja en el ViewModel y aquí se ignora por uid.
+        runCatching {
+            val am = getSystemService(android.content.Context.AUDIO_SERVICE)
+                as android.media.AudioManager
+            val cb = object : android.media.AudioManager.AudioRecordingCallback() {
+                override fun onRecordingConfigChanged(
+                    configs: MutableList<android.media.AudioRecordingConfiguration>
+                ) {
+                    val others = configs.any {
+                        it.clientUid != android.os.Process.myUid()
+                    }
+                    val pl = mediaSession?.player ?: return
+                    if (others) {
+                        if (pl.playWhenReady && !pausedForMicCapture) {
+                            pausedForMicCapture = true
+                            pl.pause()
+                        }
+                    } else if (pausedForMicCapture) {
+                        pausedForMicCapture = false
+                        pl.play()
+                    }
+                }
+            }
+            recordingCallback = cb
+            am.registerAudioRecordingCallback(
+                cb, android.os.Handler(android.os.Looper.getMainLooper())
+            )
+        }
 
         // Ecualizador y normalización atados a la sesión de audio
         EqualizerManager.init(this, player.audioSessionId)
@@ -1973,6 +2008,14 @@ class MusicService : MediaSessionService() {
 
     /** Liberar recursos cuando el servicio se destruye. */
     override fun onDestroy() {
+        recordingCallback?.let { cb ->
+            runCatching {
+                (getSystemService(android.content.Context.AUDIO_SERVICE)
+                    as android.media.AudioManager)
+                    .unregisterAudioRecordingCallback(cb)
+            }
+        }
+        recordingCallback = null
         fadeWatchJob?.cancel()
         rampJob?.cancel()
         tempoRecoveryJob?.cancel()
