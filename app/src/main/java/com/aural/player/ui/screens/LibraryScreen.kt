@@ -991,18 +991,25 @@ fun LibraryScreen(
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .pullRefresh(pullState)
         ) {
+        // Punto 13: sin canciones locales, el cartel de biblioteca vacía
+        // (y la pantalla de permiso) tapaban la búsqueda online: el pager
+        // nunca se componía. Con Online activo en una pestaña que lo soporta
+        // mandan los estados propios del online.
+        val onlineActive = searchOnline && currentTabKey in setOf(
+            "songs", "artists", "albums", "playlists", "radio", "podcasts"
+        )
         when {
             library.isLoading -> BoxCentered {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
 
-            !library.permissionGranted && library.songs.isEmpty() -> PermissionRequiredState(
+            !library.permissionGranted && library.songs.isEmpty() && !onlineActive -> PermissionRequiredState(
                 permanentlyDenied = library.permissionPermanentlyDenied,
                 onRequestPermission = onRequestAudioPermission,
                 onOpenSettings = onOpenAppSettings
             )
 
-            library.songs.isEmpty() -> EmptyState("No se encontraron canciones en el dispositivo")
+            library.songs.isEmpty() && !onlineActive -> EmptyState("No se encontraron canciones en el dispositivo")
 
             else -> {
                 // Pager: el swipe mueve la pill página por página; el tap en la pill mueve el pager.
