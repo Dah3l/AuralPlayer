@@ -202,6 +202,12 @@ class MusicService : MediaSessionService() {
         /** Canciones recientes que el relleno no repite. */
         private const val ENDLESS_RECENT_CAP = 50
         /** Acción del despertador: sonar la canción o playlist elegida. */
+        /** Punto 10: el micrófono de reconocimiento de Aural está
+         *  abierto. AudioRecordingConfiguration no expone uid ni
+         *  paquete, así que la captura propia se ignora con esta
+         *  bandera (la pone PlaybackManager al abrir/cerrar). */
+        @Volatile
+        var ownMicCapture: Boolean = false
         const val ACTION_ALARM_PLAY = "com.aural.player.ALARM_PLAY"
         const val EXTRA_ALARM_SONG_IDS = "alarm_song_ids"
     }
@@ -645,7 +651,8 @@ class MusicService : MediaSessionService() {
         // graba con el micrófono (nota de voz, grabadora). Se escucha la
         // captura ajena y se pausa mientras dure; al terminar reanuda
         // solo si estaba sonando. La captura propia (reconocimiento de
-        // Aural) se maneja en el ViewModel y aquí se ignora por uid.
+        // Aural) se maneja en el ViewModel y aquí se ignora con la
+        // bandera ownMicCapture (la configuración no expone uid).
         runCatching {
             val am = getSystemService(android.content.Context.AUDIO_SERVICE)
                 as android.media.AudioManager
@@ -653,9 +660,7 @@ class MusicService : MediaSessionService() {
                 override fun onRecordingConfigChanged(
                     configs: MutableList<android.media.AudioRecordingConfiguration>
                 ) {
-                    val others = configs.any {
-                        it.clientUid != android.os.Process.myUid()
-                    }
+                    val others = configs.isNotEmpty() && !ownMicCapture
                     val pl = mediaSession?.player ?: return
                     if (others) {
                         if (pl.playWhenReady && !pausedForMicCapture) {

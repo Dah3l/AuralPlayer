@@ -596,6 +596,7 @@ fun NowPlayingScreen(
                 lastCoverItem = currentCoverItem
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val coverBoxWidth = maxWidth
                 CoverCarousel(
                     coverPagerState = coverPagerState,
                     coverItems = coverItems,
@@ -607,7 +608,7 @@ fun NowPlayingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(maxWidth)
+                            .height(coverBoxWidth)
                             .padding(top = 8.dp)
                             .graphicsLayer { alpha = fadeAlpha.value },
                         contentAlignment = Alignment.Center
@@ -617,7 +618,7 @@ fun NowPlayingScreen(
                             largeUri = old.largeUri,
                             entityKey = old.entityKey,
                             preferLarge = true,
-                            size = maxWidth - 40.dp,
+                            size = coverBoxWidth - 40.dp,
                             cornerRadius = 16.dp,
                             showBorder = false
                         )
