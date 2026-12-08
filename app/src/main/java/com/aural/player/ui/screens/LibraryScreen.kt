@@ -2333,30 +2333,23 @@ private fun HomeTab(
     isCurrent: Boolean = true
 ) {
     val homeListState = rememberLazyListState()
-    // La animación del odómetro solo corre cuando la tarjeta de la semana
-    // está COMPLETAMENTE visible: ni un píxel asomando, ni tapada por el
-    // MiniPlayer (los 100dp de aire inferior). Si corriera al abrir el
-    // Inicio, nadie vería la animación.
+    // Punto 14: el odómetro dispara apenas la tarjeta asoma por encima
+    // del MiniPlayer (los 100dp de aire inferior), no cuando quepa
+    // entera: antes la tarjeta se veía casi completa con el número en 0
+    // quieto. El margen deja el número a la vista cuando empieza a contar.
     val density = LocalDensity.current
     val bottomClearancePx = with(density) { 100.dp.toPx() }.toInt()
-    val weekFullyVisible by remember {
-        derivedStateOf {
-            val info = homeListState.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.key == "week_stats" }
-            item != null &&
-                item.offset >= info.viewportStartOffset &&
-                item.offset + item.size <= info.viewportEndOffset - bottomClearancePx
-        }
+    val peekMarginPx = with(density) { 48.dp.toPx() }.toInt()
+    fun peeking(key: String): Boolean {
+        val info = homeListState.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.key == key }
+        return item != null &&
+            item.offset + item.size > info.viewportStartOffset &&
+            item.offset + peekMarginPx <=
+                info.viewportEndOffset - bottomClearancePx
     }
-    val streakFullyVisible by remember {
-        derivedStateOf {
-            val info = homeListState.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.key == "streak" }
-            item != null &&
-                item.offset >= info.viewportStartOffset &&
-                item.offset + item.size <= info.viewportEndOffset - bottomClearancePx
-        }
-    }
+    val weekPeeking by remember { derivedStateOf { peeking("week_stats") } }
+    val streakPeeking by remember { derivedStateOf { peeking("streak") } }
     // El odómetro anima una sola vez por entrada a Inicio: al hacerse
     // visible la tarjeta queda "enganchado" y no se repite al salir y
     // volver en el scroll; solo se reinicia al salir de la pestaña.
@@ -2368,11 +2361,11 @@ private fun HomeTab(
             weekOdometerLatched = false
         }
     }
-    LaunchedEffect(streakFullyVisible) {
-        if (streakFullyVisible) streakOdometerLatched = true
+    LaunchedEffect(streakPeeking) {
+        if (streakPeeking) streakOdometerLatched = true
     }
-    LaunchedEffect(weekFullyVisible) {
-        if (weekFullyVisible) weekOdometerLatched = true
+    LaunchedEffect(weekPeeking) {
+        if (weekPeeking) weekOdometerLatched = true
     }
     LazyColumn(
         state = homeListState,
@@ -2505,7 +2498,7 @@ private fun HomeTab(
         item(key = "streak") {
             StreakSection(
                 streak = streak,
-                visible = streakFullyVisible || streakOdometerLatched,
+                visible = streakPeeking || streakOdometerLatched,
                 onListenNow = onShuffleAll,
                 modifier = Modifier.padding(
                     start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp
@@ -2519,7 +2512,7 @@ private fun HomeTab(
                     weekTopSong = weekTopSong,
                     customCovers = customCovers,
                     onPlayWeekTopSong = onPlayWeekTopSong,
-                    odometerVisible = weekFullyVisible || weekOdometerLatched,
+                    odometerVisible = weekPeeking || weekOdometerLatched,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
                 )
             }
