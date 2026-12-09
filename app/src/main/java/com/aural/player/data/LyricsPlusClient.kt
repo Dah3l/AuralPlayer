@@ -82,25 +82,58 @@ object LyricsPlusClient {
                 )
             }
         }
-        val lineText = listOf("text", "line", "lyrics", "content")
+        val payloadText = listOf("text", "line", "lyrics", "content")
             .firstNotNullOfOrNull { key ->
                 obj.optString(key, "").takeIf { it.isNotBlank() }
             }?.let { TtmlParser.stripTags(it).trim() }
+        val lineText = payloadText
             ?: units.joinToString(" ") { it.text }.trim()
         if (lineText.isBlank()) return null
         val start = timeField(obj, durationSec)
             ?: units.firstOrNull()?.startMs ?: return null
         val end = endField(obj, start, durationSec)
             ?: units.lastOrNull()?.endMs
-        // Sin marca de espacio en las unidades: si el texto de la
-        // línea las separa con espacios, cada unidad lleva el suyo.
+        // Espacios entre unidades: si ninguna trae marca, se derivan
+        // alineando las unidades contra el texto real de la línea
+        // (las sílabas de una palabra no llevan espacio entre sí;
+        // marcarlas todas partía «diamonds» en «di a monds»). Sin
+        // texto real o si la alineación no cuadra, quedan sin marca
+        // antes que inventar espacios.
         val fixedUnits = if (units.isNotEmpty() &&
             units.none { it.spaceAfter } &&
-            lineText.contains(" ")
+            payloadText != null
         ) {
-            units.map { it.copy(spaceAfter = true) }
+            alignSpaces(units, payloadText) ?: units
         } else units
         return LrcLine(start, lineText, fixedUnits, end)
+    }
+
+    /**
+     * Deriva spaceAfter alineando cada unidad, en orden, contra el
+     * texto de la línea: hay espacio tras una unidad solo si el
+     * carácter siguiente en el texto es un espacio. Null si alguna
+     * unidad no aparece donde toca (mejor sin marcas que mal).
+     */
+    private fun alignSpaces(
+        units: List<LrcUnit>,
+        lineText: String
+    ): List<LrcUnit>? {
+        val result = mutableListOf<LrcUnit>()
+        var pos = 0
+        for (unit in units) {
+            while (pos < lineText.length && lineText[pos] == ' ') pos++
+            if (!lineText.startsWith(unit.text, pos, ignoreCase = true)) {
+                return null
+            }
+            pos += unit.text.length
+            result.add(
+                unit.copy(
+                    spaceAfter = pos < lineText.length &&
+                        lineText[pos] == ' '
+                )
+            )
+        }
+        return result
     }
 
     /** Inicio en ms desde campos con nombres/unidades variables. */

@@ -48,6 +48,7 @@ private class GlowLayout(
 @Composable
 fun LyricGlowLine(
     line: LrcLine,
+    nextLineStartMs: Long? = null,
     currentPositionMs: () -> Long,
     offsetMs: Int,
     sungColor: Color,
@@ -58,8 +59,8 @@ fun LyricGlowLine(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
         val fontSizePx = with(density) { 22.sp.toPx() }
-        val layout = remember(line, maxWidthPx, fontSizePx) {
-            buildGlowLayout(line, maxWidthPx, fontSizePx)
+        val layout = remember(line, nextLineStartMs, maxWidthPx, fontSizePx) {
+            buildGlowLayout(line, nextLineStartMs, maxWidthPx, fontSizePx)
         }
         // Bucle de frames solo mientras esta línea está en pantalla:
         // al salir de composición el LaunchedEffect se cancela.
@@ -141,11 +142,21 @@ private fun withAlpha(argb: Int, alpha: Float): Int {
 
 /**
  * Mide y cachea los glifos de la línea: clusters con BreakIterator
- * (no chars sueltos), ajuste de línea por unidad y centrado por
+ * (no chars sueltos), ajuste de línea por palabras y centrado por
  * fila, igual que el Text centrado de siempre.
+ *
+ * Los espacios van solo donde la unidad trae spaceAfter: un
+ * proveedor por sílabas (LyricsPlus) parte «diamonds» en unidades
+ * sin espacio entre ellas y la palabra se pinta entera. El fill es
+ * monótono por posición en el texto: cada unidad termina donde
+ * empieza la siguiente (sin huecos entre sílabas ni solapes de
+ * coros que dejen letras sin iluminar) y la última se cierra no
+ * más tarde del fin de línea / inicio de la siguiente, así la
+ * línea activa siempre termina iluminada entera.
  */
 private fun buildGlowLayout(
     line: LrcLine,
+    nextLineStartMs: Long?,
     maxWidthPx: Float,
     fontSizePx: Float
 ): GlowLayout {
@@ -158,59 +169,184 @@ private fun buildGlowLayout(
     val firstBaseline = -metrics.ascent + fontSizePx * 0.12f
     val spaceWidth = paint.measureText(" ")
 
+    // Ventanas de tiempo normalizadas en orden de texto.
+    val lineUnits = line.units
+    val bound = listOfNotNull(line.endMs, nextLineStartMs)
+        .filter { it > line.timeMs }
+        .minOrNull()
+    val starts = LongArray(lineUnits.size)
+    for (i in lineUnits.indices) {
+        var start = lineUnits[i].startMs
+        if (i > 0) start = maxOf(start, starts[i - 1])
+        if (bound != null) start = minOf(start, bound - 1)
+        starts[i] = start
+    }
+    val ends = LongArray(lineUnits.size)
+    for (i in lineUnits.indices) {
+        ends[i] = if (i + 1 < lineUnits.size) {
+            // Termina donde empieza la siguiente: rellena el hueco
+            // entre sílabas y recorta solapes (coros x-bg).
+            maxOf(starts[i + 1], starts[i] + 1)
+        } else {
+            var end = lineUnits[i].endMs ?: bound ?: (starts[i] + 400)
+            if (bound != null) end = minOf(end, bound)
+            maxOf(end, starts[i] + 1)
+        }
+    }
+
     // Glifos por unidad con su tiempo interpolado por ancho.
-    data class UnitGlyphs(val glyphs: List<GlowGlyph>, val width: Float)
+    data class UnitGlyphs(
+        val glyphs: List<GlowGlyph>,
+        val width: Float,
+        val spaceAfter: Boolean
+    )
 
     val units = mutableListOf<UnitGlyphs>()
-    val lineUnits = line.units
     for ((i, unit) in lineUnits.withIndex()) {
-        val unitEnd = unit.endMs
-            ?: lineUnits.getOrNull(i + 1)?.startMs
-            ?: line.endMs
-            ?: (unit.startMs + 400)
-        val end = maxOf(unitEnd, unit.startMs + 80)
         val clusters = clustersOf(unit.text)
         val widths = clusters.map { paint.measureText(it) }
         val totalWidth = widths.sum()
-        if (totalWidth <= 0f) continue
         val glyphs = mutableListOf<GlowGlyph>()
-        var acc = 0f
-        for ((j, cluster) in clusters.withIndex()) {
-            val w = widths[j]
-            val startFrac = acc / totalWidth
-            val endFrac = (acc + w) / totalWidth
-            val span = (end - unit.startMs).toFloat()
-            glyphs.add(
-                GlowGlyph(
-                    text = cluster,
-                    x = acc,
-                    baselineY = 0f,
-                    width = w,
-                    startMs = unit.startMs + (span * startFrac).toLong(),
-                    endMs = maxOf(
-                        unit.startMs + (span * endFrac).toLong(),
-                        unit.startMs + (span * startFrac).toLong() + 1
+        if (totalWidth > 0f) {
+            var acc = 0f
+            for ((j, cluster) in clusters.withIndex()) {
+                val w = widths[j]
+                val startFrac = acc / totalWidth
+                val endFrac = (acc + w) / totalWidth
+                val span = (ends[i] - starts[i]).toFloat()
+                val glyphStart = starts[i] + (span * startFrac).toLong()
+                glyphs.add(
+                    GlowGlyph(
+                        text = cluster,
+                        x = acc,
+                        baselineY = 0f,
+                        width = w,
+                        startMs = glyphStart,
+                        endMs = maxOf(
+                            minOf(
+                                starts[i] + (span * endFrac).toLong(),
+                                ends[i]
+                            ),
+                            glyphStart + 1
+                        )
                     )
                 )
-            )
-            acc += w
+                acc += w
+            }
         }
-        units.add(UnitGlyphs(glyphs, totalWidth))
+        units.add(UnitGlyphs(glyphs, totalWidth, unit.spaceAfter))
     }
 
-    // Ajuste por filas: se corta entre unidades (palabra/sílaba).
+    // Segmentos para ajustar filas: palabras enteras (unidades
+    // hasta el siguiente spaceAfter). Solo una palabra que no cabe
+    // entera en el ancho se parte, por unidades y en último caso
+    // por glifos. spaceBefore marca el espacio real entre palabras.
+    data class Segment(
+        val glyphs: List<GlowGlyph>,
+        val width: Float,
+        val spaceBefore: Boolean
+    )
+
+    fun segmentOf(
+        parts: List<UnitGlyphs>,
+        spaceBefore: Boolean
+    ): Segment {
+        val glyphs = mutableListOf<GlowGlyph>()
+        var offset = 0f
+        for (part in parts) {
+            for (g in part.glyphs) {
+                glyphs.add(
+                    GlowGlyph(
+                        g.text, offset + g.x, 0f, g.width,
+                        g.startMs, g.endMs
+                    )
+                )
+            }
+            offset += part.width
+        }
+        return Segment(glyphs, offset, spaceBefore)
+    }
+
+    val segments = mutableListOf<Segment>()
+    var word = mutableListOf<UnitGlyphs>()
+    var wordSpaceBefore = false
+    fun flushWord() {
+        if (word.isEmpty()) return
+        val whole = segmentOf(word, wordSpaceBefore)
+        if (whole.width <= maxWidthPx || word.size == 1 &&
+            whole.glyphs.size <= 1
+        ) {
+            segments.add(whole)
+        } else {
+            // No cabe entera: partir por unidades (y por glifos si
+            // una unidad sola sigue sin caber).
+            var first = true
+            for (part in word) {
+                val seg = segmentOf(
+                    listOf(part), if (first) wordSpaceBefore else false
+                )
+                first = false
+                if (seg.width <= maxWidthPx) {
+                    segments.add(seg)
+                } else {
+                    var chunk = mutableListOf<GlowGlyph>()
+                    var chunkWidth = 0f
+                    var chunkSpaceBefore = seg.spaceBefore
+                    for (g in seg.glyphs) {
+                        if (chunk.isNotEmpty() &&
+                            chunkWidth + g.width > maxWidthPx
+                        ) {
+                            segments.add(
+                                Segment(chunk, chunkWidth, chunkSpaceBefore)
+                            )
+                            chunk = mutableListOf()
+                            chunkWidth = 0f
+                            chunkSpaceBefore = false
+                        }
+                        chunk.add(
+                            GlowGlyph(
+                                g.text, chunkWidth, 0f, g.width,
+                                g.startMs, g.endMs
+                            )
+                        )
+                        chunkWidth += g.width
+                    }
+                    if (chunk.isNotEmpty()) {
+                        segments.add(
+                            Segment(chunk, chunkWidth, chunkSpaceBefore)
+                        )
+                    }
+                }
+            }
+        }
+        word = mutableListOf()
+    }
+    for (unit in units) {
+        if (word.isEmpty()) wordSpaceBefore = segments.isNotEmpty() ||
+            wordSpaceBefore
+        word.add(unit)
+        if (unit.spaceAfter) {
+            flushWord()
+            wordSpaceBefore = true
+        }
+    }
+    flushWord()
+
+    // Ajuste por filas entre segmentos (palabras), con espacio
+    // solo donde había espacio real.
     val rows = mutableListOf<MutableList<Int>>()
     var row = mutableListOf<Int>()
     var rowWidth = 0f
-    for ((i, u) in units.withIndex()) {
-        val extra = if (row.isEmpty()) u.width else spaceWidth + u.width
+    for ((i, seg) in segments.withIndex()) {
+        val extra = if (row.isEmpty()) seg.width
+            else (if (seg.spaceBefore) spaceWidth else 0f) + seg.width
         if (row.isNotEmpty() && rowWidth + extra > maxWidthPx) {
             rows.add(row)
             row = mutableListOf()
             rowWidth = 0f
         }
-        if (row.isNotEmpty()) rowWidth += spaceWidth
-        rowWidth += u.width
+        rowWidth += if (row.isEmpty()) seg.width
+            else (if (seg.spaceBefore) spaceWidth else 0f) + seg.width
         row.add(i)
     }
     if (row.isNotEmpty()) rows.add(row)
@@ -218,14 +354,20 @@ private fun buildGlowLayout(
 
     // Posición final centrada por fila.
     val all = mutableListOf<GlowGlyph>()
-    for ((r, rowUnits) in rows.withIndex()) {
-        val width = rowUnits.sumOf { units[it].width.toDouble() }.toFloat() +
-            spaceWidth * maxOf(0, rowUnits.size - 1)
+    for ((r, rowSegments) in rows.withIndex()) {
+        var width = 0f
+        for ((k, segIndex) in rowSegments.withIndex()) {
+            if (k > 0 && segments[segIndex].spaceBefore) {
+                width += spaceWidth
+            }
+            width += segments[segIndex].width
+        }
         var x = maxOf(0f, (maxWidthPx - width) / 2f)
         val baseline = firstBaseline + r * rowHeight
-        for ((k, unitIndex) in rowUnits.withIndex()) {
-            if (k > 0) x += spaceWidth
-            for (g in units[unitIndex].glyphs) {
+        for ((k, segIndex) in rowSegments.withIndex()) {
+            val seg = segments[segIndex]
+            if (k > 0 && seg.spaceBefore) x += spaceWidth
+            for (g in seg.glyphs) {
                 all.add(
                     GlowGlyph(
                         text = g.text,
@@ -237,7 +379,7 @@ private fun buildGlowLayout(
                     )
                 )
             }
-            x += units[unitIndex].width
+            x += seg.width
         }
     }
     val height = firstBaseline + (rows.size - 1) * rowHeight +

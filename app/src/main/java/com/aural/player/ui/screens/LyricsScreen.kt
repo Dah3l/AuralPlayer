@@ -11,9 +11,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
-import android.os.Build
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.*
@@ -440,6 +438,8 @@ fun LyricsScreen(
                             if (useGlow) {
                                 LyricGlowLine(
                                     line = line,
+                                    nextLineStartMs = lines
+                                        .getOrNull(index + 1)?.timeMs,
                                     currentPositionMs = currentPositionMs,
                                     offsetMs = lyricOffsetMs,
                                     sungColor = MaterialTheme.colorScheme.primary,
@@ -449,12 +449,8 @@ fun LyricsScreen(
                                         .alpha(itemAlpha)
                                 )
                             } else {
-                                // Vecinas atenuadas; desenfoque solo
-                                // en API 31+, respaldo por alpha.
-                                val isNeighbor = lyricGlowEnabled &&
-                                    !showTranslation &&
-                                    kotlin.math.abs(index - activeIndex) == 1 &&
-                                    lines.getOrNull(activeIndex)?.hasSyllables == true
+                                // Vecinas solo atenuadas por color,
+                                // sin desenfoque (decisión de Dahel).
                                 Text(
                                     line.text,
                                     fontSize = if (isActive) 22.sp else 17.sp,
@@ -465,12 +461,6 @@ fun LyricsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .alpha(itemAlpha)
-                                        .then(
-                                            if (isNeighbor &&
-                                                Build.VERSION.SDK_INT >= 31
-                                            ) Modifier.blur(1.5.dp)
-                                            else Modifier
-                                        )
                                 )
                             }
                         }
