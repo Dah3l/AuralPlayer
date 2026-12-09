@@ -386,9 +386,12 @@ class PlaybackManager(private val context: Context) {
         }
         if (selected.isNullOrBlank()) return
         val metrics = context.resources.displayMetrics
-        // Mismo tamaño que la capa: ancho de pantalla menos los 40 dp
-        // de margen lateral de la portada del Now Playing.
-        val targetPx = (metrics.widthPixels - 40f * metrics.density)
+        // Mismo tamaño que la capa y el carrusel: ancho de pantalla
+        // menos 88 dp (48 dp de padding de la columna del Now
+        // Playing + 40 dp de márgenes de la portada). La clave de
+        // memoria de Coil incluye el tamaño: si no coincide, la
+        // precarga no da hit y la capa decodifica igual al montar.
+        val targetPx = (metrics.widthPixels - 88f * metrics.density)
             .toInt().coerceAtLeast(1)
         coil.Coil.imageLoader(context).enqueue(
             coil.request.ImageRequest.Builder(context)

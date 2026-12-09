@@ -809,19 +809,41 @@ internal fun HomeOnlineCard(
             modifier = Modifier.size(40.dp)
         )
         // Tarjeta hero: la grande, con el tope del ahorro
-        // igual que detalle/Now Playing.
+        // igual que detalle/Now Playing. La miniatura se
+        // pinta debajo mientras la grande llega, para que
+        // no se vea el placeholder unos ms.
         val heroCover = com.aural.player.ui.components.rememberCoverUri(
             uri = coverUri,
             largeUri = coverUri,
             entityKey = null,
             preferLarge = true
         )
+        val heroThumb = com.aural.player.ui.components.rememberCoverUri(
+            uri = coverUri,
+            largeUri = coverUri,
+            entityKey = null,
+            preferLarge = false
+        )
+        var heroLargeLoaded by remember(heroCover) {
+            mutableStateOf(false)
+        }
         if (!heroCover.isNullOrBlank()) {
+            if (!heroLargeLoaded &&
+                !heroThumb.isNullOrBlank() && heroThumb != heroCover
+            ) {
+                AsyncImage(
+                    model = android.net.Uri.parse(heroThumb),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             AsyncImage(
                 model = android.net.Uri.parse(heroCover),
                 contentDescription = "Portada",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { heroLargeLoaded = true }
             )
         }
         Box(

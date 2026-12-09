@@ -209,6 +209,13 @@ fun CoverArt(
     val density = LocalDensity.current
     val targetPx = with(density) { size.roundToPx() }.coerceAtLeast(1)
     val selectedUri = rememberCoverUri(uri, largeUri, entityKey, preferLarge)
+    // Miniatura de respaldo: al pasar a la grande (preferLarge) el
+    // request cambia y, mientras la grande decodifica, se vería el
+    // placeholder unos ms (flash al centrarse en el carrusel o al
+    // abrir el detalle). La miniatura ya está en memoria (vecina o
+    // lista) y se pinta debajo hasta que la grande llega.
+    val thumbUri = rememberCoverUri(uri, largeUri, entityKey, false)
+    var largeLoaded by remember(selectedUri) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .size(size)
@@ -242,6 +249,22 @@ fun CoverArt(
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
             modifier = Modifier.size(size / 2.5f)
         )
+        if (preferLarge && !largeLoaded &&
+            !thumbUri.isNullOrBlank() && thumbUri != selectedUri
+        ) {
+            AsyncImage(
+                model = remember(thumbUri, targetPx) {
+                    ImageRequest.Builder(context)
+                        .data(android.net.Uri.parse(thumbUri))
+                        .size(targetPx)
+                        .diskCacheKey(thumbUri)
+                        .build()
+                },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         if (!selectedUri.isNullOrBlank()) {
             AsyncImage(
                 model = remember(selectedUri, targetPx) {
@@ -253,7 +276,8 @@ fun CoverArt(
                 },
                 contentDescription = "Carátula del álbum",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { largeLoaded = true }
             )
         }
     }

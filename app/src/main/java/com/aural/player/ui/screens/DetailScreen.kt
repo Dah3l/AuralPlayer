@@ -190,8 +190,10 @@ private fun DetailHeader(
                 .onSizeChanged { onImageHeightChanged(it.height) }
         ) {
             // El detalle carga la variante GRANDE (nunca la
-            // miniatura de lista agrandada); mientras llega se
-            // ve el placeholder de fondo.
+            // miniatura de lista agrandada como imagen final);
+            // mientras la grande llega, la miniatura ya en
+            // memoria se pinta debajo para que no se vea el
+            // placeholder unos ms.
             val headerContext = LocalContext.current
             val headerUri = rememberCoverUri(
                 uri = coverUri,
@@ -199,7 +201,33 @@ private fun DetailHeader(
                 entityKey = coverEntityKey,
                 preferLarge = true
             )
+            val headerThumbUri = rememberCoverUri(
+                uri = coverUri,
+                largeUri = coverLargeUri,
+                entityKey = coverEntityKey,
+                preferLarge = false
+            )
+            var headerLargeLoaded by remember(headerUri) {
+                mutableStateOf(false)
+            }
             if (!headerUri.isNullOrBlank()) {
+                if (!headerLargeLoaded &&
+                    !headerThumbUri.isNullOrBlank() &&
+                    headerThumbUri != headerUri
+                ) {
+                    AsyncImage(
+                        model = remember(headerThumbUri) {
+                            ImageRequest.Builder(headerContext)
+                                .data(Uri.parse(headerThumbUri))
+                                .size(1080)
+                                .diskCacheKey(headerThumbUri)
+                                .build()
+                        },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 AsyncImage(
                     model = remember(headerUri) {
                         ImageRequest.Builder(headerContext)
@@ -210,7 +238,8 @@ private fun DetailHeader(
                     },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { headerLargeLoaded = true }
                 )
             } else {
                 Box(
