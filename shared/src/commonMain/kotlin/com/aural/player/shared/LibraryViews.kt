@@ -598,10 +598,11 @@ data class MostPlayedCard(
 fun MostPlayedSection(
     cards: List<MostPlayedCard>,
     loadCoverBytes: (Song) -> ByteArray?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp
 ) {
     if (cards.isEmpty()) return
-    BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding)) {
         val cardSize = 148.dp
         val spacing = 12.dp
         // Cuántas caben en una fila (al menos 1).

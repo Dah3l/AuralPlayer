@@ -83,6 +83,7 @@ import kotlinx.coroutines.launch
 
 /** Pestañas de la biblioteca, en el orden de Android (sin Descargas en PC). */
 private enum class LibraryTab(val label: String) {
+    HOME("Inicio"),
     SONGS("Canciones"),
     ARTISTS("Artistas"),
     ALBUMS("Álbumes"),
@@ -122,7 +123,7 @@ fun App(
     AuralTheme(theme = state.theme) {
         val scheme = MaterialTheme.colorScheme
         val scope = rememberCoroutineScope()
-        var tab by remember { mutableStateOf(LibraryTab.SONGS) }
+        var tab by remember { mutableStateOf(LibraryTab.HOME) }
         var drill by remember { mutableStateOf<Drill?>(null) }
         var overlay by remember { mutableStateOf<Overlay?>(null) }
         var showGeneralMenu by remember { mutableStateOf(false) }
@@ -147,6 +148,7 @@ fun App(
         var showSelectionPlaylists by remember { mutableStateOf(false) }
         var showDeleteSelection by remember { mutableStateOf(false) }
         var top50 by remember { mutableStateOf<List<TopSong>?>(null) }
+        var homeStats by remember { mutableStateOf<HomeStats?>(null) }
 
         val selectionMode = selectedSongs.isNotEmpty()
         val focusRequester = remember { FocusRequester() }
@@ -250,6 +252,14 @@ fun App(
         LaunchedEffect(state.songs.isNotEmpty()) {
             if (state.songs.isNotEmpty() && top50 == null) {
                 top50 = runCatching { actions.loadTopSongs(50) }.getOrDefault(emptyList())
+            }
+        }
+        // Inicio: se recarga al entrar y al empezar a sonar (la racha
+        // cuenta al comenzar, igual que en el móvil).
+        LaunchedEffect(tab, state.isPlaying) {
+            if (tab == LibraryTab.HOME) {
+                homeStats = runCatching { actions.loadHomeStats() }
+                    .getOrDefault(HomeStats())
             }
         }
 
@@ -671,6 +681,51 @@ fun App(
                                     }
                                 )
                             } else when (tab) {
+                                LibraryTab.HOME -> {
+                                    if (query.isNotBlank()) {
+                                        SongList(
+                                            songs = visibleSongs,
+                                            listState = songsListState,
+                                            playingSongId = state.currentSong?.filePath,
+                                            selectionMode = selectionMode,
+                                            selectedSongs = selectedSongs,
+                                            onSongClick = { song ->
+                                                playOrToggle(visibleSongs, song)
+                                            },
+                                            onSongLongPress = { song -> toggleSelect(song) },
+                                            onSongMenu = { song -> openSongMenu(song) },
+                                            loadCoverBytes = actions::loadCoverBytes
+                                        )
+                                    } else {
+                                        HomeScreen(
+                                            stats = homeStats,
+                                            songs = state.songs,
+                                            paraTiCards = paraTiCards,
+                                            loadCoverBytes = actions::loadCoverBytes,
+                                            onOpenArtist = { openDrill(Drill.Artist(it)) },
+                                            onPlayRecent = { list, index ->
+                                                actions.playFrom(list, index)
+                                            },
+                                            onPlayWeekTop = { song ->
+                                                val index = state.songs
+                                                    .indexOfFirst { it.id == song.id }
+                                                if (index >= 0) {
+                                                    actions.playFrom(state.songs, index)
+                                                } else {
+                                                    actions.playFrom(listOf(song), 0)
+                                                }
+                                            },
+                                            onShuffleAll = {
+                                                if (state.songs.isNotEmpty()) {
+                                                    actions.playShuffled(state.songs)
+                                                }
+                                            },
+                                            onOpenFavorites = { openDrill(Drill.Favorites) },
+                                            onOpenTop10 = { overlay = Overlay.TOP10 },
+                                            onOpenDownloads = { openTab(LibraryTab.DOWNLOADS) }
+                                        )
+                                    }
+                                }
                                 LibraryTab.SONGS -> when {
                                     state.scanning && state.songs.isEmpty() -> {
                                         Box(

@@ -114,6 +114,9 @@ interface PlayerActions {
     // ---- Historial ----
     suspend fun loadTopSongs(limit: Int): List<TopSong>
 
+    /** Resumen de la pestaña Inicio (semana, racha, artistas, recientes). */
+    suspend fun loadHomeStats(): HomeStats = HomeStats()
+
     // ---- Descargas de YouTube ----
     suspend fun searchYouTube(query: String): List<YoutubeResult>
     fun downloadYouTube(result: YoutubeResult)

@@ -11,6 +11,7 @@ import com.aural.player.shared.LibraryStore
 import com.aural.player.shared.LocalFiles
 import com.aural.player.shared.LrcLibClient
 import com.aural.player.shared.LyricsStore
+import com.aural.player.shared.HomeStats
 import com.aural.player.shared.PlayHistoryStore
 import com.aural.player.shared.PlaybackState
 import com.aural.player.shared.PlayerActions
@@ -327,6 +328,13 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             _state.update { it.copy(error = "No se pudo reproducir ${song.title}") }
             return
         }
+        // La racha cuenta al comenzar a escuchar (regla del móvil).
+        scope.launch(Dispatchers.IO) {
+            try {
+                history.markDayStarted()
+            } catch (_: Throwable) {
+            }
+        }
         _state.update {
             it.copy(
                 queue = list,
@@ -353,6 +361,14 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             return
         }
         vlc.toggle()
+        if (vlc.isPlaying) {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    history.markDayStarted()
+                } catch (_: Throwable) {
+                }
+            }
+        }
         _state.update { it.copy(isPlaying = vlc.isPlaying) }
     }
 
@@ -999,6 +1015,15 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             history.getTopSongs(limit)
         } catch (_: Throwable) {
             emptyList()
+        }
+    }
+
+    /** Resumen de Inicio: semana, racha, artistas favoritos y recientes. */
+    override suspend fun loadHomeStats(): HomeStats {
+        return try {
+            history.loadHomeStats()
+        } catch (_: Throwable) {
+            HomeStats()
         }
     }
 
