@@ -61,7 +61,8 @@ object LyricsSearch {
             { BetterLyricsClient.fetch(artist, track, album, durationSec) },
             { BiniLyricsClient.fetch(artist, track, album, durationSec) },
             { LyricsPlusClient.fetch(artist, track, album, durationSec) },
-            { UnisonClient.fetch(artist, track, album, durationSec) }
+            { UnisonClient.fetch(artist, track, album, durationSec) },
+            { LrcRedClient.fetch(artist, track, album, durationSec) }
         )
         val jobs = providers.map { fetch ->
             raceScope.async {

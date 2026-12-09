@@ -2116,6 +2116,7 @@ private fun AuralApp(viewModel: AuralViewModel,
         val crossfadeSecs by viewModel.crossfadeSeconds.collectAsStateWithLifecycle()
         val skipFadeOn by viewModel.skipFadeEnabled.collectAsStateWithLifecycle()
         val visualFadeOn by viewModel.visualCrossfadeEnabled.collectAsStateWithLifecycle()
+        val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
         val remindersOn by viewModel.remindersEnabled.collectAsStateWithLifecycle()
         com.aural.player.ui.screens.SettingsScreen(
             onBack = { showSettingsScreen = false },
@@ -2129,6 +2130,10 @@ private fun AuralApp(viewModel: AuralViewModel,
             visualCrossfadeEnabled = visualFadeOn,
             onToggleVisualCrossfade = {
                 viewModel.setVisualCrossfadeEnabled(!visualFadeOn)
+            },
+            lyricGlowEnabled = lyricGlowOn,
+            onToggleLyricGlow = {
+                viewModel.setLyricGlowEnabled(!lyricGlowOn)
             },
             islandEnabled = islandOn,
             onToggleIsland = onToggleIsland,

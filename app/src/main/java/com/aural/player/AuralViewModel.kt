@@ -1873,6 +1873,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setVisualCrossfadeEnabled(enabled) }
     }
 
+    /** Destello palabra por palabra en la letra (encendido por
+     *  defecto; el mismo ajuste vive en Ajustes y en «Ajustar
+     *  sincronía»). */
+    val lyricGlowEnabled: StateFlow<Boolean> =
+        settings.lyricGlowEnabled.stateIn(
+            viewModelScope, SharingStarted.Eagerly, true
+        )
+
+    fun setLyricGlowEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setLyricGlowEnabled(enabled) }
+    }
+
     /** Mezcla DJ activada (implica fundido; el fundido solo sigue
      *  siendo la opción sencilla). */
     val djMixEnabled: StateFlow<Boolean> = settings.djMixEnabled.stateIn(

@@ -204,6 +204,7 @@ fun NowPlayingScreen(
     var showLyrics by remember { mutableStateOf(false) }
     val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
     val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
+    val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
@@ -1333,6 +1334,10 @@ fun NowPlayingScreen(
                     lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0,
                     onLyricOffsetChange = { ms ->
                         song?.let { viewModel.setLyricOffset(it.id, ms) }
+                    },
+                    lyricGlowEnabled = lyricGlowOn,
+                    onToggleLyricGlow = {
+                        viewModel.setLyricGlowEnabled(!lyricGlowOn)
                     }
                 )
             }

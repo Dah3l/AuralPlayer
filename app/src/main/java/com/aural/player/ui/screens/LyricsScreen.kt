@@ -11,7 +11,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
+import android.os.Build
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.*
@@ -48,6 +50,8 @@ fun LyricsScreen(
     onTranslateInteracted: () -> Unit = {},
     lyricOffsetMs: Int = 0,
     onLyricOffsetChange: (Int) -> Unit = {},
+    lyricGlowEnabled: Boolean = true,
+    onToggleLyricGlow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -427,17 +431,48 @@ fun LyricsScreen(
                             val itemAlpha = if (itemInfo == null) 1f
                             else ((itemInfo.offset + itemInfo.size) / fadePx)
                                 .coerceIn(0f, 1f)
-                            Text(
-                                line.text,
-                                fontSize = if (isActive) 22.sp else 17.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isActive) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .alpha(itemAlpha)
-                            )
+                            // Destello palabra por palabra: solo la
+                            // línea activa con tiempos por unidad y
+                            // sin traducción encima; el resto se ve
+                            // exactamente como siempre.
+                            val useGlow = isActive && lyricGlowEnabled &&
+                                !showTranslation && line.hasSyllables
+                            if (useGlow) {
+                                LyricGlowLine(
+                                    line = line,
+                                    currentPositionMs = currentPositionMs,
+                                    offsetMs = lyricOffsetMs,
+                                    sungColor = MaterialTheme.colorScheme.primary,
+                                    dimColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(itemAlpha)
+                                )
+                            } else {
+                                // Vecinas atenuadas; desenfoque solo
+                                // en API 31+, respaldo por alpha.
+                                val isNeighbor = lyricGlowEnabled &&
+                                    !showTranslation &&
+                                    kotlin.math.abs(index - activeIndex) == 1 &&
+                                    lines.getOrNull(activeIndex)?.hasSyllables == true
+                                Text(
+                                    line.text,
+                                    fontSize = if (isActive) 22.sp else 17.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isActive) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(itemAlpha)
+                                        .then(
+                                            if (isNeighbor &&
+                                                Build.VERSION.SDK_INT >= 31
+                                            ) Modifier.blur(1.5.dp)
+                                            else Modifier
+                                        )
+                                )
+                            }
                         }
 /* SIGNIFICADO APARCADO 2026-11-13 — item de la lista. Para reactivar, quitar este comentario. */
 /*
@@ -537,7 +572,9 @@ fun LyricsScreen(
         LyricOffsetDialog(
             offsetMs = lyricOffsetMs,
             onOffsetChange = onLyricOffsetChange,
-            onDismiss = { showOffsetDialog = false }
+            onDismiss = { showOffsetDialog = false },
+            lyricGlowEnabled = lyricGlowEnabled,
+            onToggleLyricGlow = onToggleLyricGlow
         )
     }
 

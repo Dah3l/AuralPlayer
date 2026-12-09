@@ -112,6 +112,8 @@ class SettingsStore(private val context: Context) {
         // BPM por canción (songId -> BPM real): análisis en segundo plano.
         val KEY_BPM_MAP = stringPreferencesKey("bpm_map_json")
         val KEY_LYRIC_OFFSET_MAP = stringPreferencesKey("lyric_offset_map_json")
+        val KEY_LYRIC_GLOW_ENABLED =
+            booleanPreferencesKey("lyric_glow_enabled")
         // v1.0.8: orden de pestañas de la biblioteca + aura de la isla.
         val KEY_TAB_ORDER = stringPreferencesKey("library_tab_order")
         // v1.1.0: despertador (JSON de AlarmConfig).
@@ -1928,6 +1930,19 @@ class SettingsStore(private val context: Context) {
     suspend fun setVisualCrossfadeEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_VISUAL_CROSSFADE_ENABLED] = enabled
+        }
+    }
+
+    /** Destello palabra por palabra en la letra a pantalla
+     *  completa (por defecto encendido). Apagado queda la
+     *  sincronía por línea de siempre. */
+    val lyricGlowEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_LYRIC_GLOW_ENABLED] ?: true
+    }
+
+    suspend fun setLyricGlowEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_GLOW_ENABLED] = enabled
         }
     }
 

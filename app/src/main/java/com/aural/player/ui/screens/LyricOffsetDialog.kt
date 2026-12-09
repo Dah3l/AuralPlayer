@@ -16,7 +16,9 @@ import kotlin.math.roundToInt
 fun LyricOffsetDialog(
     offsetMs: Int,
     onOffsetChange: (Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    lyricGlowEnabled: Boolean = true,
+    onToggleLyricGlow: () -> Unit = {}
 ) {
     var value by remember { mutableFloatStateOf(offsetMs.toFloat()) }
 
@@ -85,6 +87,29 @@ fun LyricOffsetDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = { apply(0) }) { Text("Reset") }
+                }
+                // El mismo interruptor que en Ajustes: destello
+                // palabra por palabra, sin salir de la letra.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Destello en la letra",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "La línea brilla palabra por palabra",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = lyricGlowEnabled,
+                        onCheckedChange = { onToggleLyricGlow() }
+                    )
                 }
             }
         },

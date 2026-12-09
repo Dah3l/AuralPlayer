@@ -109,6 +109,8 @@ fun SettingsScreen(
     onToggleSkipFade: () -> Unit,
     visualCrossfadeEnabled: Boolean,
     onToggleVisualCrossfade: () -> Unit,
+    lyricGlowEnabled: Boolean,
+    onToggleLyricGlow: () -> Unit,
     islandEnabled: Boolean,
     onToggleIsland: () -> Unit,
     islandAppearance: String,
@@ -367,6 +369,18 @@ fun SettingsScreen(
                     onClick = onToggleVisualCrossfade
                 )
             }
+            SettingsRow(
+                icon = Icons.Rounded.MusicNote,
+                title = "Destello en la letra",
+                subtitle = "La letra a pantalla completa brilla palabra por palabra",
+                trailing = {
+                    Switch(
+                        checked = lyricGlowEnabled,
+                        onCheckedChange = { onToggleLyricGlow() }
+                    )
+                },
+                onClick = onToggleLyricGlow
+            )
             SettingsRow(
                 icon = Icons.Rounded.QueueMusic,
                 title = "Mezcla DJ",
