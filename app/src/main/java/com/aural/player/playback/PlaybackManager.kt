@@ -37,17 +37,28 @@ enum class RepeatMode { OFF, ONE, ALL }
 enum class StopMode { SONG, QUEUE }
 
 /**
- * Fundido de audio EN CURSO (lo publica MusicService): la canción que
- * sale, la que entra y el avance 0..1 de la rampa de volumen. La UI
- * revela la portada entrante con ese mismo avance, en la misma ventana
- * temporal del fundido de audio. Null = no hay fundido corriendo (con
- * el fundido al saltar apagado, Prev/Next nunca lo publica: el cambio
+ * Fundido de audio EN CURSO (lo publica MusicService SOLO al arrancar
+ * y al pausar/reanudar, nunca por paso de la rampa): la canción que
+ * sale, la que entra y la duración efectiva. La UI anima la portada
+ * entrante localmente a ritmo de pantalla con esa duración, en la
+ * misma ventana temporal del fundido de audio. Publicar el avance
+ * cada 50 ms hacía el fundido escalonado (20 fps) y recomponía medio
+ * Now Playing por paso. Null = no hay fundido corriendo (con el
+ * fundido al saltar apagado, Prev/Next nunca lo publica: el cambio
  * manual es instantáneo, sin fundido de audio ni de imagen).
+ * [startedAtElapsedMs]/[pausedDurationMs]/[pausedSinceElapsedMs]
+ * (SystemClock.elapsedRealtime) permiten a la UI abrirse a mitad de
+ * fundido en el punto correcto y congelarse en pausa como la rampa.
  */
 data class CrossfadeVisualState(
     val fromSongId: Long?,
     val toSongId: Long?,
-    val progress: Float
+    val durationMs: Long,
+    val fadeId: Long,
+    val startedAtElapsedMs: Long,
+    val paused: Boolean = false,
+    val pausedDurationMs: Long = 0L,
+    val pausedSinceElapsedMs: Long? = null
 )
 
 /** Nivel de conexión del stream online según la velocidad real
@@ -250,16 +261,104 @@ class PlaybackManager(private val context: Context) {
     val crossfadeVisual: StateFlow<CrossfadeVisualState?> =
         _crossfadeVisual.asStateFlow()
 
-    /** Lo llama MusicService al arrancar y en cada paso de la rampa. */
-    fun publishCrossfadeVisual(fromSongId: Long?, toSongId: Long?, progress: Float) {
+    /** Lo llama MusicService SOLO al arrancar el fundido de audio. */
+    fun publishCrossfadeVisual(
+        fromSongId: Long?,
+        toSongId: Long?,
+        durationMs: Long,
+        fadeId: Long
+    ) {
         _crossfadeVisual.value = CrossfadeVisualState(
-            fromSongId, toSongId, progress.coerceIn(0f, 1f)
+            fromSongId = fromSongId,
+            toSongId = toSongId,
+            durationMs = durationMs.coerceAtLeast(1L),
+            fadeId = fadeId,
+            startedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
         )
+    }
+
+    /**
+     * Pausa/reanudación en pleno fundido (lo llama MusicService): la
+     * animación de la portada se congela y sigue como la rampa de
+     * audio, sin publicar avance por paso.
+     */
+    fun setCrossfadeVisualPaused(paused: Boolean) {
+        val current = _crossfadeVisual.value ?: return
+        if (current.paused == paused) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        _crossfadeVisual.value = if (paused) {
+            current.copy(paused = true, pausedSinceElapsedMs = now)
+        } else {
+            val pausedFor = current.pausedSinceElapsedMs
+                ?.let { (now - it).coerceAtLeast(0L) } ?: 0L
+            current.copy(
+                paused = false,
+                pausedDurationMs = current.pausedDurationMs + pausedFor,
+                pausedSinceElapsedMs = null
+            )
+        }
     }
 
     /** Lo llama MusicService al cerrar o cancelar el fundido. */
     fun clearCrossfadeVisual() {
         _crossfadeVisual.value = null
+    }
+
+    /**
+     * Precarga en Coil la portada grande entrante cuando el servicio
+     * prepara el segundo reproductor, con el mismo request que usará
+     * la capa del fundido (misma URI seleccionada que CoverArt con
+     * preferLarge, mismo tamaño objetivo y misma diskCacheKey): al
+     * arrancar el fundido el bitmap ya está en caché y la capa no
+     * funde el placeholder mientras decodifica.
+     */
+    fun preloadCrossfadeCover(songId: Long?) {
+        val song = songId?.let { libraryById[it] } ?: return
+        val custom = customCoversCache[song.id]
+        val selected = when {
+            !custom.isNullOrBlank() -> custom
+            !song.albumArtLargeUri.isNullOrBlank() ->
+                if (com.aural.player.data.DataSaverGate.active(context)) {
+                    cappedCoverUrl(song.albumArtLargeUri!!)
+                } else {
+                    song.albumArtLargeUri
+                }
+            else -> song.albumArtUri?.let {
+                if (it.startsWith("http")) {
+                    com.aural.player.data.smallCoverUrl(it)
+                } else {
+                    it
+                }
+            }
+        }
+        if (selected.isNullOrBlank()) return
+        val metrics = context.resources.displayMetrics
+        // Mismo tamaño que la capa: ancho de pantalla menos los 40 dp
+        // de margen lateral de la portada del Now Playing.
+        val targetPx = (metrics.widthPixels - 40f * metrics.density)
+            .toInt().coerceAtLeast(1)
+        coil.Coil.imageLoader(context).enqueue(
+            coil.request.ImageRequest.Builder(context)
+                .data(android.net.Uri.parse(selected))
+                .size(targetPx)
+                .diskCacheKey(selected)
+                .build()
+        )
+    }
+
+    /** Espejo de cappedCoverUrl de CommonComponents (ahorro de datos). */
+    private fun cappedCoverUrl(url: String): String {
+        var result = url.replace("maxresdefault", "sddefault")
+        result = Regex("=w(\\d+)-h(\\d+)").replace(result) { match ->
+            val w = match.groupValues[1].toIntOrNull() ?: 640
+            val h = match.groupValues[2].toIntOrNull() ?: 640
+            "=w${minOf(w, 640)}-h${minOf(h, 640)}"
+        }
+        result = Regex("=s(\\d+)").replace(result) { match ->
+            val s = match.groupValues[1].toIntOrNull() ?: 640
+            "=s${minOf(s, 640)}"
+        }
+        return result
     }
 
     // Scopes reutilizados: crear un CoroutineScope por llamada no

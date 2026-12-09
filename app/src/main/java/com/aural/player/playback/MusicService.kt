@@ -126,6 +126,8 @@ class MusicService : MediaSessionService() {
      *  reproductor (-1 = sin preparar). */
     private var fadePreparedForIndex = -1
     private var fadeEffectiveMs = 0L
+    /** Secuencia de fundidos: identifica cada fundido visual. */
+    private var crossfadeVisualSeq = 0L
     private var crossfadeEnabledCache = false
     private var crossfadeSecondsCache = 5
     /** Calidad de streaming en caché (true = 128 Kbps). */
@@ -873,7 +875,10 @@ class MusicService : MediaSessionService() {
             val fade = fadePlayer ?: return
             if (fade === owner) return
             // Pausa/reanudación durante el fundido: la segunda voz sigue
-            // a la principal (si no, seguiría sonando con todo en pausa).
+            // a la principal (si no, seguiría sonando con todo en pausa)
+            // y la animación de la portada se congela/sigue igual.
+            (application as? AuralApp)?.playback
+                ?.setCrossfadeVisualPaused(!isPlaying)
             if (isPlaying) fade.play() else fade.pause()
         }
 
@@ -1307,6 +1312,11 @@ class MusicService : MediaSessionService() {
             fade.prepare()
             fade.playWhenReady = false
             fadePreparedForIndex = targetIndex
+            // Portada grande entrante precargada ya: al arrancar el
+            // fundido la capa visual no espera decodificación.
+            (application as? AuralApp)?.playback?.preloadCrossfadeCover(
+                items[targetIndex].mediaId.toLongOrNull()
+            )
             true
         } catch (_: Exception) {
             fadePreparedForIndex = -1
@@ -1332,13 +1342,16 @@ class MusicService : MediaSessionService() {
         if (effective < 1000) return false
         fadeEffectiveMs = effective
         crossfadeActive = true
-        // Fundido visual: la portada entrante se revela con el avance
-        // de esta misma rampa, desde que el fundido arranca (no tras
-        // el cambio de canción, que llega al cerrar el fundido).
+        // Fundido visual: se publica SOLO el arranque (desde/hacia y
+        // duración efectiva); la UI anima la portada entrante
+        // localmente a ritmo de pantalla. Publicar el avance en cada
+        // paso de 50 ms lo hacía ir a tirones (20 fps) y recomponía
+        // medio Now Playing por paso.
         (application as? AuralApp)?.playback?.publishCrossfadeVisual(
             main.currentMediaItem?.mediaId?.toLongOrNull(),
             main.getMediaItemAt(targetIndex).mediaId.toLongOrNull(),
-            0f
+            effective,
+            ++crossfadeVisualSeq
         )
         // Un glide anterior no sigue: la nueva mezcla manda.
         stopTempoRecovery()
@@ -1357,11 +1370,6 @@ class MusicService : MediaSessionService() {
                 // pausa en pleno fundido, la rampa se congela y sigue al
                 // reanudar, sin saltos de volumen.
                 val t = (fade.currentPosition.toFloat() / fadeEffectiveMs).coerceIn(0f, 1f)
-                (application as? AuralApp)?.playback?.publishCrossfadeVisual(
-                    main.currentMediaItem?.mediaId?.toLongOrNull(),
-                    fade.currentMediaItem?.mediaId?.toLongOrNull(),
-                    t
-                )
                 fade.volume = sin(t * PI / 2).toFloat()
                 main.volume = cos(t * PI / 2).toFloat()
                 if (bassSwap) {

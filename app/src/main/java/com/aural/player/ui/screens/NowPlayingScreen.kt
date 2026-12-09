@@ -154,6 +154,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -547,14 +550,17 @@ fun NowPlayingScreen(
             }
 
             // Fundido visual de la portada: la portada ENTRANTE se
-            // revela sobre la anterior con el avance real del fundido
-            // de audio (lo publica MusicService), en la misma ventana
-            // de crossfadeSeconds: empieza cuando el fundido arranca
-            // —desde la canción anterior— y termina justo al entrar
-            // la siguiente. Solo existe si un fundido de audio corre:
-            // con «Fundido al saltar» apagado, Prev/Next es instantáneo
-            // y no hay capa (ni audio ni imagen); repetir una y la
-            // parada programada tampoco arrancan fundido en el servicio.
+            // revela sobre la anterior en la misma ventana del fundido
+            // de audio: empieza cuando el fundido arranca —desde la
+            // canción anterior— y termina justo al entrar la siguiente.
+            // El servicio publica solo el arranque y la duración; la
+            // capa se anima localmente a ritmo de pantalla (publicar el
+            // avance cada 50 ms lo hacía ir a tirones y recomponía
+            // medio Now Playing por paso). Solo existe si un fundido de
+            // audio corre: con «Fundido al saltar» apagado, Prev/Next
+            // es instantáneo y no hay capa (ni audio ni imagen);
+            // repetir una y la parada programada tampoco arrancan
+            // fundido en el servicio.
             val crossfadeOn by viewModel.crossfadeEnabled
                 .collectAsStateWithLifecycle()
             val visualFadeOn by viewModel.visualCrossfadeEnabled
@@ -589,10 +595,6 @@ fun NowPlayingScreen(
             } else {
                 null
             }
-            // Misma curva de potencia igual que el volumen entrante.
-            val incomingAlpha = fadeState?.let {
-                kotlin.math.sin(it.progress * kotlin.math.PI / 2).toFloat()
-            } ?: 0f
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val coverBoxWidth = maxWidth
                 CoverCarousel(
@@ -602,26 +604,21 @@ fun NowPlayingScreen(
                         ?: MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth()
                 )
-                incomingCover?.takeIf { it.id != currentCoverItem?.id }
-                    ?.let { incoming ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(coverBoxWidth)
-                            .padding(top = 8.dp)
-                            .graphicsLayer { alpha = incomingAlpha },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        com.aural.player.ui.components.CoverArt(
-                            uri = incoming.uri,
-                            largeUri = incoming.largeUri,
-                            entityKey = incoming.entityKey,
-                            preferLarge = true,
-                            size = coverBoxWidth - 40.dp,
-                            cornerRadius = 16.dp,
-                            showBorder = false
-                        )
-                    }
+                // Capa acotada al tamaño de la portada, centrada sobre
+                // la del carrusel (el carrusel lleva 8 dp arriba: la
+                // capa se desplaza 4 dp para coincidir con su centro).
+                if (fadeState != null) {
+                    incomingCover?.takeIf { it.id != currentCoverItem?.id }
+                        ?.let { incoming ->
+                            CrossfadeCoverOverlay(
+                                incoming = incoming,
+                                fadeState = fadeState,
+                                size = coverBoxWidth - 40.dp,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .offset(y = 4.dp)
+                            )
+                        }
                 }
             }
             // ---- Línea actual de la letra (debajo de la carátula) ----
@@ -2522,6 +2519,69 @@ private data class CoverItem(
     val largeUri: String? = null,
     val entityKey: String? = null
 )
+
+/**
+ * Capa del fundido visual: revela la portada entrante sobre la
+ * anterior animando SOLO su alpha a ritmo de pantalla. Composable
+ * pequeño y aislado: el Animatable se lee únicamente dentro de la
+ * lambda de graphicsLayer, así cada frame redibuja la capa sin
+ * recomponer el Now Playing. Arranca en el punto que le toca según
+ * el reloj del fundido (abrir el Now Playing a mitad no reinicia) y
+ * se congela/reanuda en pausa espejo de la rampa de audio.
+ */
+@Composable
+private fun CrossfadeCoverOverlay(
+    incoming: CoverItem,
+    fadeState: com.aural.player.playback.CrossfadeVisualState,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val anim = remember(fadeState.fadeId) {
+        val endMs = fadeState.pausedSinceElapsedMs
+            ?: android.os.SystemClock.elapsedRealtime()
+        val elapsedMs = (endMs - fadeState.startedAtElapsedMs -
+            fadeState.pausedDurationMs).coerceAtLeast(0L)
+        Animatable(
+            (elapsedMs.toFloat() / fadeState.durationMs).coerceIn(0f, 1f)
+        )
+    }
+    LaunchedEffect(fadeState.fadeId, fadeState.paused) {
+        if (fadeState.paused) {
+            anim.stop()
+        } else {
+            val remainingMs = ((1f - anim.value) * fadeState.durationMs)
+                .toLong().coerceAtLeast(0L)
+            if (remainingMs > 0L) {
+                anim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = remainingMs.toInt(),
+                        easing = LinearEasing
+                    )
+                )
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                // Misma curva de potencia igual que el volumen entrante.
+                alpha = kotlin.math.sin(anim.value * kotlin.math.PI / 2)
+                    .toFloat()
+            }
+    ) {
+        com.aural.player.ui.components.CoverArt(
+            uri = incoming.uri,
+            largeUri = incoming.largeUri,
+            entityKey = incoming.entityKey,
+            preferLarge = true,
+            size = size,
+            cornerRadius = 16.dp,
+            showBorder = false
+        )
+    }
+}
 
 /**
  * Carrusel de carátulas del Now Playing.
