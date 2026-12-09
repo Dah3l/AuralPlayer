@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -391,7 +392,15 @@ fun SettingsScreen(
     onSetCometEnabled: (Boolean) -> Unit,
     onSetIslandAppearance: (String) -> Unit,
     onSetIslandButtonColor: (String?) -> Unit,
-    onSetIslandCometColor: (String?) -> Unit
+    onSetIslandCometColor: (String?) -> Unit,
+    crossfadeEnabled: Boolean = false,
+    crossfadeSeconds: Int = 5,
+    skipFadeEnabled: Boolean = true,
+    visualCrossfadeEnabled: Boolean = true,
+    onSetCrossfadeEnabled: (Boolean) -> Unit = {},
+    onSetCrossfadeSeconds: (Int) -> Unit = {},
+    onSetSkipFadeEnabled: (Boolean) -> Unit = {},
+    onSetVisualCrossfadeEnabled: (Boolean) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     var showLicense by remember { mutableStateOf(false) }
@@ -433,6 +442,69 @@ fun SettingsScreen(
                 }) {
                     Text("Importar")
                 }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = "Sonido",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            IslandSettingRow(
+                title = "Fundido entre canciones",
+                checked = crossfadeEnabled,
+                onCheckedChange = onSetCrossfadeEnabled
+            )
+            Text(
+                text = "La siguiente entra mientras la anterior se apaga",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+            if (crossfadeEnabled) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Duración del fundido",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "$crossfadeSeconds s",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary
+                    )
+                }
+                Slider(
+                    value = crossfadeSeconds.toFloat(),
+                    onValueChange = { onSetCrossfadeSeconds(it.toInt()) },
+                    valueRange = 1f..12f,
+                    steps = 10
+                )
+                IslandSettingRow(
+                    title = "Fundido al saltar de canción",
+                    checked = skipFadeEnabled,
+                    onCheckedChange = onSetSkipFadeEnabled
+                )
+                Text(
+                    text = "Al cambiar con los botones siguiente/anterior, el sonido se funde. Apagado, el cambio es instantáneo",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+                IslandSettingRow(
+                    title = "Fundido visual de la portada",
+                    checked = visualCrossfadeEnabled,
+                    onCheckedChange = onSetVisualCrossfadeEnabled
+                )
+                Text(
+                    text = "La portada cambia con el mismo fundido que el sonido",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(24.dp))

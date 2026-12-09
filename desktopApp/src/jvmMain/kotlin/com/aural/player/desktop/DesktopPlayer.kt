@@ -2,6 +2,7 @@ package com.aural.player.desktop
 
 import com.aural.player.shared.AppTheme
 import com.aural.player.shared.CoverArtClient
+import com.aural.player.shared.CrossfadeVisualState
 import com.aural.player.shared.CoverStore
 import com.aural.player.shared.DesktopPrefs
 import com.aural.player.shared.DownloadStatus
@@ -27,15 +28,21 @@ import com.aural.player.shared.YoutubeResult
 import java.awt.Desktop
 import java.awt.Image
 import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
 import javax.imageio.ImageIO
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +86,12 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     )
     private var ticker: Job? = null
     private var sleepJob: Job? = null
+
+    // Fundido entre canciones en curso: trabajo de la rampa y
+    // destino. Solo existe si un fundido de audio realmente corre
+    // (la capa visual se alimenta de su avance).
+    private var fadeJob: Job? = null
+    private var fadeTargetIndex: Int = -1
 
     // Datos locales de la PC: historial de escucha (Top 10),
     // preferencias, biblioteca (carpetas + playlists + favoritas +
@@ -159,7 +172,11 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                                 cometEnabled = saved.cometEnabled,
                                 islandAppearance = saved.islandAppearance,
                                 islandButtonColorHex = saved.islandButtonColorHex,
-                                islandCometColorHex = saved.islandCometColorHex
+                                islandCometColorHex = saved.islandCometColorHex,
+                                crossfadeEnabled = saved.crossfadeEnabled,
+                                crossfadeSeconds = saved.crossfadeSeconds,
+                                skipFadeEnabled = saved.skipFadeEnabled,
+                                visualCrossfadeEnabled = saved.visualCrossfadeEnabled
                             )
                         }
                         // Si se curó un volumen en 0, se guarda la corrección.
@@ -294,6 +311,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
 
     /** Libera el motor y detiene el ticker. Se llama al cerrar la ventana. */
     fun dispose() {
+        cancelFade()
         flushHistory()
         ticker?.cancel()
         ticker = null
@@ -320,6 +338,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     /** Reproduce la canción [index] de la lista [list]: esa lista queda como cola. */
     override fun playFrom(list: List<Song>, index: Int) {
         val song = list.getOrNull(index) ?: return
+        cancelFade()
         // Una lista distinta a la cola actual reinicia el historial
         // de aleatorio: lo anterior ya no aplica.
         if (list !== _state.value.queue) shuffleHistory.clear()
@@ -342,7 +361,8 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 isPlaying = true,
                 positionMs = 0L,
                 durationMs = song.durationMs,
-                error = null
+                error = null,
+                crossfadeVisual = null
             )
         }
         startTicker()
@@ -373,33 +393,21 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     }
 
     override fun next() {
+        if (fadeJob != null) finishFadeNow()
         val current = _state.value
         if (current.queue.isEmpty() || current.currentIndex < 0) return
-        if (current.shuffleEnabled) {
-            if (current.queue.size <= 1) {
-                playFrom(current.queue, 0)
-                return
-            }
+        val target = nextTargetIndex(current) ?: return
+        if (current.shuffleEnabled && current.queue.size > 1) {
             shuffleHistory.add(current.currentIndex)
-            var nextIndex: Int
-            do {
-                nextIndex = Random.nextInt(current.queue.size)
-            } while (nextIndex == current.currentIndex)
-            playFrom(current.queue, nextIndex)
-            return
         }
-        val nextIndex = current.currentIndex + 1
-        if (nextIndex < current.queue.size) {
-            playFrom(current.queue, nextIndex)
-        } else if (current.repeatMode == RepeatMode.ALL) {
-            playFrom(current.queue, 0)
-        }
+        skipTo(target)
     }
 
     override fun previous() {
+        if (fadeJob != null) finishFadeNow()
         val current = _state.value
         if (current.currentIndex < 0) return
-        // Más de 3 s: vuelve al inicio de la misma canción.
+        // Más de 3 s: vuelve al inicio de la misma canción (corte).
         if (current.positionMs > 3000L) {
             playFrom(current.queue, current.currentIndex)
             return
@@ -408,17 +416,167 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         if (current.shuffleEnabled && shuffleHistory.isNotEmpty()) {
             val prevIndex = shuffleHistory.removeAt(shuffleHistory.lastIndex)
             if (prevIndex in current.queue.indices) {
-                playFrom(current.queue, prevIndex)
+                skipTo(prevIndex)
             }
             return
         }
         if (current.currentIndex > 0) {
-            playFrom(current.queue, current.currentIndex - 1)
+            skipTo(current.currentIndex - 1)
         }
+    }
+
+    /** Salto dentro de la cola (carrusel/cola): respeta el fundido al saltar. */
+    override fun playQueueIndex(index: Int) {
+        if (fadeJob != null) finishFadeNow()
+        val current = _state.value
+        if (index !in current.queue.indices || index == current.currentIndex) return
+        skipTo(index)
+    }
+
+    /** Destino de "siguiente" según aleatorio/repetir, o null si no hay. */
+    private fun nextTargetIndex(current: PlaybackState): Int? {
+        if (current.queue.isEmpty() || current.currentIndex < 0) return null
+        if (current.shuffleEnabled) {
+            if (current.queue.size <= 1) return 0
+            var nextIndex: Int
+            do {
+                nextIndex = Random.nextInt(current.queue.size)
+            } while (nextIndex == current.currentIndex)
+            return nextIndex
+        }
+        val nextIndex = current.currentIndex + 1
+        return when {
+            nextIndex < current.queue.size -> nextIndex
+            current.repeatMode == RepeatMode.ALL -> 0
+            else -> null
+        }
+    }
+
+    /**
+     * Salto manual: con fundido encendido y «Fundido al saltar»
+     * encendido, funde; apagado, corte instantáneo de audio e
+     * imagen (el fundido queda solo para el cambio natural).
+     */
+    private fun skipTo(targetIndex: Int) {
+        val current = _state.value
+        if (current.crossfadeEnabled && current.skipFadeEnabled &&
+            current.isPlaying && targetIndex != current.currentIndex
+        ) {
+            startFade(targetIndex, current.crossfadeSeconds * 1000L)
+        } else {
+            playFrom(current.queue, targetIndex)
+        }
+    }
+
+    // ---------------- Fundido entre canciones ----------------
+
+    /**
+     * Arranca el fundido hacia [targetIndex]: la entrante suena en
+     * el segundo reproductor y la rampa de potencia igual cruza
+     * ambos volúmenes durante [durationMs], publicando el avance
+     * para la capa visual (empieza desde la canción anterior).
+     * En pausa la rampa se congela con el audio.
+     */
+    private fun startFade(targetIndex: Int, durationMs: Long) {
+        val current = _state.value
+        val from = current.currentSong ?: return
+        val to = current.queue.getOrNull(targetIndex) ?: return
+        if (targetIndex == current.currentIndex) return
+        cancelFade()
+        flushHistory()
+        if (!vlc.playSecondary(to.filePath)) {
+            playFrom(current.queue, targetIndex)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                history.markDayStarted()
+            } catch (_: Throwable) {
+            }
+        }
+        fadeTargetIndex = targetIndex
+        _state.update {
+            it.copy(
+                crossfadeVisual = CrossfadeVisualState(
+                    fromPath = from.filePath,
+                    toPath = to.filePath,
+                    progress = 0f
+                )
+            )
+        }
+        val totalMs = durationMs.coerceAtLeast(300L)
+        fadeJob = scope.launch {
+            var elapsedMs = 0L
+            while (elapsedMs < totalMs) {
+                delay(50L)
+                if (!_state.value.isPlaying) continue
+                elapsedMs += 50L
+                val progress = (elapsedMs.toFloat() / totalMs).coerceIn(0f, 1f)
+                vlc.setFadeFactors(
+                    cos(progress * Math.PI / 2).toFloat(),
+                    sin(progress * Math.PI / 2).toFloat()
+                )
+                _state.update { st ->
+                    val visual = st.crossfadeVisual
+                    if (visual == null) st
+                    else st.copy(
+                        crossfadeVisual = visual.copy(progress = progress)
+                    )
+                }
+            }
+            completeFade()
+        }
+        startTicker()
+    }
+
+    /** Cierra el fundido: la entrante queda como principal. */
+    private fun completeFade() {
+        val targetIndex = fadeTargetIndex
+        fadeJob = null
+        fadeTargetIndex = -1
+        vlc.promoteSecondary()
+        val current = _state.value
+        val song = current.queue.getOrNull(targetIndex)
+        _state.update {
+            it.copy(
+                currentIndex = if (song != null) targetIndex else it.currentIndex,
+                isPlaying = vlc.isPlaying,
+                positionMs = vlc.positionMs,
+                durationMs = song?.durationMs ?: it.durationMs,
+                crossfadeVisual = null
+            )
+        }
+    }
+
+    /** Termina el fundido ya (otro salto encima, fin de la saliente). */
+    private fun finishFadeNow() {
+        val job = fadeJob ?: return
+        job.cancel()
+        completeFade()
+    }
+
+    /** Cancela el fundido sin cambiar de canción. */
+    private fun cancelFade() {
+        val job = fadeJob ?: run {
+            if (_state.value.crossfadeVisual != null) {
+                _state.update { it.copy(crossfadeVisual = null) }
+            }
+            return
+        }
+        job.cancel()
+        fadeJob = null
+        fadeTargetIndex = -1
+        vlc.cancelSecondary()
+        _state.update { it.copy(crossfadeVisual = null) }
     }
 
     /** Fin de pista: parada programada, repetir uno, aleatorio, repetir todo o parar. */
     private fun onTrackFinished() {
+        // La saliente terminó en pleno fundido natural: se cierra ya.
+        if (fadeJob != null) {
+            finishFadeNow()
+            return
+        }
         val current = _state.value
         if (current.currentIndex < 0) return
         // Parada al terminar la canción: se detiene y se apaga el modo.
@@ -460,6 +618,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     }
 
     override fun seek(fraction: Float) {
+        cancelFade()
         vlc.seek(fraction)
         _state.update {
             it.copy(positionMs = (fraction * it.durationMs).toLong().coerceAtLeast(0L))
@@ -548,6 +707,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     }
 
     override fun removeFromQueue(index: Int) {
+        cancelFade()
         val current = _state.value
         if (index !in current.queue.indices) return
         val queue = current.queue.toMutableList()
@@ -575,6 +735,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     }
 
     override fun moveQueueItem(from: Int, to: Int) {
+        cancelFade()
         val current = _state.value
         if (from == to || from !in current.queue.indices || to !in current.queue.indices) return
         val queue = current.queue.toMutableList()
@@ -603,6 +764,46 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             else -> RepeatMode.OFF to true
         }
         _state.update { it.copy(repeatMode = repeat, shuffleEnabled = shuffle) }
+        persistPrefs()
+    }
+
+    /** Aleatorio suelto (MiniPlayer): no toca el modo de repetición. */
+    override fun toggleShuffle() {
+        _state.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }
+        persistPrefs()
+    }
+
+    /** Repetir rotando apagado → todo → una (MiniPlayer). */
+    override fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        _state.update { it.copy(repeatMode = next) }
+        persistPrefs()
+    }
+
+    // ---------------- Fundido: ajustes ----------------
+
+    override fun setCrossfadeEnabled(enabled: Boolean) {
+        if (!enabled) cancelFade()
+        _state.update { it.copy(crossfadeEnabled = enabled) }
+        persistPrefs()
+    }
+
+    override fun setCrossfadeSeconds(seconds: Int) {
+        _state.update { it.copy(crossfadeSeconds = seconds.coerceIn(1, 12)) }
+        persistPrefs()
+    }
+
+    override fun setSkipFadeEnabled(enabled: Boolean) {
+        _state.update { it.copy(skipFadeEnabled = enabled) }
+        persistPrefs()
+    }
+
+    override fun setVisualCrossfadeEnabled(enabled: Boolean) {
+        _state.update { it.copy(visualCrossfadeEnabled = enabled) }
         persistPrefs()
     }
 
@@ -783,6 +984,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
      * favoritas y los superpuestos. Si sonaba una de ellas, se para.
      */
     override fun deleteSongs(songs: List<Song>) {
+        cancelFade()
         val paths = songs.map { it.filePath }.toSet()
         if (paths.isEmpty()) return
         val current = _state.value
@@ -1007,6 +1209,23 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         }
     }
 
+    override fun lyricOffsetMs(song: Song): Int {
+        return try {
+            lyrics.offsetMs(song.id)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    override fun setLyricOffsetMs(song: Song, offsetMs: Int) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                lyrics.saveOffsetMs(song.id, offsetMs)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     // ---------------- Historial ----------------
 
     /** Las canciones más escuchadas según el historial local. */
@@ -1141,6 +1360,65 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             Toolkit.getDefaultToolkit().systemClipboard
                 .setContents(StringSelection(text), null)
         } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Guarda la tarjeta PNG donde elija el usuario y la copia al
+     * portapapeles (imagen + texto del Aural link si viene).
+     */
+    override fun saveCardImage(
+        pngBytes: ByteArray,
+        fileName: String,
+        extraText: String?
+    ): Boolean {
+        return try {
+            val chooser = JFileChooser().apply {
+                dialogTitle = "Guardar tarjeta"
+                fileFilter = FileNameExtensionFilter("Imagen PNG (*.png)", "png")
+                selectedFile = File(fileName)
+            }
+            if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) {
+                return false
+            }
+            var out = chooser.selectedFile ?: return false
+            if (!out.name.lowercase().endsWith(".png")) {
+                out = File(out.parentFile, out.name + ".png")
+            }
+            out.writeBytes(pngBytes)
+            // Copiar al portapapeles: imagen y, si viene, el texto
+            // del link en el mismo envío (cada app pega lo suyo).
+            try {
+                val image = ImageIO.read(ByteArrayInputStream(pngBytes))
+                if (image != null) {
+                    val transferable = object : Transferable {
+                        override fun getTransferDataFlavors(): Array<DataFlavor> =
+                            if (extraText != null) {
+                                arrayOf(DataFlavor.imageFlavor, DataFlavor.stringFlavor)
+                            } else {
+                                arrayOf(DataFlavor.imageFlavor)
+                            }
+
+                        override fun isDataFlavorSupported(flavor: DataFlavor): Boolean =
+                            flavor == DataFlavor.imageFlavor ||
+                                (extraText != null && flavor == DataFlavor.stringFlavor)
+
+                        override fun getTransferData(flavor: DataFlavor): Any =
+                            when (flavor) {
+                                DataFlavor.imageFlavor -> image
+                                DataFlavor.stringFlavor -> extraText
+                                    ?: throw UnsupportedFlavorException(flavor)
+                                else -> throw UnsupportedFlavorException(flavor)
+                            }
+                    }
+                    Toolkit.getDefaultToolkit().systemClipboard
+                        .setContents(transferable, null)
+                }
+            } catch (_: Throwable) {
+            }
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -1295,7 +1573,11 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                     cometEnabled = s.cometEnabled,
                     islandAppearance = s.islandAppearance,
                     islandButtonColorHex = s.islandButtonColorHex,
-                    islandCometColorHex = s.islandCometColorHex
+                    islandCometColorHex = s.islandCometColorHex,
+                    crossfadeEnabled = s.crossfadeEnabled,
+                    crossfadeSeconds = s.crossfadeSeconds,
+                    skipFadeEnabled = s.skipFadeEnabled,
+                    visualCrossfadeEnabled = s.visualCrossfadeEnabled
                 )
             )
         }
@@ -1333,7 +1615,11 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                             cometEnabled = saved.cometEnabled,
                             islandAppearance = saved.islandAppearance,
                             islandButtonColorHex = saved.islandButtonColorHex,
-                            islandCometColorHex = saved.islandCometColorHex
+                            islandCometColorHex = saved.islandCometColorHex,
+                            crossfadeEnabled = saved.crossfadeEnabled,
+                            crossfadeSeconds = saved.crossfadeSeconds,
+                            skipFadeEnabled = saved.skipFadeEnabled,
+                            visualCrossfadeEnabled = saved.visualCrossfadeEnabled
                         )
                     }
                     vlc.setVolume(healedVolume)
@@ -1409,10 +1695,33 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 } else if (pendingSong != null) {
                     flushHistory()
                 }
+                // Cambio natural con fundido: al entrar en la ventana
+                // de crossfadeSeconds, la siguiente entra fundiendo
+                // (siempre, aunque «Fundido al saltar» esté apagado).
+                // Repetir una y la parada programada no funden.
+                if (st.crossfadeEnabled && st.isPlaying && fadeJob == null &&
+                    st.repeatMode != RepeatMode.ONE && st.stopMode == null &&
+                    st.durationMs > 0 && st.currentIndex >= 0
+                ) {
+                    val remainingMs = st.durationMs - vlc.positionMs
+                    val windowMs = st.crossfadeSeconds * 1000L
+                    if (remainingMs in 800..(windowMs + 500L)) {
+                        val target = nextTargetIndex(st)
+                        if (target != null && target != st.currentIndex) {
+                            if (st.shuffleEnabled && st.queue.size > 1) {
+                                shuffleHistory.add(st.currentIndex)
+                            }
+                            startFade(
+                                target,
+                                remainingMs.coerceIn(800L, windowMs)
+                            )
+                        }
+                    }
+                }
                 // Vigilancia de atasco: sonando pero sin avanzar.
                 // No vale el final de la pista (los últimos 2 s la
                 // posición apenas se mueve antes del evento `finished`).
-                if (song != null && st.durationMs > 0 &&
+                if (song != null && fadeJob == null && st.durationMs > 0 &&
                     vlc.positionMs < st.durationMs - 2000
                 ) {
                     val pos = vlc.positionMs

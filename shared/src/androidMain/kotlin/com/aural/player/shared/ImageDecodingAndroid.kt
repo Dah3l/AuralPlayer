@@ -3,7 +3,10 @@ package com.aural.player.shared
 
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayOutputStream
 
 actual fun decodeImageBitmap(bytes: ByteArray, maxDimension: Int): ImageBitmap? {
     return try {
@@ -23,6 +26,18 @@ actual fun decodeImageBitmap(bytes: ByteArray, maxDimension: Int): ImageBitmap? 
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** PNG vía Bitmap del sistema (la tarjeta compartida en PC). */
+actual fun encodePng(bitmap: ImageBitmap): ByteArray? {
+    return try {
+        val out = ByteArrayOutputStream()
+        if (bitmap.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)) {
+            out.toByteArray()
+        } else null
     } catch (e: Exception) {
         null
     }

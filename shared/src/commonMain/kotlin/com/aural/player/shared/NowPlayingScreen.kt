@@ -1,13 +1,19 @@
-// Now Playing de escritorio: dos columnas siempre — portada + título
-// + controles a la izquierda, letra completa sincronizada a la derecha.
-// Fondo ambiental con los colores de la portada, carátula grande con
-// brillo, barra de progreso, transporte con modo de repetición/
-// aleatorio y el menú ⋮ con los 10 ítems.
+// Now Playing de escritorio: dos columnas siempre — carrusel de
+// portadas + título + controles a la izquierda, letra sincronizada
+// a la derecha (con pantalla completa y ajuste de sincronía).
+// Fondo ambiental con los colores de la portada (mesh intacto),
+// fundido visual como capa sobre el carrusel cuando el fundido de
+// audio corre, transporte y menú ⋮. Proporciones: contenido
+// centrado con ancho máximo, portada acotada en ventana ancha y
+// estrecha sin estirar las columnas.
 package com.aural.player.shared
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +44,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +54,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +74,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 @Composable
@@ -97,6 +119,12 @@ private fun NowPlayingContent(
     var showShare by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showFullscreenLyrics by remember { mutableStateOf(false) }
+    var showLyricCard by remember { mutableStateOf(false) }
+    var cardLinkDefaultOn by remember { mutableStateOf(false) }
+    var showNowPlayingCard by remember { mutableStateOf(false) }
+    var nowPlayingLinkDefaultOn by remember { mutableStateOf(false) }
+    var showOffsetDialog by remember { mutableStateOf(false) }
     var searchingLyrics by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
     var lyricsReload by remember { mutableStateOf(0) }
@@ -115,8 +143,15 @@ private fun NowPlayingContent(
             else content.lines().filter { it.isNotBlank() }.map { LrcLine(0L, it.trim()) }
         }
     }
-    val currentLineIndex = if (lrcLines.isEmpty()) -1
-    else LrcParser.currentIndex(lrcLines, state.positionMs)
+    // Offset de sincronía guardado por canción (±5 s): solo se
+    // ajusta desde la letra a pantalla completa, como en Android.
+    var lyricOffsetMs by remember(song.filePath) {
+        mutableStateOf(actions.lyricOffsetMs(song))
+    }
+    // Letra plana (sin tiempos): sin línea activa ni auto-scroll.
+    val lyricsSynced = lrcLines.any { it.timeMs > 0L }
+    val currentLineIndex = if (lrcLines.isEmpty() || !lyricsSynced) -1
+    else LrcParser.currentIndexWithOffset(lrcLines, state.positionMs, lyricOffsetMs)
     // La letra vive en la columna derecha del Now Playing: se desplaza
     // sola a la línea actual, sin pelearle el scroll al usuario.
     val lyricsListState = rememberLazyListState()
@@ -138,18 +173,155 @@ private fun NowPlayingContent(
     else state.positionMs.toFloat().coerceIn(0f, duration.toFloat())
 
     // ---- Bloques reutilizables: en ventana ancha se reordenan en 2 columnas ----
+    // ---- Carrusel de portadas (ventana vecino/actual/vecino) ----
+    // Como en Android: en reposo una sola portada centrada; al
+    // arrastrar, cada portada se escala/atenúa por distancia y la
+    // canción cambia solo cuando el pager se asienta en la vecina.
+    // En PC además: rueda del ratón y flechas del teclado.
+    val coverWindow = remember(state.currentIndex, state.queue) {
+        buildList {
+            val cur = state.currentIndex
+            if (cur > 0) add(cur - 1)
+            if (cur >= 0) add(cur)
+            if (cur >= 0 && cur < state.queue.lastIndex) add(cur + 1)
+        }
+    }
+    val coverCenterPage = coverWindow.indexOf(state.currentIndex).coerceAtLeast(0)
+    val latestCoverWindow by rememberUpdatedState(coverWindow)
+    val latestCenterPage by rememberUpdatedState(coverCenterPage)
+    val latestCurrentIndex by rememberUpdatedState(state.currentIndex)
+    val coverPagerState = rememberPagerState(
+        initialPage = coverCenterPage,
+        pageCount = { latestCoverWindow.size }
+    )
+    LaunchedEffect(coverPagerState) {
+        snapshotFlow { coverPagerState.currentPage to coverPagerState.isScrollInProgress }
+            .collect { (page, scrolling) ->
+                if (!scrolling) {
+                    val center = latestCenterPage
+                    if (page != center) {
+                        val targetIndex = latestCoverWindow.getOrNull(page)
+                        if (targetIndex != null && targetIndex != latestCurrentIndex) {
+                            // Volver al centro antes de cambiar: salto
+                            // invisible, sin flash de la vecina.
+                            coverPagerState.scrollToPage(center)
+                            actions.playQueueIndex(targetIndex)
+                        } else if (center < latestCoverWindow.size) {
+                            coverPagerState.animateScrollToPage(center)
+                        }
+                    }
+                }
+            }
+    }
+    LaunchedEffect(coverWindow, state.currentIndex) {
+        val count = latestCoverWindow.size
+        if (count > 0) {
+            val target = latestCenterPage.coerceIn(0, count - 1)
+            if (!coverPagerState.isScrollInProgress && coverPagerState.currentPage != target) {
+                coverPagerState.scrollToPage(target)
+            }
+        }
+    }
+    val coverFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { coverFocusRequester.requestFocus() }
+    }
     val coverBlock: @Composable (Dp) -> Unit = { size ->
-        // Carátula grande con brillo del color dominante
-        CoverArt(
-            bitmap = coverBitmap,
-            modifier = Modifier.size(size).shadow(
-                elevation = 24.dp,
-                shape = RoundedCornerShape(16.dp),
-                spotColor = palette.firstOrNull()?.copy(alpha = 0.6f) ?: scheme.primary
-            ),
-            cornerRadius = 16.dp,
-            showBorder = false
-        )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .pointerInput(latestCoverWindow.size) {
+                    // Rueda del ratón sobre la portada: página vecina.
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Scroll) {
+                                val delta = event.changes.firstOrNull()
+                                    ?.scrollDelta?.y ?: 0f
+                                if (delta > 0.5f || delta < -0.5f) {
+                                    val step = if (delta > 0f) 1 else -1
+                                    val target = (coverPagerState.currentPage + step)
+                                        .coerceIn(0, latestCoverWindow.lastIndex)
+                                    if (target != coverPagerState.currentPage) {
+                                        event.changes.forEach { it.consume() }
+                                        scope.launch {
+                                            coverPagerState.animateScrollToPage(target)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+        ) {
+            HorizontalPager(
+                state = coverPagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val d = abs(
+                    (coverPagerState.currentPage - page) +
+                        coverPagerState.currentPageOffsetFraction
+                ).coerceIn(0f, 1f)
+                val pageSong = latestCoverWindow.getOrNull(page)
+                    ?.let { state.queue.getOrNull(it) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val s = 1f - 0.15f * d
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - 0.6f * d
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CoverArt(
+                        bitmap = rememberCoverImage(pageSong, actions::loadCoverBytes),
+                        modifier = Modifier.size(size).shadow(
+                            elevation = 24.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            spotColor = palette.firstOrNull()?.copy(alpha = 0.6f)
+                                ?: scheme.primary
+                        ),
+                        cornerRadius = 16.dp,
+                        showBorder = false
+                    )
+                }
+            }
+            // Fundido visual como capa encima del carrusel: la
+            // portada entrante se revela sobre la anterior con el
+            // avance real del fundido de audio, desde la canción
+            // anterior y durante los segundos del crossfade. Solo
+            // existe si un fundido de audio realmente corre (con
+            // «Fundido al saltar» apagado no hay capa: ni audio ni
+            // imagen). La portada por defecto forma parte de la
+            // caja: real↔defecto funde igual.
+            val fadeState = state.crossfadeVisual
+            if (state.crossfadeEnabled && state.visualCrossfadeEnabled &&
+                fadeState != null && !coverPagerState.isScrollInProgress
+            ) {
+                val incoming = state.queue.firstOrNull { it.filePath == fadeState.toPath }
+                if (incoming != null && incoming.filePath != song.filePath) {
+                    val incomingAlpha =
+                        sin(fadeState.progress * kotlin.math.PI / 2).toFloat()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(incomingAlpha),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CoverArt(
+                            bitmap = rememberCoverImage(
+                                incoming, actions::loadCoverBytes
+                            ),
+                            modifier = Modifier.size(size),
+                            cornerRadius = 16.dp,
+                            showBorder = false
+                        )
+                    }
+                }
+            }
+        }
     }
     val lyricsBlock: @Composable (Modifier) -> Unit = { modifier ->
         // Letra completa en la columna derecha (la línea actual resalta).
@@ -202,14 +374,31 @@ private fun NowPlayingContent(
         }
     }
     val titleBlock: @Composable () -> Unit = {
-        // Título + artista + corazón
+        // Título + artista + corazón. Durante el arrastre del
+        // carrusel el texto sigue a la página más cercana (cruza
+        // al 50%) y se desvanece, como en Android.
+        val offsetFraction = coverPagerState.currentPageOffsetFraction
+        var nearestPage = coverCenterPage
+        var nearestD = Float.MAX_VALUE
+        for (page in coverWindow.indices) {
+            val d = abs((coverPagerState.currentPage - page) + offsetFraction)
+            if (d < nearestD) {
+                nearestD = d
+                nearestPage = page
+            }
+        }
+        val displaySong = coverWindow.getOrNull(nearestPage)
+            ?.let { state.queue.getOrNull(it) } ?: song
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+                    .alpha(1f - abs(offsetFraction).coerceIn(0f, 1f))
+            ) {
                 Text(
-                    text = song.title,
+                    text = displaySong.title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = scheme.onSurface,
@@ -218,7 +407,7 @@ private fun NowPlayingContent(
                     modifier = Modifier.basicMarquee()
                 )
                 Text(
-                    text = song.artist,
+                    text = displaySong.artist,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
@@ -392,16 +581,59 @@ private fun NowPlayingContent(
     }
 
     // Dos columnas siempre (el ancho mínimo de la ventana, 960 dp,
-    // alcanza para ambas): portada + controles a la izquierda, letra
-    // completa a la derecha. La portada se ajusta al espacio
-    // disponible (alto y ancho) con tope de 380 dp.
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    // alcanza para ambas): carrusel + controles a la izquierda,
+    // letra a la derecha. Proporciones: el contenido se centra con
+    // ancho máximo (en ventana ancha no se estira de borde a borde)
+    // y la portada se acota por alto y ancho sin aplastar la letra.
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize()
+            .focusRequester(coverFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                // Flechas del teclado: página vecina del carrusel
+                // (no con un diálogo abierto encima).
+                val dialogOpen = showMenu || showQueue || showTimer ||
+                    showSpeed || showEqualizer || showCoverPicker ||
+                    showEditMetadata || showLyricsPicker || showShare ||
+                    showPlaylists || showDeleteConfirm || showLyricCard ||
+                    showNowPlayingCard || showOffsetDialog
+                if (dialogOpen || event.type != KeyEventType.KeyDown) {
+                    false
+                } else when (event.key) {
+                    Key.DirectionRight -> {
+                        scope.launch {
+                            val target = (coverPagerState.currentPage + 1)
+                                .coerceAtMost(latestCoverWindow.lastIndex)
+                            if (target != coverPagerState.currentPage) {
+                                coverPagerState.animateScrollToPage(target)
+                            }
+                        }
+                        true
+                    }
+                    Key.DirectionLeft -> {
+                        scope.launch {
+                            val target = (coverPagerState.currentPage - 1)
+                                .coerceAtLeast(0)
+                            if (target != coverPagerState.currentPage) {
+                                coverPagerState.animateScrollToPage(target)
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
         NowPlayingAmbientBackground(palette = palette)
-        val coverSize = minOf(maxHeight * 0.36f, maxWidth * 0.38f)
-            .coerceIn(180.dp, 380.dp)
+        val contentWidth = minOf(maxWidth, 1400.dp)
+        val coverSize = minOf(maxHeight * 0.42f, contentWidth * 0.30f)
+            .coerceIn(200.dp, 420.dp)
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .widthIn(max = 1400.dp)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .align(Alignment.Center)
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -534,6 +766,31 @@ private fun NowPlayingContent(
                     modifier = Modifier.weight(0.58f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Cabecera de la letra: pantalla completa (ahí vive
+                    // el ajuste de sincronía, como en Android).
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Letra",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (lrcLines.isNotEmpty()) {
+                            Text(
+                                text = "Pantalla completa",
+                                color = scheme.primary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clickable { showFullscreenLyrics = true }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                     lyricsBlock(Modifier.weight(1f))
                 }
             }
@@ -545,10 +802,28 @@ private fun NowPlayingContent(
                 queue = state.queue,
                 currentIndex = state.currentIndex,
                 loadCoverBytes = actions::loadCoverBytes,
-                onPlay = { index -> actions.playFrom(state.queue, index) },
+                onPlay = { index -> actions.playQueueIndex(index) },
                 onRemove = { index -> actions.removeFromQueue(index) },
                 onMove = { from, to -> actions.moveQueueItem(from, to) },
                 onDismiss = { showQueue = false }
+            )
+        }
+
+        // ---- Letra a pantalla completa ----
+        // Aquí (y solo aquí) vive «Ajustar sincronía», como en
+        // Android; también la entrada a la Lyric Card.
+        if (showFullscreenLyrics) {
+            FullscreenLyrics(
+                song = song,
+                lines = lrcLines,
+                currentLineIndex = currentLineIndex,
+                lyricsDark = lyricsDark,
+                onAdjustSync = { showOffsetDialog = true },
+                onShareCard = {
+                    cardLinkDefaultOn = false
+                    showLyricCard = true
+                },
+                onDismiss = { showFullscreenLyrics = false }
             )
         }
     }
@@ -668,12 +943,62 @@ private fun NowPlayingContent(
     if (showShare) {
         ShareDialog(
             song = song,
+            hasLyrics = lrcLines.isNotEmpty(),
             onCopyLink = {
                 actions.copyText(AuralLink.shareText(song.title, song.artist))
                 onNotice("Enlace copiado")
             },
+            onShareCard = { withLink ->
+                cardLinkDefaultOn = withLink
+                showLyricCard = true
+            },
+            onShareNowPlaying = { withLink ->
+                nowPlayingLinkDefaultOn = withLink
+                showNowPlayingCard = true
+            },
             onReveal = { actions.revealInExplorer(song.filePath) },
             onDismiss = { showShare = false }
+        )
+    }
+    if (showLyricCard) {
+        LyricCardSheet(
+            title = song.title,
+            artist = song.artist,
+            coverBitmap = coverBitmap,
+            autoBackground = palette.firstOrNull(),
+            lines = lrcLines.map { it.text }.filter { it.isNotBlank() },
+            linkText = AuralLink.shareText(song.title, song.artist),
+            linkDefaultOn = cardLinkDefaultOn,
+            onExport = { png, extraText ->
+                actions.saveCardImage(png, "aural-letra.png", extraText)
+            },
+            onNotice = onNotice,
+            onDismiss = { showLyricCard = false }
+        )
+    }
+    if (showNowPlayingCard) {
+        NowPlayingCardSheet(
+            title = song.title,
+            artist = song.artist,
+            coverBitmap = coverBitmap,
+            accentColor = scheme.primary,
+            linkText = AuralLink.shareText(song.title, song.artist),
+            linkDefaultOn = nowPlayingLinkDefaultOn,
+            onExport = { png, extraText ->
+                actions.saveCardImage(png, "aural-escuchando.png", extraText)
+            },
+            onNotice = onNotice,
+            onDismiss = { showNowPlayingCard = false }
+        )
+    }
+    if (showOffsetDialog) {
+        LyricOffsetDialog(
+            offsetMs = lyricOffsetMs,
+            onOffsetChange = { ms ->
+                lyricOffsetMs = ms
+                actions.setLyricOffsetMs(song, ms)
+            },
+            onDismiss = { showOffsetDialog = false }
         )
     }
     if (showDeleteConfirm) {
@@ -682,5 +1007,124 @@ private fun NowPlayingContent(
             onConfirm = { actions.deleteSongs(listOf(song)) },
             onDismiss = { showDeleteConfirm = false }
         )
+    }
+}
+
+/**
+ * Letra a pantalla completa: líneas grandes centradas, la actual
+ * resaltada (con el offset aplicado) y auto-scroll suave. La letra
+ * plana no resalta ni se desplaza sola. «Ajustar sincronía» y la
+ * Lyric Card viven aquí, como en Android.
+ */
+@Composable
+private fun FullscreenLyrics(
+    song: Song,
+    lines: List<LrcLine>,
+    currentLineIndex: Int,
+    lyricsDark: Boolean,
+    onAdjustSync: () -> Unit,
+    onShareCard: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    LaunchedEffect(currentLineIndex) {
+        if (currentLineIndex < 0) return@LaunchedEffect
+        val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
+        if (currentLineIndex !in visible) {
+            listState.animateScrollToItem(currentLineIndex.coerceAtLeast(0))
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 900.dp)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = AuralIcons.ChevronDown,
+                        contentDescription = "Cerrar letra",
+                        tint = scheme.onSurface
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = song.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "Ajustar sincronía",
+                    color = scheme.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clickable { onAdjustSync() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                IconButton(onClick = onShareCard) {
+                    Icon(
+                        imageVector = AuralIcons.Share,
+                        contentDescription = "Compartir tarjeta de letra",
+                        tint = scheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                itemsIndexed(
+                    lines,
+                    key = { index, line -> "$index-${line.timeMs}" }
+                ) { index, line ->
+                    val isCurrent = index == currentLineIndex
+                    Text(
+                        text = line.text,
+                        style = if (isCurrent) {
+                            MaterialTheme.typography.headlineMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        fontWeight = if (isCurrent) FontWeight.Bold
+                        else FontWeight.Normal,
+                        color = when {
+                            isCurrent && lyricsDark -> scheme.primary
+                            isCurrent -> scheme.onBackground
+                            lyricsDark -> Color.White.copy(alpha = 0.65f)
+                            else -> Color.Black.copy(alpha = 0.65f)
+                        },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(vertical = 10.dp, horizontal = 16.dp)
+                    )
+                }
+            }
+        }
     }
 }

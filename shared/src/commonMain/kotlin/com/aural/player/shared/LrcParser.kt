@@ -52,6 +52,10 @@ object LrcParser {
     /**
      * Dado el tiempo actual de reproducción, devuelve el índice de la línea activa.
      */
+    /** Índice activo con offset de sincronía: + adelanta la letra. */
+    fun currentIndexWithOffset(lines: List<LrcLine>, positionMs: Long, offsetMs: Int): Int =
+        currentIndex(lines, positionMs + offsetMs)
+
     fun currentIndex(lines: List<LrcLine>, positionMs: Long): Int {
         var idx = -1
         for (i in lines.indices) {

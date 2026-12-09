@@ -70,6 +70,12 @@ interface PlayerActions {
 
     // ---- Modo de reproducción ----
     fun cyclePlaybackMode()
+    /** Aleatorio suelto (MiniPlayer): enciende/apaga sin tocar repetir. */
+    fun toggleShuffle() {}
+    /** Repetir rotando apagado → todo → una (MiniPlayer). */
+    fun cycleRepeatMode() {}
+    /** Salto dentro de la cola (carrusel/cola): respeta el fundido al saltar. */
+    fun playQueueIndex(index: Int) {}
     fun setPlaybackSpeed(speed: Float)
 
     // ---- Temporizador y parada programada ----
@@ -110,6 +116,9 @@ interface PlayerActions {
     suspend fun loadLyrics(song: Song): String?
     suspend fun searchAndSaveLyrics(song: Song, track: String, artist: String): Boolean
     fun pickLrcFile(song: Song): Boolean
+    /** Offset de sincronía de letra guardado para la canción (ms, ±5000). */
+    fun lyricOffsetMs(song: Song): Int = 0
+    fun setLyricOffsetMs(song: Song, offsetMs: Int) {}
 
     // ---- Historial ----
     suspend fun loadTopSongs(limit: Int): List<TopSong>
@@ -123,8 +132,19 @@ interface PlayerActions {
     fun cancelDownload(videoId: String)
     fun clearYouTubeError()
 
+    // ---- Fundido entre canciones ----
+    fun setCrossfadeEnabled(enabled: Boolean) {}
+    fun setCrossfadeSeconds(seconds: Int) {}
+    fun setSkipFadeEnabled(enabled: Boolean) {}
+    fun setVisualCrossfadeEnabled(enabled: Boolean) {}
+
     // ---- Sistema ----
     fun copyText(text: String)
+    /**
+     * Guarda una tarjeta PNG (el usuario elige dónde) y la copia al
+     * portapapeles; [extraText] viaja como texto junto a la imagen.
+     */
+    fun saveCardImage(pngBytes: ByteArray, fileName: String, extraText: String?): Boolean = false
     fun revealInExplorer(path: String)
     fun openUrl(url: String)
     fun exportBackupToFile(): Boolean

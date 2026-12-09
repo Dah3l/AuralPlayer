@@ -6,6 +6,14 @@ enum class RepeatMode { OFF, ALL, ONE }
 /** Parada programada: al terminar la canción o al terminar la lista. */
 enum class StopMode { SONG, QUEUE }
 
+/** Avance real de un fundido de audio en curso (para la capa visual). */
+data class CrossfadeVisualState(
+    val fromPath: String,
+    val toPath: String,
+    /** 0..1: 0 arranca desde la canción anterior, 1 entra la siguiente. */
+    val progress: Float
+)
+
 /** Estado completo de la pantalla principal de escritorio. */
 data class PlaybackState(
     val songs: List<Song> = emptyList(),
@@ -53,7 +61,17 @@ data class PlaybackState(
     /** Color de los botones de la isla ("#RRGGBB") o null = primario del tema. */
     val islandButtonColorHex: String? = null,
     /** Color del cometa Aural Light ("#RRGGBB") o null = primario del tema. */
-    val islandCometColorHex: String? = null
+    val islandCometColorHex: String? = null,
+    /** Fundido entre canciones (crossfade): apagado por defecto, como en Android. */
+    val crossfadeEnabled: Boolean = false,
+    /** Duración del fundido en segundos (1..12, 5 por defecto). */
+    val crossfadeSeconds: Int = 5,
+    /** Fundido al saltar con Next/Prev: encendido por defecto. */
+    val skipFadeEnabled: Boolean = true,
+    /** Fundido visual de la portada: encendido por defecto. */
+    val visualCrossfadeEnabled: Boolean = true,
+    /** Fundido de audio corriendo ahora mismo (null si no hay). */
+    val crossfadeVisual: CrossfadeVisualState? = null
 ) {
     val currentSong: Song? get() = queue.getOrNull(currentIndex)
 }

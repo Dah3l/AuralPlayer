@@ -5,7 +5,9 @@
 package com.aural.player.shared
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
@@ -34,6 +36,16 @@ actual fun decodeImageBitmap(bytes: ByteArray, maxDimension: Int): ImageBitmap? 
             surface.makeImageSnapshot()
         } else image
         scaled.toComposeImageBitmap()
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** PNG vía Skia: la tarjeta capturada se guarda/copia tal cual. */
+actual fun encodePng(bitmap: ImageBitmap): ByteArray? {
+    return try {
+        Image.makeFromBitmap(bitmap.asSkiaBitmap())
+            .encodeToData(EncodedImageFormat.PNG)?.bytes
     } catch (e: Exception) {
         null
     }

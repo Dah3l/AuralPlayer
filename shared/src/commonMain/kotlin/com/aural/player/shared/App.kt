@@ -44,7 +44,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -635,7 +638,17 @@ fun App(
                             onSetCometEnabled = { actions.setCometEnabled(it) },
                             onSetIslandAppearance = { actions.setIslandAppearance(it) },
                             onSetIslandButtonColor = { actions.setIslandButtonColor(it) },
-                            onSetIslandCometColor = { actions.setIslandCometColor(it) }
+                            onSetIslandCometColor = { actions.setIslandCometColor(it) },
+                            crossfadeEnabled = state.crossfadeEnabled,
+                            crossfadeSeconds = state.crossfadeSeconds,
+                            skipFadeEnabled = state.skipFadeEnabled,
+                            visualCrossfadeEnabled = state.visualCrossfadeEnabled,
+                            onSetCrossfadeEnabled = { actions.setCrossfadeEnabled(it) },
+                            onSetCrossfadeSeconds = { actions.setCrossfadeSeconds(it) },
+                            onSetSkipFadeEnabled = { actions.setSkipFadeEnabled(it) },
+                            onSetVisualCrossfadeEnabled = {
+                                actions.setVisualCrossfadeEnabled(it)
+                            }
                         )
                         null -> {
                             val data = drillData
@@ -1076,7 +1089,16 @@ fun App(
                         onTogglePlay = { actions.togglePlay() },
                         muted = state.muted,
                         volume = state.volume,
-                        onToggleMute = { actions.toggleMute() }
+                        onToggleMute = { actions.toggleMute() },
+                        onPrevious = { actions.previous() },
+                        onNext = { actions.next() },
+                        shuffleEnabled = state.shuffleEnabled,
+                        onToggleShuffle = { actions.toggleShuffle() },
+                        repeatMode = state.repeatMode,
+                        onCycleRepeat = { actions.cycleRepeatMode() },
+                        isFavorite = song.filePath in state.favorites,
+                        onToggleFavorite = { actions.toggleFavorite(song) },
+                        onSeek = { actions.seek(it) }
                     )
                 }
             }
@@ -1351,6 +1373,14 @@ private fun PlaylistEntryRow(
  * portada, título/artista y solo play/pausa. Tocar la tarjeta abre
  * el Now Playing completo.
  */
+/**
+ * MiniPlayer con controles completos (pedido de Dahel): anterior/
+ * siguiente, aleatorio, repetir rotando apagado → todo → una,
+ * favorito y barra de progreso arrastrable, sin abrir el Now
+ * Playing. Tocar portada/título sí lo abre. El estado es el mismo
+ * que el del Now Playing (sale de PlaybackState).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MiniPlayer(
     song: Song,
@@ -1362,9 +1392,23 @@ private fun MiniPlayer(
     onTogglePlay: () -> Unit,
     muted: Boolean,
     volume: Int,
-    onToggleMute: () -> Unit
+    onToggleMute: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    shuffleEnabled: Boolean,
+    onToggleShuffle: () -> Unit,
+    repeatMode: RepeatMode,
+    onCycleRepeat: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onSeek: (Float) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    var dragging by remember(song.filePath) { mutableStateOf(false) }
+    var dragFraction by remember(song.filePath) { mutableStateOf(0f) }
+    val progress = if (dragging) dragFraction
+    else if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    else 0f
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1376,68 +1420,168 @@ private fun MiniPlayer(
                     listOf(scheme.surfaceContainer, scheme.surface)
                 )
             )
-            .clickable { onOpen() }
     ) {
         Column {
-            if (durationMs > 0) {
-                LinearProgressIndicator(
-                    progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
-                    color = scheme.primary,
-                    trackColor = scheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round
-                )
-            }
+            // Barra de progreso arrastrable para buscar en la canción.
+            Slider(
+                value = progress,
+                onValueChange = {
+                    dragFraction = it.coerceIn(0f, 1f)
+                    dragging = true
+                },
+                onValueChangeFinished = {
+                    dragging = false
+                    onSeek(dragFraction)
+                },
+                modifier = Modifier.fillMaxWidth().height(18.dp)
+                    .padding(horizontal = 8.dp),
+                colors = SliderDefaults.colors(
+                    thumbColor = scheme.primary,
+                    activeTrackColor = scheme.primary,
+                    inactiveTrackColor = scheme.surfaceVariant
+                ),
+                thumb = {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(scheme.primary)
+                    )
+                },
+                track = { sliderState ->
+                    val fraction = sliderState.value.coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(
+                                scheme.surfaceVariant,
+                                shape = RoundedCornerShape(2.dp)
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(
+                                    scheme.primary,
+                                    shape = RoundedCornerShape(2.dp)
+                                )
+                        )
+                    }
+                }
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CoverArt(
-                    bitmap = rememberCoverImage(song, loadCoverBytes),
-                    modifier = Modifier.size(42.dp),
-                    cornerRadius = 7.dp
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
+                // Portada + título abren el Now Playing; los botones no.
+                Row(
+                    modifier = Modifier.weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpen() }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = song.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee()
+                    CoverArt(
+                        bitmap = rememberCoverImage(song, loadCoverBytes),
+                        modifier = Modifier.size(42.dp),
+                        cornerRadius = 7.dp
                     )
-                    Text(
-                        text = song.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.basicMarquee()
+                        )
+                        Text(
+                            text = song.artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (isFavorite) AuralIcons.Heart
+                        else AuralIcons.HeartOutline,
+                        contentDescription = "Favorito",
+                        tint = if (isFavorite) scheme.primary
+                        else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                IconButton(onClick = onToggleShuffle) {
+                    Icon(
+                        imageVector = AuralIcons.Shuffle,
+                        contentDescription = "Aleatorio",
+                        tint = if (shuffleEnabled) scheme.primary
+                        else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                IconButton(onClick = onPrevious) {
+                    Icon(
+                        imageVector = AuralIcons.SkipPrevious,
+                        contentDescription = "Anterior",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                IconButton(onClick = onTogglePlay) {
+                    Icon(
+                        imageVector = if (isPlaying) AuralIcons.Pause
+                        else AuralIcons.Play,
+                        contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                        tint = scheme.primary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                IconButton(onClick = onNext) {
+                    Icon(
+                        imageVector = AuralIcons.SkipNext,
+                        contentDescription = "Siguiente",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                IconButton(onClick = onCycleRepeat) {
+                    Icon(
+                        imageVector = if (repeatMode == RepeatMode.ONE) {
+                            AuralIcons.RepeatOne
+                        } else {
+                            AuralIcons.Repeat
+                        },
+                        contentDescription = "Repetir",
+                        tint = if (repeatMode != RepeatMode.OFF) scheme.primary
+                        else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 // Bocina: suena o silenciada según el estado real
                 // (misma regla que en el Now Playing).
                 IconButton(onClick = onToggleMute) {
                     Icon(
-                        imageVector = if (muted || volume == 0) AuralIcons.VolumeOff else AuralIcons.VolumeUp,
-                        contentDescription = if (muted) "Activar sonido" else "Silenciar",
+                        imageVector = if (muted || volume == 0) {
+                            AuralIcons.VolumeOff
+                        } else {
+                            AuralIcons.VolumeUp
+                        },
+                        contentDescription = if (muted) "Activar sonido"
+                        else "Silenciar",
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp)
-                    )
-                }
-                IconButton(onClick = onTogglePlay) {
-                    Icon(
-                        imageVector = if (isPlaying) AuralIcons.Pause else AuralIcons.Play,
-                        contentDescription = if (isPlaying) "Pausar" else "Reproducir",
-                        tint = scheme.primary,
-                        modifier = Modifier.size(30.dp)
                     )
                 }
             }

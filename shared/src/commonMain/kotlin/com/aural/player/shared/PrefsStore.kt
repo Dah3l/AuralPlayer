@@ -30,7 +30,11 @@ data class DesktopPrefs(
     val cometEnabled: Boolean = true,
     val islandAppearance: String = "auto",
     val islandButtonColorHex: String? = null,
-    val islandCometColorHex: String? = null
+    val islandCometColorHex: String? = null,
+    val crossfadeEnabled: Boolean = false,
+    val crossfadeSeconds: Int = 5,
+    val skipFadeEnabled: Boolean = true,
+    val visualCrossfadeEnabled: Boolean = true
 )
 
 class PrefsStore(private val directory: String) {
@@ -59,7 +63,13 @@ class PrefsStore(private val directory: String) {
                 islandAppearance = (obj["islandAppearance"] as? JsonPrimitive)?.contentOrNull
                     ?: "auto",
                 islandButtonColorHex = (obj["islandButtonColor"] as? JsonPrimitive)?.contentOrNull,
-                islandCometColorHex = (obj["islandCometColor"] as? JsonPrimitive)?.contentOrNull
+                islandCometColorHex = (obj["islandCometColor"] as? JsonPrimitive)?.contentOrNull,
+                crossfadeEnabled = (obj["crossfadeEnabled"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                crossfadeSeconds = ((obj["crossfadeSeconds"] as? JsonPrimitive)?.intOrNull ?: 5)
+                    .coerceIn(1, 12),
+                skipFadeEnabled = (obj["skipFadeEnabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                visualCrossfadeEnabled =
+                    (obj["visualCrossfadeEnabled"] as? JsonPrimitive)?.booleanOrNull ?: true
             )
         } catch (e: Exception) {
             null
@@ -84,6 +94,10 @@ class PrefsStore(private val directory: String) {
                 put("islandAppearance", prefs.islandAppearance)
                 prefs.islandButtonColorHex?.let { put("islandButtonColor", it) }
                 prefs.islandCometColorHex?.let { put("islandCometColor", it) }
+                put("crossfadeEnabled", prefs.crossfadeEnabled)
+                put("crossfadeSeconds", prefs.crossfadeSeconds.coerceIn(1, 12))
+                put("skipFadeEnabled", prefs.skipFadeEnabled)
+                put("visualCrossfadeEnabled", prefs.visualCrossfadeEnabled)
             }
             LocalFiles.writeText(
                 "$directory/prefs.json",

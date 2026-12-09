@@ -31,6 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun SleepTimerDialog(
@@ -153,6 +157,10 @@ fun SpeedDialog(
     )
 }
 
+/**
+ * Diálogo unificado para agregar letra, misma estructura que en
+ * Android: primero buscar en línea y después elegir un .lrc de la PC.
+ */
 @Composable
 fun LyricsPickerDialog(
     initialTrack: String,
@@ -165,24 +173,32 @@ fun LyricsPickerDialog(
 ) {
     val scheme = MaterialTheme.colorScheme
     var track by remember { mutableStateOf(initialTrack) }
-    var artist by remember { mutableStateOf(initialArtist) }
+    var artist by remember {
+        mutableStateOf(initialArtist.takeUnless { it == "Artista misterioso" } ?: "")
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Agregar letra") },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+            ) {
+                // 1) En línea
                 Text(
-                    "Busca la letra en línea o elige un archivo .lrc de tu PC.",
-                    color = scheme.onSurfaceVariant,
-                    fontSize = 13.sp
+                    text = "En línea",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = track,
                     onValueChange = { track = it },
                     label = { Text("Canción") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSearching
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -190,34 +206,55 @@ fun LyricsPickerDialog(
                     onValueChange = { artist = it },
                     label = { Text("Artista") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSearching
                 )
-                if (errorMessage != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(errorMessage, color = scheme.error, fontSize = 13.sp)
-                }
-                Spacer(Modifier.height(12.dp))
-                TextButton(
-                    enabled = !isSearching && track.isNotBlank(),
-                    onClick = { onSearch(track.trim(), artist.trim()) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (isSearching) "Buscando…" else "Buscar en línea",
+                Spacer(Modifier.height(8.dp))
+                if (isSearching) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                } else {
+                    Button(
+                        onClick = { onSearch(track.trim(), artist.trim()) },
+                        enabled = track.isNotBlank() && artist.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Buscar en línea")
+                    }
+                }
+                errorMessage?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        it,
+                        color = scheme.error,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
-                TextButton(
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                // 2) En la PC
+                Text(
+                    text = "En la PC",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
                     onClick = onPickFile,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Elegir archivo .lrc…", modifier = Modifier.fillMaxWidth())
+                    Text("Elegir archivo .lrc…")
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cerrar") }
+            TextButton(onClick = onDismiss, enabled = !isSearching) { Text("Cancelar") }
         }
     )
 }
@@ -445,35 +482,222 @@ fun CoverPickerDialog(
     )
 }
 
+/**
+ * Hoja única de compartir, misma estructura que en Android: archivo,
+ * Aural link (con su interruptor «Con Aural Card») y Aural Card. En
+ * PC el archivo se muestra en el explorador y el link se copia.
+ */
 @Composable
 fun ShareDialog(
     song: Song,
+    hasLyrics: Boolean,
     onCopyLink: () -> Unit,
+    onShareCard: (withLink: Boolean) -> Unit,
+    onShareNowPlaying: (withLink: Boolean) -> Unit,
     onReveal: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    var linkWithCard by remember { mutableStateOf(false) }
+    var nowPlayingWithLink by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Compartir") },
         text = {
-            Column {
-                TextButton(
-                    onClick = { onCopyLink(); onDismiss() },
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)) {
+                ShareRow(
+                    title = "Compartir archivo",
+                    subtitle = "Muestra el archivo de audio en el explorador",
+                    onClick = { onReveal(); onDismiss() }
+                )
+                Spacer(Modifier.height(12.dp))
+                ShareRow(
+                    title = "Compartir Aural link",
+                    subtitle = "Un enlace que abre la canción en AuralPlayer",
+                    onClick = {
+                        if (linkWithCard && hasLyrics) {
+                            onShareCard(true)
+                        } else {
+                            onCopyLink()
+                        }
+                        onDismiss()
+                    }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Copiar Aural link", modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = "Con Aural Card",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasLyrics) scheme.onSurface
+                        else scheme.onSurface.copy(alpha = 0.4f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = linkWithCard,
+                        onCheckedChange = { linkWithCard = it },
+                        enabled = hasLyrics
+                    )
                 }
-                TextButton(
-                    onClick = { onReveal(); onDismiss() },
-                    modifier = Modifier.fillMaxWidth()
+                Spacer(Modifier.height(4.dp))
+                ShareRow(
+                    title = "Compartir Aural Card",
+                    subtitle = if (hasLyrics) "Una imagen con la letra y la marca Aural"
+                    else "Añade una letra para crear la tarjeta",
+                    enabled = hasLyrics,
+                    onClick = { onShareCard(false); onDismiss() }
+                )
+                Spacer(Modifier.height(12.dp))
+                ShareRow(
+                    title = "Compartir escuchando ahora",
+                    subtitle = "Una imagen con la portada y la canción que suena",
+                    onClick = { onShareNowPlaying(nowPlayingWithLink); onDismiss() }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Mostrar en el explorador", modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = "Con Aural link",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = nowPlayingWithLink,
+                        onCheckedChange = { nowPlayingWithLink = it }
+                    )
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cerrar") }
+        }
+    )
+}
+
+@Composable
+private fun ShareRow(
+    title: String,
+    subtitle: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(scheme.surfaceContainerLow)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) scheme.onSurface
+            else scheme.onSurface.copy(alpha = 0.4f)
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Diálogo «Ajustar sincronía», igual que en Android: adelanta o
+ * atrasa la letra sincronizada (±5 s), aplicado en vivo y guardado
+ * por canción. Solo se abre desde la letra a pantalla completa.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LyricOffsetDialog(
+    offsetMs: Int,
+    onOffsetChange: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var value by remember { mutableStateOf(offsetMs.toFloat()) }
+
+    fun apply(ms: Int) {
+        val clamped = ms.coerceIn(-5000, 5000)
+        value = clamped.toFloat()
+        onOffsetChange(clamped)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ajustar sincronía") },
+        text = {
+            Column {
+                Text(
+                    "+ adelanta la letra (si va atrasada), − la atrasa (si va adelantada). El audio no se toca.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    if (value.roundToInt() == 0) "0 ms (desactivado)"
+                    else if (value.roundToInt() > 0) "+${value.roundToInt()} ms"
+                    else "${value.roundToInt()} ms",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Slider(
+                    value = value,
+                    onValueChange = { apply(it.roundToInt()) },
+                    valueRange = -5000f..5000f
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() - 1000) },
+                        label = { Text("−1 s") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() - 250) },
+                        label = { Text("−250 ms") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() + 250) },
+                        label = { Text("+250 ms") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AssistChip(
+                        onClick = { apply(value.roundToInt() + 1000) },
+                        label = { Text("+1 s") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { apply(0) }) { Text("Reset") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Listo") }
         }
     )
 }

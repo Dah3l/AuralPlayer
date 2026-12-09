@@ -29,6 +29,13 @@ class VlcPlayer(
     private var factory: MediaPlayerFactory? = null
     private var player: MediaPlayer? = null
 
+    // Segundo reproductor para el fundido entre canciones: la
+    // entrante suena en él mientras la saliente se apaga; al
+    // terminar el fundido se promueve a principal.
+    private var secondary: MediaPlayer? = null
+    private var mainFadeFactor: Float = 1f
+    private var secondaryFadeFactor: Float = 0f
+
     /** Velocidad elegida: VLC la pierde al cambiar de pista, se reaplica al sonar. */
     private var currentRate: Float = 1f
 
@@ -48,6 +55,124 @@ class VlcPlayer(
         private set
 
     val isPlaying: Boolean get() = player?.status()?.isPlaying() == true
+    val hasSecondary: Boolean get() = secondary != null
+
+    private fun newPlayer(): MediaPlayer {
+        return factory!!.mediaPlayers().newMediaPlayer().apply {
+            events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+                override fun finished(mediaPlayer: MediaPlayer) {
+                    // Solo el principal avisa fin de pista: el
+                    // secundario del fundido se promueve antes.
+                    if (mediaPlayer === player) onFinished()
+                }
+
+                override fun playing(mediaPlayer: MediaPlayer) {
+                    // La velocidad se pierde al cambiar de pista:
+                    // se reaplica cada vez que una empieza a sonar.
+                    if (currentRate != 1f) {
+                        try {
+                            mediaPlayer.controls().setRate(currentRate)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    // Volumen y silencio también se reaplican en cada
+                    // pista, con el factor del fundido si corre: la
+                    // entrante no debe saltar a volumen completo.
+                    try {
+                        val factor = if (mediaPlayer === player) {
+                            mainFadeFactor
+                        } else {
+                            secondaryFadeFactor
+                        }
+                        mediaPlayer.audio()
+                            .setVolume((currentVolume * factor).toInt())
+                        mediaPlayer.audio().setMute(currentMuted)
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                override fun error(mediaPlayer: MediaPlayer) {
+                    if (mediaPlayer === player) onError(lastPath ?: "?")
+                }
+            })
+        }
+    }
+
+    private fun mrlFor(filePath: String): String {
+        val ascii = File(filePath).toURI().toASCIIString()
+        return if (ascii.startsWith("file://")) ascii
+        else ascii.replaceFirst("file:/", "file:///")
+    }
+
+    /** Arranca la canción entrante del fundido en el secundario, a volumen 0. */
+    fun playSecondary(filePath: String): Boolean {
+        val mediaPlayer = secondary ?: return false
+        return try {
+            secondaryFadeFactor = 0f
+            try {
+                mediaPlayer.controls().stop()
+            } catch (_: Throwable) {
+            }
+            try {
+                mediaPlayer.audio().setVolume(0)
+                mediaPlayer.audio().setMute(currentMuted)
+                if (currentRate != 1f) mediaPlayer.controls().setRate(currentRate)
+            } catch (_: Throwable) {
+            }
+            mediaPlayer.media().play(mrlFor(filePath))
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Factores del fundido (0..1) sobre el volumen base del usuario. */
+    fun setFadeFactors(mainFactor: Float, secondaryFactor: Float) {
+        mainFadeFactor = mainFactor.coerceIn(0f, 1f)
+        secondaryFadeFactor = secondaryFactor.coerceIn(0f, 1f)
+        try {
+            player?.audio()?.setVolume((currentVolume * mainFadeFactor).toInt())
+        } catch (_: Throwable) {
+        }
+        try {
+            secondary?.audio()
+                ?.setVolume((currentVolume * secondaryFadeFactor).toInt())
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Fin del fundido: el secundario pasa a principal y el viejo para. */
+    fun promoteSecondary() {
+        val old = player
+        val incoming = secondary ?: return
+        player = incoming
+        secondary = old
+        mainFadeFactor = 1f
+        secondaryFadeFactor = 0f
+        try {
+            old?.controls()?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            player?.audio()?.setVolume(currentVolume)
+            player?.audio()?.setMute(currentMuted)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Cancela el fundido: para el secundario y restaura el principal. */
+    fun cancelSecondary() {
+        secondaryFadeFactor = 0f
+        mainFadeFactor = 1f
+        try {
+            secondary?.controls()?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            player?.audio()?.setVolume(currentVolume)
+            player?.audio()?.setMute(currentMuted)
+        } catch (_: Throwable) {
+        }
+    }
     val positionMs: Long get() = player?.status()?.time() ?: 0L
     val durationMs: Long get() = player?.status()?.length()?.takeIf { it > 0 } ?: 0L
 
@@ -78,36 +203,8 @@ class VlcPlayer(
                 args += "--plugin-path=${File(vlcDir, "plugins").absolutePath}"
             }
             factory = MediaPlayerFactory(*args.toTypedArray())
-            player = factory!!.mediaPlayers().newMediaPlayer().apply {
-                events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-                    override fun finished(mediaPlayer: MediaPlayer) {
-                        onFinished()
-                    }
-
-                    override fun playing(mediaPlayer: MediaPlayer) {
-                        // La velocidad se pierde al cambiar de pista:
-                        // se reaplica cada vez que una empieza a sonar.
-                        if (currentRate != 1f) {
-                            try {
-                                mediaPlayer.controls().setRate(currentRate)
-                            } catch (_: Throwable) {
-                            }
-                        }
-                        // Volumen y silencio también se reaplican en cada
-                        // pista: si VLC los pierde al cambiar, la app no
-                        // se queda en mute sin que nadie lo pidiera.
-                        try {
-                            mediaPlayer.audio().setVolume(currentVolume)
-                            mediaPlayer.audio().setMute(currentMuted)
-                        } catch (_: Throwable) {
-                        }
-                    }
-
-                    override fun error(mediaPlayer: MediaPlayer) {
-                        onError(lastPath ?: "?")
-                    }
-                })
-            }
+            player = newPlayer()
+            secondary = newPlayer()
             true
         } catch (t: Throwable) {
             // Los fallos de carga nativa (UnsatisfiedLinkError y
@@ -135,9 +232,8 @@ class VlcPlayer(
             // que el MRL con esquema "file" debe ir ya codificado.
             // Además VLC exige file:/// (tres barras): toURI()
             // da file:/ (una barra).
-            val ascii = File(filePath).toURI().toASCIIString()
-            val mrl = if (ascii.startsWith("file://")) ascii
-                      else ascii.replaceFirst("file:/", "file:///")
+            val mrl = mrlFor(filePath)
+            mainFadeFactor = 1f
             // Parar antes de poner la pista nueva: si la anterior
             // acaba de terminar, VLC a veces deja la entrada nueva
             // en "abriendo" y no suena hasta que se busca con el
@@ -158,8 +254,19 @@ class VlcPlayer(
         try {
             if (mediaPlayer.status().isPlaying()) {
                 mediaPlayer.controls().pause()
+                // En pleno fundido, la entrante también se congela.
+                try {
+                    secondary?.controls()?.pause()
+                } catch (_: Throwable) {
+                }
             } else {
                 mediaPlayer.controls().play()
+                if (secondaryFadeFactor > 0f) {
+                    try {
+                        secondary?.controls()?.play()
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         } catch (_: Throwable) {
         }
@@ -179,11 +286,19 @@ class VlcPlayer(
             player?.controls()?.setRate(rate)
         } catch (_: Throwable) {
         }
+        try {
+            secondary?.controls()?.setRate(rate)
+        } catch (_: Throwable) {
+        }
     }
 
     fun pause() {
         try {
             player?.controls()?.pause()
+        } catch (_: Throwable) {
+        }
+        try {
+            secondary?.controls()?.pause()
         } catch (_: Throwable) {
         }
     }
@@ -209,6 +324,10 @@ class VlcPlayer(
             }
             eq.setAmps(values)
             mediaPlayer.audio().setEqualizer(eq)
+            try {
+                secondary?.audio()?.setEqualizer(eq)
+            } catch (_: Throwable) {
+            }
         } catch (_: Throwable) {
         }
     }
@@ -226,7 +345,12 @@ class VlcPlayer(
     fun setVolume(value: Int) {
         currentVolume = value.coerceIn(0, 100)
         try {
-            player?.audio()?.setVolume(currentVolume)
+            player?.audio()?.setVolume((currentVolume * mainFadeFactor).toInt())
+        } catch (_: Throwable) {
+        }
+        try {
+            secondary?.audio()
+                ?.setVolume((currentVolume * secondaryFadeFactor).toInt())
         } catch (_: Throwable) {
         }
     }
@@ -240,6 +364,10 @@ class VlcPlayer(
         currentMuted = muted
         try {
             player?.audio()?.setMute(muted)
+        } catch (_: Throwable) {
+        }
+        try {
+            secondary?.audio()?.setMute(muted)
         } catch (_: Throwable) {
         }
     }
@@ -263,13 +391,23 @@ class VlcPlayer(
     }
 
     fun stop() {
+        mainFadeFactor = 1f
+        secondaryFadeFactor = 0f
         try {
             player?.controls()?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            secondary?.controls()?.stop()
         } catch (_: Throwable) {
         }
     }
 
     fun release() {
+        try {
+            secondary?.release()
+        } catch (_: Throwable) {
+        }
         try {
             player?.release()
         } catch (_: Throwable) {
@@ -279,6 +417,7 @@ class VlcPlayer(
         } catch (_: Throwable) {
         }
         player = null
+        secondary = null
         factory = null
         equalizer = null
     }
