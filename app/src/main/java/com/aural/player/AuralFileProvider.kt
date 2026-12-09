@@ -14,6 +14,12 @@ class AuralFileProvider : FileProvider() {
         if (uri.path?.contains("shared_playlists") == true) {
             return "application/octet-stream"
         }
+        // El video de la letra va como VIDEO, nunca como
+        // documento: tipo explícito para que WhatsApp lo trate
+        // como video reproducible (chat/estados).
+        if (uri.path?.contains("lyric_videos") == true) {
+            return "video/mp4"
+        }
         return super.getType(uri)
     }
 }

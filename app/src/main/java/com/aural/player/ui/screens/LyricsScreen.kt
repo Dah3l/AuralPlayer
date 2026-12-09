@@ -621,6 +621,8 @@ fun LyricsScreen(
             val uri = FileProvider.getUriForFile(
                 context, "${context.packageName}.fileprovider", done.file
             )
+            // Como video, nunca como documento/archivo:
+            // ACTION_SEND + video/mp4 + EXTRA_STREAM.
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "video/mp4"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -636,6 +638,9 @@ fun LyricsScreen(
             val chooser = Intent.createChooser(
                 intent, "Compartir video"
             ).apply {
+                clipData = ClipData.newUri(
+                    context.contentResolver, "Compartir video", uri
+                )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(chooser)

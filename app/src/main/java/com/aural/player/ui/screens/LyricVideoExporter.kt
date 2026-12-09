@@ -16,6 +16,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -627,37 +628,217 @@ internal object LyricVideoExporter {
     // marca de tiempo de presentación exacta de cada fotograma
     // (render offline, no el reloj de reproducción).
     // ---------------------------------------------------------------
+    // Codificador elegido: solo uno que anuncie H.264 Baseline o
+    // Main (lo que WhatsApp acepta como video). Nunca un intento
+    // sin perfil: ese era el hueco por el que podía salir High
+    // con B-frames y WhatsApp lo rechazaba como formato no
+    // compatible.
+    private class VideoEncoderCandidate(
+        val name: String,
+        val profile: Int,
+        val level: Int,
+        val supportsCbr: Boolean,
+        val supportsVbr: Boolean,
+        val hardware: Boolean,
+        val surface: Boolean
+    )
+
+    private class IncompatibleVideoEncoderException(
+        message: String
+    ) : Exception(message)
+
+    private fun videoEncoderCandidates(
+        width: Int,
+        height: Int
+    ): List<VideoEncoderCandidate> {
+        val levelNeeded =
+            if (width >= 720) {
+                MediaCodecInfo.CodecProfileLevel.AVCLevel4
+            } else {
+                MediaCodecInfo.CodecProfileLevel.AVCLevel32
+            }
+        val candidates = mutableListOf<VideoEncoderCandidate>()
+        val codecList = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+        for (info in codecList.codecInfos) {
+            if (!info.isEncoder) continue
+            val supportsAvc = info.supportedTypes.any {
+                it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true)
+            }
+            if (!supportsAvc) continue
+            val caps = try {
+                info.getCapabilitiesForType(
+                    MediaFormat.MIMETYPE_VIDEO_AVC
+                )
+            } catch (e: Exception) {
+                continue
+            }
+            val videoCaps = caps.videoCapabilities ?: continue
+            if (!videoCaps.isSizeSupported(width, height)) continue
+            val surface = caps.colorFormats.contains(
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+            )
+            val profiles = caps.profileLevels
+                .filter { it.level >= levelNeeded }
+                .map { it.profile }
+                .toSet()
+            val encoderCaps = caps.encoderCapabilities
+            val supportsCbr = encoderCaps?.isBitrateModeSupported(
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR
+            ) == true
+            val supportsVbr = encoderCaps?.isBitrateModeSupported(
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
+            ) == true
+            val hardware = if (Build.VERSION.SDK_INT >= 29) {
+                info.isHardwareAccelerated
+            } else {
+                !info.name.startsWith("OMX.google", true) &&
+                    !info.name.startsWith("c2.android", true)
+            }
+            for (profile in listOf(
+                MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline,
+                MediaCodecInfo.CodecProfileLevel.AVCProfileMain
+            )) {
+                if (profile in profiles) {
+                    candidates.add(
+                        VideoEncoderCandidate(
+                            info.name, profile, levelNeeded,
+                            supportsCbr, supportsVbr, hardware, surface
+                        )
+                    )
+                }
+            }
+        }
+        // Baseline antes que Main y hardware antes que software:
+        // el software queda de último recurso, pero también con
+        // perfil exigido y verificado.
+        return candidates.sortedWith(
+            compareBy<VideoEncoderCandidate> {
+                if (it.profile ==
+                    MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline
+                ) {
+                    0
+                } else {
+                    1
+                }
+            }.thenBy { if (it.surface) 0 else 1 }
+                .thenBy { if (it.hardware) 0 else 1 }
+        ).take(6)
+    }
+
+    /** profile_idc del SPS (csd-0): 66 = Baseline, 77 = Main,
+     *  100 = High. Null si no se puede leer. */
+    private fun spsProfileIdc(format: MediaFormat): Int? {
+        val csd = try {
+            format.getByteBuffer("csd-0")
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        val bytes = ByteArray(csd.remaining())
+        csd.duplicate().get(bytes)
+        // Annex B: 00 00 01 / 00 00 00 01 + cabecera NAL.
+        var i = 0
+        while (i + 4 < bytes.size) {
+            val startLen = when {
+                bytes[i].toInt() == 0 && bytes[i + 1].toInt() == 0 &&
+                    bytes[i + 2].toInt() == 1 -> 3
+                i + 5 < bytes.size && bytes[i].toInt() == 0 &&
+                    bytes[i + 1].toInt() == 0 &&
+                    bytes[i + 2].toInt() == 0 &&
+                    bytes[i + 3].toInt() == 1 -> 4
+                else -> 0
+            }
+            if (startLen > 0) {
+                val nal = i + startLen
+                if (nal + 1 < bytes.size &&
+                    (bytes[nal].toInt() and 0x1F) == 7
+                ) {
+                    return bytes[nal + 1].toInt() and 0xFF
+                }
+                i = nal
+            } else {
+                i++
+            }
+        }
+        // AVCC: longitud de 4 bytes + cabecera NAL.
+        if (bytes.size > 5 && (bytes[4].toInt() and 0x1F) == 7) {
+            return bytes[5].toInt() and 0xFF
+        }
+        return null
+    }
+
+    /** Lo emitido de verdad, no lo pedido: si el codificador
+     *  ignoró el perfil y sacó High (o no se puede verificar),
+     *  este intento se aborta y se prueba otro codificador. */
+    private fun verifyWhatsAppProfile(format: MediaFormat) {
+        if (format.containsKey(MediaFormat.KEY_PROFILE)) {
+            val profile = try {
+                format.getInteger(MediaFormat.KEY_PROFILE)
+            } catch (e: Exception) {
+                null
+            }
+            if (profile != null &&
+                profile !=
+                MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline &&
+                profile !=
+                MediaCodecInfo.CodecProfileLevel.AVCProfileMain
+            ) {
+                throw IncompatibleVideoEncoderException(
+                    "El codificador emitió un perfil no compatible " +
+                        "con WhatsApp."
+                )
+            }
+        }
+        val profileIdc = spsProfileIdc(format)
+        if (profileIdc != 66 && profileIdc != 77) {
+            throw IncompatibleVideoEncoderException(
+                "El codificador no emitió H.264 Baseline/Main " +
+                    "verificable (profile_idc=$profileIdc)."
+            )
+        }
+    }
+
     private fun encodeVideo(
         request: LyricVideoRequest,
         outFile: File,
         onProgress: (Float) -> Unit
     ) {
-        // 720x1280 de serie; si el codificador de un teléfono viejo
-        // lo rechaza, se baja a 540x960 antes que fallar.
-        val attempts = listOf(
-            Triple(720, 1280, true),
-            Triple(720, 1280, false),
-            Triple(540, 960, true),
-            Triple(540, 960, false)
-        )
+        // 720x1280 de serie; si ningún codificador compatible lo
+        // sostiene, se baja a 540x960, también con perfil
+        // Baseline/Main exigido y verificado. Sin codificador
+        // compatible no se entrega un video que WhatsApp
+        // rechace: error honesto en la app.
         var lastError: Exception? = null
-        for ((width, height, withProfile) in attempts) {
-            checkCancelled()
-            try {
-                encodeVideoAtSize(
-                    request, outFile, width, height, withProfile, onProgress
-                )
-                return
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastError = e
-                outFile.delete()
+        var anyCandidate = false
+        for ((width, height) in listOf(720 to 1280, 540 to 960)) {
+            val candidates = videoEncoderCandidates(width, height)
+            if (candidates.isNotEmpty()) anyCandidate = true
+            for (candidate in candidates) {
+                checkCancelled()
+                try {
+                    encodeVideoAtSize(
+                        request, outFile, width, height,
+                        candidate, onProgress
+                    )
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    outFile.delete()
+                }
             }
         }
         throw IllegalStateException(
-            "Este teléfono no pudo codificar el video. " +
-                (lastError?.message ?: "")
+            if (!anyCandidate) {
+                "Este teléfono no tiene un codificador de video " +
+                    "compatible con WhatsApp (H.264 Baseline/Main " +
+                    "sin B-frames), así que no se generó un video " +
+                    "que WhatsApp rechazaría."
+            } else {
+                "Este teléfono no pudo codificar el video en un " +
+                    "formato compatible con WhatsApp. " +
+                    (lastError?.message ?: "")
+            }
         )
     }
 
@@ -666,7 +847,7 @@ internal object LyricVideoExporter {
         outFile: File,
         width: Int,
         height: Int,
-        withProfile: Boolean,
+        candidate: VideoEncoderCandidate,
         onProgress: (Float) -> Unit
     ) {
         val durationMs = (request.fragEndMs - request.fragStartMs)
@@ -680,32 +861,41 @@ internal object LyricVideoExporter {
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
             )
+            // ~2,5 Mbps: un fragmento de 30 s queda en ~9,8 MB
+            // con el audio, lejos del tope de 16 MB de WhatsApp
+            // como video.
             setInteger(
                 MediaFormat.KEY_BIT_RATE,
-                if (width >= 720) 3_800_000 else 2_200_000
+                if (width >= 720) 2_500_000 else 1_600_000
             )
             setInteger(MediaFormat.KEY_FRAME_RATE, 30)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            if (withProfile) {
-                setInteger(
-                    MediaFormat.KEY_PROFILE,
-                    MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline
+            // Perfil siempre, en todos los intentos: Baseline o
+            // Main, nunca sin perfil.
+            setInteger(MediaFormat.KEY_PROFILE, candidate.profile)
+            setInteger(MediaFormat.KEY_LEVEL, candidate.level)
+            // Sin B-frames: WhatsApp en Android no los soporta
+            // con High y algunos codificadores los meten aunque
+            // se pida Baseline. La clave existe desde API 29.
+            if (Build.VERSION.SDK_INT >= 29) {
+                setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+            }
+            // Modo de bitrate fijado si el codificador lo anuncia,
+            // para que el tamaño no se dispare en VBR libre.
+            when {
+                candidate.supportsCbr -> setInteger(
+                    MediaFormat.KEY_BITRATE_MODE,
+                    MediaCodecInfo.EncoderCapabilities
+                        .BITRATE_MODE_CBR
                 )
-                setInteger(
-                    MediaFormat.KEY_LEVEL,
-                    MediaCodecInfo.CodecProfileLevel.AVCLevel4
+                candidate.supportsVbr -> setInteger(
+                    MediaFormat.KEY_BITRATE_MODE,
+                    MediaCodecInfo.EncoderCapabilities
+                        .BITRATE_MODE_VBR
                 )
-                // Sin B-frames: WhatsApp en Android no los soporta
-                // y algunos codificadores los meten aunque se pida
-                // Baseline. La clave existe desde API 29.
-                if (Build.VERSION.SDK_INT >= 29) {
-                    setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-                }
             }
         }
-        val encoder = MediaCodec.createEncoderByType(
-            MediaFormat.MIMETYPE_VIDEO_AVC
-        )
+        val encoder = MediaCodec.createByCodecName(candidate.name)
         var inputSurface: Surface? = null
         var gl: GlSurfaceRenderer? = null
         var muxer: MediaMuxer? = null
@@ -735,6 +925,10 @@ internal object LyricVideoExporter {
                             if (!endOfStream) return
                         }
                         index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            // Verificar el SPS real antes de montar
+                            // nada: si salió High, abortar este
+                            // codificador y probar el siguiente.
+                            verifyWhatsAppProfile(encoder.outputFormat)
                             muxerTrack = muxer!!.addTrack(encoder.outputFormat)
                             muxer!!.start()
                             muxerStarted = true
@@ -877,6 +1071,11 @@ internal object LyricVideoExporter {
                 var size: Int = -1
                 var ptsUs: Long = Long.MAX_VALUE
                 var flags: Int = 0
+                // Primer PTS de cada pista a cero: el priming AAC
+                // o un arranque tardío dejan edit list / PTS
+                // inicial > 0 que WhatsApp puede rechazar.
+                private var ptsOffsetUs: Long? = null
+                private var lastPtsUs: Long = -1L
                 fun advance() {
                     buffer.clear()
                     size = extractor.readSampleData(buffer, 0)
@@ -884,7 +1083,16 @@ internal object LyricVideoExporter {
                         ptsUs = Long.MAX_VALUE
                         return
                     }
-                    ptsUs = extractor.sampleTime.coerceAtLeast(0L)
+                    val rawPtsUs = extractor.sampleTime
+                    if (ptsOffsetUs == null) ptsOffsetUs = rawPtsUs
+                    var normalized =
+                        (rawPtsUs - (ptsOffsetUs ?: 0L))
+                            .coerceAtLeast(0L)
+                    if (normalized <= lastPtsUs) {
+                        normalized = lastPtsUs + 1L
+                    }
+                    lastPtsUs = normalized
+                    ptsUs = normalized
                     flags = if (extractor.sampleFlags and
                         MediaExtractor.SAMPLE_FLAG_SYNC != 0
                     ) {
