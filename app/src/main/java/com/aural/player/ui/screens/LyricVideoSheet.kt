@@ -4,6 +4,14 @@
 // claro y ofrece la Lyric Card.
 package com.aural.player.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -175,7 +183,7 @@ internal fun LyricVideoSheet(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Puedes cerrar esta hoja y seguir usando la " +
-                            "app; al terminar se abre para compartir.",
+                            "app; al terminar se comparte o se guarda en la galería.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -314,6 +322,59 @@ internal fun LyricVideoSheet(
                         }
                     )
                     Spacer(Modifier.height(12.dp))
+                    val sungArgb = MaterialTheme.colorScheme.primary
+                        .toArgb()
+                    val dimArgb = MaterialTheme.colorScheme
+                        .onSurfaceVariant.toArgb()
+                    val backgroundArgb = MaterialTheme.colorScheme
+                        .background.toArgb()
+                    fun startGeneration(saveToGallery: Boolean) {
+                        LyricVideoExporter.clearError()
+                        scope.launch {
+                            val cover = loadCoverBitmap(
+                                context, coverUri
+                            )
+                            LyricVideoExporter.start(
+                                LyricVideoRequest(
+                                    appContext =
+                                        context.applicationContext,
+                                    audioUri = audioUri!!,
+                                    title = title,
+                                    artist = artist,
+                                    coverBitmap = cover,
+                                    lines = lines,
+                                    startIndex = startIndex,
+                                    endIndex = endIndex,
+                                    fragStartMs = fragStartMs,
+                                    fragEndMs = fragEndMs,
+                                    offsetMs = offsetMs,
+                                    sungArgb = sungArgb,
+                                    dimArgb = dimArgb,
+                                    primaryArgb = sungArgb,
+                                    backgroundArgb = backgroundArgb,
+                                    saveToGallery = saveToGallery
+                                )
+                            )
+                        }
+                    }
+                    // Guardar en galería en Android 9 y anteriores
+                    // pide WRITE_EXTERNAL_STORAGE (mismo patrón
+                    // que la tarjeta de letra); en API 29+
+                    // MediaStore guarda sin permiso.
+                    val savePermissionLauncher =
+                        rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestPermission()
+                        ) { granted ->
+                            if (granted) {
+                                startGeneration(saveToGallery = true)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Sin permiso no se puede guardar en la galería",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -325,45 +386,35 @@ internal fun LyricVideoSheet(
                             },
                             modifier = Modifier.weight(1f)
                         ) { Text("Vista previa") }
-                        val sungArgb = MaterialTheme.colorScheme.primary
-                            .toArgb()
-                        val dimArgb = MaterialTheme.colorScheme
-                            .onSurfaceVariant.toArgb()
-                        val backgroundArgb = MaterialTheme.colorScheme
-                            .background.toArgb()
                         Button(
-                            onClick = {
-                                LyricVideoExporter.clearError()
-                                scope.launch {
-                                    val cover = loadCoverBitmap(
-                                        context, coverUri
-                                    )
-                                    LyricVideoExporter.start(
-                                        LyricVideoRequest(
-                                            appContext =
-                                                context.applicationContext,
-                                            audioUri = audioUri!!,
-                                            title = title,
-                                            artist = artist,
-                                            coverBitmap = cover,
-                                            lines = lines,
-                                            startIndex = startIndex,
-                                            endIndex = endIndex,
-                                            fragStartMs = fragStartMs,
-                                            fragEndMs = fragEndMs,
-                                            offsetMs = offsetMs,
-                                            sungArgb = sungArgb,
-                                            dimArgb = dimArgb,
-                                            primaryArgb = sungArgb,
-                                            backgroundArgb = backgroundArgb
-                                        )
-                                    )
-                                }
-                            },
+                            onClick = { startGeneration(false) },
                             enabled = !tooLong && fragmentMs >= 1000L,
                             modifier = Modifier.weight(1f)
                         ) { Text("Generar video") }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >=
+                                Build.VERSION_CODES.Q ||
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                // Genera igual que compartir, pero al
+                                // terminar guarda el MP4 en la galería
+                                // (Movies/Aural) en vez de compartirlo.
+                                startGeneration(saveToGallery = true)
+                            } else {
+                                savePermissionLauncher.launch(
+                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                )
+                            }
+                        },
+                        enabled = !tooLong && fragmentMs >= 1000L,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Guardar en galería") }
                     TextButton(
                         onClick = onOpenLyricCard,
                         modifier = Modifier.align(Alignment.CenterHorizontally)

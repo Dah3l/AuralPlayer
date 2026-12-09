@@ -36,7 +36,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import android.content.ClipData
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.core.content.FileProvider
 
 @Composable
@@ -617,6 +625,31 @@ fun LyricsScreen(
     LaunchedEffect(videoGenState) {
         val done = videoGenState as? LyricVideoState.Done
             ?: return@LaunchedEffect
+        if (done.saveToGallery) {
+            // «Guardar en galería»: copia el MP4 a Movies/Aural y
+            // avisa; no se abre la hoja de compartir.
+            try {
+                val ok = saveLyricVideoToGallery(context, done.file)
+                Toast.makeText(
+                    context,
+                    if (ok) {
+                        "Guardado en la galería (Movies/Aural)"
+                    } else {
+                        "No se pudo guardar en la galería"
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "No se pudo guardar en la galería",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                LyricVideoExporter.consumeDone(done.file)
+            }
+            return@LaunchedEffect
+        }
         try {
             val uri = FileProvider.getUriForFile(
                 context, "${context.packageName}.fileprovider", done.file
@@ -728,4 +761,74 @@ private fun LyricsActiveLineTracker(
         else -1
     }
     LaunchedEffect(index) { onActiveIndex(index) }
+}
+
+/** Copia el MP4 generado a la galería (Movies/Aural) para poder
+ *  localizarlo y enviarlo como archivo. API 29+: MediaStore con
+ *  RELATIVE_PATH e IS_PENDING mientras copia, sin permiso. API
+ *  26-28: carpeta pública Movies/Aural + escaneo, con el permiso
+ *  WRITE_EXTERNAL_STORAGE ya concedido (se pide en la hoja). */
+private suspend fun saveLyricVideoToGallery(
+    context: Context,
+    file: File
+): Boolean = withContext(Dispatchers.IO) {
+    if (!file.exists() || file.length() == 0L) return@withContext false
+    val fileName = file.name.takeIf { it.endsWith(".mp4", true) }
+        ?: (file.name + ".mp4")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(
+                MediaStore.Video.Media.RELATIVE_PATH,
+                Environment.DIRECTORY_MOVIES + "/Aural"
+            )
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        var uri: Uri? = null
+        try {
+            uri = resolver.insert(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values
+            ) ?: return@withContext false
+            val out = resolver.openOutputStream(uri)
+                ?: return@withContext false
+            out.use { stream ->
+                file.inputStream().use { input ->
+                    input.copyTo(stream)
+                }
+            }
+            values.clear()
+            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            true
+        } catch (e: Exception) {
+            uri?.let { runCatching { resolver.delete(it, null, null) } }
+            false
+        }
+    } else {
+        try {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_MOVIES
+                ),
+                "Aural"
+            ).apply { mkdirs() }
+            val outFile = File(dir, fileName)
+            file.inputStream().use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(outFile.absolutePath),
+                arrayOf("video/mp4"),
+                null
+            )
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 }

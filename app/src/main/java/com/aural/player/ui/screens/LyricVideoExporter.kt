@@ -73,13 +73,16 @@ internal class LyricVideoRequest(
     val sungArgb: Int,
     val dimArgb: Int,
     val primaryArgb: Int,
-    val backgroundArgb: Int
+    val backgroundArgb: Int,
+    // true: al terminar se guarda en la galería en vez de abrir
+    // la hoja de compartir (para sacar el archivo y analizarlo).
+    val saveToGallery: Boolean = false
 )
 
 internal sealed class LyricVideoState {
     object Idle : LyricVideoState()
     data class Running(val progress: Float) : LyricVideoState()
-    data class Done(val file: File) : LyricVideoState()
+    data class Done(val file: File, val saveToGallery: Boolean = false) : LyricVideoState()
     data class Error(val message: String) : LyricVideoState()
 }
 
@@ -157,7 +160,7 @@ internal object LyricVideoExporter {
                 tempAudio.delete()
                 tempVideo.delete()
                 if (cancelled) throw CancellationException()
-                _state.value = LyricVideoState.Done(finalFile)
+                _state.value = LyricVideoState.Done(finalFile, request.saveToGallery)
                 // Limpieza tras compartir: el archivo vive lo justo
                 // para que la hoja del sistema lo entregue.
                 scope.launch {
