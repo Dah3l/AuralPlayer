@@ -98,10 +98,23 @@ internal fun LyricVideoSheet(
     val fragmentMs = (fragEndMs - fragStartMs).coerceAtLeast(0L)
     val tooLong = fragmentMs > MAX_FRAGMENT_MS
 
-    // Al terminar, la hoja se cierra y LyricsScreen abre la hoja
-    // de compartir del sistema con el MP4.
+    // Error de una generación anterior fuera al abrir: la hoja
+    // arranca limpia para marcar un fragmento nuevo.
+    LaunchedEffect(Unit) { LyricVideoExporter.clearError() }
+
+    // Al terminar ESTA generación, la hoja se cierra y
+    // LyricsScreen abre la hoja de compartir del sistema con el
+    // MP4. Un Done que ya existía al abrir no la cierra: se puede
+    // repetir el proceso en la misma canción.
+    var sawRunning by remember {
+        mutableStateOf(genState is LyricVideoState.Running)
+    }
     LaunchedEffect(genState) {
-        if (genState is LyricVideoState.Done) onDismiss()
+        when (genState) {
+            is LyricVideoState.Running -> sawRunning = true
+            is LyricVideoState.Done -> if (sawRunning) onDismiss()
+            else -> Unit
+        }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {

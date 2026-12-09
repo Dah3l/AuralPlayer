@@ -20,6 +20,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.os.Build
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -35,6 +36,10 @@ import android.text.TextUtils
 import android.view.Surface
 import com.aural.player.data.LrcLine
 import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -95,9 +100,18 @@ internal object LyricVideoExporter {
         job = scope.launch {
             val dir = File(request.appContext.cacheDir, "lyric_videos")
                 .apply { mkdirs() }
-            // Temporales de generaciones anteriores fuera: no se
-            // llena el almacenamiento del usuario.
-            dir.listFiles()?.forEach { it.delete() }
+            // Temporales de generaciones anteriores fuera, pero un
+            // MP4 ya compartido se respeta hasta su temporizador:
+            // generar otro video no debe borrar el que WhatsApp
+            // aún puede estar leyendo.
+            val cutoff = System.currentTimeMillis() - 30 * 60 * 1000L
+            dir.listFiles()?.forEach { file ->
+                if (file.name.startsWith("temp-") ||
+                    file.lastModified() < cutoff
+                ) {
+                    file.delete()
+                }
+            }
             val stamp = System.currentTimeMillis()
             val tempAudio = File(dir, "temp-audio-$stamp.m4a")
             val tempVideo = File(dir, "temp-video-$stamp.mp4")
@@ -112,6 +126,10 @@ internal object LyricVideoExporter {
                 remux(tempVideo, tempAudio, request, finalFile) { p ->
                     _state.value = LyricVideoState.Running(0.90f + p * 0.10f)
                 }
+                // Faststart: moov delante de mdat. MediaMuxer lo
+                // deja al final y WhatsApp puede rechazar el MP4
+                // como «formato no soportado».
+                moveMoovBeforeMdat(finalFile)
                 tempAudio.delete()
                 tempVideo.delete()
                 if (cancelled) throw CancellationException()
@@ -148,6 +166,16 @@ internal object LyricVideoExporter {
     fun cancel() {
         cancelled = true
         job?.cancel()
+    }
+
+    /** Consume un Done ya compartido: la hoja puede reabrirse y
+     *  marcar otro fragmento. El archivo sigue vivo hasta su
+     *  temporizador de 30 minutos para que el receptor lo lea. */
+    fun consumeDone(file: File) {
+        val current = _state.value
+        if (current is LyricVideoState.Done && current.file == file) {
+            _state.value = LyricVideoState.Idle
+        }
     }
 
     fun clearError() {
@@ -203,11 +231,14 @@ internal object LyricVideoExporter {
             extractor.selectTrack(trackIndex)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-            if (sampleRate > 48000) {
-                throw IllegalStateException(
-                    "Este audio de alta resolución no se puede usar " +
-                        "para el video."
-                )
+            // AAC a frecuencia segura para WhatsApp: 44100/48000 se
+            // quedan como están; cualquier otra (22050, 32000,
+            // alta resolución...) se remuestrea el PCM a una de
+            // esas dos antes de codificar.
+            val outSampleRate = when {
+                sampleRate == 44100 || sampleRate == 48000 -> sampleRate
+                sampleRate > 48000 -> 48000
+                else -> 44100
             }
             var pcmChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 .coerceAtLeast(1)
@@ -224,7 +255,7 @@ internal object LyricVideoExporter {
             decoder!!.start()
 
             val aacFormat = MediaFormat.createAudioFormat(
-                MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, outChannels
+                MediaFormat.MIMETYPE_AUDIO_AAC, outSampleRate, outChannels
             ).apply {
                 setInteger(
                     MediaFormat.KEY_AAC_PROFILE,
@@ -320,9 +351,106 @@ internal object LyricVideoExporter {
                     buffer.put(bytes, offset, chunk)
                     // PTS del trozo según su posición en el fragmento.
                     val chunkPts = ptsUs + (offset / (outChannels * 2)) *
-                        1_000_000L / sampleRate
+                        1_000_000L / outSampleRate
                     encoder!!.queueInputBuffer(index, 0, chunk, chunkPts, 0)
                     offset += chunk
+                }
+            }
+
+            // Remuestreador lineal en flujo (solo si la frecuencia
+            // de la canción no es 44100/48000): mantiene la fase
+            // entre trozos del decodificador para no meter clics
+            // ni desincronizar. En el caso común ni se usa.
+            var resampleInFrames = 0L
+            var resampleOutFrames = 0L
+            var resampleBasePtsUs = -1L
+            var resamplePrevFrame: IntArray? = null
+            var resampleLastFrame: IntArray? = null
+
+            fun readFrame(
+                bytes: ByteArray, frame: Int, into: IntArray
+            ) {
+                var pos = frame * outChannels * 2
+                for (c in 0 until outChannels) {
+                    val lo = bytes[pos].toInt() and 0xFF
+                    val hi = bytes[pos + 1].toInt()
+                    into[c] = (hi shl 8) or lo
+                    pos += 2
+                }
+            }
+
+            fun feedResampled(
+                bytes: ByteArray, frames: Int, ptsUs: Long,
+                flush: Boolean
+            ) {
+                if (resampleBasePtsUs < 0L) resampleBasePtsUs = ptsUs
+                val chunkStart = resampleInFrames
+                val totalIn = chunkStart + frames
+                // Última posición de entrada utilizable: sin flush
+                // se guarda el último frame para interpolar con el
+                // trozo siguiente; con flush se llega hasta él.
+                val limit = if (flush) {
+                    (totalIn - 1).toDouble()
+                } else {
+                    (totalIn - 1).toDouble() - 1e-9
+                }
+                val out = java.io.ByteArrayOutputStream()
+                val frameA = IntArray(outChannels)
+                val frameB = IntArray(outChannels)
+                while (true) {
+                    val pos = resampleOutFrames.toDouble() *
+                        sampleRate / outSampleRate
+                    if (pos > limit) break
+                    val idx = kotlin.math.floor(pos).toLong()
+                    val frac = pos - idx
+                    fun frameAt(global: Long, into: IntArray) {
+                        when {
+                            global < chunkStart -> {
+                                val prev = resamplePrevFrame
+                                if (prev != null) {
+                                    prev.copyInto(into)
+                                } else {
+                                    into.fill(0)
+                                }
+                            }
+                            global >= totalIn -> {
+                                val last = resampleLastFrame
+                                if (last != null) {
+                                    last.copyInto(into)
+                                } else {
+                                    into.fill(0)
+                                }
+                            }
+                            else -> readFrame(
+                                bytes, (global - chunkStart).toInt(), into
+                            )
+                        }
+                    }
+                    frameAt(idx, frameA)
+                    frameAt(idx + 1, frameB)
+                    for (c in 0 until outChannels) {
+                        val value = (frameA[c] +
+                            (frameB[c] - frameA[c]) * frac)
+                            .toInt().coerceIn(-32768, 32767)
+                        out.write(value and 0xFF)
+                        out.write((value shr 8) and 0xFF)
+                    }
+                    resampleOutFrames++
+                }
+                if (frames > 0) {
+                    val last = IntArray(outChannels)
+                    readFrame(bytes, frames - 1, last)
+                    resamplePrevFrame = last
+                    resampleLastFrame = last
+                }
+                resampleInFrames = totalIn
+                val data = out.toByteArray()
+                if (data.isNotEmpty()) {
+                    val outFrames = data.size / (outChannels * 2)
+                    val chunkPts = resampleBasePtsUs +
+                        (resampleOutFrames - outFrames) *
+                        1_000_000L / outSampleRate
+                    feedEncoder(data, data.size, chunkPts)
                 }
             }
 
@@ -431,7 +559,13 @@ internal object LyricVideoExporter {
                                 val ptsUs = (bufferStartUs + firstFrame *
                                     1_000_000L / sampleRate - startUs)
                                     .coerceAtLeast(0L)
-                                feedEncoder(pcmBuffer, needed, ptsUs)
+                                if (outSampleRate == sampleRate) {
+                                    feedEncoder(pcmBuffer, needed, ptsUs)
+                                } else {
+                                    feedResampled(
+                                        pcmBuffer, frames, ptsUs, false
+                                    )
+                                }
                                 onProgress(
                                     (ptsUs.toFloat() / durationUs)
                                         .coerceIn(0f, 1f)
@@ -442,6 +576,11 @@ internal object LyricVideoExporter {
                             MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                         decoder!!.releaseOutputBuffer(outIndex, false)
                         if (decoderEos && !encoderEosSent) {
+                            if (outSampleRate != sampleRate) {
+                                feedResampled(
+                                    ByteArray(0), 0, durationUs, true
+                                )
+                            }
                             var sent = false
                             while (!sent) {
                                 checkCancelled()
@@ -556,6 +695,12 @@ internal object LyricVideoExporter {
                     MediaFormat.KEY_LEVEL,
                     MediaCodecInfo.CodecProfileLevel.AVCLevel4
                 )
+                // Sin B-frames: WhatsApp en Android no los soporta
+                // y algunos codificadores los meten aunque se pida
+                // Baseline. La clave existe desde API 29.
+                if (Build.VERSION.SDK_INT >= 29) {
+                    setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+                }
             }
         }
         val encoder = MediaCodec.createEncoderByType(
@@ -781,6 +926,154 @@ internal object LyricVideoExporter {
             try { muxer?.release() } catch (e: Exception) { }
             videoExtractor.release()
             audioExtractor.release()
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Faststart: recolocar el moov delante del mdat (MediaMuxer lo
+    // escribe al final y WhatsApp puede rechazar el MP4). Se
+    // inserta justo antes del mdat, así todo lo anterior no se
+    // mueve y los offsets de chunk (stco/co64) solo crecen en el
+    // tamaño del moov. Código propio, sin librerías; si algo no
+    // cuadra se deja el archivo como estaba antes que romperlo.
+    // ---------------------------------------------------------------
+    private fun moveMoovBeforeMdat(file: File) {
+        val tmp = File(
+            file.parentFile,
+            "temp-faststart-${System.currentTimeMillis()}.mp4"
+        )
+        try {
+            data class Box(val offset: Long, val size: Long, val type: String)
+            val boxes = mutableListOf<Box>()
+            RandomAccessFile(file, "r").use { raf ->
+                val length = raf.length()
+                var offset = 0L
+                while (offset + 8 <= length) {
+                    raf.seek(offset)
+                    val size32 = raf.readInt().toLong() and 0xFFFFFFFFL
+                    val typeBytes = ByteArray(4)
+                    raf.readFully(typeBytes)
+                    val type = String(typeBytes, Charsets.US_ASCII)
+                    val size = when (size32) {
+                        1L -> raf.readLong()
+                        0L -> length - offset
+                        else -> size32
+                    }
+                    if (size < 8 || offset + size > length) return
+                    boxes.add(Box(offset, size, type))
+                    offset += size
+                }
+                if (offset != length) return
+            }
+            val moov = boxes.firstOrNull { it.type == "moov" } ?: return
+            val mdat = boxes.firstOrNull { it.type == "mdat" } ?: return
+            if (moov.offset < mdat.offset) return
+            if (moov.size > 64L * 1024 * 1024) return
+
+            val moovBytes = ByteArray(moov.size.toInt())
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(moov.offset)
+                raf.readFully(moovBytes)
+            }
+            // Ajustar stco/co64 dentro del moov: cada chunk se
+            // desplaza exactamente el tamaño del moov insertado.
+            val buffer = ByteBuffer.wrap(moovBytes)
+                .order(ByteOrder.BIG_ENDIAN)
+            val containers = setOf(
+                "moov", "trak", "mdia", "minf", "stbl", "edts", "dinf",
+                "udta", "meta"
+            )
+            fun patch(start: Int, end: Int) {
+                var pos = start
+                while (pos + 8 <= end) {
+                    val size32 = buffer.getInt(pos).toLong() and
+                        0xFFFFFFFFL
+                    val type = String(
+                        moovBytes, pos + 4, 4, Charsets.US_ASCII
+                    )
+                    val header = if (size32 == 1L) 16 else 8
+                    val size = when (size32) {
+                        1L -> buffer.getLong(pos + 8)
+                        0L -> (end - pos).toLong()
+                        else -> size32
+                    }
+                    if (size < header || pos + size > end) return
+                    when (type) {
+                        "stco" -> {
+                            val count = buffer.getInt(pos + header + 4)
+                            var entry = pos + header + 8
+                            repeat(count) {
+                                val value = buffer.getInt(entry)
+                                    .toLong() and 0xFFFFFFFFL
+                                val shifted = value + moov.size
+                                if (shifted > 0xFFFFFFFFL) {
+                                    throw IllegalStateException(
+                                        "offset fuera de rango"
+                                    )
+                                }
+                                buffer.putInt(entry, shifted.toInt())
+                                entry += 4
+                            }
+                        }
+                        "co64" -> {
+                            val count = buffer.getInt(pos + header + 4)
+                            var entry = pos + header + 8
+                            repeat(count) {
+                                buffer.putLong(
+                                    entry,
+                                    buffer.getLong(entry) + moov.size
+                                )
+                                entry += 8
+                            }
+                        }
+                        in containers -> patch(
+                            pos + header + if (type == "meta") 4 else 0,
+                            pos + size.toInt()
+                        )
+                    }
+                    pos += size.toInt()
+                }
+            }
+            patch(0, moovBytes.size)
+
+            FileOutputStream(tmp).buffered().use { out ->
+                RandomAccessFile(file, "r").use { raf ->
+                    val chunk = ByteArray(64 * 1024)
+                    fun copyBox(box: Box) {
+                        raf.seek(box.offset)
+                        var remaining = box.size
+                        while (remaining > 0) {
+                            val read = raf.read(
+                                chunk, 0,
+                                minOf(chunk.size.toLong(), remaining)
+                                    .toInt()
+                            )
+                            if (read < 0) {
+                                throw IllegalStateException(
+                                    "archivo truncado"
+                                )
+                            }
+                            out.write(chunk, 0, read)
+                            remaining -= read
+                        }
+                    }
+                    for (box in boxes) {
+                        if (box == moov) continue
+                        if (box == mdat) out.write(moovBytes)
+                        copyBox(box)
+                    }
+                }
+            }
+            if (tmp.length() != file.length()) return
+            Files.move(
+                tmp.toPath(), file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (e: Exception) {
+            // Sin faststart el video sigue siendo válido; no se
+            // convierte en error de generación.
+        } finally {
+            tmp.delete()
         }
     }
 }

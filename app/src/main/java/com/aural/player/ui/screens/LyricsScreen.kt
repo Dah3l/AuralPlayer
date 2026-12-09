@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import android.content.ClipData
 import android.content.Intent
 import androidx.core.content.FileProvider
 
@@ -607,15 +608,15 @@ fun LyricsScreen(
     }
 
     // Video generado: abrir la hoja de compartir del sistema con
-    // el MP4 (una sola vez por archivo).
+    // el MP4 y consumir el resultado, para que reabrir «Compartir
+    // video» en la misma canción deje marcar otro fragmento en
+    // vez de recompartir el mismo. El archivo sigue vivo hasta
+    // su temporizador para que el receptor lo lea.
     val videoGenState by LyricVideoExporter.state
         .collectAsStateWithLifecycle()
-    var sharedVideoFile by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(videoGenState) {
         val done = videoGenState as? LyricVideoState.Done
             ?: return@LaunchedEffect
-        if (sharedVideoFile == done.file) return@LaunchedEffect
-        sharedVideoFile = done.file
         try {
             val uri = FileProvider.getUriForFile(
                 context, "${context.packageName}.fileprovider", done.file
@@ -623,12 +624,25 @@ fun LyricsScreen(
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "video/mp4"
                 putExtra(Intent.EXTRA_STREAM, uri)
+                // ClipData con la URI: sin él, la concesión de
+                // lectura no siempre llega al receptor a través
+                // del chooser y WhatsApp responde «formato no
+                // soportado» aunque el MP4 esté bien.
+                clipData = ClipData.newUri(
+                    context.contentResolver, "Compartir video", uri
+                )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(
-                Intent.createChooser(intent, "Compartir video")
-            )
-        } catch (e: Exception) { }
+            val chooser = Intent.createChooser(
+                intent, "Compartir video"
+            ).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+        } finally {
+            LyricVideoExporter.consumeDone(done.file)
+        }
     }
 
     // Hoja para crear la tarjeta de letra con las líneas elegidas
