@@ -1399,7 +1399,11 @@ class MusicService : MediaSessionService() {
     private fun finishFade() {
         if (!crossfadeActive) return
         crossfadeActive = false
-        (application as? AuralApp)?.playback?.clearCrossfadeVisual()
+        // Cierre completado, no cancelación: la capa visual se
+        // mantiene a alpha 1 hasta que la actual ya sea la entrante
+        // (limpiarla aquí revelaba unos frames la portada saliente,
+        // porque el cambio de canción llega asíncrono al controlador).
+        (application as? AuralApp)?.playback?.finishCrossfadeVisual()
         rampJob?.cancel()
         rampJob = null
         val oldMain = mediaSession?.player as? ExoPlayer ?: return

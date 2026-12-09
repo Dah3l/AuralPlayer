@@ -49,6 +49,9 @@ enum class StopMode { SONG, QUEUE }
  * [startedAtElapsedMs]/[pausedDurationMs]/[pausedSinceElapsedMs]
  * (SystemClock.elapsedRealtime) permiten a la UI abrirse a mitad de
  * fundido en el punto correcto y congelarse en pausa como la rampa.
+ * Al completar, el estado se mantiene (capa a alpha 1) hasta que la
+ * canción actual ya sea la entrante: retirarlo antes dejaba ver unos
+ * frames la portada saliente del carrusel (flash al cerrar el fade).
  */
 data class CrossfadeVisualState(
     val fromSongId: Long?,
@@ -261,6 +264,16 @@ class PlaybackManager(private val context: Context) {
     val crossfadeVisual: StateFlow<CrossfadeVisualState?> =
         _crossfadeVisual.asStateFlow()
 
+    /**
+     * Cierre completado pendiente de retirar (fadeId): la capa ya va a
+     * alpha 1 pero se mantiene hasta que publishState vea la entrante
+     * como canción actual. Retirarla en finishFade revelaba unos
+     * frames la portada saliente, porque el carrusel se deriva de
+     * currentIndex y ese cambio llega asíncrono vía MediaController.
+     */
+    private var crossfadeVisualPendingFinishFadeId: Long? = null
+    private var crossfadeVisualFinishTimeoutJob: kotlinx.coroutines.Job? = null
+
     /** Lo llama MusicService SOLO al arrancar el fundido de audio. */
     fun publishCrossfadeVisual(
         fromSongId: Long?,
@@ -268,6 +281,9 @@ class PlaybackManager(private val context: Context) {
         durationMs: Long,
         fadeId: Long
     ) {
+        crossfadeVisualFinishTimeoutJob?.cancel()
+        crossfadeVisualFinishTimeoutJob = null
+        crossfadeVisualPendingFinishFadeId = null
         _crossfadeVisual.value = CrossfadeVisualState(
             fromSongId = fromSongId,
             toSongId = toSongId,
@@ -283,6 +299,9 @@ class PlaybackManager(private val context: Context) {
      * audio, sin publicar avance por paso.
      */
     fun setCrossfadeVisualPaused(paused: Boolean) {
+        // Cierre completado pendiente de retirar: la capa ya está a
+        // alpha 1; una pausa tardía no debe tocarla.
+        if (crossfadeVisualPendingFinishFadeId != null) return
         val current = _crossfadeVisual.value ?: return
         if (current.paused == paused) return
         val now = android.os.SystemClock.elapsedRealtime()
@@ -299,8 +318,42 @@ class PlaybackManager(private val context: Context) {
         }
     }
 
-    /** Lo llama MusicService al cerrar o cancelar el fundido. */
+    /**
+     * Lo llama MusicService al COMPLETAR el fundido: marca el cierre
+     * como pendiente de retirar y la capa (ya a alpha 1) se mantiene
+     * hasta que publishState vea la entrante como canción actual; en
+     * esa misma recomposición la guarda de la UI
+     * (incoming.id != currentCoverItem.id) la retira sin flash.
+     * Timeout de seguridad por si el evento del controlador no llega.
+     */
+    fun finishCrossfadeVisual() {
+        val current = _crossfadeVisual.value ?: return
+        val toSongId = current.toSongId
+        if (toSongId == null || _state.value.currentSong?.id == toSongId) {
+            clearCrossfadeVisual()
+            return
+        }
+        crossfadeVisualPendingFinishFadeId = current.fadeId
+        crossfadeVisualFinishTimeoutJob?.cancel()
+        crossfadeVisualFinishTimeoutJob = scope.launch {
+            delay(1_500L)
+            if (crossfadeVisualPendingFinishFadeId == current.fadeId &&
+                _crossfadeVisual.value?.fadeId == current.fadeId
+            ) {
+                clearCrossfadeVisual()
+            }
+        }
+    }
+
+    /**
+     * Lo llama MusicService al CANCELAR el fundido (abortFade): la
+     * actual nunca pasa a ser la entrante, así que la capa se retira
+     * al instante, como siempre.
+     */
     fun clearCrossfadeVisual() {
+        crossfadeVisualFinishTimeoutJob?.cancel()
+        crossfadeVisualFinishTimeoutJob = null
+        crossfadeVisualPendingFinishFadeId = null
         _crossfadeVisual.value = null
     }
 
@@ -1276,6 +1329,18 @@ class PlaybackManager(private val context: Context) {
             prevNeighborIndex = prevNeighbor,
             nextNeighborIndex = nextNeighbor
         )
+        // Cierre del fundido visual pendiente de retirar: en cuanto la
+        // actual ya es la entrante, la capa sobra. El estado ya se
+        // publicó arriba, así que el carrusel y la retirada llegan en
+        // la misma recomposición, sin flash de la portada saliente.
+        val pendingFade = _crossfadeVisual.value
+        if (pendingFade != null &&
+            crossfadeVisualPendingFinishFadeId == pendingFade.fadeId &&
+            pendingFade.toSongId != null &&
+            current?.id == pendingFade.toSongId
+        ) {
+            clearCrossfadeVisual()
+        }
         // Guardar última reproducción (solo cuando cambia la canción o la cola,
         // para no escribir en cada evento del reproductor).
         if (current != null && items.isNotEmpty()) {
