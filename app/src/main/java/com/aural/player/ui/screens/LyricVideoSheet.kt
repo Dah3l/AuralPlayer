@@ -1,0 +1,408 @@
+// Hoja de «Compartir video» (fase 3): elegir el fragmento de la
+// letra con destello, vista previa sonando y generar el MP4 con
+// progreso y cancelación. Sin word-sync o sin audio local lo dice
+// claro y ofrece la Lyric Card.
+package com.aural.player.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aural.player.data.LrcLine
+import com.aural.player.data.LrcParser
+import kotlinx.coroutines.launch
+
+private const val MAX_FRAGMENT_MS = 30_000L
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LyricVideoSheet(
+    title: String,
+    artist: String,
+    coverUri: String?,
+    lines: List<LrcLine>,
+    activeIndex: Int,
+    audioUri: String?,
+    isOnlineStream: Boolean,
+    durationMs: Long,
+    offsetMs: Int,
+    currentPositionMs: () -> Long,
+    isPlaying: Boolean,
+    onSeek: (Long) -> Unit,
+    onTogglePlay: () -> Unit,
+    onOpenLyricCard: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val genState by LyricVideoExporter.state.collectAsStateWithLifecycle()
+    val wordSynced = remember(lines) { LrcParser.isWordSynced(lines) }
+    val audioAvailable = !isOnlineStream && !audioUri.isNullOrBlank() &&
+        !audioUri.startsWith("http", ignoreCase = true) &&
+        !audioUri.startsWith("aural-online:", ignoreCase = true)
+
+    // Fragmento por defecto: línea actual y unas cuantas más
+    // (hasta ~15 s), sin pasar del tope de 30 s.
+    var startIndex by remember(lines) {
+        mutableStateOf(
+            when {
+                activeIndex in lines.indices -> activeIndex
+                else -> lines.indexOfFirst { it.hasSyllables }
+                    .coerceAtLeast(0)
+            }
+        )
+    }
+    var endIndex by remember(lines) {
+        mutableStateOf(
+            defaultEndIndex(lines, startIndex, offsetMs, durationMs)
+        )
+    }
+    var pickingEnd by remember { mutableStateOf(false) }
+
+    val fragStartMs = fragmentStartMs(lines, startIndex, offsetMs)
+    val fragEndMs = fragmentEndMs(lines, endIndex, offsetMs, durationMs)
+    val fragmentMs = (fragEndMs - fragStartMs).coerceAtLeast(0L)
+    val tooLong = fragmentMs > MAX_FRAGMENT_MS
+
+    // Al terminar, la hoja se cierra y LyricsScreen abre la hoja
+    // de compartir del sistema con el MP4.
+    LaunchedEffect(genState) {
+        if (genState is LyricVideoState.Done) onDismiss()
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                "Compartir video",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            when {
+                !wordSynced -> {
+                    Text(
+                        "Esta canción no tiene la letra palabra por " +
+                            "palabra, así que no se puede hacer el " +
+                            "video con destello. Puedes compartir la " +
+                            "tarjeta de letra de siempre.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onOpenLyricCard,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Compartir tarjeta de letra") }
+                }
+                !audioAvailable -> {
+                    Text(
+                        "Descarga la canción para compartir su video: " +
+                            "en línea no se puede recortar el audio " +
+                            "con la sincronía exacta.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onOpenLyricCard,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Compartir tarjeta de letra") }
+                }
+                genState is LyricVideoState.Running -> {
+                    val progress =
+                        (genState as LyricVideoState.Running).progress
+                    Text(
+                        "Generando el video… ${(progress * 100).toInt()} %",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Puedes cerrar esta hoja y seguir usando la " +
+                            "app; al terminar se abre para compartir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = { LyricVideoExporter.cancel() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Cancelar") }
+                }
+                else -> {
+                    if (genState is LyricVideoState.Error) {
+                        Text(
+                            (genState as LyricVideoState.Error).message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text(
+                        "Toca la línea donde empieza el fragmento y " +
+                            "luego donde termina (máximo 30 segundos).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    // Vista previa: la línea activa con su destello
+                    // mientras suena el fragmento.
+                    val previewIndex = activeIndex
+                        .takeIf { it in startIndex..endIndex }
+                        ?: startIndex
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 72.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant
+                                    .copy(alpha = 0.5f),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val previewLine = lines.getOrNull(previewIndex)
+                        if (previewLine != null && previewLine.hasSyllables) {
+                            LyricGlowLine(
+                                line = previewLine,
+                                nextLineStartMs = lines
+                                    .getOrNull(previewIndex + 1)?.timeMs,
+                                currentPositionMs = currentPositionMs,
+                                offsetMs = offsetMs,
+                                sungColor = MaterialTheme.colorScheme.primary,
+                                dimColor =
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Text(
+                                previewLine?.text ?: "",
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex =
+                            (startIndex - 2).coerceAtLeast(0)
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        itemsIndexed(lines) { index, line ->
+                            val selected = index in startIndex..endIndex
+                            Text(
+                                line.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (selected) {
+                                            MaterialTheme.colorScheme
+                                                .primaryContainer
+                                                .copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        if (!pickingEnd ||
+                                            index < startIndex
+                                        ) {
+                                            startIndex = index
+                                            endIndex = index
+                                            pickingEnd = true
+                                        } else {
+                                            endIndex = index
+                                            pickingEnd = false
+                                        }
+                                    }
+                                    .padding(
+                                        horizontal = 12.dp,
+                                        vertical = 8.dp
+                                    )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (tooLong) {
+                            "El fragmento dura ${fragmentMs / 1000} s: " +
+                                "recórtalo a 30 s o menos."
+                        } else {
+                            "Fragmento de ${fragmentMs / 1000} s"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (tooLong) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onSeek(fragStartMs)
+                                if (!isPlaying) onTogglePlay()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Vista previa") }
+                        val sungArgb = MaterialTheme.colorScheme.primary
+                            .toArgb()
+                        val dimArgb = MaterialTheme.colorScheme
+                            .onSurfaceVariant.toArgb()
+                        val backgroundArgb = MaterialTheme.colorScheme
+                            .background.toArgb()
+                        Button(
+                            onClick = {
+                                LyricVideoExporter.clearError()
+                                scope.launch {
+                                    val cover = loadCoverBitmap(
+                                        context, coverUri
+                                    )
+                                    LyricVideoExporter.start(
+                                        LyricVideoRequest(
+                                            appContext =
+                                                context.applicationContext,
+                                            audioUri = audioUri!!,
+                                            title = title,
+                                            artist = artist,
+                                            coverBitmap = cover,
+                                            lines = lines,
+                                            startIndex = startIndex,
+                                            endIndex = endIndex,
+                                            fragStartMs = fragStartMs,
+                                            fragEndMs = fragEndMs,
+                                            offsetMs = offsetMs,
+                                            sungArgb = sungArgb,
+                                            dimArgb = dimArgb,
+                                            primaryArgb = sungArgb,
+                                            backgroundArgb = backgroundArgb
+                                        )
+                                    )
+                                }
+                            },
+                            enabled = !tooLong && fragmentMs >= 1000L,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Generar video") }
+                    }
+                    TextButton(
+                        onClick = onOpenLyricCard,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) { Text("Mejor la tarjeta de letra") }
+                }
+            }
+        }
+    }
+}
+
+/** Inicio del fragmento en tiempo de audio: la línea suena cuando
+ *  posición + offset = tiempo de línea, con 300 ms de aire antes. */
+private fun fragmentStartMs(
+    lines: List<LrcLine>,
+    startIndex: Int,
+    offsetMs: Int
+): Long {
+    val line = lines.getOrNull(startIndex) ?: return 0L
+    return (line.timeMs - offsetMs - 300L).coerceAtLeast(0L)
+}
+
+/** Fin del fragmento en tiempo de audio: hasta que empieza la
+ *  línea siguiente (o termina la última unidad), con aire al final. */
+private fun fragmentEndMs(
+    lines: List<LrcLine>,
+    endIndex: Int,
+    offsetMs: Int,
+    durationMs: Long
+): Long {
+    val line = lines.getOrNull(endIndex) ?: return 0L
+    val lyricEnd = lines.getOrNull(endIndex + 1)?.timeMs
+        ?: line.units.maxOfOrNull { it.endMs ?: it.startMs }
+        ?: (line.timeMs + 4000L)
+    var end = lyricEnd - offsetMs + 700L
+    if (durationMs > 0L) end = minOf(end, durationMs)
+    return end.coerceAtLeast(line.timeMs - offsetMs + 1000L)
+}
+
+private fun defaultEndIndex(
+    lines: List<LrcLine>,
+    startIndex: Int,
+    offsetMs: Int,
+    durationMs: Long
+): Int {
+    if (lines.isEmpty()) return 0
+    val start = fragmentStartMs(lines, startIndex, offsetMs)
+    var end = startIndex
+    while (end + 1 < lines.size &&
+        fragmentEndMs(lines, end + 1, offsetMs, durationMs) - start <=
+        15_000L
+    ) {
+        end++
+    }
+    return end
+}

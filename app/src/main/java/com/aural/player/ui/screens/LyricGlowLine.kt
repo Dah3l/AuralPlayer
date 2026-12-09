@@ -28,7 +28,7 @@ import java.text.BreakIterator
 import kotlin.math.exp
 
 /** Glifo cacheado: caja, pivote, línea base y ventana de tiempo. */
-private class GlowGlyph(
+internal class GlowGlyph(
     val text: String,
     var x: Float,
     val baselineY: Float,
@@ -39,7 +39,7 @@ private class GlowGlyph(
     val pivotX: Float get() = x + width / 2f
 }
 
-private class GlowLayout(
+internal class GlowLayout(
     val glyphs: List<GlowGlyph>,
     val heightPx: Float,
     val paint: Paint
@@ -78,55 +78,82 @@ fun LyricGlowLine(
         ) {
             // Leer el tick en fase de dibujo: invalida solo el canvas.
             frameTick
-            val posMs = currentPositionMs() + offsetMs
-            val paint = layout.paint
-            val sungArgb = sungColor.toArgb()
-            val dimArgb = dimColor.toArgb()
-            val canvas = drawContext.canvas.nativeCanvas
-
-            // Pasada 1: base atenuada (lo que falta por cantar).
-            paint.color = withAlpha(dimArgb, 0.55f)
-            for (g in layout.glyphs) {
-                canvas.drawText(g.text, g.x, g.baselineY, paint)
-            }
-            // Pasada 2: parte cantada recortada por el fill de cada
-            // glifo (interpolado dentro de su palabra: continuo).
-            paint.color = sungArgb
-            for (g in layout.glyphs) {
-                val fill = fillOf(g, posMs)
-                if (fill <= 0f) continue
-                if (fill >= 1f) {
-                    canvas.drawText(g.text, g.x, g.baselineY, paint)
-                } else {
-                    canvas.save()
-                    canvas.clipRect(
-                        g.x, g.baselineY - fontSizePx,
-                        g.x + g.width * fill, g.baselineY + fontSizePx * 0.4f
-                    )
-                    canvas.drawText(g.text, g.x, g.baselineY, paint)
-                    canvas.restore()
-                }
-            }
-            // Pasada 3: brillo de la ola. Cerca del centro (la palabra
-            // que suena ahora) el glifo brilla, se eleva y escala
-            // ~3,5 % sobre su pivote; la envolvente es gaussiana en
-            // el tiempo, así el movimiento no va a saltos.
-            for (g in layout.glyphs) {
-                val midMs = (g.startMs + g.endMs) / 2f
-                val dt = (posMs - midMs) / 190f
-                if (dt < -2.5f || dt > 2.5f) continue
-                val env = exp(-dt * dt)
-                if (env < 0.02f) continue
-                paint.color = withAlpha(sungArgb, env)
-                val scale = 1f + 0.035f * env
-                canvas.save()
-                canvas.translate(0f, -fontSizePx * 0.09f * env)
-                canvas.scale(scale, scale, g.pivotX, g.baselineY)
-                canvas.drawText(g.text, g.x, g.baselineY, paint)
-                canvas.restore()
-            }
+            drawGlowLine(
+                canvas = drawContext.canvas.nativeCanvas,
+                layout = layout,
+                posMs = currentPositionMs() + offsetMs,
+                fontSizePx = fontSizePx,
+                sungArgb = sungColor.toArgb(),
+                dimArgb = dimColor.toArgb(),
+                originX = 0f,
+                originY = 0f
+            )
         }
     }
+}
+
+
+/**
+ * Dibuja la línea con destello en un canvas Android cualquiera:
+ * la misma implementación para la pantalla (fase 2) y para los
+ * fotogramas del video compartido (fase 3), sin duplicar el
+ * efecto. [posMs] ya lleva el offset por canción aplicado.
+ */
+internal fun drawGlowLine(
+    canvas: android.graphics.Canvas,
+    layout: GlowLayout,
+    posMs: Long,
+    fontSizePx: Float,
+    sungArgb: Int,
+    dimArgb: Int,
+    originX: Float,
+    originY: Float
+) {
+    val paint = layout.paint
+    canvas.save()
+    canvas.translate(originX, originY)
+    // Pasada 1: base atenuada (lo que falta por cantar).
+    paint.color = withAlpha(dimArgb, 0.55f)
+    for (g in layout.glyphs) {
+        canvas.drawText(g.text, g.x, g.baselineY, paint)
+    }
+    // Pasada 2: parte cantada recortada por el fill de cada
+    // glifo (interpolado dentro de su palabra: continuo).
+    paint.color = sungArgb
+    for (g in layout.glyphs) {
+        val fill = fillOf(g, posMs)
+        if (fill <= 0f) continue
+        if (fill >= 1f) {
+            canvas.drawText(g.text, g.x, g.baselineY, paint)
+        } else {
+            canvas.save()
+            canvas.clipRect(
+                g.x, g.baselineY - fontSizePx,
+                g.x + g.width * fill, g.baselineY + fontSizePx * 0.4f
+            )
+            canvas.drawText(g.text, g.x, g.baselineY, paint)
+            canvas.restore()
+        }
+    }
+    // Pasada 3: brillo de la ola. Cerca del centro (la palabra
+    // que suena ahora) el glifo brilla, se eleva y escala
+    // ~3,5 % sobre su pivote; la envolvente es gaussiana en
+    // el tiempo, así el movimiento no va a saltos.
+    for (g in layout.glyphs) {
+        val midMs = (g.startMs + g.endMs) / 2f
+        val dt = (posMs - midMs) / 190f
+        if (dt < -2.5f || dt > 2.5f) continue
+        val env = exp(-dt * dt)
+        if (env < 0.02f) continue
+        paint.color = withAlpha(sungArgb, env)
+        val scale = 1f + 0.035f * env
+        canvas.save()
+        canvas.translate(0f, -fontSizePx * 0.09f * env)
+        canvas.scale(scale, scale, g.pivotX, g.baselineY)
+        canvas.drawText(g.text, g.x, g.baselineY, paint)
+        canvas.restore()
+    }
+    canvas.restore()
 }
 
 private fun fillOf(g: GlowGlyph, posMs: Long): Float = when {
@@ -154,7 +181,7 @@ private fun withAlpha(argb: Int, alpha: Float): Int {
  * más tarde del fin de línea / inicio de la siguiente, así la
  * línea activa siempre termina iluminada entera.
  */
-private fun buildGlowLayout(
+internal fun buildGlowLayout(
     line: LrcLine,
     nextLineStartMs: Long?,
     maxWidthPx: Float,

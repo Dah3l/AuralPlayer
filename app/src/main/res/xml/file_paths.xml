@@ -8,4 +8,6 @@
     <cache-path name="updates" path="updates/" />
     <!-- Compartir playlists: .m3u temporal para la hoja de compartir -->
     <cache-path name="shared_playlists" path="shared_playlists/" />
+    <!-- Compartir video de la letra: MP4 temporal -->
+    <cache-path name="lyric_videos" path="lyric_videos/" />
 </paths>

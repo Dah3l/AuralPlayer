@@ -1338,7 +1338,13 @@ fun NowPlayingScreen(
                     lyricGlowEnabled = lyricGlowOn,
                     onToggleLyricGlow = {
                         viewModel.setLyricGlowEnabled(!lyricGlowOn)
-                    }
+                    },
+                    audioUri = song?.uri,
+                    isOnlineStream = isOnlineStream,
+                    durationMs = song?.durationMs ?: 0L,
+                    isPlaying = state.isPlaying,
+                    onSeek = onSeek,
+                    onTogglePlay = onTogglePlay
                 )
             }
         } else {

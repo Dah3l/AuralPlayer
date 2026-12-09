@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import android.content.Intent
+import androidx.core.content.FileProvider
 
 @Composable
 fun LyricsScreen(
@@ -50,6 +52,13 @@ fun LyricsScreen(
     onLyricOffsetChange: (Int) -> Unit = {},
     lyricGlowEnabled: Boolean = true,
     onToggleLyricGlow: () -> Unit = {},
+    // Para «Compartir video» (fase 3): audio de la canción actual.
+    audioUri: String? = null,
+    isOnlineStream: Boolean = false,
+    durationMs: Long = 0L,
+    isPlaying: Boolean = false,
+    onSeek: (Long) -> Unit = {},
+    onTogglePlay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -63,6 +72,8 @@ fun LyricsScreen(
         mutableStateOf(listState.firstVisibleItemIndex > 0)
     }
     var showCardSheet by remember { mutableStateOf(false) }
+    var showShareMenu by remember { mutableStateOf(false) }
+    var showVideoSheet by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -313,10 +324,10 @@ fun LyricsScreen(
                 }
             }
             if (lines.isNotEmpty()) {
-                IconButton(onClick = { showCardSheet = true }) {
+                IconButton(onClick = { showShareMenu = true }) {
                     Icon(
                         Icons.Default.Share,
-                        contentDescription = "Compartir tarjeta de letra",
+                        contentDescription = "Compartir letra",
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -543,6 +554,81 @@ fun LyricsScreen(
                 }
             }
         }
+    }
+
+    // Menú de compartir de la sección de letras: tarjeta o video.
+    if (showShareMenu) {
+        AlertDialog(
+            onDismissRequest = { showShareMenu = false },
+            title = { Text("Compartir letra") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showShareMenu = false
+                        showCardSheet = true
+                    }) { Text("Tarjeta de letra") }
+                    TextButton(onClick = {
+                        showShareMenu = false
+                        showVideoSheet = true
+                    }) { Text("Compartir video") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showShareMenu = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    // Hoja de «Compartir video» con destello (fase 3)
+    if (showVideoSheet) {
+        LyricVideoSheet(
+            title = title,
+            artist = artist,
+            coverUri = coverUri,
+            lines = lines,
+            activeIndex = activeIndex,
+            audioUri = audioUri,
+            isOnlineStream = isOnlineStream,
+            durationMs = durationMs,
+            offsetMs = lyricOffsetMs,
+            currentPositionMs = currentPositionMs,
+            isPlaying = isPlaying,
+            onSeek = onSeek,
+            onTogglePlay = onTogglePlay,
+            onOpenLyricCard = {
+                showVideoSheet = false
+                showCardSheet = true
+            },
+            onDismiss = { showVideoSheet = false }
+        )
+    }
+
+    // Video generado: abrir la hoja de compartir del sistema con
+    // el MP4 (una sola vez por archivo).
+    val videoGenState by LyricVideoExporter.state
+        .collectAsStateWithLifecycle()
+    var sharedVideoFile by remember { mutableStateOf<File?>(null) }
+    LaunchedEffect(videoGenState) {
+        val done = videoGenState as? LyricVideoState.Done
+            ?: return@LaunchedEffect
+        if (sharedVideoFile == done.file) return@LaunchedEffect
+        sharedVideoFile = done.file
+        try {
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", done.file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(
+                Intent.createChooser(intent, "Compartir video")
+            )
+        } catch (e: Exception) { }
     }
 
     // Hoja para crear la tarjeta de letra con las líneas elegidas

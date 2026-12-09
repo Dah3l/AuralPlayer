@@ -299,7 +299,7 @@ fun LyricCardContent(
 }
 
 /** Carga la portada como bitmap (sin hardware, para poder leerla con Palette). */
-private suspend fun loadCoverBitmap(context: Context, coverUri: String?): Bitmap? {
+internal suspend fun loadCoverBitmap(context: Context, coverUri: String?): Bitmap? {
     if (coverUri == null) return null
     return try {
         val request = ImageRequest.Builder(context)
