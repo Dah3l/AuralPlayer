@@ -21,6 +21,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.util.Log
 import android.os.Build
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -88,6 +89,15 @@ internal sealed class LyricVideoState {
  * sigue usable (la música no se toca). Un solo trabajo a la vez.
  */
 internal object LyricVideoExporter {
+    // Diagnóstico contenedor (2026-12-09, punto de vista de
+    // MalenIA): el MP4 no abre en ninguna app y todo lo intentado
+    // fue en codificación/compartir; las cirugías de cajas (remux
+    // y faststart) están sin verificar. Prueba 1: faststart
+    // APAGADO, se comparte el MP4 tal cual sale del remux. El
+    // código de faststart queda presente tras esta constante
+    // para reactivarlo si se demuestra inocente.
+    private const val FASTSTART_ENABLED = false
+    private const val TAG = "AuralLyricVideo"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<LyricVideoState>(LyricVideoState.Idle)
     val state: StateFlow<LyricVideoState> = _state
@@ -121,16 +131,29 @@ internal object LyricVideoExporter {
                 transcodeAudioFragment(request, tempAudio) { p ->
                     _state.value = LyricVideoState.Running(p * 0.30f)
                 }
+                // Bisección diagnóstica en logcat (sin UI nueva):
+                // tamaño tras cada etapa para saber dónde deja
+                // de abrir el archivo si esta prueba falla.
+                Log.i(TAG, "etapa audio bytes=" + tempAudio.length())
                 encodeVideo(request, tempVideo) { p ->
                     _state.value = LyricVideoState.Running(0.30f + p * 0.60f)
                 }
+                Log.i(TAG, "etapa video-muxer bytes=" + tempVideo.length())
                 remux(tempVideo, tempAudio, request, finalFile) { p ->
                     _state.value = LyricVideoState.Running(0.90f + p * 0.10f)
                 }
-                // Faststart: moov delante de mdat. MediaMuxer lo
-                // deja al final y WhatsApp puede rechazar el MP4
-                // como «formato no soportado».
-                moveMoovBeforeMdat(finalFile)
+                Log.i(
+                    TAG,
+                    "etapa remux bytes=" + finalFile.length() +
+                        " faststart=" + FASTSTART_ENABLED
+                )
+                // Faststart: moov delante de mdat. DESACTIVADO en
+                // esta build diagnóstica (ver FASTSTART_ENABLED):
+                // se comparte el MP4 tal cual sale del remux.
+                if (FASTSTART_ENABLED) {
+                    moveMoovBeforeMdat(finalFile)
+                    Log.i(TAG, "etapa faststart bytes=" + finalFile.length())
+                }
                 tempAudio.delete()
                 tempVideo.delete()
                 if (cancelled) throw CancellationException()
@@ -727,7 +750,17 @@ internal object LyricVideoExporter {
 
     /** profile_idc del SPS (csd-0): 66 = Baseline, 77 = Main,
      *  100 = High. Null si no se puede leer. */
-    private fun spsProfileIdc(format: MediaFormat): Int? {
+    private fun spsProfileIdc(format: MediaFormat): Int? =
+        spsProfileAndLevelIdc(format)?.first
+
+    /** (profile_idc, level_idc) del SPS (csd-0). El nivel importa:
+     *  720x1280 a 30 fps necesita nivel 3.1 como mínimo (se pide
+     *  nivel 4; 540x960 pide 3.2) y un nivel corto en el SPS
+     *  puede dar un stream inválido sin que el codificador se
+     *  queje. Null si no se puede leer. */
+    private fun spsProfileAndLevelIdc(
+        format: MediaFormat
+    ): Pair<Int, Int>? {
         val csd = try {
             format.getByteBuffer("csd-0")
         } catch (e: Exception) {
@@ -749,10 +782,11 @@ internal object LyricVideoExporter {
             }
             if (startLen > 0) {
                 val nal = i + startLen
-                if (nal + 1 < bytes.size &&
+                if (nal + 3 < bytes.size &&
                     (bytes[nal].toInt() and 0x1F) == 7
                 ) {
-                    return bytes[nal + 1].toInt() and 0xFF
+                    return (bytes[nal + 1].toInt() and 0xFF) to
+                        (bytes[nal + 3].toInt() and 0xFF)
                 }
                 i = nal
             } else {
@@ -760,8 +794,9 @@ internal object LyricVideoExporter {
             }
         }
         // AVCC: longitud de 4 bytes + cabecera NAL.
-        if (bytes.size > 5 && (bytes[4].toInt() and 0x1F) == 7) {
-            return bytes[5].toInt() and 0xFF
+        if (bytes.size > 7 && (bytes[4].toInt() and 0x1F) == 7) {
+            return (bytes[5].toInt() and 0xFF) to
+                (bytes[7].toInt() and 0xFF)
         }
         return null
     }
@@ -788,7 +823,13 @@ internal object LyricVideoExporter {
                 )
             }
         }
-        val profileIdc = spsProfileIdc(format)
+        val sps = spsProfileAndLevelIdc(format)
+        val profileIdc = sps?.first
+        Log.i(
+            TAG,
+            "encoder sps profile_idc=" + profileIdc +
+                " level_idc=" + sps?.second
+        )
         if (profileIdc != 66 && profileIdc != 77) {
             throw IncompatibleVideoEncoderException(
                 "El codificador no emitió H.264 Baseline/Main " +
@@ -1053,12 +1094,21 @@ internal object LyricVideoExporter {
                 outFile.absolutePath,
                 MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
             )
-            val outVideo = muxer.addTrack(
-                videoExtractor.getTrackFormat(videoTrack)
+            // getTrackFormat trae csd-0/csd-1 (SPS/PPS y config
+            // AAC) y addTrack los preserva; se deja constancia
+            // diagnóstica de que vienen, porque sin ellos el
+            // archivo es indecodificable aunque las cajas estén
+            // perfectas.
+            val videoFormat = videoExtractor.getTrackFormat(videoTrack)
+            val audioFormat = audioExtractor.getTrackFormat(audioTrack)
+            Log.i(
+                TAG,
+                "remux video csd-0=" + videoFormat.containsKey("csd-0") +
+                    " csd-1=" + videoFormat.containsKey("csd-1") +
+                    " audio csd-0=" + audioFormat.containsKey("csd-0")
             )
-            val outAudio = muxer.addTrack(
-                audioExtractor.getTrackFormat(audioTrack)
-            )
+            val outVideo = muxer.addTrack(videoFormat)
+            val outAudio = muxer.addTrack(audioFormat)
             muxer!!.start()
             muxerStarted = true
 
@@ -1071,6 +1121,8 @@ internal object LyricVideoExporter {
                 var size: Int = -1
                 var ptsUs: Long = Long.MAX_VALUE
                 var flags: Int = 0
+                var samples: Int = 0
+                var keyFrames: Int = 0
                 // Primer PTS de cada pista a cero: el priming AAC
                 // o un arranque tardío dejan edit list / PTS
                 // inicial > 0 que WhatsApp puede rechazar.
@@ -1103,6 +1155,10 @@ internal object LyricVideoExporter {
                     extractor.advance()
                 }
                 fun write(muxer: MediaMuxer) {
+                    samples++
+                    if (flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) {
+                        keyFrames++
+                    }
                     val info = MediaCodec.BufferInfo().apply {
                         set(0, size, ptsUs, flags)
                     }
@@ -1127,6 +1183,18 @@ internal object LyricVideoExporter {
             }
             muxer!!.stop()
             muxerStarted = false
+            // Muestras reales contra las esperadas (duración x
+            // 30): si los fotogramas GL no llegaran, aquí se ve
+            // un conteo muy por debajo sin tocar la UX.
+            val expectedFrames =
+                ((durationUs / 1000L) * 30L + 999L) / 1000L
+            Log.i(
+                TAG,
+                "remux muestras video=" + video.samples +
+                    " esperadas~" + expectedFrames +
+                    " keyframes=" + video.keyFrames +
+                    " audio=" + audio.samples
+            )
         } finally {
             if (muxerStarted) {
                 try { muxer?.stop() } catch (e: Exception) { }
