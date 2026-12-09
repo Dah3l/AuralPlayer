@@ -2843,6 +2843,10 @@ private fun CoverCarousel(
         val coverSideMargin = 20.dp
         HorizontalPager(
             state = coverPagerState,
+            // Vecinas compuestas y decodificadas en reposo: sin esto la
+            // vecina se compone recién al empezar el slide y al
+            // asentarse se ve el placeholder unos ms (también offline).
+            beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxWidth()
         ) { page ->
             // Transform por distancia al centro (patrón oficial de carrusel

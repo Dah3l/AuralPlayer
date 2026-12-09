@@ -93,15 +93,20 @@ fun LyricsScreen(
     // línea se funde en el mesh en vez de taparse con una sombra.
     val fadePx = with(LocalDensity.current) { 96.dp.toPx() }
 
+    // Fuente que ganó la búsqueda (cabecera del .lrc), diagnóstico.
+    var lyricsSource by remember(lrcPath) { mutableStateOf<String?>(null) }
+
     // Cargar y parsear el .lrc
     LaunchedEffect(lrcPath) {
         loading = true
-        lines = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             try {
                 val content = File(lrcPath).readText()
-                LrcParser.parse(content)
-            } catch (e: Exception) { emptyList() }
+                LrcParser.parse(content) to LrcParser.parseSource(content)
+            } catch (e: Exception) { emptyList<com.aural.player.data.LrcLine>() to null }
         }
+        lines = loaded.first
+        lyricsSource = loaded.second
         loading = false
     }
 
@@ -316,6 +321,21 @@ fun LyricsScreen(
             }
         }
 
+
+        // Fuente de la letra en texto pequeño (diagnóstico fase 1
+        // word-sync: saber de dónde vino y si trae palabra por palabra).
+        lyricsSource?.let { source ->
+            Text(
+                if (LrcParser.isWordSynced(lines)) {
+                    "Fuente: $source · palabra por palabra"
+                } else {
+                    "Fuente: $source"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
+            )
+        }
 
         // Descarga de modelos en segundo plano: no bloquea la app y
         // sigue aunque cambies de canción.

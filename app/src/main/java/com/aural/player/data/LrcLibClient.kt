@@ -17,7 +17,7 @@ object LrcLibClient {
     private const val TTL_POSITIVE_MS = 24L * 60 * 60 * 1000
     private const val TTL_NEGATIVE_MS = 30L * 60 * 1000
 
-    private data class CacheEntry(val result: String?, val timeMs: Long)
+    private data class CacheEntry(val result: String?, val source: String?, val timeMs: Long)
     private val cache = LinkedHashMap<String, CacheEntry>()
 
     /**
@@ -28,15 +28,23 @@ object LrcLibClient {
      * Devuelve el contenido .lrc o null si nada funcionó.
      */
     suspend fun searchLyrics(artist: String, track: String, durationSec: Int? = null): String? =
+        searchLyricsWithSource(artist, track, durationSec)?.first
+
+    /** Igual que searchLyrics, pero dice qué fuente ganó. */
+    suspend fun searchLyricsWithSource(
+        artist: String, track: String, durationSec: Int? = null
+    ): Pair<String, String>? =
         withContext(Dispatchers.IO) {
             try {
                 val cleanArtist = cleanArtist(artist)
                 val cleanTrack = cleanTrack(track)
                 val key = cacheKey(cleanArtist, cleanTrack, durationSec)
-                getCached(key)?.let { return@withContext it.result }
+                getCached(key)?.let { entry ->
+                    return@withContext entry.result?.let { it to (entry.source ?: "LRCLIB") }
+                }
 
                 val result = searchUncached(artist, track, cleanArtist, cleanTrack, durationSec)
-                putCached(key, result)
+                putCached(key, result?.first, result?.second)
                 result
             } catch (e: Exception) {
                 android.util.Log.e("LrcLibClient", "Error buscando letra: ${e.message}")
@@ -48,27 +56,27 @@ object LrcLibClient {
         origArtist: String, origTrack: String,
         cleanArtist: String, cleanTrack: String,
         durationSec: Int?
-    ): String? {
+    ): Pair<String, String>? {
         // 1. Exacto con duración (LRCLIB tolera ±2 s)
         if (durationSec != null && durationSec > 0) {
-            fetchExact(cleanArtist, cleanTrack, durationSec)?.let { return it }
+            fetchExact(cleanArtist, cleanTrack, durationSec)?.let { return it to "LRCLIB" }
         }
         // 2. Exacto sin duración (por si la duración del archivo no cuadra)
-        fetchExact(cleanArtist, cleanTrack, null)?.let { return it }
+        fetchExact(cleanArtist, cleanTrack, null)?.let { return it to "LRCLIB" }
         // 3. Exacto con los nombres originales, si la limpieza cambió algo
         val namesChanged = origArtist != cleanArtist || origTrack != cleanTrack
         if (namesChanged) {
-            fetchExact(origArtist, origTrack, null)?.let { return it }
+            fetchExact(origArtist, origTrack, null)?.let { return it to "LRCLIB" }
         }
         // 4. Búsqueda general con puntuación
-        fetchSearch(cleanArtist, cleanTrack, durationSec)?.let { return it }
+        fetchSearch(cleanArtist, cleanTrack, durationSec)?.let { return it to "LRCLIB" }
         if (namesChanged) {
-            fetchSearch(origArtist, origTrack, durationSec)?.let { return it }
+            fetchSearch(origArtist, origTrack, durationSec)?.let { return it to "LRCLIB" }
         }
         // 5. Respaldo: texto plano, sin fingir sincronización
-        fetchLyricsOvh(cleanArtist, cleanTrack)?.let { return it }
+        fetchLyricsOvh(cleanArtist, cleanTrack)?.let { return it to "lyrics.ovh" }
         if (namesChanged) {
-            fetchLyricsOvh(origArtist, origTrack)?.let { return it }
+            fetchLyricsOvh(origArtist, origTrack)?.let { return it to "lyrics.ovh" }
         }
         return null
     }
@@ -279,13 +287,13 @@ object LrcLibClient {
         }
     }
 
-    private fun putCached(key: String, result: String?) {
+    private fun putCached(key: String, result: String?, source: String?) {
         synchronized(cache) {
             if (cache.size >= CACHE_MAX_ENTRIES) {
                 val oldest = cache.entries.minByOrNull { it.value.timeMs }?.key
                 if (oldest != null) cache.remove(oldest)
             }
-            cache[key] = CacheEntry(result, System.currentTimeMillis())
+            cache[key] = CacheEntry(result, source, System.currentTimeMillis())
         }
     }
 

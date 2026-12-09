@@ -398,6 +398,13 @@ class PlaybackManager(private val context: Context) {
                 .data(android.net.Uri.parse(selected))
                 .size(targetPx)
                 .diskCacheKey(selected)
+                // Mismo par de claves que CoverArt: la precarga deja
+                // el bitmap bajo la clave que la capa/carrusel pide
+                // como placeholder síncrono.
+                .memoryCacheKey("$selected@$targetPx")
+                .placeholderMemoryCacheKey(
+                    coil.memory.MemoryCache.Key("$selected@$targetPx")
+                )
                 .build()
         )
     }

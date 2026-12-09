@@ -268,10 +268,19 @@ fun CoverArt(
         if (!selectedUri.isNullOrBlank()) {
             AsyncImage(
                 model = remember(selectedUri, targetPx) {
+                    // Clave de memoria explícita + placeholder con la
+                    // misma clave: al cambiar el modelo en el slot
+                    // central del carrusel, Coil pinta síncronamente
+                    // el bitmap ya decodificado como vecina en vez de
+                    // un frame vacío con el placeholder (flash
+                    // también en canciones offline).
+                    val key = "$selectedUri@$targetPx"
                     ImageRequest.Builder(context)
                         .data(android.net.Uri.parse(selectedUri))
                         .size(targetPx)
                         .diskCacheKey(selectedUri)
+                        .memoryCacheKey(key)
+                        .placeholderMemoryCacheKey(coil.memory.MemoryCache.Key(key))
                         .build()
                 },
                 contentDescription = "Carátula del álbum",

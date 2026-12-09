@@ -2659,7 +2659,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (lrcMap.value.containsKey(song.id)) return
         if (!hasSearchableMetadata(song.title, song.artist)) return
         viewModelScope.launch {
-            searchAndSaveLyrics(song.id, song.title, song.artist, song.durationMs)
+            searchAndSaveLyrics(song.id, song.title, song.artist, song.durationMs, song.album)
         }
     }
 
@@ -2703,15 +2703,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Busca la letra en línea (LRCLIB + respaldo) y la guarda asociada a la canción.
-     * La duración (si se pasa) afina la búsqueda: LRCLIB la usa para desempatar.
-     * Devuelve true si se encontró y guardó.
+     * Busca la letra en línea y la guarda asociada a la canción:
+     * primero la carrera word-sync (BetterLyrics/BiniLyrics/
+     * LyricsPlus/Unison), si no LRCLIB por línea y letra plana.
+     * La duración y el álbum afinan el match. La fuente ganadora
+     * queda en la cabecera del .lrc. Devuelve true si se guardó.
      */
-    suspend fun searchAndSaveLyrics(songId: Long, track: String, artist: String, durationMs: Long? = null): Boolean {
+    suspend fun searchAndSaveLyrics(
+        songId: Long, track: String, artist: String,
+        durationMs: Long? = null, album: String? = null
+    ): Boolean {
         return try {
             val durationSec = durationMs?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
-            val lrcContent = com.aural.player.data.LrcLibClient.searchLyrics(artist, track, durationSec)
-                ?.takeIf { it.isNotBlank() }
+            val lrcContent = com.aural.player.data.LyricsSearch.search(
+                artist, track, album, durationSec
+            )?.content?.takeIf { it.isNotBlank() }
                 ?: return false
             // Guardar el .lrc en almacenamiento interno (hilo IO: antes
             // se escribía en el hilo principal).
