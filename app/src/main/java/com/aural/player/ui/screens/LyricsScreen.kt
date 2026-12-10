@@ -3,6 +3,8 @@ package com.aural.player.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
@@ -377,6 +379,48 @@ fun LyricsScreen(
     LaunchedEffect(active) {
         if (!active) firstPositioned = false
     }
+    // Centra el verso activo en el espacio de la letra
+    // (el viewport de la lista, no el centro de la
+    // pantalla: pedido de Dahel para que la sub-línea de
+    // traducción se vea al correr las letras). El bloque
+    // medido es el item entero, verso + traducción cuando
+    // está visible, así el conjunto queda centrado.
+    suspend fun centerVerse(index: Int, animate: Boolean) {
+        val viewportH = listState.layoutInfo.viewportSize.height
+        if (viewportH <= 0) {
+            listState.scrollToItem(index)
+            return
+        }
+        suspend fun scrollDeltaToCenter(): Boolean {
+            val info = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index == index } ?: return false
+            val delta = (info.offset + info.size / 2 -
+                viewportH / 2).toFloat()
+            if (kotlin.math.abs(delta) > 1f) {
+                if (animate) listState.animateScrollBy(delta)
+                else listState.scrollBy(delta)
+            }
+            return true
+        }
+        if (scrollDeltaToCenter()) return
+        // Verso aún no medido (salto lejos o primer
+        // posicionamiento): se acerca primero y, ya
+        // medido, se corrige hasta el centro exacto.
+        if (!animate) {
+            listState.scrollToItem(index)
+            withFrameNanos { }
+            scrollDeltaToCenter()
+        } else {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val estimated = if (visible.isEmpty()) 0
+            else visible.sumOf { it.size } / visible.size
+            listState.animateScrollToItem(
+                index, -(viewportH / 2 - estimated / 2)
+            )
+            withFrameNanos { }
+            scrollDeltaToCenter()
+        }
+    }
     LaunchedEffect(activeIndex, active) {
         if (!active) return@LaunchedEffect
         if (skipFirstAutoScroll) {
@@ -387,18 +431,32 @@ fun LyricsScreen(
         if (activeIndex < 0) return@LaunchedEffect
         if (lines.isNotEmpty()) {
             try {
-                if (!firstPositioned) {
-                    listState.scrollToItem(
-                        (activeIndex - 2).coerceAtLeast(0)
-                    )
-                    firstPositioned = true
-                } else {
-                    listState.animateScrollToItem(
-                        (activeIndex - 2).coerceAtLeast(0)
-                    )
-                }
+                centerVerse(activeIndex, animate = firstPositioned)
+                firstPositioned = true
             } catch (e: Exception) { }
         }
+    }
+    // Al mostrar/ocultar la traducción cambia el alto de
+    // cada bloque: se recentra contando la sub-línea.
+    LaunchedEffect(showTranslation) {
+        if (!active || !firstPositioned) return@LaunchedEffect
+        if (activeIndex < 0 || lines.isEmpty()) {
+            return@LaunchedEffect
+        }
+        try {
+            centerVerse(activeIndex, animate = true)
+        } catch (e: Exception) { }
+    }
+    // Igual al cambiar el tamaño de letra (aA), instantáneo
+    // para seguir el ajuste sin pelear con una animación.
+    LaunchedEffect(lyricFontSizeSp) {
+        if (!active || !firstPositioned) return@LaunchedEffect
+        if (activeIndex < 0 || lines.isEmpty()) {
+            return@LaunchedEffect
+        }
+        try {
+            centerVerse(activeIndex, animate = false)
+        } catch (e: Exception) { }
     }
 
     // Sin fondo propio: el mesh vive detrás (en el overlay del Now
@@ -561,13 +619,20 @@ fun LyricsScreen(
                 }
             }
             else -> {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(
+                    Modifier.weight(1f).fillMaxWidth()
+                ) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
+                        // Medio viewport arriba y abajo: así
+                        // también el primer y el último verso
+                        // pueden quedar centrados en el
+                        // espacio de la letra.
                         contentPadding = PaddingValues(
                             horizontal = 24.dp,
-                            vertical = 32.dp
+                            vertical = (maxHeight / 2)
+                                .coerceAtLeast(32.dp)
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
