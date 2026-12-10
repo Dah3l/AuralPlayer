@@ -288,7 +288,6 @@ fun NowPlayingCardContent(
     }
 }
 
-@Composable
 /**
  * Tarjeta compartible de la tabla de Estadísticas que se está
  * viendo (top canciones/artistas/álbumes o historial reciente),
