@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.view.ViewGroup
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -82,7 +84,7 @@ suspend fun loadCardCoverBitmap(context: Context, coverUri: String?): Bitmap? {
 
 /**
  * Renderiza cualquier contenido Compose a un PNG de 2160 px de ancho y
- * alto ajustado al contenido (máximo 3600). Debe llamarse desde el hilo
+ * alto ajustado al contenido (máximo 4800). Debe llamarse desde el hilo
  * principal (la vista se monta sobre la actividad).
  */
 suspend fun captureCard(
@@ -117,7 +119,7 @@ suspend fun captureCard(
                 0, android.view.View.MeasureSpec.UNSPECIFIED
             )
             composeView.measure(widthSpec, heightSpec)
-            val height = composeView.measuredHeight.coerceIn(1, 3600)
+            val height = composeView.measuredHeight.coerceIn(1, 4800)
             composeView.layout(0, 0, width, height)
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             composeView.draw(android.graphics.Canvas(bitmap))
@@ -295,6 +297,13 @@ fun NowPlayingCardContent(
  * Tarjeta compartible de la tabla de Estadísticas que se está
  * viendo (top canciones/artistas/álbumes o historial reciente),
  * ordenada por tiempo de reproducción.
+ *
+ * Tiles como la referencia de Dahel (número en su cajita, portada,
+ * título y artista) sobre el fondo de siempre, con la portada más
+ * grande y la tile de tamaño FIJO: si el título o el artista llega
+ * a dos líneas, la tile mide lo mismo. La primera fila lleva algo
+ * distintivo (corona, borde dorado y fondo degradado) y el top 3
+ * se destaca sutil en oro/plata/bronce.
  */
 @Composable
 fun StatsTableCardContent(
@@ -316,20 +325,20 @@ fun StatsTableCardContent(
         androidx.compose.material3.Text(
             text = title.uppercase(),
             color = accentColor,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 4.sp
+            fontSize = 30.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 3.sp
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         androidx.compose.material3.Text(
             text = subtitle,
             color = CardMuted,
             fontSize = 22.sp
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(26.dp))
         rows.take(10).forEachIndexed { index, row ->
-            // Top 3 sutil: oro, plata y bronce en el número y un
-            // tinte leve de fondo, sin romper la lista.
+            // Top 3 sutil: oro, plata y bronce en la cajita del
+            // número, el borde y un tinte leve de fondo.
             val medal = if (showRank) {
                 when (index) {
                     0 -> MedalGold
@@ -340,24 +349,70 @@ fun StatsTableCardContent(
             } else {
                 null
             }
+            val first = showRank && index == 0
+            val tileShape = RoundedCornerShape(22.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    // Tamaño fijo de tile, llegue el texto a una o
+                    // a dos líneas.
+                    .height(104.dp)
+                    .clip(tileShape)
                     .background(
-                        medal?.copy(alpha = 0.10f) ?: Color.Transparent
+                        if (first) {
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MedalGold.copy(alpha = 0.28f),
+                                    CardSurface
+                                )
+                            )
+                        } else {
+                            Brush.horizontalGradient(
+                                listOf(
+                                    medal?.copy(alpha = 0.14f)
+                                        ?: CardSurface,
+                                    CardSurface
+                                )
+                            )
+                        }
                     )
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .border(
+                        width = if (first) 2.dp else 1.dp,
+                        color = medal?.copy(alpha = if (first) 0.9f else 0.45f)
+                            ?: Color.White.copy(alpha = 0.08f),
+                        shape = tileShape
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 if (showRank) {
-                    androidx.compose.material3.Text(
-                        text = "${index + 1}",
-                        color = medal ?: accentColor,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.width(44.dp)
-                    )
+                    // Número en su cajita, como la referencia; la
+                    // primera lleva corona encima.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (first) {
+                            androidx.compose.material3.Text(
+                                text = "♛",
+                                color = MedalGold,
+                                fontSize = 22.sp,
+                                lineHeight = 22.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(medal ?: accentColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = "${index + 1}",
+                                color = CardBg,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
                 }
                 val coverBitmap = row.topSongId?.let { covers[it] }
                 if (coverBitmap != null) {
@@ -366,49 +421,78 @@ fun StatsTableCardContent(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(80.dp)
+                            .clip(RoundedCornerShape(16.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(CardSurface),
+                            .size(80.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardBg),
                         contentAlignment = Alignment.Center
                     ) {
                         androidx.compose.material3.Text(
                             text = "♪",
                             color = CardMuted,
-                            fontSize = 28.sp
+                            fontSize = 36.sp
                         )
                     }
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(18.dp))
+                // Separador fino entre portada y textos.
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(64.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
+                )
+                Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
                     androidx.compose.material3.Text(
                         text = row.title,
                         color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 26.sp,
+                        lineHeight = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (row.subtitle.isNotBlank()) {
                         androidx.compose.material3.Text(
                             text = row.subtitle,
                             color = CardMuted,
-                            fontSize = 19.sp
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 Spacer(Modifier.width(16.dp))
-                androidx.compose.material3.Text(
-                    text = formatListeningTime(row.seconds),
-                    color = Color.White,
-                    fontSize = 22.sp
-                )
+                // Tiempo en su pastilla, a la derecha.
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            (medal ?: accentColor).copy(alpha = 0.18f)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    androidx.compose.material3.Text(
+                        text = formatListeningTime(row.seconds),
+                        color = medal ?: accentColor,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (index < minOf(rows.size, 10) - 1) {
+                Spacer(Modifier.height(12.dp))
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
         CardBrandFooter(accentColor)
     }
 }
