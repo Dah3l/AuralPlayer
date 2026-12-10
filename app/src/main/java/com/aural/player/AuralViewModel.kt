@@ -4117,7 +4117,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _statsPeriod.value = period
         _statistics.value = null
         viewModelScope.launch {
-            _statistics.value = playHistory.getStatistics(period)
+            // Metadatos actuales de la biblioteca: renombrar una
+            // canción/álbum fuera se refleja en la tabla sin
+            // perder su estadística.
+            val metadata = libraryById().mapValues { (_, song) ->
+                com.aural.player.shared.StatMetadata(
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album
+                )
+            }
+            _statistics.value =
+                playHistory.getStatistics(period, metadata)
         }
     }
 
@@ -4134,7 +4145,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ¿El artista tiene canciones locales visibles? */
     fun hasLocalArtist(name: String): Boolean =
-        visibleSongs().any { it.artist == name }
+        visibleSongs().any { song ->
+            com.aural.player.shared.splitArtistNames(song.artist)
+                .any { it.equals(name, ignoreCase = true) }
+        }
 
     /** Recarga las 10 canciones más escuchadas. */
     fun refreshTopSongs() {
@@ -4156,7 +4170,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // sección online; si es local, la local.
             val visible = visibleSongs()
             val visibleArtists = visible
-                .map { it.artist.lowercase() }.toSet()
+                .flatMap {
+                    com.aural.player.shared.splitArtistNames(it.artist)
+                }
+                .map { it.lowercase() }.toSet()
             val localIds = visible.map { it.id }.toSet()
             val onlineIds = onlineSongs.value.keys
             _topArtists.value = playHistory.getTopArtists()

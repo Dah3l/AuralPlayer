@@ -3302,12 +3302,11 @@ private fun QuickActionsSection(
             onClick = onOpenTop10,
             modifier = Modifier.weight(1f)
         ) {
-            // El "10" dibujado, sin depender de un icono de trofeo.
-            Text(
-                "10",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+            Icon(
+                Icons.Rounded.BarChart,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
             )
         }
         QuickActionButton(

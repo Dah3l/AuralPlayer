@@ -353,7 +353,15 @@ fun App(
                 Triple(current.title, current.subtitle, group?.songs ?: emptyList())
             }
             is Drill.Artist -> {
-                val list = artists.firstOrNull { it.first == current.name }?.second ?: emptyList()
+                // El nombre puede ser un participante del tag
+                // (Estadísticas/Inicio), no el tag entero.
+                val list = artists.firstOrNull {
+                    it.first.equals(current.name, ignoreCase = true)
+                }?.second ?: state.songs.filter { song ->
+                    splitArtistNames(song.artist).any {
+                        it.equals(current.name, ignoreCase = true)
+                    }
+                }.sortedBy { it.title.lowercase() }
                 Triple(current.name, "${list.size} canciones", list)
             }
             is Drill.PlaylistDetail -> {
@@ -628,7 +636,11 @@ fun App(
                                 openDrill(Drill.Artist(name))
                             },
                             onOpenAlbum = { title ->
-                                val album = albums.firstOrNull { it.title == title }
+                                val album = albums.firstOrNull {
+                                    it.title.trim().equals(
+                                        title.trim(), ignoreCase = true
+                                    )
+                                }
                                 if (album != null) {
                                     overlay = null
                                     openDrill(

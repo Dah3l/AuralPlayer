@@ -1080,7 +1080,11 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // del reproductor; sin esto, filtrar+ordenar corría
                     // 2 veces por segundo.
                     val songs = remember(allSongs, s.title) {
-                        allSongs.filter { it.album == s.title }.sortedWith(
+                        allSongs.filter {
+                            it.album.trim().equals(
+                                s.title.trim(), ignoreCase = true
+                            )
+                        }.sortedWith(
                             compareBy(
                                 { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE },
                                 { it.dateAddedSec },
@@ -1129,7 +1133,13 @@ private fun AuralApp(viewModel: AuralViewModel,
                     val allSongs by viewModel.songsFlow.collectAsStateWithLifecycle()
                     // remember: igual que Álbum (ver arriba).
                     val songs = remember(allSongs, s.name) {
-                        allSongs.filter { it.artist == s.name }
+                        allSongs.filter { song ->
+                            com.aural.player.shared
+                                .splitArtistNames(song.artist)
+                                .any {
+                                    it.equals(s.name, ignoreCase = true)
+                                }
+                        }
                     }
                     DetailScreen(
                         viewModel = viewModel,

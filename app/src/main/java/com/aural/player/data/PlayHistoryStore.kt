@@ -21,9 +21,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.aural.player.shared.DayActivity
 import com.aural.player.shared.ListeningStats
+import com.aural.player.shared.StatMetadata
 import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsPeriod
 import com.aural.player.shared.monthlyActivity
+import com.aural.player.shared.splitArtistNames
+import com.aural.player.shared.statNameKey
 
 /** Una canción dentro del resumen semanal, ordenada por tiempo escuchado. */
 data class WeekSongStat(
@@ -310,7 +313,10 @@ class PlayHistoryStore(private val context: Context) {
     )
 
     /** Estadísticas del periodo, agregadas una sola vez al leer. */
-    suspend fun getStatistics(period: StatsPeriod): ListeningStats {
+    suspend fun getStatistics(
+        period: StatsPeriod,
+        metadata: Map<Long, StatMetadata> = emptyMap()
+    ): ListeningStats {
         return withContext(Dispatchers.IO) {
             try {
                 mutex.withLock {
@@ -352,8 +358,86 @@ class PlayHistoryStore(private val context: Context) {
                             byId[id] = entryOf(id, e)
                         }
                     }
+                    // Metadatos: manda la biblioteca actual
+                    // (renombres de fuera se reflejan sin perder
+                    // el historial); si la canción ya no está,
+                    // manda el último snapshot de totals, el
+                    // mismo para todo periodo (antes la ventana
+                    // cogía el snapshot de un día cualquiera y
+                    // un mismo artista se partía en dos
+                    // contadores según el periodo).
+                    val totalsById = mutableMapOf<Long, StatEntry>()
+                    val totalsObj = root.optJSONObject("totals")
+                    if (totalsObj != null) {
+                        val tKeys = totalsObj.keys()
+                        while (tKeys.hasNext()) {
+                            val idStr = tKeys.next()
+                            val id = idStr.toLongOrNull() ?: continue
+                            val e = totalsObj.optJSONObject(idStr)
+                                ?: continue
+                            totalsById[id] = entryOf(id, e)
+                        }
+                    }
                     val entries = byId.values
                         .filter { it.seconds > 0 }
+                        .map { entry ->
+                            val snap = totalsById[entry.id]
+                            val current = metadata[entry.id]
+                            entry.copy(
+                                title = current?.title
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: snap?.title
+                                        ?.takeIf { it.isNotBlank() }
+                                    ?: entry.title,
+                                artist = current?.artist
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: snap?.artist
+                                        ?.takeIf { it.isNotBlank() }
+                                    ?: entry.artist,
+                                album = current?.album
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: snap?.album
+                                        ?.takeIf { it.isNotBlank() }
+                                    ?: entry.album
+                            )
+                        }
+                    // Artistas: cada participante del tag cuenta
+                    // en su contador (aunque no sea el primero),
+                    // agrupando insensible a mayúsculas.
+                    // Álbumes igual.
+                    val artistGroups =
+                        mutableMapOf<String, MutableList<StatEntry>>()
+                    val artistDisplay =
+                        mutableMapOf<String, Pair<String, Long>>()
+                    for (entry in entries) {
+                        for (name in splitArtistNames(entry.artist)) {
+                            val key = statNameKey(name)
+                            artistGroups.getOrPut(key) { mutableListOf() }
+                                .add(entry)
+                            val best = artistDisplay[key]
+                            if (best == null ||
+                                entry.seconds > best.second
+                            ) {
+                                artistDisplay[key] =
+                                    name to entry.seconds
+                            }
+                        }
+                    }
+                    val albumGroups =
+                        mutableMapOf<String, MutableList<StatEntry>>()
+                    val albumDisplay =
+                        mutableMapOf<String, Pair<String, Long>>()
+                    for (entry in entries) {
+                        if (entry.album.isBlank()) continue
+                        val key = statNameKey(entry.album)
+                        albumGroups.getOrPut(key) { mutableListOf() }
+                            .add(entry)
+                        val best = albumDisplay[key]
+                        if (best == null || entry.seconds > best.second) {
+                            albumDisplay[key] =
+                                entry.album.trim() to entry.seconds
+                        }
+                    }
                     // En Todo el tiempo la gráfica es mensual.
                     val allDailyKeys = mutableListOf<String>()
                     val itKeys = daily.keys()
@@ -386,10 +470,11 @@ class PlayHistoryStore(private val context: Context) {
                         ?.takeIf { hours[it] > 0 }
                     fun rows(
                         grouped: Map<String, List<StatEntry>>,
+                        display: Map<String, Pair<String, Long>>,
                         subtitle: (List<StatEntry>) -> String
-                    ): List<StatRow> = grouped.entries.map { (name, list) ->
+                    ): List<StatRow> = grouped.entries.map { (key, list) ->
                         StatRow(
-                            title = name,
+                            title = display[key]?.first ?: key,
                             subtitle = subtitle(list),
                             seconds = list.sumOf { it.seconds },
                             topSongId = list.maxByOrNull { it.seconds }?.id
@@ -401,14 +486,8 @@ class PlayHistoryStore(private val context: Context) {
                         peakHour = peak,
                         peakHourSeconds = peak?.let { hours[it] } ?: 0L,
                         distinctSongs = entries.size,
-                        distinctArtists = entries.map { it.artist }
-                            .filter {
-                                it.isNotBlank() && it != "Artista misterioso"
-                            }
-                            .distinct().size,
-                        distinctAlbums = entries.map { it.album }
-                            .filter { it.isNotBlank() }
-                            .distinct().size,
+                        distinctArtists = artistGroups.size,
+                        distinctAlbums = albumGroups.size,
                         daily = graph,
                         monthly = monthly,
                         topSongs = entries
@@ -418,14 +497,13 @@ class PlayHistoryStore(private val context: Context) {
                                     it.seconds, it.id)
                             },
                         topArtists = rows(
-                            entries.filter {
-                                it.artist.isNotBlank() &&
-                                    it.artist != "Artista misterioso"
-                            }.groupBy { it.artist }
-                        ) { list -> "${list.size} canciones" },
+                            artistGroups, artistDisplay
+                        ) { list ->
+                            if (list.size == 1) "1 canción"
+                            else "${list.size} canciones"
+                        },
                         topAlbums = rows(
-                            entries.filter { it.album.isNotBlank() }
-                                .groupBy { it.album }
+                            albumGroups, albumDisplay
                         ) { list ->
                             list.maxByOrNull { it.seconds }?.artist ?: ""
                         },
@@ -598,9 +676,12 @@ class PlayHistoryStore(private val context: Context) {
                     val root = readRoot()
                     val days = root.optJSONObject("days")
                         ?: return@withContext emptyList()
-                    val secondsByArtist = mutableMapOf<String, Long>()
-                    val songsByArtist = mutableMapOf<String, MutableSet<Long>>()
+                    // Primero por canción (mismo contador que
+                    // Estadísticas): el tag manda desde totals,
+                    // el último snapshot, y cada participante
+                    // del tag cuenta insensible a mayúsculas.
                     val secondsBySong = mutableMapOf<Long, Long>()
+                    val tagBySong = mutableMapOf<Long, String>()
                     val window = lastDayKeys(30).toSet()
                     days.keys().forEach { dayKey ->
                         if (dayKey !in window) return@forEach
@@ -609,27 +690,53 @@ class PlayHistoryStore(private val context: Context) {
                         songs.keys().forEach { idStr ->
                             val id = idStr.toLongOrNull() ?: return@forEach
                             val e = songs.optJSONObject(idStr) ?: return@forEach
-                            // Sin artista real no hay artista favorito.
-                            val artist = e.optString("artist")
-                            if (artist.isBlank() || artist == "Artista misterioso") return@forEach
-                            val secs = e.optLong("seconds")
-                            secondsByArtist[artist] =
-                                (secondsByArtist[artist] ?: 0L) + secs
-                            secondsBySong[id] = (secondsBySong[id] ?: 0L) + secs
-                            songsByArtist.getOrPut(artist) { mutableSetOf() }.add(id)
+                            secondsBySong[id] =
+                                (secondsBySong[id] ?: 0L) +
+                                    e.optLong("seconds")
+                            if (e.optString("artist").isNotBlank()) {
+                                tagBySong[id] = e.optString("artist")
+                            }
+                        }
+                    }
+                    root.optJSONObject("totals")?.let { totals ->
+                        totals.keys().forEach { idStr ->
+                            val id = idStr.toLongOrNull()
+                                ?: return@forEach
+                            val e = totals.optJSONObject(idStr)
+                                ?: return@forEach
+                            if (e.optString("artist").isNotBlank()) {
+                                tagBySong[id] = e.optString("artist")
+                            }
+                        }
+                    }
+                    val secondsByArtist = mutableMapOf<String, Long>()
+                    val songsByArtist =
+                        mutableMapOf<String, MutableSet<Long>>()
+                    val display = mutableMapOf<String, Pair<String, Long>>()
+                    for ((id, secs) in secondsBySong) {
+                        for (name in splitArtistNames(tagBySong[id] ?: "")) {
+                            val key = statNameKey(name)
+                            secondsByArtist[key] =
+                                (secondsByArtist[key] ?: 0L) + secs
+                            songsByArtist.getOrPut(key) { mutableSetOf() }
+                                .add(id)
+                            val best = display[key]
+                            if (best == null || secs > best.second) {
+                                display[key] = name to secs
+                            }
                         }
                     }
                     secondsByArtist.entries
                         .sortedByDescending { it.value }
                         .take(limit)
-                        .map { (name, seconds) ->
+                        .map { (key, seconds) ->
                             TopArtist(
-                                name = name,
+                                name = display[key]?.first ?: key,
                                 seconds = seconds,
-                                songCount = songsByArtist[name]?.size ?: 0,
-                                topSongId = songsByArtist[name]
+                                songCount = songsByArtist[key]?.size ?: 0,
+                                topSongId = songsByArtist[key]
                                     ?.maxByOrNull { secondsBySong[it] ?: 0L },
-                                online = (songsByArtist[name]
+                                online = (songsByArtist[key]
                                     ?.maxByOrNull { secondsBySong[it] ?: 0L }
                                     ?: 0L) < 0L
                             )

@@ -322,12 +322,13 @@ fun StatsTableCardContent(
             .background(CardBg)
             .padding(36.dp)
     ) {
+        // Título protagonista de la tarjeta.
         androidx.compose.material3.Text(
-            text = title.uppercase(),
+            text = title,
             color = accentColor,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 3.sp
+            fontSize = 44.sp,
+            lineHeight = 50.sp,
+            fontWeight = FontWeight.ExtraBold
         )
         Spacer(Modifier.height(10.dp))
         androidx.compose.material3.Text(
@@ -336,7 +337,7 @@ fun StatsTableCardContent(
             fontSize = 22.sp
         )
         Spacer(Modifier.height(26.dp))
-        rows.take(10).forEachIndexed { index, row ->
+        rows.take(5).forEachIndexed { index, row ->
             // Top 3 sutil: oro, plata y bronce en la cajita del
             // número, el borde y un tinte leve de fondo.
             val medal = if (showRank) {
@@ -356,8 +357,9 @@ fun StatsTableCardContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     // Tamaño fijo de tile, llegue el texto a una o
-                    // a dos líneas.
-                    .height(104.dp)
+                    // a dos líneas (título a dos líneas + artista
+                    // caben sin cortarse).
+                    .height(124.dp)
                     .clip(tileShape)
                     .background(
                         if (first) {
@@ -383,23 +385,32 @@ fun StatsTableCardContent(
                             ?: Color.White.copy(alpha = 0.08f),
                         shape = tileShape
                     )
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 if (showRank) {
                     // Número en su cajita, como la referencia; la
-                    // primera lleva corona encima.
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // corona de la primera va encima sin descentrar
+                    // el número (la cajita queda centrada igual que
+                    // en las demás filas).
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(96.dp)
+                    ) {
                         if (first) {
                             androidx.compose.material3.Text(
                                 text = "♛",
                                 color = MedalGold,
                                 fontSize = 22.sp,
-                                lineHeight = 22.sp
+                                lineHeight = 22.sp,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(52.dp)
+                                .align(Alignment.Center)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(medal ?: accentColor),
                             contentAlignment = Alignment.Center
@@ -421,13 +432,13 @@ fun StatsTableCardContent(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(80.dp)
+                            .size(96.dp)
                             .clip(RoundedCornerShape(16.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(80.dp)
+                            .size(96.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(CardBg),
                         contentAlignment = Alignment.Center
@@ -444,7 +455,7 @@ fun StatsTableCardContent(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(64.dp)
+                        .height(76.dp)
                         .background(Color.White.copy(alpha = 0.14f))
                 )
                 Spacer(Modifier.width(18.dp))
@@ -452,8 +463,8 @@ fun StatsTableCardContent(
                     androidx.compose.material3.Text(
                         text = row.title,
                         color = Color.White,
-                        fontSize = 26.sp,
-                        lineHeight = 30.sp,
+                        fontSize = 25.sp,
+                        lineHeight = 29.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -462,8 +473,8 @@ fun StatsTableCardContent(
                         androidx.compose.material3.Text(
                             text = row.subtitle,
                             color = CardMuted,
-                            fontSize = 20.sp,
-                            lineHeight = 24.sp,
+                            fontSize = 19.sp,
+                            lineHeight = 23.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -488,7 +499,7 @@ fun StatsTableCardContent(
                     )
                 }
             }
-            if (index < minOf(rows.size, 10) - 1) {
+            if (index < minOf(rows.size, 5) - 1) {
                 Spacer(Modifier.height(12.dp))
             }
         }

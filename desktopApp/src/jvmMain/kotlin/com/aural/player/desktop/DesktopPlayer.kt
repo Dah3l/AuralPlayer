@@ -1244,7 +1244,16 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     /** Resumen de Inicio: semana, racha, artistas favoritos y recientes. */
     override suspend fun loadStatistics(period: StatsPeriod): ListeningStats {
         return try {
-            history.getStatistics(period)
+            // Metadatos actuales: renombres de fuera se reflejan
+            // sin perder la estadística.
+            val metadata = _state.value.songs.associate { song ->
+                song.id to com.aural.player.shared.StatMetadata(
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album
+                )
+            }
+            history.getStatistics(period, metadata)
         } catch (_: Throwable) {
             ListeningStats(period = period)
         }

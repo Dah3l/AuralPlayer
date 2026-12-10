@@ -804,11 +804,9 @@ private fun QuickActions(
             )
         },
         "Estadísticas" to {
-            Text(
-                "10",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = scheme.primary
+            Icon(
+                AuralIcons.BarChart, contentDescription = null,
+                tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Descargas" to {

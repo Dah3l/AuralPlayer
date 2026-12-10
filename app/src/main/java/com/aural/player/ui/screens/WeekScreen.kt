@@ -60,19 +60,19 @@ fun Top10Screen(
     ) {
         val (cardTitle, cardSubtitle, fileName) = when (kind) {
             StatsListKind.SONGS -> Triple(
-                "Top canciones",
+                "Mi Top 5 Canciones en Aural",
                 "Las canciones que más has escuchado en Aural",
-                "aural-top-canciones.png"
+                "aural-top5-canciones.png"
             )
             StatsListKind.ARTISTS -> Triple(
-                "Top artistas",
+                "Mi Top 5 Artistas en Aural",
                 "Los artistas que más has escuchado en Aural",
-                "aural-top-artistas.png"
+                "aural-top5-artistas.png"
             )
             StatsListKind.ALBUMS -> Triple(
-                "Top álbumes",
+                "Mi Top 5 Álbumes en Aural",
                 "Los álbumes que más has escuchado en Aural",
-                "aural-top-albumes.png"
+                "aural-top5-albumes.png"
             )
             StatsListKind.RECENT -> Triple(
                 "Historial reciente",
@@ -83,7 +83,7 @@ fun Top10Screen(
         scope.launch {
             try {
                 // Miniaturas de las canciones de la tabla visible.
-                val covers = rows.take(10)
+                val covers = rows.take(5)
                     .mapNotNull { it.topSongId }
                     .distinct()
                     .associateWith { songId ->

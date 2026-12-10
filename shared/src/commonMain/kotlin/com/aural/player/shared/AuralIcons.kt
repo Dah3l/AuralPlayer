@@ -711,6 +711,28 @@ object AuralIcons {
         }
     }.build()
 
+    /** Barras (Estadísticas). */
+    val BarChart: ImageVector =
+        ImageVector.Builder("BarChart", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(4f, 20f)
+                lineTo(7f, 20f)
+                lineTo(7f, 12f)
+                lineTo(4f, 12f)
+                close()
+                moveTo(10.5f, 20f)
+                lineTo(13.5f, 20f)
+                lineTo(13.5f, 5f)
+                lineTo(10.5f, 5f)
+                close()
+                moveTo(17f, 20f)
+                lineTo(20f, 20f)
+                lineTo(20f, 9f)
+                lineTo(17f, 9f)
+                close()
+            }
+        }.build()
+
     val Plus: ImageVector = ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
