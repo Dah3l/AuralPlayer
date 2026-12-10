@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
@@ -280,7 +281,7 @@ fun NowPlayingScreen(
             lyricsAnimating = true
             lyricsProgress.animateTo(
                 target,
-                tween(240, easing = FastOutSlowInEasing)
+                tween(400, easing = FastOutSlowInEasing)
             )
             lyricsAnimating = false
         }
@@ -758,7 +759,15 @@ fun NowPlayingScreen(
                     .weight(1f)
             ) {
                 val npBoxWidth = maxWidth
-                if (lyricsRestored && (!showLyrics || lyricsAnimating)) {
+                // Ambas capas viven montadas desde que abre el
+                // Now Playing (pre-montaje, pedido de Dahel): la
+                // oculta va debajo con alpha 0, sin semántica y
+                // sin toques (bloqueador entre capas, abajo), con
+                // sus bucles en pausa. Así al cambiar solo corre
+                // el fade de 400 ms y nada se monta en ese
+                // momento, que era lo que se veía laggy. El coste
+                // de montar se paga una vez al abrir, no al tocar.
+                if (lyricsRestored) {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -767,17 +776,26 @@ fun NowPlayingScreen(
                             // desvanece; la entrante, debajo,
                             // opaca y sin capa. Dos columnas
                             // grandes con alpha a la vez costaban
-                            // fluidez en el teléfono de Dahel.
+                            // fluidez en el teléfono de Dahel. En
+                            // reposo la visible va sin capa y la
+                            // oculta pre-montada con alpha 0.
                             .then(
-                                if (showLyrics) {
-                                    Modifier
-                                        .zIndex(1f)
-                                        .graphicsLayer {
-                                            alpha = 1f -
-                                                lyricsProgress.value
-                                        }
-                                } else {
-                                    Modifier
+                                when {
+                                    showLyrics && lyricsAnimating ->
+                                        Modifier
+                                            .zIndex(2f)
+                                            .graphicsLayer {
+                                                alpha = 1f -
+                                                    lyricsProgress.value
+                                            }
+                                    showLyrics ->
+                                        Modifier
+                                            .zIndex(0f)
+                                            .graphicsLayer {
+                                                alpha = 0f
+                                            }
+                                            .clearAndSetSemantics {}
+                                    else -> Modifier.zIndex(1f)
                                 }
                             )
                     ) {
@@ -793,7 +811,9 @@ fun NowPlayingScreen(
                         // Capa acotada al tamaño de la portada, centrada sobre
                         // la del carrusel (el carrusel lleva 8 dp arriba: la
                         // capa se desplaza 4 dp para coincidir con su centro).
-                        if (fadeState != null) {
+                        if (fadeState != null &&
+                            (!showLyrics || lyricsAnimating)
+                        ) {
                             incomingCover?.takeIf { it.id != currentCoverItem?.id }
                                 ?.let { incoming ->
                                     CrossfadeCoverOverlay(
@@ -834,12 +854,14 @@ fun NowPlayingScreen(
                         // Solo recompone este Box, no todo el Now Playing.
                         var lyricsTick by remember { mutableIntStateOf(0) }
                         // En pausa durante el cambio
-                        // portada<->letra: recomponer la línea
-                        // en mitad del fade suma tirones.
-                        LaunchedEffect(lyricsAnimating) {
-                            if (lyricsAnimating) {
+                        // portada<->letra y con la portada
+                        // oculta pre-montada: nada de bucles
+                        // corriendo en la vista que no se ve.
+                        LaunchedEffect(lyricsAnimating, showLyrics) {
+                            if (lyricsAnimating || showLyrics) {
                                 return@LaunchedEffect
                             }
+                            lyricsTick++
                             while (true) {
                                 kotlinx.coroutines.delay(200)
                                 lyricsTick++
@@ -898,7 +920,8 @@ fun NowPlayingScreen(
                                             // puntos suspensivos; completa
                                             // en la vista de Letras.
                                             maxRows = 3,
-                                            frozen = lyricsAnimating,
+                                            frozen = lyricsAnimating ||
+                                                showLyrics,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 24.dp)
@@ -925,20 +948,27 @@ fun NowPlayingScreen(
                     }
                     }
                 }
-                if (lyricsRestored && (showLyrics || lyricsAnimating)) {
+                if (lyricsRestored) {
                     Column(
                         Modifier
                             .fillMaxSize()
                             .then(
-                                if (!showLyrics) {
-                                    Modifier
-                                        .zIndex(1f)
-                                        .graphicsLayer {
-                                            alpha =
-                                                lyricsProgress.value
-                                        }
-                                } else {
-                                    Modifier
+                                when {
+                                    !showLyrics && lyricsAnimating ->
+                                        Modifier
+                                            .zIndex(2f)
+                                            .graphicsLayer {
+                                                alpha =
+                                                    lyricsProgress.value
+                                            }
+                                    !showLyrics ->
+                                        Modifier
+                                            .zIndex(0f)
+                                            .graphicsLayer {
+                                                alpha = 0f
+                                            }
+                                            .clearAndSetSemantics {}
+                                    else -> Modifier.zIndex(1f)
                                 }
                             )
                     ) {
@@ -1062,7 +1092,13 @@ fun NowPlayingScreen(
                                             song.id
                                         lastLyricWordSynced = it
                                     },
-                                    glowFrozen = lyricsAnimating,
+                                    // Oculta pre-montada: sin
+                                    // ticker, auto-scroll ni
+                                    // destello; solo se actualiza
+                                    // al cambiar de canción.
+                                    active = showLyrics,
+                                    glowFrozen = lyricsAnimating ||
+                                        !showLyrics,
                                     onActionsChanged = {
                                             canTranslate, translationOn,
                                             translating, canTune ->
@@ -1098,10 +1134,29 @@ fun NowPlayingScreen(
                         }
                     }
                 }
+                // Bloqueador de toques entre capas: en reposo
+                // va sobre la oculta y bajo la visible, así un
+                // toque en una zona sin acción de la visible no
+                // llega a la oculta (versos que buscan, lista
+                // que se desplaza, carrusel). Durante el fade
+                // va encima de todo: nada se toca a mitad del
+                // cambio. Mismo patrón que el scrim de la raíz.
+                if (lyricsRestored) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(if (lyricsAnimating) 3f else 0.5f)
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown().consume()
+                                }
+                            }
+                    )
+                }
                 // Sin portada viajera: la reubicación compleja
                 // costaba fluidez; el cambio es un fade sencillo
                 // entre portada y letra (Dahel: sencillo pero
-                // fluido).
+                // fluido), con ambas vistas pre-montadas.
             }
 
 

@@ -117,6 +117,11 @@ fun LyricsScreen(
     // Destello congelado mientras dura la transición
     // portada<->letra del Now Playing (fluidez).
     glowFrozen: Boolean = false,
+    // Pre-montada oculta en el Now Playing (modo portada):
+    // sin ticker, auto-scroll ni atrás; el parseo y la
+    // detección de idioma sí corren una vez por canción,
+    // para que al entrar en la letra no se monte nada.
+    active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     // Caché en memoria de la última letra parseada: al entrar
@@ -149,7 +154,7 @@ fun LyricsScreen(
     // Atrás del sistema (botón/gesto): vuelve al Now Playing,
     // igual que la flecha de la cabecera; sin esto, el atrás
     // cerraba el Now Playing entero.
-    BackHandler { onBack() }
+    BackHandler(enabled = active) { onBack() }
 
     var showCardSheet by remember { mutableStateOf(false) }
     var showShareMenu by remember { mutableStateOf(false) }
@@ -329,7 +334,7 @@ fun LyricsScreen(
     // la línea activa cuando cambia de verdad. Con el ticker de 500 ms
     // la línea iba hasta medio segundo por detrás del audio.
     var activeIndex by remember { mutableStateOf(-1) }
-    LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs, offsetMs = lyricOffsetMs) { index ->
+    LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs, offsetMs = lyricOffsetMs, active = active) { index ->
         if (index != activeIndex) activeIndex = index
     }
     // Líneas que se muestran: traducidas si el usuario activó la traducción
@@ -405,7 +410,14 @@ fun LyricsScreen(
     // la vez que la transición portada->letra componía
     // versos nuevos en cada fotograma (tirones).
     var firstPositioned by remember(lrcPath) { mutableStateOf(false) }
-    LaunchedEffect(activeIndex) {
+    // Al quedar oculta pre-montada, la próxima entrada
+    // posiciona instantánea otra vez: animar el scroll a
+    // la vez que el fade componía versos por fotograma.
+    LaunchedEffect(active) {
+        if (!active) firstPositioned = false
+    }
+    LaunchedEffect(activeIndex, active) {
+        if (!active) return@LaunchedEffect
         if (skipFirstAutoScroll) {
             skipFirstAutoScroll = false
             firstPositioned = true
@@ -1103,17 +1115,25 @@ private fun LyricsActiveLineTracker(
     lines: List<LrcLine>,
     currentPositionMs: () -> Long,
     offsetMs: Int = 0,
+    // Oculta pre-montada: sin ticker. El índice se refresca
+    // con las recomposiciones que el Now Playing ya hace
+    // (cubeta de 1 s), así al entrar en la letra el verso
+    // activo ya es el actual y el posicionamiento
+    // instantáneo acierta a la primera.
+    active: Boolean = true,
     onActiveIndex: (Int) -> Unit
 ) {
     var tick by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(100)
             tick++
         }
     }
     val synced = remember(lines) { LrcParser.isSynced(lines) }
-    val index = remember(lines, tick, offsetMs) {
+    val positionBucket = if (active) tick else currentPositionMs() / 1000
+    val index = remember(lines, positionBucket, offsetMs, active) {
         if (lines.isNotEmpty() && synced)
             LrcParser.currentIndexWithOffset(lines, currentPositionMs(), offsetMs)
         else -1
