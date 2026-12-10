@@ -162,6 +162,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -408,7 +409,10 @@ fun NowPlayingScreen(
                         onShowLyrics = { showLyrics = true },
                         onOpenEqualizer = onOpenEqualizer,
                         onShowSongInfo = { showSongInfo = true },
-                        youTubeManager = youTubeManager
+                        youTubeManager = youTubeManager,
+                        onSeek = onSeek,
+                        onTogglePlay = onTogglePlay,
+                        lyricsOpen = showLyrics
                     )
                     if (showSongInfo && song != null) {
                         SongInfoDialog(
@@ -707,6 +711,10 @@ fun NowPlayingScreen(
                                         .colorScheme.onBackground,
                                     glowColor = MaterialTheme
                                         .colorScheme.primary,
+                                    // Máximo 3 renglones con
+                                    // puntos suspensivos; completa
+                                    // en la vista de Letras.
+                                    maxRows = 3,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 24.dp)
@@ -719,6 +727,7 @@ fun NowPlayingScreen(
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onBackground,
                                     maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1404,7 +1413,10 @@ private fun NowPlayingMenu(
     onShowLyrics: () -> Unit,
     onOpenEqualizer: () -> Unit = {},
     onShowSongInfo: () -> Unit = {},
-    youTubeManager: com.aural.player.youtube.YouTubeManager? = null
+    youTubeManager: com.aural.player.youtube.YouTubeManager? = null,
+    onSeek: (Long) -> Unit = {},
+    onTogglePlay: () -> Unit = {},
+    lyricsOpen: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -1527,6 +1539,20 @@ private fun NowPlayingMenu(
     var showCardSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var cardLines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>>(emptyList()) }
     var cardLinkDefaultOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Video de letra desde el compartir del Now Playing.
+    var showVideoSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var videoLines by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<List<com.aural.player.data.LrcLine>>(emptyList())
+    }
+    var videoWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var videoFromMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val lyricOffsetMap by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
+    // Si se abre Letras mientras genera, su efecto consume el
+    // resultado; este se apaga para no compartir dos veces.
+    androidx.compose.runtime.LaunchedEffect(lyricsOpen) {
+        if (lyricsOpen) videoFromMenu = false
+    }
+    LyricVideoDoneEffect(enabled = videoFromMenu && !lyricsOpen)
 
     // Abre la hoja de la Aural Card: lee y parsea la letra (.lrc) de la canción.
     // `withLink` = la tarjeta acompaña al Aural link (su interruptor nace encendido).
@@ -1861,6 +1887,24 @@ private fun NowPlayingMenu(
                 viewModel.markFeatureSeen(FeatureKeys.SHARE_NOW_PLAYING)
                 shareNowPlaying(withLink)
             },
+            onShareVideo = { withLink ->
+                showShareSheet = false
+                videoWithLink = withLink
+                scope.launch {
+                    val lines = withContext(Dispatchers.IO) {
+                        try {
+                            val path = lrcMap[song.id]
+                                ?: return@withContext emptyList()
+                            LrcParser.parse(File(path).readText())
+                        } catch (e: Exception) {
+                            emptyList()
+                        }
+                    }
+                    videoLines = lines
+                    videoFromMenu = true
+                    showVideoSheet = true
+                }
+            },
             showNowPlayingDot = FeatureKeys.SHARE_NOW_PLAYING !in seenFeatures,
             onDismiss = { showShareSheet = false }
         )
@@ -1876,6 +1920,40 @@ private fun NowPlayingMenu(
             onDismiss = { showCardSheet = false },
             linkText = com.aural.player.AuralLink.shareText(effectiveSong ?: song, customMetadata[song.id]),
             linkDefaultOn = cardLinkDefaultOn
+        )
+    }
+
+    // Hoja del video de letra (mismo flujo que en Letras).
+    if (showVideoSheet && song != null) {
+        val offsetMs = lyricOffsetMap[song.id] ?: 0
+        LyricVideoSheet(
+            title = effectiveSong?.title ?: song.title,
+            artist = effectiveSong?.artist ?: song.artist,
+            coverUri = customCovers[song.id] ?: song.albumArtUri,
+            lines = videoLines,
+            activeIndex = if (videoLines.isNotEmpty()) {
+                LrcParser.currentIndexWithOffset(
+                    videoLines, viewModel.currentPositionMs(), offsetMs
+                )
+            } else -1,
+            audioUri = song.uri,
+            isOnlineStream = song.isOnlineStream,
+            durationMs = song.durationMs,
+            offsetMs = offsetMs,
+            currentPositionMs = { viewModel.currentPositionMs() },
+            isPlaying = state.isPlaying,
+            onSeek = onSeek,
+            onTogglePlay = onTogglePlay,
+            onOpenLyricCard = {
+                showVideoSheet = false
+                openCardSheet(false)
+            },
+            onDismiss = { showVideoSheet = false },
+            shareText = if (videoWithLink) {
+                com.aural.player.AuralLink.shareText(
+                    effectiveSong ?: song, customMetadata[song.id]
+                )
+            } else null
         )
     }
 
@@ -2241,11 +2319,13 @@ private fun ShareSheet(
     onShareLink: (withCard: Boolean) -> Unit,
     onShareCard: () -> Unit,
     onShareNowPlaying: (withLink: Boolean) -> Unit,
+    onShareVideo: (withLink: Boolean) -> Unit = {},
     showNowPlayingDot: Boolean = false,
     onDismiss: () -> Unit
 ) {
     var linkWithCard by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var nowPlayingWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var videoWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2351,6 +2431,43 @@ private fun ShareSheet(
                     Switch(
                         checked = nowPlayingWithLink,
                         onCheckedChange = { nowPlayingWithLink = it }
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            NowPlayingCard {
+                ShareRow(
+                    icon = Icons.Rounded.Movie,
+                    title = "Compartir video de la letra",
+                    subtitle = if (hasLrc) {
+                        "Un video corto con la letra iluminándose"
+                    } else {
+                        "Añade una letra para crear el video"
+                    },
+                    enabled = hasLrc,
+                    onClick = { onShareVideo(videoWithLink) }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Con Aural link",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasLrc) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                                .copy(alpha = 0.4f)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = videoWithLink,
+                        onCheckedChange = { videoWithLink = it },
+                        enabled = hasLrc
                     )
                 }
             }

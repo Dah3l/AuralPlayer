@@ -58,14 +58,21 @@ fun LyricGlowLine(
     // legible sobre el mesh) con énfasis permanente del tema,
     // para que el destello marque un cambio que se queda.
     glowColor: Color = sungColor,
+    // Tope de renglones (Now Playing: 3 con puntos suspensivos;
+    // en Letras y en el video la línea va completa).
+    maxRows: Int = Int.MAX_VALUE,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
         val fontSizePx = with(density) { 22.sp.toPx() }
-        val layout = remember(line, nextLineStartMs, maxWidthPx, fontSizePx) {
-            buildGlowLayout(line, nextLineStartMs, maxWidthPx, fontSizePx)
+        val layout = remember(
+            line, nextLineStartMs, maxWidthPx, fontSizePx, maxRows
+        ) {
+            buildGlowLayout(
+                line, nextLineStartMs, maxWidthPx, fontSizePx, maxRows
+            )
         }
         // Bucle de frames solo mientras esta línea está en pantalla:
         // al salir de composición el LaunchedEffect se cancela.
@@ -210,7 +217,8 @@ internal fun buildGlowLayout(
     line: LrcLine,
     nextLineStartMs: Long?,
     maxWidthPx: Float,
-    fontSizePx: Float
+    fontSizePx: Float,
+    maxRows: Int = Int.MAX_VALUE
 ): GlowLayout {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = fontSizePx
@@ -403,6 +411,46 @@ internal fun buildGlowLayout(
     }
     if (row.isNotEmpty()) rows.add(row)
     if (rows.isEmpty()) rows.add(mutableListOf())
+
+    // Tope de renglones: si la línea pasa de maxRows, se corta
+    // ahí y el último renglón cierra con puntos suspensivos
+    // (recortando palabras del final hasta que quepa el «…»).
+    if (rows.size > maxRows) {
+        val firstOmitted = segments[rows[maxRows].first()]
+        val ellipsisWidth = paint.measureText("…")
+        while (rows.size > maxRows) rows.removeAt(rows.lastIndex)
+        val lastRow = rows.last()
+        fun rowWidthOf(indices: List<Int>): Float {
+            var w = 0f
+            for ((k, segIndex) in indices.withIndex()) {
+                if (k > 0 && segments[segIndex].spaceBefore) {
+                    w += spaceWidth
+                }
+                w += segments[segIndex].width
+            }
+            return w
+        }
+        while (lastRow.isNotEmpty() &&
+            rowWidthOf(lastRow) + ellipsisWidth > maxWidthPx
+        ) {
+            lastRow.removeAt(lastRow.lastIndex)
+        }
+        val ellipsisTime = firstOmitted.glyphs.firstOrNull()?.startMs
+            ?: 0L
+        segments.add(
+            Segment(
+                listOf(
+                    GlowGlyph(
+                        "…", 0f, 0f, ellipsisWidth,
+                        ellipsisTime, ellipsisTime + 1
+                    )
+                ),
+                ellipsisWidth,
+                spaceBefore = false
+            )
+        )
+        lastRow.add(segments.lastIndex)
+    }
 
     // Posición final centrada por fila.
     val all = mutableListOf<GlowGlyph>()

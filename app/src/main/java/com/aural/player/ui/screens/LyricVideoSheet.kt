@@ -76,7 +76,10 @@ internal fun LyricVideoSheet(
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     onOpenLyricCard: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // Aural Link que acompaña al video (interruptor del Now
+    // Playing); null = video solo.
+    shareText: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -386,7 +389,8 @@ internal fun LyricVideoSheet(
                                     backgroundArgb = backgroundArgb,
                                     paletteArgb = paletteArgb,
                                     resolution = resolution,
-                                    saveToGallery = saveToGallery
+                                    saveToGallery = saveToGallery,
+                                    shareText = shareText
                                 )
                             )
                         }

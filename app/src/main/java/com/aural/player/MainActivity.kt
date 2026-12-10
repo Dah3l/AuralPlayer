@@ -905,7 +905,7 @@ private fun AuralApp(viewModel: AuralViewModel,
         )
     }
 
-    // ---- Aviso de nueva versión: una vez al día, en silencio si falla ----
+    // ---- Aviso de nueva versión: cada hora al abrir, en silencio si falla ----
     val updateContext = LocalContext.current
     val updateScope = rememberCoroutineScope()
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -914,13 +914,23 @@ private fun AuralApp(viewModel: AuralViewModel,
         val lastCheck = settingsStore.lastUpdateCheckMs.first()
         val now = System.currentTimeMillis()
         // En debug el chequeo es real contra el manifiesto de
-        // prueba y sin la espera diaria: cada apertura comprueba.
+        // prueba y sin espera: cada apertura comprueba. En
+        // release, como mucho una comprobación automática por
+        // hora al abrir la app (la manual sigue inmediata).
         if (!com.aural.player.BuildConfig.DEBUG &&
-            now - lastCheck < 24L * 60L * 60L * 1000L
+            now - lastCheck < 60L * 60L * 1000L
         ) return@LaunchedEffect
         settingsStore.setLastUpdateCheckMs(now)
         when (val result = checkForUpdate(updateContext)) {
             is UpdateCheckResult.Available -> {
+                // Guardar las novedades ofrecidas: al instalar
+                // esa versión, el modal de novedades muestra
+                // estas mismas, no un texto fijo.
+                result.info.novedades?.let { novedades ->
+                    settingsStore.setPendingNews(
+                        result.info.version, novedades
+                    )
+                }
                 val snoozedAt = settingsStore.updateSnoozedAtMs.first()
                 val snoozed = now - snoozedAt < 3L * 24L * 60L * 60L * 1000L
                 if (result.info.version != dismissed && !snoozed) {

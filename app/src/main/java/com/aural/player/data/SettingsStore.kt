@@ -66,6 +66,8 @@ class SettingsStore(private val context: Context) {
         val KEY_DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")
         val KEY_LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
         val KEY_UPDATE_SNOOZED_AT = longPreferencesKey("update_snoozed_at_ms")
+        val KEY_PENDING_NEWS_VERSION = stringPreferencesKey("pending_news_version")
+        val KEY_PENDING_NEWS_TEXT = stringPreferencesKey("pending_news_text")
         val KEY_LAST_PLAYBACK = stringPreferencesKey("last_playback_json")
         val KEY_DAILY_PLAYLIST = stringPreferencesKey("daily_playlist_json")
         val KEY_THEME_BEFORE_HALLOWEEN = stringPreferencesKey("theme_before_halloween")
@@ -341,6 +343,23 @@ class SettingsStore(private val context: Context) {
     suspend fun setUpdateSnoozedAtMs(millis: Long) {
         context.dataStore.edit { prefs ->
             prefs[KEY_UPDATE_SNOOZED_AT] = millis
+        }
+    }
+
+    /** Novedades de la actualización ofrecida (para el modal
+     *  tras instalar esa misma versión). */
+    val pendingNews: Flow<Pair<String, String>?> =
+        context.dataStore.data.map { prefs ->
+            val version = prefs[KEY_PENDING_NEWS_VERSION]
+            val text = prefs[KEY_PENDING_NEWS_TEXT]
+            if (version != null && text != null) version to text
+            else null
+        }
+
+    suspend fun setPendingNews(version: String, text: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_PENDING_NEWS_VERSION] = version
+            prefs[KEY_PENDING_NEWS_TEXT] = text
         }
     }
 

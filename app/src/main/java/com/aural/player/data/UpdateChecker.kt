@@ -132,6 +132,43 @@ private fun fetchLatestRelease(): Triple<String?, String, String?>? {
 }
 
 /**
+ * Novedades del release de una versión concreta (la instalada,
+ * para el modal tras actualizar). Null si no hay release, no
+ * trae «## Novedades» o falla la red.
+ */
+suspend fun fetchReleaseNovedades(version: String): String? =
+    withContext(Dispatchers.IO) {
+        try {
+            val tag = "v" + version.trim().removePrefix("v")
+            val connection = URL(
+                "https://api.github.com/repos/Dah3l/AuralPlayer" +
+                    "/releases/tags/" + tag
+            ).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.setRequestProperty(
+                    "Accept", "application/vnd.github+json"
+                )
+                connection.setRequestProperty("User-Agent", "AuralPlayer")
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                if (connection.responseCode !=
+                    HttpURLConnection.HTTP_OK
+                ) {
+                    return@withContext null
+                }
+                val body = connection.inputStream
+                    .bufferedReader().use { it.readText() }
+                parseNovedades(JSONObject(body).optString("body", ""))
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+/**
  * Consulta el último release. Si no hay internet, GitHub no responde o
  * el formato cambia, devuelve Error: el llamador no debe mostrar nada
  * en el chequeo automático.

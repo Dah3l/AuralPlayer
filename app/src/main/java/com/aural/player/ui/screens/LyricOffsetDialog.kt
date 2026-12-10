@@ -1,4 +1,4 @@
-// Diálogo «Ajustar sincronía»: adelanta o atrasa la letra sincronizada
+// Diálogo «Ajuste de letra»: sincronía y destello de la letra
 // de la canción que suena. El ajuste se aplica en vivo (el resaltado se
 // mueve con la canción sonando) y se guarda por canción.
 package com.aural.player.ui.screens
@@ -30,7 +30,7 @@ fun LyricOffsetDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ajustar sincronía") },
+        title = { Text("Ajuste de letra") },
         text = {
             Column {
                 Text(

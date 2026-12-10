@@ -23,10 +23,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.aural.player.data.SettingsStore
+import com.aural.player.data.fetchReleaseNovedades
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,22 +77,38 @@ fun FeatureDot(modifier: Modifier = Modifier) {
     )
 }
 
-/** Modal "Novedades": qué trae la versión recién instalada. */
+/** Modal "Novedades": qué trae la versión recién instalada.
+ *  Las novedades son las mismas del aviso de actualización:
+ *  primero las guardadas al ofrecerla y, si no hay, las del
+ *  release de la versión instalada. Nunca un texto fijo de
+ *  otra versión: sin novedades, mensaje digno y ya. */
 @Composable
 fun NewsModal(
     versionName: String,
     onDismiss: () -> Unit
 ) {
-    val items = listOf(
-        "Música en línea" to "Busca y escucha canciones, artistas y álbumes al momento, sin descargar nada. Todo gratis, como siempre.",
-        "Emisoras" to "Radios en vivo de Cuba y del mundo, con lo que está sonando ahora.",
-        "Podcasts" to "Sigue tus programas, recibe los episodios nuevos y retoma donde ibas.",
-        "Tu mood actual" to "El Inicio aprende de tu escucha: listas a tu medida, tus artistas favoritos y lo último que sonó, también en línea.",
-        "Descargas renovadas" to "Busca, descarga y sigue el progreso con su propio indicador. Tus descargas suenan como música tuya.",
-        "Ahorro de datos" to "Un interruptor para gastar menos datos al escuchar en línea, pensado para conexiones medidas.",
-        "Mezcla DJ" to "Con tu música guardada las canciones se mezclan por ritmo; en línea, fundido suave.",
-        "El sonido, sin ruido" to "Y todo lo de siempre: letras, ecualizador, temas y tu biblioteca, más rápido que nunca."
-    )
+    val context = LocalContext.current
+    // null = cargando; "" = sin novedades disponibles.
+    var novedades by remember(versionName) {
+        mutableStateOf<String?>(null)
+    }
+    LaunchedEffect(versionName) {
+        val cached = try {
+            SettingsStore(context).pendingNews.first()
+        } catch (e: Exception) {
+            null
+        }
+        novedades = if (cached != null &&
+            cached.first == versionName
+        ) {
+            cached.second
+        } else {
+            fetchReleaseNovedades(versionName) ?: ""
+        }
+    }
+    val items = novedades.orEmpty().lines()
+        .map { it.trim().removePrefix("-").removePrefix("•").trim() }
+        .filter { it.isNotBlank() }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -105,32 +130,59 @@ fun NewsModal(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(16.dp))
-                items.forEach { (title, desc) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 7.dp)
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold
+                when {
+                    novedades == null -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
                             )
+                            Spacer(Modifier.width(12.dp))
                             Text(
-                                text = desc,
+                                text = "Cargando novedades…",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
                             )
+                        }
+                    }
+                    items.isEmpty() -> {
+                        Text(
+                            text = "Ya tienes la versión " +
+                                "$versionName. Gracias por " +
+                                "actualizar.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
+                    else -> {
+                        items.forEach { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 7.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme.colorScheme
+                                                .primary
+                                        )
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = item,
+                                    style = MaterialTheme.typography
+                                        .bodyLarge
+                                )
+                            }
                         }
                     }
                 }

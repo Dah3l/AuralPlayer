@@ -82,7 +82,10 @@ internal class LyricVideoRequest(
         LyricVideoResolution.HD720,
     // true: al terminar se guarda en la galería en vez de abrir
     // la hoja de compartir (para sacar el archivo y analizarlo).
-    val saveToGallery: Boolean = false
+    val saveToGallery: Boolean = false,
+    // Texto que acompaña al video al compartir (Aural Link si su
+    // interruptor estaba encendido en el Now Playing).
+    val shareText: String? = null
 )
 
 /** Resoluciones del video de letra. Bitrate pensado para que
@@ -117,6 +120,7 @@ internal sealed class LyricVideoState {
     data class Done(
         val file: File,
         val saveToGallery: Boolean = false,
+        val shareText: String? = null,
         // Aviso honesto si el codificador rechazó la resolución
         // pedida y se bajó a otra (null si salió la pedida).
         val notice: String? = null
@@ -283,7 +287,10 @@ internal object LyricVideoExporter {
                     Log.i(TAG, "etapa faststart bytes=" + finalFile.length())
                 }
                 if (cancelled) throw CancellationException()
-                _state.value = LyricVideoState.Done(finalFile, request.saveToGallery, notice)
+                _state.value = LyricVideoState.Done(
+                        finalFile, request.saveToGallery,
+                        request.shareText, notice
+                    )
                 // Limpieza tras compartir: el archivo vive lo justo
                 // para que la hoja del sistema lo entregue.
                 scope.launch {

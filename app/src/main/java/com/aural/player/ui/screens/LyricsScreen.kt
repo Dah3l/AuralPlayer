@@ -9,6 +9,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.draw.alpha
@@ -327,7 +329,7 @@ fun LyricsScreen(
                 IconButton(onClick = { showOffsetDialog = true }) {
                     Icon(
                         Icons.Filled.Tune,
-                        contentDescription = "Ajustar sincronía",
+                        contentDescription = "Ajuste de letra",
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
@@ -566,21 +568,35 @@ fun LyricsScreen(
         }
     }
 
-    // Menú de compartir de la sección de letras: tarjeta o video.
+    // Menú de compartir de la sección de letras: tarjeta o video,
+    // dos tiles con icono uno al lado del otro.
     if (showShareMenu) {
         AlertDialog(
             onDismissRequest = { showShareMenu = false },
             title = { Text("Compartir letra") },
             text = {
-                Column {
-                    TextButton(onClick = {
-                        showShareMenu = false
-                        showCardSheet = true
-                    }) { Text("Tarjeta de letra") }
-                    TextButton(onClick = {
-                        showShareMenu = false
-                        showVideoSheet = true
-                    }) { Text("Compartir video") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ShareLyricTile(
+                        icon = Icons.Filled.Image,
+                        label = "Tarjeta de letra",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            showShareMenu = false
+                            showCardSheet = true
+                        }
+                    )
+                    ShareLyricTile(
+                        icon = Icons.Filled.Movie,
+                        label = "Compartir video",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            showShareMenu = false
+                            showVideoSheet = true
+                        }
+                    )
                 }
             },
             confirmButton = {},
@@ -616,77 +632,7 @@ fun LyricsScreen(
         )
     }
 
-    // Video generado: abrir la hoja de compartir del sistema con
-    // el MP4 y consumir el resultado, para que reabrir «Compartir
-    // video» en la misma canción deje marcar otro fragmento en
-    // vez de recompartir el mismo. El archivo sigue vivo hasta
-    // su temporizador para que el receptor lo lea.
-    val videoGenState by LyricVideoExporter.state
-        .collectAsStateWithLifecycle()
-    LaunchedEffect(videoGenState) {
-        val done = videoGenState as? LyricVideoState.Done
-            ?: return@LaunchedEffect
-        // Aviso si el codificador bajó la resolución pedida.
-        done.notice?.let { notice ->
-            Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
-        }
-        if (done.saveToGallery) {
-            // «Guardar en galería»: copia el MP4 a Movies/Aural y
-            // avisa; no se abre la hoja de compartir.
-            try {
-                val ok = saveLyricVideoToGallery(context, done.file)
-                Toast.makeText(
-                    context,
-                    if (ok) {
-                        "Guardado en la galería (Movies/Aural)"
-                    } else {
-                        "No se pudo guardar en la galería"
-                    },
-                    Toast.LENGTH_LONG
-                ).show()
-            } catch (e: Exception) {
-                Toast.makeText(
-                    context,
-                    "No se pudo guardar en la galería",
-                    Toast.LENGTH_LONG
-                ).show()
-            } finally {
-                LyricVideoExporter.consumeDone(done.file)
-            }
-            return@LaunchedEffect
-        }
-        try {
-            val uri = FileProvider.getUriForFile(
-                context, "${context.packageName}.fileprovider", done.file
-            )
-            // Como video, nunca como documento/archivo:
-            // ACTION_SEND + video/mp4 + EXTRA_STREAM.
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "video/mp4"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                // ClipData con la URI: sin él, la concesión de
-                // lectura no siempre llega al receptor a través
-                // del chooser y WhatsApp responde «formato no
-                // soportado» aunque el MP4 esté bien.
-                clipData = ClipData.newUri(
-                    context.contentResolver, "Compartir video", uri
-                )
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(
-                intent, "Compartir video"
-            ).apply {
-                clipData = ClipData.newUri(
-                    context.contentResolver, "Compartir video", uri
-                )
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(chooser)
-        } catch (e: Exception) {
-        } finally {
-            LyricVideoExporter.consumeDone(done.file)
-        }
-    }
+    LyricVideoDoneEffect(enabled = true)
 
     // Hoja para crear la tarjeta de letra con las líneas elegidas
     if (showCardSheet) {
@@ -736,6 +682,136 @@ fun LyricsScreen(
                 TextButton(onClick = { showDownloadDialog = false }) { Text("Ahora no") }
             }
         )
+    }
+}
+
+/** Tile del menú «Compartir letra»: icono en círculo del tema y
+ *  etiqueta debajo, en tarjeta de la casa. */
+@Composable
+private fun ShareLyricTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .size(28.dp)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/**
+ * Al terminar de generarse el video de letra: abre la hoja de
+ * compartir del sistema (o guarda en galería) y consume el
+ * resultado. Lo usan Letras y el compartir del Now Playing;
+ * [enabled] evita que los dos lo disparen a la vez.
+ */
+@Composable
+internal fun LyricVideoDoneEffect(enabled: Boolean) {
+    val context = LocalContext.current
+    // Video generado: abrir la hoja de compartir del sistema con
+    // el MP4 y consumir el resultado, para que reabrir «Compartir
+    // video» en la misma canción deje marcar otro fragmento en
+    // vez de recompartir el mismo. El archivo sigue vivo hasta
+    // su temporizador para que el receptor lo lea.
+    val videoGenState by LyricVideoExporter.state
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(videoGenState, enabled) {
+        if (!enabled) return@LaunchedEffect
+        val done = videoGenState as? LyricVideoState.Done
+            ?: return@LaunchedEffect
+        // Aviso si el codificador bajó la resolución pedida.
+        done.notice?.let { notice ->
+            Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+        }
+        if (done.saveToGallery) {
+            // «Guardar en galería»: copia el MP4 a Movies/Aural y
+            // avisa; no se abre la hoja de compartir.
+            try {
+                val ok = saveLyricVideoToGallery(context, done.file)
+                Toast.makeText(
+                    context,
+                    if (ok) {
+                        "Guardado en la galería (Movies/Aural)"
+                    } else {
+                        "No se pudo guardar en la galería"
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "No se pudo guardar en la galería",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                LyricVideoExporter.consumeDone(done.file)
+            }
+            return@LaunchedEffect
+        }
+        try {
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", done.file
+            )
+            // Como video, nunca como documento/archivo:
+            // ACTION_SEND + video/mp4 + EXTRA_STREAM.
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                done.shareText?.let { putExtra(Intent.EXTRA_TEXT, it) }
+                // ClipData con la URI: sin él, la concesión de
+                // lectura no siempre llega al receptor a través
+                // del chooser y WhatsApp responde «formato no
+                // soportado» aunque el MP4 esté bien.
+                clipData = ClipData.newUri(
+                    context.contentResolver, "Compartir video", uri
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                intent, "Compartir video"
+            ).apply {
+                clipData = ClipData.newUri(
+                    context.contentResolver, "Compartir video", uri
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+        } finally {
+            LyricVideoExporter.consumeDone(done.file)
+        }
     }
 }
 
