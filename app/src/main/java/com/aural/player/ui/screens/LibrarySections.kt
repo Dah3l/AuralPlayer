@@ -1390,6 +1390,45 @@ internal fun OnlineSongMenuSheet(
     }
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val isFavorite = onlineSongId?.let { favorites.contains(it) } == true
+    var showDownloadQuality by remember(result.videoId) {
+        mutableStateOf(false)
+    }
+    if (showDownloadQuality) {
+        val generalQuality by viewModel.downloadQuality
+            .collectAsStateWithLifecycle()
+        DownloadQualityDialog(
+            title = result.title,
+            durationSec = result.durationSec,
+            initialQuality = generalQuality,
+            metered = viewModel.isMeteredConnection(),
+            onDismiss = { showDownloadQuality = false },
+            onConfirm = { quality ->
+                showDownloadQuality = false
+                onDismiss()
+                youTubeManager?.download(
+                    result, qualityOverride = quality
+                ) { fileName, mediaId, tagsEmbedded ->
+                    if (fileName != null) {
+                        onDownloaded?.invoke(result, mediaId)
+                        viewModel.addDownloadToPlaylist(
+                            fileName, mediaId, result, tagsEmbedded
+                        )
+                        if (!tagsEmbedded) {
+                            viewModel.applyYouTubeMetadataFallback(
+                                mediaId, result.title, result.artist,
+                                result.thumbnailUrl
+                            )
+                        }
+                        android.widget.Toast.makeText(
+                            appContext,
+                            "Canción descargada",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface
@@ -1435,28 +1474,7 @@ internal fun OnlineSongMenuSheet(
             modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
         ) { Text("Añadir a la cola") }
         TextButton(
-            onClick = {
-                onDismiss()
-                youTubeManager?.download(result) { fileName, mediaId, tagsEmbedded ->
-                    if (fileName != null) {
-                        onDownloaded?.invoke(result, mediaId)
-                        viewModel.addDownloadToPlaylist(
-                            fileName, mediaId, result, tagsEmbedded
-                        )
-                        if (!tagsEmbedded) {
-                            viewModel.applyYouTubeMetadataFallback(
-                                mediaId, result.title, result.artist,
-                                result.thumbnailUrl
-                            )
-                        }
-                        android.widget.Toast.makeText(
-                            appContext,
-                            "Canción descargada",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            },
+            onClick = { showDownloadQuality = true },
             modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
         ) { Text("Descargar") }
         Text(

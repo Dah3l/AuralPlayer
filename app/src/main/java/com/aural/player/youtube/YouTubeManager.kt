@@ -1227,20 +1227,20 @@ class YouTubeManager(private val context: Context) {
         return regex.find(url)?.groupValues?.get(1) ?: url.substringAfterLast("/")
     }
 
-    /**
-     * Descarga el audio de un video y lo guarda en Música/Aural.
-     */
-    /**
-     * Descarga el audio. onComplete recibe el nombre del archivo guardado
-     * (o null si falló) y el ID exacto de MediaStore de la canción (-1 si falló).
-     */
     /** Estado de una descarga por colección (álbum o playlist). */
     data class CollectionDownload(
         val key: String,
         val title: String,
         val total: Int,
         val completed: Int = 0,
-        val activeVideoId: String? = null
+        val activeVideoId: String? = null,
+        /** Interrumpida (fallo, cancelación o cierre de la app):
+         *  queda en el centro con Reanudar / Cancelar. */
+        val interrupted: Boolean = false,
+        val kind: OnlineCollectionKind = OnlineCollectionKind.PLAYLIST,
+        val coverUrl: String? = null,
+        /** Calidad elegida para esta descarga (null = la general). */
+        val quality: String? = null
     ) {
         val fraction: Float
             get() = if (total > 0) completed.toFloat() / total else 0f
@@ -1252,9 +1252,175 @@ class YouTubeManager(private val context: Context) {
         _collectionDownloads.asStateFlow()
 
     /**
+     * Trabajo de colección guardado en disco: es la fuente de verdad
+     * para reanudar tras un fallo, una cancelación o el cierre de la
+     * app. [results] es la lista del trabajo y [doneIds] lo ya
+     * bajado, que al reanudar no se repite.
+     */
+    private data class CollectionJob(
+        val key: String,
+        val title: String,
+        val kind: OnlineCollectionKind,
+        val coverUrl: String?,
+        var quality: String?,
+        val results: List<YTResult>,
+        val doneIds: MutableSet<String> = mutableSetOf(),
+        var interrupted: Boolean = false,
+        var activeVideoId: String? = null
+    )
+
+    private val collectionJobs = LinkedHashMap<String, CollectionJob>()
+    private var collectionJobsLoaded = false
+    private val collectionJobsLock = Any()
+
+    private fun collectionJobsFile(): File =
+        File(context.filesDir, "collection_downloads.json")
+
+    private fun publishCollectionJob(job: CollectionJob) {
+        _collectionDownloads.value = _collectionDownloads.value + (job.key to
+            CollectionDownload(
+                key = job.key,
+                title = job.title,
+                total = job.results.size,
+                completed = job.doneIds.size,
+                activeVideoId = job.activeVideoId,
+                interrupted = job.interrupted,
+                kind = job.kind,
+                coverUrl = job.coverUrl,
+                quality = job.quality
+            ))
+    }
+
+    /** Guarda todos los trabajos en disco (escritura atómica). */
+    private fun saveCollectionJobs() {
+        synchronized(collectionJobsLock) {
+            runCatching {
+                val array = JSONArray()
+                collectionJobs.values.forEach { job ->
+                    val songs = JSONArray()
+                    job.results.forEach { r ->
+                        songs.put(JSONObject().apply {
+                            put("videoId", r.videoId)
+                            put("title", r.title)
+                            put("artist", r.artist)
+                            put("durationSec", r.durationSec)
+                            put("thumbnailUrl", r.thumbnailUrl ?: JSONObject.NULL)
+                            put(
+                                "thumbnailLargeUrl",
+                                r.thumbnailLargeUrl ?: JSONObject.NULL
+                            )
+                            put("album", r.album ?: JSONObject.NULL)
+                        })
+                    }
+                    array.put(JSONObject().apply {
+                        put("key", job.key)
+                        put("title", job.title)
+                        put("kind", job.kind.name)
+                        put("coverUrl", job.coverUrl ?: JSONObject.NULL)
+                        put("quality", job.quality ?: JSONObject.NULL)
+                        put("results", songs)
+                        put("doneIds", JSONArray(job.doneIds.toList()))
+                    })
+                }
+                val file = collectionJobsFile()
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(array.toString())
+                if (!tmp.renameTo(file)) {
+                    file.writeText(array.toString())
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    /**
+     * Carga los trabajos guardados: al abrir la app reaparecen en el
+     * centro de descargas como interrumpidos, listos para reanudar.
+     * Se llama al crear la pantalla de Descargas (y al empezar o
+     * reanudar cualquier colección); una sola vez por instancia.
+     */
+    fun refreshCollectionJobs() {
+        synchronized(collectionJobsLock) {
+            if (collectionJobsLoaded) return
+            collectionJobsLoaded = true
+        }
+        runCatching {
+            val file = collectionJobsFile()
+            if (!file.exists()) return
+            val array = JSONArray(file.readText())
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val songsArray = obj.optJSONArray("results") ?: continue
+                val results = ArrayList<YTResult>()
+                for (j in 0 until songsArray.length()) {
+                    val s = songsArray.optJSONObject(j) ?: continue
+                    val videoId = s.optString("videoId")
+                    if (videoId.isBlank()) continue
+                    results += YTResult(
+                        videoId = videoId,
+                        title = s.optString("title"),
+                        artist = s.optString("artist"),
+                        durationSec = s.optLong("durationSec"),
+                        thumbnailUrl = s.optString("thumbnailUrl")
+                            .takeIf { it.isNotBlank() && it != "null" },
+                        thumbnailLargeUrl = s.optString("thumbnailLargeUrl")
+                            .takeIf { it.isNotBlank() && it != "null" },
+                        album = s.optString("album")
+                            .takeIf { it.isNotBlank() && it != "null" }
+                    )
+                }
+                if (results.isEmpty()) continue
+                val done = mutableSetOf<String>()
+                val doneArray = obj.optJSONArray("doneIds")
+                if (doneArray != null) {
+                    for (j in 0 until doneArray.length()) {
+                        doneArray.optString(j).takeIf { it.isNotBlank() }
+                            ?.let { done += it }
+                    }
+                }
+                // Solo cuentan como hechas las del propio trabajo.
+                done.retainAll(results.map { it.videoId }.toSet())
+                if (done.size >= results.size) continue
+                val job = CollectionJob(
+                    key = obj.optString("key"),
+                    title = obj.optString("title"),
+                    kind = runCatching {
+                        OnlineCollectionKind.valueOf(obj.optString("kind"))
+                    }.getOrDefault(OnlineCollectionKind.PLAYLIST),
+                    coverUrl = obj.optString("coverUrl")
+                        .takeIf { it.isNotBlank() && it != "null" },
+                    quality = obj.optString("quality")
+                        .takeIf { it.isNotBlank() && it != "null" },
+                    results = results,
+                    doneIds = done,
+                    interrupted = true
+                )
+                if (job.key.isBlank()) continue
+                synchronized(collectionJobsLock) {
+                    if (!collectionJobs.containsKey(job.key)) {
+                        collectionJobs[job.key] = job
+                    }
+                }
+                collectionJobs[job.key]?.let { publishCollectionJob(it) }
+            }
+        }
+    }
+
+    /** Canciones del trabajo (para numerar pistas al reanudar). */
+    fun collectionResults(key: String): List<YTResult> {
+        refreshCollectionJobs()
+        return synchronized(collectionJobsLock) {
+            collectionJobs[key]?.results ?: emptyList()
+        }
+    }
+
+    /**
      * Descarga una colección completa en orden, una canción
      * tras otra, reusando la descarga individual (progreso,
      * notificación y cancelación por canción ya existen).
+     * El trabajo se guarda en disco al empezar: si falla, se
+     * cancela o la app se cierra, queda interrumpido en el
+     * centro de descargas para reanudarlo.
      */
     fun downloadCollection(
         key: String,
@@ -1263,35 +1429,113 @@ class YouTubeManager(private val context: Context) {
         kind: OnlineCollectionKind = OnlineCollectionKind.PLAYLIST,
         coverUrl: String? = null,
         alreadyDownloaded: Set<String> = emptySet(),
+        quality: String? = null,
         onCollectionComplete: () -> Unit = {},
         onSongComplete: (YTResult, String?, Long, Boolean) -> Unit
     ) {
-        if (_collectionDownloads.value.containsKey(key)) return
+        refreshCollectionJobs()
+        val existing = synchronized(collectionJobsLock) { collectionJobs[key] }
+        if (existing != null) {
+            // Ya hay un trabajo de esta colección: si está en curso no
+            // se duplica; si quedó interrumpido, esto lo reanuda (con
+            // la calidad recién elegida si la hay).
+            if (!existing.interrupted || existing.activeVideoId != null) return
+            if (quality != null) existing.quality = quality
+            resumeCollection(key, onCollectionComplete, onSongComplete)
+            return
+        }
         val pending = results.filter {
-            it.videoId !in _downloaded.value && it.videoId !in _downloading.value &&
+            it.videoId !in _downloaded.value &&
                 it.videoId !in alreadyDownloaded
         }
         if (pending.isEmpty()) return
-        _collectionDownloads.value = _collectionDownloads.value +
-            (key to CollectionDownload(key, title, pending.size))
+        val job = CollectionJob(
+            key = key,
+            title = title,
+            kind = kind,
+            coverUrl = coverUrl,
+            quality = quality,
+            results = pending
+        )
+        synchronized(collectionJobsLock) { collectionJobs[key] = job }
+        saveCollectionJobs()
+        publishCollectionJob(job)
+        runCollection(job, results, onCollectionComplete, onSongComplete)
+    }
+
+    /** Reanuda un trabajo interrumpido: sigue con lo que falta. */
+    fun resumeCollection(
+        key: String,
+        onCollectionComplete: () -> Unit = {},
+        onSongComplete: (YTResult, String?, Long, Boolean) -> Unit
+    ) {
+        refreshCollectionJobs()
+        val job = synchronized(collectionJobsLock) { collectionJobs[key] }
+            ?: return
+        if (!job.interrupted || job.activeVideoId != null) return
+        job.interrupted = false
+        saveCollectionJobs()
+        publishCollectionJob(job)
+        runCollection(job, job.results, onCollectionComplete, onSongComplete)
+    }
+
+    /**
+     * Cancela la colección en curso: la canción activa se para y el
+     * trabajo queda interrumpido en el centro, no desaparece.
+     */
+    fun cancelCollection(key: String) {
+        refreshCollectionJobs()
+        val job = synchronized(collectionJobsLock) { collectionJobs[key] }
+            ?: return
+        job.interrupted = true
+        saveCollectionJobs()
+        publishCollectionJob(job)
+        job.activeVideoId?.let { cancelDownload(it) }
+    }
+
+    /** Cancelar definitivo: el trabajo sale del centro y del disco. */
+    fun discardCollection(key: String) {
+        refreshCollectionJobs()
+        val job = synchronized(collectionJobsLock) {
+            collectionJobs.remove(key)
+        } ?: return
+        _collectionDownloads.value = _collectionDownloads.value - key
+        saveCollectionJobs()
+        job.activeVideoId?.let { cancelDownload(it) }
+    }
+
+    private fun runCollection(
+        job: CollectionJob,
+        fullResults: List<YTResult>,
+        onCollectionComplete: () -> Unit,
+        onSongComplete: (YTResult, String?, Long, Boolean) -> Unit
+    ) {
         // Solo un álbum da su nombre a las canciones: una playlist
         // no es un álbum (su agrupación es el registro de playlist).
-        val albumName = if (kind == OnlineCollectionKind.ALBUM) title else null
+        val albumName = if (job.kind == OnlineCollectionKind.ALBUM) {
+            job.title
+        } else null
         // La portada del álbum se baja UNA vez y se reusa en todas
-        // las canciones (también queda guardada en local).
+        // las canciones (también queda guardada en local; al
+        // reanudar se lee de ahí sin gastar red).
         var albumCoverFetched = false
         var albumCover: Pair<ByteArray, String>? = null
         val albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? =
-            if (albumName != null && !coverUrl.isNullOrBlank()) {
+            if (albumName != null && !job.coverUrl.isNullOrBlank()) {
                 {
                     if (!albumCoverFetched) {
                         albumCoverFetched = true
-                        albumCover = downloadThumbnail(coverUrl)
-                        albumCover?.let { (bytes, _) ->
+                        val local = albumArtFile(job.key)
+                        albumCover = if (local.exists() && local.length() > 0L) {
                             runCatching {
-                                val file = albumArtFile(key)
-                                file.parentFile?.mkdirs()
-                                file.writeBytes(bytes)
+                                local.readBytes() to "image/jpeg"
+                            }.getOrNull()
+                        } else {
+                            downloadThumbnail(job.coverUrl)?.also { (bytes, _) ->
+                                runCatching {
+                                    local.parentFile?.mkdirs()
+                                    local.writeBytes(bytes)
+                                }
                             }
                         }
                     }
@@ -1299,16 +1543,43 @@ class YouTubeManager(private val context: Context) {
                 }
             } else null
         val downloadedIds = mutableMapOf<String, Long>()
-        fun next(index: Int) {
-            val state = _collectionDownloads.value[key] ?: return
-            if (index >= pending.size) {
-                _collectionDownloads.value = _collectionDownloads.value - key
+        fun interrupt() {
+            job.interrupted = true
+            job.activeVideoId = null
+            saveCollectionJobs()
+            // Si el trabajo se descartó mientras tanto, no resucita.
+            if (synchronized(collectionJobsLock) {
+                    collectionJobs[job.key] === job
+                }
+            ) {
+                publishCollectionJob(job)
+            }
+        }
+        fun next() {
+            if (synchronized(collectionJobsLock) {
+                    collectionJobs[job.key] !== job
+                }
+            ) return
+            if (job.interrupted) {
+                interrupt()
+                return
+            }
+            val result = job.results.firstOrNull { it.videoId !in job.doneIds }
+            if (result == null) {
+                // Completada: sale del centro y se borra el registro.
+                synchronized(collectionJobsLock) {
+                    if (collectionJobs[job.key] === job) {
+                        collectionJobs.remove(job.key)
+                    }
+                }
+                _collectionDownloads.value = _collectionDownloads.value - job.key
+                saveCollectionJobs()
                 if (albumName != null) {
                     // Renumerar todo el álbum según el orden actual
                     // de la colección: si el orden online cambió
                     // entre descargas, no quedan pistas mezcladas.
                     scope.launch {
-                        renumberAlbumTracks(albumName, results, downloadedIds)
+                        renumberAlbumTracks(albumName, fullResults, downloadedIds)
                         onCollectionComplete()
                     }
                 } else {
@@ -1316,35 +1587,56 @@ class YouTubeManager(private val context: Context) {
                 }
                 return
             }
-            val result = pending[index]
-            if (result.videoId in _downloaded.value ||
-                result.videoId in _downloading.value
-            ) {
-                _collectionDownloads.value = _collectionDownloads.value +
-                    (key to state.copy(completed = state.completed + 1))
-                next(index + 1)
+            if (result.videoId in _downloaded.value) {
+                job.doneIds += result.videoId
+                saveCollectionJobs()
+                publishCollectionJob(job)
+                next()
                 return
             }
-            _collectionDownloads.value = _collectionDownloads.value +
-                (key to state.copy(activeVideoId = result.videoId))
+            if (result.videoId in _downloading.value) {
+                // Esa canción ya se está bajando por su cuenta: no se
+                // cuenta como hecha ni se salta; el trabajo queda
+                // interrumpido para reanudarlo después.
+                interrupt()
+                return
+            }
+            job.activeVideoId = result.videoId
+            publishCollectionJob(job)
             // El número de pista es la posición en la colección
             // completa: el álbum queda en su orden, no alfabético.
-            val trackNumber = if (kind == OnlineCollectionKind.ALBUM) {
-                results.indexOf(result) + 1
+            val trackNumber = if (job.kind == OnlineCollectionKind.ALBUM) {
+                val pos = fullResults.indexOfFirst {
+                    it.videoId == result.videoId
+                }
+                if (pos >= 0) pos + 1 else job.results.indexOf(result) + 1
             } else 0
-            download(result, albumName, albumCoverProvider, trackNumber) { fileName, mediaId, tagsEmbedded ->
-                if (mediaId > 0L) downloadedIds[result.videoId] = mediaId
-                val current = _collectionDownloads.value[key] ?: return@download
-                onSongComplete(result, fileName, mediaId, tagsEmbedded)
-                _collectionDownloads.value = _collectionDownloads.value +
-                    (key to current.copy(
-                        completed = current.completed + 1,
-                        activeVideoId = null
-                    ))
-                next(index + 1)
+            downloadInternal(
+                result, albumName, albumCoverProvider, trackNumber,
+                job.quality
+            ) { fileName, mediaId, tagsEmbedded, _ ->
+                if (synchronized(collectionJobsLock) {
+                        collectionJobs[job.key] !== job
+                    }
+                ) return@downloadInternal
+                job.activeVideoId = null
+                if (fileName != null && mediaId > 0L) {
+                    downloadedIds[result.videoId] = mediaId
+                    job.doneIds += result.videoId
+                    saveCollectionJobs()
+                    onSongComplete(result, fileName, mediaId, tagsEmbedded)
+                    publishCollectionJob(job)
+                    next()
+                } else {
+                    // Fallo de red o cancelación: el trabajo NO
+                    // desaparece ni sigue a la siguiente; queda
+                    // interrumpido con Reanudar / Cancelar.
+                    onSongComplete(result, fileName, mediaId, tagsEmbedded)
+                    interrupt()
+                }
             }
         }
-        next(0)
+        next()
     }
 
     /** Deja los números de pista del álbum según el orden de la
@@ -1401,21 +1693,42 @@ class YouTubeManager(private val context: Context) {
         return File(context.filesDir, "album_art/$hex/cover.jpg")
     }
 
-    /** Cancela la colección: para la canción en curso y no sigue. */
-    fun cancelCollection(key: String) {
-        val state = _collectionDownloads.value[key] ?: return
-        _collectionDownloads.value = _collectionDownloads.value - key
-        state.activeVideoId?.let { cancelDownload(it) }
-    }
-
+    /**
+     * Descarga una canción. [qualityOverride] ("data_saver"/"quality")
+     * vale solo para esta descarga; null = el ajuste general, que
+     * nunca se modifica desde aquí.
+     */
     fun download(
         result: YTResult,
         albumName: String? = null,
         albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? = null,
         trackNumber: Int = 0,
+        qualityOverride: String? = null,
         onComplete: (fileName: String?, mediaId: Long, tagsEmbedded: Boolean) -> Unit
     ) {
-        if (_downloading.value.contains(result.videoId)) return
+        downloadInternal(
+            result, albumName, albumCoverProvider, trackNumber,
+            qualityOverride
+        ) { fileName, mediaId, tagsEmbedded, _ ->
+            onComplete(fileName, mediaId, tagsEmbedded)
+        }
+    }
+
+    private fun downloadInternal(
+        result: YTResult,
+        albumName: String? = null,
+        albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? = null,
+        trackNumber: Int = 0,
+        qualityOverride: String? = null,
+        onComplete: (
+            fileName: String?, mediaId: Long,
+            tagsEmbedded: Boolean, cancelled: Boolean
+        ) -> Unit
+    ) {
+        if (_downloading.value.contains(result.videoId)) {
+            onComplete(null, -1L, false, false)
+            return
+        }
         // Álbum efectivo: el de la colección manda; si no, el real
         // de la canción. Sin álbum conocido no se inventa ninguno:
         // la foto incrustada sigue viajando en el archivo.
@@ -1440,6 +1753,7 @@ class YouTubeManager(private val context: Context) {
             var savedMediaId = -1L
             var tagsEmbedded = false
             var errorMsg: String? = null
+            var cancelled = false
             var finalDetail: com.aural.player.data.ActiveDownload = initialDetail
             try {
                 val service: StreamingService = NewPipe.getService("YouTube")
@@ -1447,6 +1761,11 @@ class YouTubeManager(private val context: Context) {
                     service,
                     "https://www.youtube.com/watch?v=${result.videoId}"
                 )
+                // Cancelada mientras se resolvía: no se baja nada.
+                if (!_downloading.value.contains(result.videoId)) {
+                    cancelled = true
+                    throw java.io.IOException("Descarga cancelada")
+                }
 
                 // SOLO audio puro — sin fallback a video. Calidad
                 // elegida en Ajustes → Sonido (ahorro 48 Kbps por
@@ -1461,7 +1780,9 @@ class YouTubeManager(private val context: Context) {
                 // en c5aa71c = archivos enormes y descargas lentas).
                 // La selección se hace por FORMATO (MediaFormat.M4A),
                 // no por el "mime=" de la URL, y por bitrate en kbps.
-                val preferQuality = try {
+                val preferQuality = if (qualityOverride != null) {
+                    qualityOverride == "quality"
+                } else try {
                     SettingsStore(context).downloadQuality.first() == "quality"
                 } catch (_: Exception) {
                     false
@@ -1534,6 +1855,9 @@ class YouTubeManager(private val context: Context) {
                     errorMsg = "Sin audio disponible para este video"
                 }
             } catch (e: Exception) {
+                if (!_downloading.value.contains(result.videoId)) {
+                    cancelled = true
+                }
                 if (_downloading.value.contains(result.videoId)) {
                     errorMsg = "Error: ${e.message?.take(100)}"
                     android.util.Log.e("YouTubeManager", "Error descargando: ${e.message}", e)
@@ -1558,7 +1882,7 @@ class YouTubeManager(private val context: Context) {
                 } else {
                     DownloadNotifications.cancel(context, notificationId)
                 }
-                onComplete(savedFileName, savedMediaId, tagsEmbedded)
+                onComplete(savedFileName, savedMediaId, tagsEmbedded, cancelled)
             }
         }
     }

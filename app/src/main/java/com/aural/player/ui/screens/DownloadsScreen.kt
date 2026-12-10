@@ -76,6 +76,10 @@ fun DownloadsScreen(
     requestedTab: Int = -1,
     modifier: Modifier = Modifier
 ) {
+    // Trabajos de colección guardados: reaparecen como
+    // interrumpidos al abrir la app.
+    LaunchedEffect(youTubeManager) { youTubeManager.refreshCollectionJobs() }
+    var pendingDownload by remember { mutableStateOf<YTResult?>(null) }
     var query by remember { mutableStateOf("") }
     val results by youTubeManager.results.collectAsState()
     val isSearching by youTubeManager.isSearching.collectAsState()
@@ -430,7 +434,8 @@ fun DownloadsScreen(
             val activeDownloads = ytDetails.values.map { it to true } +
                 podcastDetails.values.map { it to false }
             // Descargando: las activas viven en su subpestaña.
-            if (downloadsTab == 1 && activeDownloads.isEmpty()) {
+            if (downloadsTab == 1 && activeDownloads.isEmpty() &&
+                collectionDownloads.isEmpty()) {
                 item {
                     DownloadsEmptyState(
                         icon = Icons.Default.Download,
@@ -468,18 +473,25 @@ fun DownloadsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        "${collection.completed} de ${collection.total} canciones",
+                                        "${collection.completed} de ${collection.total} canciones" +
+                                            if (collection.interrupted) {
+                                                " · Interrumpida"
+                                            } else {
+                                                ""
+                                            },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = {
-                                    youTubeManager.cancelCollection(collection.key)
-                                }) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Cancelar colección"
-                                    )
+                                if (!collection.interrupted) {
+                                    IconButton(onClick = {
+                                        youTubeManager.cancelCollection(collection.key)
+                                    }) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Cancelar colección"
+                                        )
+                                    }
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
@@ -488,6 +500,29 @@ fun DownloadsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = YouTubeRed
                             )
+                            if (collection.interrupted) {
+                                Row(
+                                    horizontalArrangement = Arrangement.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            youTubeManager.discardCollection(
+                                                collection.key
+                                            )
+                                        }
+                                    ) { Text("Cancelar") }
+                                    TextButton(
+                                        onClick = {
+                                            viewModel?.resumeCollectionDownload(
+                                                youTubeManager, collection.key
+                                            )
+                                        },
+                                        enabled = collection.activeVideoId == null &&
+                                            viewModel != null
+                                    ) { Text("Reanudar") }
+                                }
+                            }
                         }
                     }
                 }
@@ -828,15 +863,7 @@ fun DownloadsScreen(
                                 label = "dl_scale"
                             )
                             IconButton(
-                                onClick = {
-                                    youTubeManager.download(result) { fileName, mediaId, tagsEmbedded ->
-                                        // v1.0.7: marcar éxito para el indicador.
-                                        if (fileName != null) {
-                                            youTubeManager.markDownloaded(result.videoId, fileName)
-                                        }
-                                        onDownloadComplete(fileName, mediaId, result, tagsEmbedded)
-                                    }
-                                },
+                                onClick = { pendingDownload = result },
                                 interactionSource = dlInteraction,
                                 modifier = Modifier.scale(dlScale)
                             ) {
@@ -852,6 +879,28 @@ fun DownloadsScreen(
                 }
             }
         }
+    }
+    pendingDownload?.let { result ->
+        val generalQuality = viewModel?.downloadQuality
+            ?.collectAsStateWithLifecycle()?.value ?: "data_saver"
+        DownloadQualityDialog(
+            title = result.title,
+            durationSec = result.durationSec,
+            initialQuality = generalQuality,
+            metered = viewModel?.isMeteredConnection() == true,
+            onDismiss = { pendingDownload = null },
+            onConfirm = { quality ->
+                pendingDownload = null
+                youTubeManager.download(
+                    result, qualityOverride = quality
+                ) { fileName, mediaId, tagsEmbedded ->
+                    if (fileName != null) {
+                        youTubeManager.markDownloaded(result.videoId, fileName)
+                    }
+                    onDownloadComplete(fileName, mediaId, result, tagsEmbedded)
+                }
+            }
+        )
     }
 }
 
@@ -1021,4 +1070,98 @@ private fun formatDuration(seconds: Long): String {
     val m = seconds / 60
     val s = seconds % 60
     return "$m:${s.toString().padStart(2, '0')}"
+}
+
+/** Tamaño estimado de una descarga según la calidad elegida. */
+fun estimatedDownloadMb(totalDurationSec: Long, quality: String): Double {
+    val kbps = if (quality == "quality") 128 else 48
+    return totalDurationSec * kbps / 8.0 / 1024.0
+}
+
+/**
+ * Selector de calidad de una descarga concreta: arranca en la
+ * calidad del ajuste general y el tamaño estimado se recalcula
+ * al cambiar. La elección no toca el ajuste general.
+ */
+@Composable
+fun DownloadQualitySelector(
+    selectedQuality: String,
+    onQualityChange: (String) -> Unit,
+    totalDurationSec: Long
+) {
+    Column {
+        listOf(
+            "data_saver" to "Ahorro de datos · 48 Kbps",
+            "quality" to "Calidad · 128 Kbps"
+        ).forEach { (quality, label) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onQualityChange(quality) }
+                    .padding(vertical = 2.dp)
+            ) {
+                RadioButton(
+                    selected = selectedQuality == quality,
+                    onClick = { onQualityChange(quality) }
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        Text(
+            "Tamaño estimado: unos " +
+                "%.1f".format(
+                    estimatedDownloadMb(totalDurationSec, selectedQuality)
+                ) + " MB. Solo para esta descarga.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** Diálogo de descarga de una canción con selector de calidad. */
+@Composable
+fun DownloadQualityDialog(
+    title: String,
+    durationSec: Long,
+    initialQuality: String,
+    metered: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var quality by remember(initialQuality) { mutableStateOf(initialQuality) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Descargar") },
+        text = {
+            Column {
+                Text(
+                    "«$title»" +
+                        if (metered) {
+                            "\n\nEstás con datos móviles: la descarga " +
+                                "consumirá ese saldo."
+                        } else {
+                            ""
+                        }
+                )
+                Spacer(Modifier.height(8.dp))
+                DownloadQualitySelector(
+                    selectedQuality = quality,
+                    onQualityChange = { quality = it },
+                    totalDurationSec = if (durationSec > 0) durationSec else 210L
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(quality) }) {
+                Text("Descargar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }

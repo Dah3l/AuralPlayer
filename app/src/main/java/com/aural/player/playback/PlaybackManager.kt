@@ -105,7 +105,11 @@ data class PlayerUiState(
      * currentIndex±1. [C.INDEX_UNSET] = no hay vecino (extremo).
      */
     val prevNeighborIndex: Int = C.INDEX_UNSET,
-    val nextNeighborIndex: Int = C.INDEX_UNSET
+    val nextNeighborIndex: Int = C.INDEX_UNSET,
+    /** Índices del timeline en orden de reproducción: con aleatorio
+     *  sigue el orden aleatorio; sin él, el orden de la cola. La
+     *  hoja de la cola se pinta en este orden. */
+    val queueOrderIndices: List<Int> = emptyList()
 )
 
 /**
@@ -874,11 +878,17 @@ class PlaybackManager(private val context: Context) {
 
     // ----------------------------- Acciones -----------------------------
 
-    /** Reemplaza la cola con las canciones dadas e inicia en [startIndex]. */
+    /**
+     * Reemplaza la cola con las canciones dadas e inicia en [startIndex].
+     * El modo (aleatorio + repetir) es estado del reproductor, no de la
+     * lista: [shuffle] null = sin cambio, se conserva el modo actual.
+     * Solo una acción explícita (botón aleatorio de una lista, sesión
+     * DJ) pasa un valor y lo cambia.
+     */
     fun playQueue(
         songs: List<Song>,
         startIndex: Int = 0,
-        shuffle: Boolean = false,
+        shuffle: Boolean? = null,
         startPositionMs: Long = 0L
     ) {
         val c = controller ?: return
@@ -895,7 +905,7 @@ class PlaybackManager(private val context: Context) {
             startIndex.coerceIn(0, items.size - 1),
             startPositionMs.coerceAtLeast(0L)
         )
-        c.shuffleModeEnabled = shuffle
+        if (shuffle != null) c.shuffleModeEnabled = shuffle
         c.prepare()
         val startSong = songs[startIndex.coerceIn(0, items.size - 1)]
         c.playWhenReady = true
@@ -1066,17 +1076,35 @@ class PlaybackManager(private val context: Context) {
      *  se salta directo al índice anterior. */
     fun seekToPreviousSong() {
         val c = controller ?: return
-        if (crossfadeEnabledCache && (skipFadeEnabledCache || djMixEnabledCache)) {
-            sendCrossfadeCommand(MusicService.CMD_CROSSFADE_PREV) {
-                val prevIndex = c.currentMediaItemIndex - 1
-                if (prevIndex >= 0) c.seekTo(prevIndex, 0L) else c.seekTo(0L)
-                publishState()
+        // Anterior de verdad: con aleatorio es la anterior del orden
+        // aleatorio (timeline), no currentIndex-1.
+        fun goPrevious() {
+            val timeline = c.currentTimeline
+            val prevIndex = if (timeline.windowCount > 0) {
+                timeline.getPreviousWindowIndex(
+                    c.currentMediaItemIndex,
+                    if (c.repeatMode == Player.REPEAT_MODE_ALL) {
+                        Player.REPEAT_MODE_ALL
+                    } else {
+                        Player.REPEAT_MODE_OFF
+                    },
+                    c.shuffleModeEnabled
+                )
+            } else C.INDEX_UNSET
+            if (prevIndex != C.INDEX_UNSET &&
+                prevIndex != c.currentMediaItemIndex
+            ) {
+                c.seekTo(prevIndex, 0L)
+            } else {
+                c.seekTo(0L)
             }
+            publishState()
+        }
+        if (crossfadeEnabledCache && (skipFadeEnabledCache || djMixEnabledCache)) {
+            sendCrossfadeCommand(MusicService.CMD_CROSSFADE_PREV) { goPrevious() }
             return
         }
-        val prevIndex = c.currentMediaItemIndex - 1
-        if (prevIndex >= 0) c.seekTo(prevIndex, 0L) else c.seekTo(0L)
-        publishState()
+        goPrevious()
     }
 
     /**
@@ -1305,16 +1333,49 @@ class PlaybackManager(private val context: Context) {
         val curIdx = c.currentMediaItemIndex
         // Vecinos del carrusel de portada: con aleatorio activado siguen el
         // orden aleatorio del timeline; con aleatorio desactivado son
-        // currentIndex±1. REPEAT_MODE_OFF a propósito: sin wrap en los
-        // extremos (el wrap es lógica de repeat, no del carrusel).
+        // currentIndex±1. Con repetir-todo hay wrap en los extremos,
+        // igual que al avanzar solo o con el botón siguiente (antes el
+        // carrusel se quedaba sin vecina justo donde la reproducción
+        // sí envolvía). Repetir-una no envuelve el carrusel.
         val timeline = c.currentTimeline
         val shuffle = c.shuffleModeEnabled
+        val neighborRepeat = if (c.repeatMode == Player.REPEAT_MODE_ALL) {
+            Player.REPEAT_MODE_ALL
+        } else {
+            Player.REPEAT_MODE_OFF
+        }
         val prevNeighbor = if (curIdx >= 0 && timeline.windowCount > 0) {
-            timeline.getPreviousWindowIndex(curIdx, Player.REPEAT_MODE_OFF, shuffle)
+            timeline.getPreviousWindowIndex(curIdx, neighborRepeat, shuffle)
         } else C.INDEX_UNSET
         val nextNeighbor = if (curIdx >= 0 && timeline.windowCount > 0) {
-            timeline.getNextWindowIndex(curIdx, Player.REPEAT_MODE_OFF, shuffle)
+            timeline.getNextWindowIndex(curIdx, neighborRepeat, shuffle)
         } else C.INDEX_UNSET
+        // Orden de reproducción para la hoja de la cola: con aleatorio
+        // es el recorrido del orden aleatorio, no el del timeline.
+        val queueOrder = if (timeline.windowCount == 0) {
+            emptyList()
+        } else if (!shuffle) {
+            (0 until timeline.windowCount).toList()
+        } else {
+            val order = ArrayList<Int>(timeline.windowCount)
+            var idx = timeline.getFirstWindowIndex(true)
+            while (idx != C.INDEX_UNSET && idx !in order &&
+                order.size < timeline.windowCount
+            ) {
+                order += idx
+                idx = timeline.getNextWindowIndex(
+                    idx, Player.REPEAT_MODE_OFF, true
+                )
+            }
+            // Red de seguridad: si el recorrido no cubre todo, se
+            // completa con los que falten en orden de timeline.
+            if (order.size < timeline.windowCount) {
+                for (i in 0 until timeline.windowCount) {
+                    if (i !in order) order += i
+                }
+            }
+            order
+        }
         _state.value = _state.value.copy(
             currentSong = current,
             isPlaying = c.isPlaying,
@@ -1337,7 +1398,8 @@ class PlaybackManager(private val context: Context) {
                 else -> RepeatMode.OFF
             },
             prevNeighborIndex = prevNeighbor,
-            nextNeighborIndex = nextNeighbor
+            nextNeighborIndex = nextNeighbor,
+            queueOrderIndices = queueOrder
         )
         // Cierre del fundido visual pendiente de retirar: en cuanto la
         // actual ya es la entrante, la capa sobra. El estado ya se

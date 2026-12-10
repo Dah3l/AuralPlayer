@@ -431,7 +431,7 @@ fun DetailScreen(
     /** Detalle online cargando sus canciones (mismo molde, sin lista aún). */
     isLoading: Boolean = false,
     /** Reproducción personalizada (online pasa por la puerta de streaming). */
-    onPlaySongs: ((songs: List<Song>, index: Int, shuffle: Boolean) -> Unit)? = null,
+    onPlaySongs: ((songs: List<Song>, index: Int, shuffle: Boolean?) -> Unit)? = null,
     /** Canciones visibles con el scroll quieto (pre-resolución). */
     onVisibleSongsIdle: (List<Song>) -> Unit = {},
     /** Descargar la colección completa (solo detalle online). */
@@ -495,7 +495,7 @@ fun DetailScreen(
         val cutoff = recentPeriod.cutoffSeconds()
         if (cutoff == null) songs else songs.filter { it.dateAddedSec >= cutoff }
     } else songs
-    val playDetailSongs: (List<Song>, Int, Boolean) -> Unit = { list, index, shuffle ->
+    val playDetailSongs: (List<Song>, Int, Boolean?) -> Unit = { list, index, shuffle ->
         if (onPlaySongs != null) {
             onPlaySongs(list, index, shuffle)
         } else {
@@ -794,7 +794,7 @@ fun DetailScreen(
                     coverEntityKey = headerCoverEntityKey,
                     title = title,
                     subtitle = "${visibleSongs.size} canciones · ${formatDuration(visibleSongs.sumOf { it.durationMs })}",
-                    onPlay = { playDetailSongs(visibleSongs, 0, false) },
+                    onPlay = { playDetailSongs(visibleSongs, 0, null) },
                     onShuffle = { playDetailSongs(visibleSongs.shuffled(), 0, true) },
                     // v1.0.8: agregar canciones a playlists de usuario existentes.
                     onAddSongs = if (removableFromPlaylistId != null &&
@@ -842,7 +842,7 @@ fun DetailScreen(
                                         song, listSongs, index
                                     )
                                 } else {
-                                    playDetailSongs(listSongs, index, false)
+                                    playDetailSongs(listSongs, index, null)
                                 }
                             },
                             modifier = Modifier.graphicsLayer {
@@ -895,7 +895,7 @@ fun DetailScreen(
                                         song, listSongs, index
                                     )
                                 } else {
-                                    playDetailSongs(listSongs, index, false)
+                                    playDetailSongs(listSongs, index, null)
                                 }
                             },
                         trailing = {
@@ -949,7 +949,7 @@ fun DetailScreen(
                                         song, listSongs, index
                                     )
                                 } else {
-                                    playDetailSongs(listSongs, index, false)
+                                    playDetailSongs(listSongs, index, null)
                                 }
                             },
                             trailing = {

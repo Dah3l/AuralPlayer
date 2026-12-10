@@ -656,14 +656,30 @@ private fun AuralApp(viewModel: AuralViewModel,
     missingSongPrompt?.let { prompt ->
         when (prompt) {
             is AuralViewModel.MissingSongPrompt.Online -> {
+                val generalQuality by viewModel.downloadQuality
+                    .collectAsStateWithLifecycle()
+                var quality by remember(prompt.song.id, generalQuality) {
+                    mutableStateOf(generalQuality)
+                }
                 AlertDialog(
                     onDismissRequest = { viewModel.clearMissingSongPrompt() },
                     title = { Text("Canción no descargada") },
                     text = {
-                        Text(
-                            "«${prompt.song.title}» no está en tu " +
-                                "dispositivo. ¿La descargas desde YouTube?"
-                        )
+                        Column {
+                            Text(
+                                "«${prompt.song.title}» no está en tu " +
+                                    "dispositivo. ¿La descargas desde YouTube?"
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            com.aural.player.ui.screens
+                                .DownloadQualitySelector(
+                                    selectedQuality = quality,
+                                    onQualityChange = { quality = it },
+                                    totalDurationSec =
+                                        (prompt.song.durationMs / 1000L)
+                                            .takeIf { it > 0 } ?: 210L
+                                )
+                        }
                     },
                     confirmButton = {
                         TextButton(onClick = {
@@ -682,7 +698,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                                             prompt.song.albumArtUri,
                                         thumbnailLargeUrl =
                                             prompt.song.albumArtLargeUri
-                                    )
+                                    ),
+                                    quality
                                 )
                             }
                         }) { Text("Descargar") }
@@ -692,7 +709,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             TextButton(onClick = {
                                 viewModel.clearMissingSongPrompt()
                                 viewModel.playSongs(
-                                    prompt.queue, prompt.index, false
+                                    prompt.queue, prompt.index, null
                                 )
                             }) { Text("Escuchar en línea") }
                             TextButton(onClick = {
@@ -721,29 +738,48 @@ private fun AuralApp(viewModel: AuralViewModel,
                         )
                     }
                 }
+                val generalQuality by viewModel.downloadQuality
+                    .collectAsStateWithLifecycle()
+                var quality by remember(
+                    freshEntry.candidateVideoId, generalQuality
+                ) { mutableStateOf(generalQuality) }
                 AlertDialog(
                     onDismissRequest = { viewModel.clearMissingSongPrompt() },
                     title = { Text("Canción no disponible") },
                     text = {
-                        Text(
+                        Column {
+                            Text(
+                                if (freshEntry.candidateVideoId != null) {
+                                    "«${freshEntry.title}» no está en tu " +
+                                        "dispositivo. Encontramos: " +
+                                        "«${freshEntry.candidateTitle ?: ""}» de " +
+                                        "${freshEntry.candidateArtist ?: ""}. " +
+                                        "¿La descargas desde YouTube?"
+                                } else {
+                                    "«${freshEntry.title}» no está en tu " +
+                                        "dispositivo. Buscando en YouTube…"
+                                }
+                            )
                             if (freshEntry.candidateVideoId != null) {
-                                "«${freshEntry.title}» no está en tu " +
-                                    "dispositivo. Encontramos: " +
-                                    "«${freshEntry.candidateTitle ?: ""}» de " +
-                                    "${freshEntry.candidateArtist ?: ""}. " +
-                                    "¿La descargas desde YouTube?"
-                            } else {
-                                "«${freshEntry.title}» no está en tu " +
-                                    "dispositivo. Buscando en YouTube…"
+                                Spacer(Modifier.height(8.dp))
+                                com.aural.player.ui.screens
+                                    .DownloadQualitySelector(
+                                        selectedQuality = quality,
+                                        onQualityChange = { quality = it },
+                                        totalDurationSec =
+                                            freshEntry.candidateDurationSec
+                                                .takeIf { it > 0 } ?: 210L
+                                    )
                             }
-                        )
+                        }
                     },
                     confirmButton = {
                         if (freshEntry.candidateVideoId != null) {
                             TextButton(onClick = {
                                 viewModel.acceptUnavailableCandidate(
                                     youTubeManager, prompt.playlistId,
-                                    freshEntry, download = true
+                                    freshEntry, download = true,
+                                    quality = quality
                                 )
                             }) { Text("Descargar") }
                         }
@@ -785,30 +821,38 @@ private fun AuralApp(viewModel: AuralViewModel,
     missingDownloadConfirm?.let { confirm ->
         val downloadQuality by viewModel.downloadQuality
             .collectAsStateWithLifecycle()
-        val kbps = if (downloadQuality == "quality") 128 else 48
+        var quality by remember(confirm.playlistId, downloadQuality) {
+            mutableStateOf(downloadQuality)
+        }
         val totalSec = confirm.results.sumOf {
             if (it.durationSec > 0) it.durationSec else 210L
         }
-        val estimatedMb = totalSec * kbps / 8.0 / 1024.0
         AlertDialog(
             onDismissRequest = { viewModel.cancelMissingDownload() },
             title = { Text("Descargar lo que falta") },
             text = {
-                Text(
-                    "Se descargarán ${confirm.results.size} canciones " +
-                        "(unos ${"%.1f".format(estimatedMb)} MB), " +
-                        "una detrás de otra." +
-                        if (viewModel.isMeteredConnection()) {
-                            "\n\nEstás con datos móviles: " +
-                                "la descarga consumirá ese saldo."
-                        } else {
-                            ""
-                        }
-                )
+                Column {
+                    Text(
+                        "Se descargarán ${confirm.results.size} canciones, " +
+                            "una detrás de otra." +
+                            if (viewModel.isMeteredConnection()) {
+                                "\n\nEstás con datos móviles: " +
+                                    "la descarga consumirá ese saldo."
+                            } else {
+                                ""
+                            }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    com.aural.player.ui.screens.DownloadQualitySelector(
+                        selectedQuality = quality,
+                        onQualityChange = { quality = it },
+                        totalDurationSec = totalSec
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.confirmMissingDownload(youTubeManager)
+                    viewModel.confirmMissingDownload(youTubeManager, quality)
                 }) { Text("Descargar") }
             },
             dismissButton = {
@@ -1756,7 +1800,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                     if (showDownloadAllConfirm) {
                         val downloadQuality by viewModel.downloadQuality
                             .collectAsStateWithLifecycle()
-                        val kbps = if (downloadQuality == "quality") 128 else 48
+                        var quality by remember(
+                            s.collection.url, downloadQuality
+                        ) { mutableStateOf(downloadQuality) }
                         val pendingResults = when {
                             albumPartiallyDownloaded ->
                                 results.filter {
@@ -1771,7 +1817,6 @@ private fun AuralApp(viewModel: AuralViewModel,
                         val totalSec = pendingResults.sumOf {
                             if (it.durationSec > 0) it.durationSec else 210L
                         }
-                        val estimatedMb = totalSec * kbps / 8.0 / 1024.0
                         AlertDialog(
                             onDismissRequest = { showDownloadAllConfirm = false },
                             title = {
@@ -1783,16 +1828,24 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 )
                             },
                             text = {
-                                Text(
-                                    "Se descargarán ${pendingResults.size} canciones " +
-                                        "(unos ${"%.1f".format(estimatedMb)} MB)." +
-                                        if (viewModel.isMeteredConnection()) {
-                                            "\n\nEstás con datos móviles: " +
-                                                "la descarga consumirá ese saldo."
-                                        } else {
-                                            ""
-                                        }
-                                )
+                                Column {
+                                    Text(
+                                        "Se descargarán ${pendingResults.size} canciones." +
+                                            if (viewModel.isMeteredConnection()) {
+                                                "\n\nEstás con datos móviles: " +
+                                                    "la descarga consumirá ese saldo."
+                                            } else {
+                                                ""
+                                            }
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    com.aural.player.ui.screens
+                                        .DownloadQualitySelector(
+                                            selectedQuality = quality,
+                                            onQualityChange = { quality = it },
+                                            totalDurationSec = totalSec
+                                        )
+                                }
                             },
                             confirmButton = {
                                 TextButton(onClick = {
@@ -1806,6 +1859,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                             ?: s.collection.thumbnailUrl,
                                         alreadyDownloaded = downloadedAlbumIds +
                                             downloadedPlaylistIds,
+                                        quality = quality,
                                         // Al terminar, la biblioteca se
                                         // actualiza: el álbum coge su
                                         // nombre sin esperar.

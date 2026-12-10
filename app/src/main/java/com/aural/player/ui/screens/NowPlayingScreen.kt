@@ -444,10 +444,21 @@ fun NowPlayingScreen(
         newKeys
     }
 
+    // Orden en que se pinta la cola: con aleatorio, el orden de
+    // reproducción (índices del timeline); sin él, el de la cola.
+    val queueDisplayIndices: List<Int> =
+        if (state.shuffleEnabled &&
+            state.queueOrderIndices.size == state.queue.size
+        ) {
+            state.queueOrderIndices
+        } else {
+            queueDisplay.indices.toList()
+        }
     // Al abrir la cola, posicionar en la canción actual
     androidx.compose.runtime.LaunchedEffect(showQueue) {
         if (showQueue) {
-            queueListState.scrollToItem(state.currentIndex.coerceAtLeast(0))
+            val pos = queueDisplayIndices.indexOf(state.currentIndex)
+            queueListState.scrollToItem(pos.coerceAtLeast(0))
         }
     }
 
@@ -1834,10 +1845,24 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                itemsIndexed(queueDisplay, key = { index, _ -> queueKeys.getOrElse(index) { index.toLong() } }) { index, item ->
+                itemsIndexed(
+                    queueDisplayIndices,
+                    key = { _, timelineIndex ->
+                        queueKeys.getOrElse(timelineIndex) {
+                            -(timelineIndex + 1).toLong()
+                        }
+                    }
+                ) { index, timelineIndex ->
+                    val item = if (state.shuffleEnabled) {
+                        state.queue.getOrNull(timelineIndex)
+                    } else {
+                        queueDisplay.getOrNull(timelineIndex)
+                    } ?: return@itemsIndexed
                     ReorderableItem(
                         queueReorderState,
-                        key = queueKeys.getOrElse(index) { index.toLong() }
+                        key = queueKeys.getOrElse(timelineIndex) {
+                            -(timelineIndex + 1).toLong()
+                        }
                     ) { isDragging ->
                         Row(
                             modifier = Modifier
@@ -1856,14 +1881,14 @@ fun NowPlayingScreen(
                                     scaleX = if (isDragging) 1.03f else 1f
                                     scaleY = if (isDragging) 1.03f else 1f
                                 }
-                                .clickable { onPlayQueueItem(index) }
+                                .clickable { onPlayQueueItem(timelineIndex) }
                                 .padding(horizontal = 24.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "${index + 1}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (index == state.currentIndex)
+                                color = if (timelineIndex == state.currentIndex)
                                     MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.width(28.dp)
@@ -1874,7 +1899,7 @@ fun NowPlayingScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    color = if (index == state.currentIndex)
+                                    color = if (timelineIndex == state.currentIndex)
                                         MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface
                                 )
@@ -1885,15 +1910,20 @@ fun NowPlayingScreen(
                                     maxLines = 1
                                 )
                             }
-                            Icon(
-                                Icons.Rounded.DragHandle,
-                                contentDescription = "Arrastrar para reordenar",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .draggableHandle()
-                                    .size(24.dp)
-                            )
-                            IconButton(onClick = { onRemoveFromQueue(index) }) {
+                            // Con aleatorio no se reordena arrastrando:
+                            // mover el timeline no cambia el orden
+                            // aleatorio de reproducción.
+                            if (!state.shuffleEnabled) {
+                                Icon(
+                                    Icons.Rounded.DragHandle,
+                                    contentDescription = "Arrastrar para reordenar",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .draggableHandle()
+                                        .size(24.dp)
+                                )
+                            }
+                            IconButton(onClick = { onRemoveFromQueue(timelineIndex) }) {
                                 Icon(Icons.Rounded.Close, "Quitar de la cola",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp))
@@ -2150,6 +2180,51 @@ private fun NowPlayingMenu(
         }
     }
 
+    var showDownloadQuality by androidx.compose.runtime.remember(song?.id) {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    if (showDownloadQuality && song != null && youTubeManager != null) {
+        val generalQuality by viewModel.downloadQuality
+            .collectAsStateWithLifecycle()
+        DownloadQualityDialog(
+            title = song.title,
+            durationSec = (song.durationMs / 1000L).coerceAtLeast(0L),
+            initialQuality = generalQuality,
+            metered = viewModel.isMeteredConnection(),
+            onDismiss = { showDownloadQuality = false },
+            onConfirm = { quality ->
+                showDownloadQuality = false
+                val result = com.aural.player.youtube.YTResult(
+                    videoId = song.onlineVideoId ?: return@DownloadQualityDialog,
+                    title = song.title,
+                    artist = song.artist,
+                    durationSec = (song.durationMs / 1000L).coerceAtLeast(0L),
+                    thumbnailUrl = song.albumArtUri
+                )
+                youTubeManager.download(
+                    result, qualityOverride = quality
+                ) { fileName, mediaId, tagsEmbedded ->
+                    if (fileName != null) {
+                        viewModel.addDownloadToPlaylist(
+                            fileName, mediaId, result, tagsEmbedded
+                        )
+                        if (!tagsEmbedded) {
+                            viewModel.applyYouTubeMetadataFallback(
+                                mediaId, result.title, result.artist,
+                                result.thumbnailLargeUrl
+                                    ?: result.thumbnailUrl
+                            )
+                        }
+                        android.widget.Toast.makeText(
+                            context,
+                            "Canción descargada",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -2195,32 +2270,7 @@ private fun NowPlayingMenu(
                         youTubeManager.cancelDownload(videoId)
                         return@DropdownMenuItem
                     }
-                    val result = com.aural.player.youtube.YTResult(
-                        videoId = song.onlineVideoId ?: return@DropdownMenuItem,
-                        title = song.title,
-                        artist = song.artist,
-                        durationSec = (song.durationMs / 1000L).coerceAtLeast(0L),
-                        thumbnailUrl = song.albumArtUri
-                    )
-                    youTubeManager.download(result) { fileName, mediaId, tagsEmbedded ->
-                        if (fileName != null) {
-                            viewModel.addDownloadToPlaylist(
-                                fileName, mediaId, result, tagsEmbedded
-                            )
-                            if (!tagsEmbedded) {
-                                viewModel.applyYouTubeMetadataFallback(
-                                    mediaId, result.title, result.artist,
-                                    result.thumbnailLargeUrl
-                                        ?: result.thumbnailUrl
-                                )
-                            }
-                            android.widget.Toast.makeText(
-                                context,
-                                "Canción descargada",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
+                    showDownloadQuality = true
                 }
             )
         }

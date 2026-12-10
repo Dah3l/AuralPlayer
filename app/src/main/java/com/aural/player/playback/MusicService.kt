@@ -1110,21 +1110,27 @@ class MusicService : MediaSessionService() {
                 Triple(
                     playerState.currentSong?.id,
                     playerState.currentSong?.id?.let { favorites.contains(it) } ?: false,
-                    playerState.repeatMode
+                    playerState.repeatMode to playerState.shuffleEnabled
                 )
             }
                 .distinctUntilChanged()
-                .collect { (songId, isFav, repeatMode) ->
+                .collect { (songId, isFav, mode) ->
                     if (songId == null) return@collect
-                    val repeatIcon = when (repeatMode) {
-                    RepeatMode.OFF -> R.drawable.ic_notif_repeat_off
-                    RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
-                    RepeatMode.ALL -> R.drawable.ic_notif_repeat
+                    val (repeatMode, shuffleEnabled) = mode
+                    // Con aleatorio el botón muestra aleatorio, como
+                    // en el Now Playing y la isla (antes enseñaba
+                    // repetir-todo aunque sonara en aleatorio).
+                    val repeatIcon = when {
+                    shuffleEnabled -> R.drawable.ic_notif_shuffle
+                    repeatMode == RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
+                    repeatMode == RepeatMode.ALL -> R.drawable.ic_notif_repeat
+                    else -> R.drawable.ic_notif_repeat_off
                 }
-                val repeatName = when (repeatMode) {
-                    RepeatMode.OFF -> "Repetir: desactivado"
-                    RepeatMode.ONE -> "Repetir: una"
-                    RepeatMode.ALL -> "Repetir: todas"
+                val repeatName = when {
+                    shuffleEnabled -> "Aleatorio"
+                    repeatMode == RepeatMode.ONE -> "Repetir: una"
+                    repeatMode == RepeatMode.ALL -> "Repetir: todas"
+                    else -> "Repetir: desactivado"
                 }
                 session.setMediaButtonPreferences(
                     listOf(
@@ -1268,10 +1274,12 @@ class MusicService : MediaSessionService() {
     /**
      * Carga en el segundo reproductor la cola completa (en el orden del
      * timeline del principal) empezando en [targetIndex], lista para
-     * sonar en silencio. El aleatorio se conserva trasplantando el orden
-     * exacto: setMediaItems vuelve a barajar (cloneAndSet), así que se
-     * fija un orden identidad sobre la lista ya barajada — el interruptor
-     * de aleatorio sigue leyendo true y la cola no cambia de orden.
+     * sonar en silencio. El aleatorio se conserva trasplantando el
+     * orden exacto del principal: setMediaItems vuelve a barajar
+     * (cloneAndSet), así que después se fija ese mismo orden con
+     * DefaultShuffleOrder. (Antes se fijaba un orden identidad sobre
+     * la lista en orden de timeline: tras el fundido el interruptor
+     * seguía en true pero la cola sonaba en orden, sin aleatorio.)
      */
     private fun prepareFadePlayer(targetIndex: Int): Boolean {
         val main = mediaSession?.player ?: return false
@@ -1280,10 +1288,39 @@ class MusicService : MediaSessionService() {
         return try {
             val items = (0 until main.mediaItemCount).map { main.getMediaItemAt(it) }
             fade.volume = 0f
+            // Orden aleatorio vigente del principal, recorrido del
+            // timeline antes de tocar el segundo reproductor.
+            val shuffleOrder = if (main.shuffleModeEnabled) {
+                val timeline = main.currentTimeline
+                val order = ArrayList<Int>(items.size)
+                var idx = timeline.getFirstWindowIndex(true)
+                while (idx != C.INDEX_UNSET && idx !in order &&
+                    order.size < items.size
+                ) {
+                    order += idx
+                    idx = timeline.getNextWindowIndex(
+                        idx, Player.REPEAT_MODE_OFF, true
+                    )
+                }
+                if (order.size < items.size) {
+                    for (i in items.indices) if (i !in order) order += i
+                }
+                order.toIntArray()
+            } else null
             fade.setMediaItems(items, targetIndex, 0L)
             fade.shuffleModeEnabled = main.shuffleModeEnabled
             fade.repeatMode = main.repeatMode
-            fade.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(items.size))
+            if (shuffleOrder != null) {
+                fade.setShuffleOrder(
+                    ShuffleOrder.DefaultShuffleOrder(
+                        shuffleOrder, System.nanoTime()
+                    )
+                )
+            } else {
+                fade.setShuffleOrder(
+                    ShuffleOrder.UnshuffledShuffleOrder(items.size)
+                )
+            }
             // Mezcla DJ: la que entra toma el tempo de la que sale (o
             // suena a su tempo si son doble/mitad); sin mezcla, la
             // segunda voz copia la velocidad del usuario, como antes.

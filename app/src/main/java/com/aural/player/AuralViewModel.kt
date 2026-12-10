@@ -2103,7 +2103,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Reproduce canciones online (cola mixta: la cola actual se reemplaza). */
-    fun playOnlineSongs(songs: List<Song>, index: Int = 0, shuffle: Boolean = false) {
+    fun playOnlineSongs(songs: List<Song>, index: Int = 0, shuffle: Boolean? = null) {
         if (songs.isEmpty()) return
         withStreamingGate {
             playback.playQueue(songs, index.coerceIn(0, songs.size - 1), shuffle)
@@ -2113,7 +2113,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Reproduce una emisora guardada con su URL directa. */
     fun playRadioStation(station: RadioStation) {
         withStreamingGate {
-            playback.playQueue(listOf(station.toSong()), 0, false)
+            playback.playQueue(listOf(station.toSong()), 0)
         }
     }
 
@@ -2158,7 +2158,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         podcastEpisodeKeys[song.id] = show.feedUrl to episode.guid
         val saved = podcastProgress.value[key]
         val resumeMs = if (saved != null && !saved.listened) saved.positionMs else 0L
-        playback.playQueue(listOf(song), 0, false, startPositionMs = resumeMs)
+        playback.playQueue(listOf(song), 0, startPositionMs = resumeMs)
     }
 
     fun addPodcastShow(show: PodcastShow) {
@@ -2431,7 +2431,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     fun playSongs(
         songs: List<Song>,
         index: Int = 0,
-        shuffle: Boolean = false,
+        // null = conservar el modo del reproductor; true solo desde
+        // el botón aleatorio de una lista.
+        shuffle: Boolean? = null,
         fromPlaylistId: String? = null
     ) {
         // Contar la reproducción para la sección "Para ti"
@@ -3615,10 +3617,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Descarga una canción en línea y la deja en la biblioteca. */
     fun downloadMissingOnlineSong(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
-        result: com.aural.player.youtube.YTResult
+        result: com.aural.player.youtube.YTResult,
+        quality: String? = null
     ) {
         if (youTubeManager == null) return
-        youTubeManager.download(result) { fileName, mediaId, tagsEmbedded ->
+        youTubeManager.download(
+            result, qualityOverride = quality
+        ) { fileName, mediaId, tagsEmbedded ->
             if (fileName != null) {
                 addDownloadToPlaylist(fileName, mediaId, result, tagsEmbedded)
                 if (!tagsEmbedded) {
@@ -3640,7 +3645,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
         playlistId: String,
         entry: com.aural.player.data.UnavailableSong,
-        download: Boolean
+        download: Boolean,
+        quality: String? = null
     ) {
         val videoId = entry.candidateVideoId ?: return
         clearMissingSongPrompt()
@@ -3660,9 +3666,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val song = registerOnlineSong(result)
             replaceUnavailableWithSong(playlistId, entry, song.id)
             if (download) {
-                downloadMissingOnlineSong(youTubeManager, result)
+                downloadMissingOnlineSong(youTubeManager, result, quality)
             } else {
-                playSongs(listOf(song), 0, false)
+                playSongs(listOf(song), 0)
             }
         }
     }
@@ -3732,7 +3738,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Descarga en cola, una detrás de otra, lo confirmado. */
     fun confirmMissingDownload(
-        youTubeManager: com.aural.player.youtube.YouTubeManager?
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        quality: String? = null
     ) {
         val confirm = _missingDownloadConfirm.value ?: return
         _missingDownloadConfirm.value = null
@@ -3743,6 +3750,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             results = confirm.results,
             kind = com.aural.player.youtube.OnlineCollectionKind.PLAYLIST,
             alreadyDownloaded = downloadedOnlineMedia.value.keys,
+            quality = quality,
             onCollectionComplete = { rescan() }
         ) { result, fileName, mediaId, tagsEmbedded ->
             if (fileName != null) {
@@ -3754,6 +3762,54 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         mediaId, result.title, result.artist,
                         result.thumbnailUrl
                     )
+                }
+            }
+        }
+    }
+
+    /**
+     * Reanuda desde el centro de descargas un trabajo de colección
+     * interrumpido, con el mismo guardado por canción que al
+     * empezarlo (playlist Descargas, metadata, registro de la
+     * colección y portada del álbum).
+     */
+    fun resumeCollectionDownload(
+        youTubeManager: com.aural.player.youtube.YouTubeManager,
+        key: String
+    ) {
+        val info = youTubeManager.collectionDownloads.value[key] ?: return
+        val results = youTubeManager.collectionResults(key)
+        youTubeManager.resumeCollection(
+            key,
+            onCollectionComplete = { rescan() }
+        ) { result, fileName, mediaId, tagsEmbedded ->
+            if (fileName != null) {
+                val isAlbum = info.kind ==
+                    com.aural.player.youtube.OnlineCollectionKind.ALBUM
+                addDownloadToPlaylist(
+                    fileName, mediaId, result, tagsEmbedded,
+                    albumName = if (isAlbum) info.title else "",
+                    trackNumber = if (isAlbum) {
+                        results.indexOfFirst {
+                            it.videoId == result.videoId
+                        } + 1
+                    } else 0,
+                    albumCoverUrl = if (isAlbum) info.coverUrl else null
+                )
+                if (!tagsEmbedded) {
+                    applyYouTubeMetadataFallback(
+                        mediaId, result.title, result.artist,
+                        if (isAlbum) null else result.thumbnailUrl,
+                        if (isAlbum) info.title else ""
+                    )
+                }
+                if (isAlbum) {
+                    applyDownloadedAlbumCover(
+                        mediaId, youTubeManager.albumArtFile(key)
+                    )
+                }
+                if (!key.startsWith("local-playlist:")) {
+                    recordPlaylistDownload(key, result.videoId, mediaId)
                 }
             }
         }
@@ -3965,7 +4021,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 albumArtUri = null
             )
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                playSongs(listOf(song), 0, false)
+                playSongs(listOf(song), 0)
             }
         }
     }
@@ -4158,11 +4214,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reproduce toda la biblioteca mezclada. */
+    /** Reproduce toda la biblioteca mezclada. Acción explícita de
+     *  aleatorio: el modo queda activado y el icono lo muestra
+     *  (antes se barajaba la lista con el modo apagado). */
     fun playAllShuffled() {
         val songs = visibleSongs()
         if (songs.isEmpty()) return
-        playback.playQueue(songs.shuffled(), 0, false)
+        playback.playQueue(songs.shuffled(), 0, true)
     }
 
     // ---- Perfil (nombre y cumpleaños) ----
