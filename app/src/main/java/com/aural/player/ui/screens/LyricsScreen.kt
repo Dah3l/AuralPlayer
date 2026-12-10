@@ -386,16 +386,28 @@ fun LyricsScreen(
     // medido es el item entero, verso + traducción cuando
     // está visible, así el conjunto queda centrado.
     suspend fun centerVerse(index: Int, animate: Boolean) {
-        val viewportH = listState.layoutInfo.viewportSize.height
+        val layoutInfo = listState.layoutInfo
+        val viewportH = layoutInfo.viewportSize.height
         if (viewportH <= 0) {
             listState.scrollToItem(index)
             return
         }
+        // Ojo con las coordenadas de layoutInfo: con
+        // contentPadding, viewportStartOffset es negativo
+        // (-padding) y el offset de cada item va en ese
+        // sistema, no en píxeles desde el borde físico.
+        // El centro del espacio de la letra es el punto
+        // medio entre viewportStartOffset y
+        // viewportEndOffset; usar viewportH / 2 dejaba el
+        // verso medio viewport más abajo (pegado a la
+        // fila de iconos, reporte de Dahel en #1924).
+        val centerOffset = (layoutInfo.viewportStartOffset +
+            layoutInfo.viewportEndOffset) / 2
         suspend fun scrollDeltaToCenter(): Boolean {
             val info = listState.layoutInfo.visibleItemsInfo
                 .firstOrNull { it.index == index } ?: return false
             val delta = (info.offset + info.size / 2 -
-                viewportH / 2).toFloat()
+                centerOffset).toFloat()
             if (kotlin.math.abs(delta) > 1f) {
                 if (animate) listState.animateScrollBy(delta)
                 else listState.scrollBy(delta)
@@ -414,8 +426,12 @@ fun LyricsScreen(
             val visible = listState.layoutInfo.visibleItemsInfo
             val estimated = if (visible.isEmpty()) 0
             else visible.sumOf { it.size } / visible.size
+            // scrollOffset positivo desplaza el item hacia
+            // arriba: su offset final es -scrollOffset, así
+            // que para que su centro caiga en centerOffset
+            // toca estimated / 2 - centerOffset.
             listState.animateScrollToItem(
-                index, -(viewportH / 2 - estimated / 2)
+                index, estimated / 2 - centerOffset
             )
             withFrameNanos { }
             scrollDeltaToCenter()
@@ -647,7 +663,8 @@ fun LyricsScreen(
                             // layoutInfo en composición recomponía
                             // los versos visibles en cada scroll.
                             val fadeModifier = Modifier.graphicsLayer {
-                                val info = listState.layoutInfo
+                                val layoutInfo = listState.layoutInfo
+                                val info = layoutInfo
                                     .visibleItemsInfo
                                     .firstOrNull { it.index == index }
                                 // Al cuadrado: el verso ya casi
@@ -656,12 +673,20 @@ fun LyricsScreen(
                                 // contra la fila de iconos,
                                 // reporte de Dahel) y opaco en
                                 // cuanto entra del todo.
+                                // Distancias a los bordes en las
+                                // coordenadas de layoutInfo (con
+                                // contentPadding el inicio es
+                                // negativo): sin restar
+                                // viewportStartOffset el verso
+                                // centrado quedaría invisible.
                                 val edge = if (info == null) 1f
                                 else minOf(
-                                    ((info.offset + info.size) /
+                                    ((info.offset + info.size -
+                                        layoutInfo
+                                            .viewportStartOffset) /
                                         fadePx).coerceIn(0f, 1f),
-                                    ((listState.layoutInfo
-                                        .viewportSize.height -
+                                    ((layoutInfo
+                                        .viewportEndOffset -
                                         info.offset) /
                                         fadePx).coerceIn(0f, 1f)
                                 )
