@@ -53,6 +53,10 @@ fun LyricGlowLine(
     offsetMs: Int,
     sungColor: Color,
     dimColor: Color,
+    // Brillo de la ola en acento, sin teñir toda la línea:
+    // la parte cantada va en sungColor (blanco/onSurface,
+    // legible sobre el mesh) y solo el destello lleva color.
+    glowColor: Color = sungColor,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -85,6 +89,7 @@ fun LyricGlowLine(
                 fontSizePx = fontSizePx,
                 sungArgb = sungColor.toArgb(),
                 dimArgb = dimColor.toArgb(),
+                glowArgb = glowColor.toArgb(),
                 originX = 0f,
                 originY = 0f
             )
@@ -107,13 +112,14 @@ internal fun drawGlowLine(
     sungArgb: Int,
     dimArgb: Int,
     originX: Float,
-    originY: Float
+    originY: Float,
+    glowArgb: Int = sungArgb
 ) {
     val paint = layout.paint
     canvas.save()
     canvas.translate(originX, originY)
     // Pasada 1: base atenuada (lo que falta por cantar).
-    paint.color = withAlpha(dimArgb, 0.55f)
+    paint.color = withAlpha(dimArgb, 0.65f)
     for (g in layout.glyphs) {
         canvas.drawText(g.text, g.x, g.baselineY, paint)
     }
@@ -145,7 +151,7 @@ internal fun drawGlowLine(
         if (dt < -2.5f || dt > 2.5f) continue
         val env = exp(-dt * dt)
         if (env < 0.02f) continue
-        paint.color = withAlpha(sungArgb, env)
+        paint.color = withAlpha(glowArgb, env)
         val scale = 1f + 0.035f * env
         canvas.save()
         canvas.translate(0f, -fontSizePx * 0.09f * env)

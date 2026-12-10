@@ -462,8 +462,9 @@ fun LyricsScreen(
                                         .getOrNull(index + 1)?.timeMs,
                                     currentPositionMs = currentPositionMs,
                                     offsetMs = lyricOffsetMs,
-                                    sungColor = MaterialTheme.colorScheme.primary,
+                                    sungColor = MaterialTheme.colorScheme.onSurface,
                                     dimColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    glowColor = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .alpha(itemAlpha)

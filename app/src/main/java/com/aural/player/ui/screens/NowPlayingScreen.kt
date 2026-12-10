@@ -698,10 +698,15 @@ fun NowPlayingScreen(
                                         viewModel.currentPositionMs()
                                     },
                                     offsetMs = lyricOffsetMs,
+                                    // Contraste: cantada en
+                                    // onBackground (legible sobre
+                                    // el mesh), brillo en acento.
                                     sungColor = MaterialTheme
-                                        .colorScheme.primary,
+                                        .colorScheme.onBackground,
                                     dimColor = MaterialTheme
                                         .colorScheme.onBackground,
+                                    glowColor = MaterialTheme
+                                        .colorScheme.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 24.dp)

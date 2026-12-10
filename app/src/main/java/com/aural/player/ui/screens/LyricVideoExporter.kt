@@ -188,29 +188,33 @@ internal object LyricVideoExporter {
                 }
             }
             val stamp = System.currentTimeMillis()
-            val tempAudio = File(dir, "temp-audio-$stamp.m4a")
-            val tempVideo = File(dir, "temp-video-$stamp.mp4")
             val finalFile = File(dir, "aural-letra-$stamp.mp4")
             try {
-                transcodeAudioFragment(request, tempAudio) { p ->
+                // Un solo MediaMuxer para audio+video: el remux
+                // entrelazado descartaba todas las muestras en
+                // silencio (final de 3.288 bytes con temporales
+                // de megas, incluso con buffer directo en el
+                // Cursor), así que se elimina. El audio AAC se
+                // codifica primero y sus muestras quedan en
+                // memoria (~0,5 MB); el video se codifica
+                // escribiendo en el muxer final con el audio
+                // entrelazado por PTS.
+                val audio = transcodeAudioFragment(request) { p ->
                     _state.value = LyricVideoState.Running(p * 0.30f)
                 }
                 // Bisección diagnóstica en logcat (sin UI nueva):
                 // tamaño tras cada etapa para saber dónde deja
                 // de abrir el archivo si esta prueba falla.
-                diag.audioBytes = tempAudio.length()
+                diag.audioBytes = audio.totalBytes
                 publishDiagnostics()
-                Log.i(TAG, "etapa audio bytes=" + tempAudio.length())
-                encodeVideo(request, tempVideo) { p ->
-                    _state.value = LyricVideoState.Running(0.30f + p * 0.60f)
+                Log.i(TAG, "etapa audio bytes=" + audio.totalBytes)
+                encodeVideo(request, finalFile, audio) { p ->
+                    _state.value = LyricVideoState.Running(0.30f + p * 0.70f)
                 }
-                diag.videoMuxerBytes = tempVideo.length()
-                publishDiagnostics()
-                Log.i(TAG, "etapa video-muxer bytes=" + tempVideo.length())
-                remux(tempVideo, tempAudio, request, finalFile) { p ->
-                    _state.value = LyricVideoState.Running(0.90f + p * 0.10f)
-                }
+                diag.videoMuxerBytes = finalFile.length()
                 diag.remuxBytes = finalFile.length()
+                publishDiagnostics()
+                Log.i(TAG, "etapa video-muxer bytes=" + finalFile.length())
                 publishDiagnostics()
                 // Guarda: nunca entregar un MP4 vacío como si
                 // hubiera salido bien. El final debe pesar del
@@ -232,8 +236,6 @@ internal object LyricVideoExporter {
                     moveMoovBeforeMdat(finalFile)
                     Log.i(TAG, "etapa faststart bytes=" + finalFile.length())
                 }
-                tempAudio.delete()
-                tempVideo.delete()
                 if (cancelled) throw CancellationException()
                 _state.value = LyricVideoState.Done(finalFile, request.saveToGallery)
                 // Limpieza tras compartir: el archivo vive lo justo
@@ -249,10 +251,10 @@ internal object LyricVideoExporter {
                     }
                 }
             } catch (e: CancellationException) {
-                tempAudio.delete(); tempVideo.delete(); finalFile.delete()
+                finalFile.delete()
                 _state.value = LyricVideoState.Idle
             } catch (e: Exception) {
-                tempAudio.delete(); tempVideo.delete(); finalFile.delete()
+                finalFile.delete()
                 _state.value = if (cancelled) {
                     LyricVideoState.Idle
                 } else {
@@ -295,19 +297,43 @@ internal object LyricVideoExporter {
     // y codificar AAC en un .m4a temporal. Vale para local y
     // descargada (mp3/m4a/flac/ogg... según decodificador del sistema).
     // ---------------------------------------------------------------
+    /** Muestras AAC del fragmento en memoria, listas para
+     *  escribir en el muxer final entrelazadas con el video. */
+    private class EncodedAudio(
+        val format: MediaFormat,
+        val samples: List<Triple<ByteArray, Long, Int>>,
+        val totalBytes: Long
+    )
+
+    /** writeSampleData con buffer DIRECTO siempre: con heap
+     *  (ByteBuffer.wrap) las muestras se pierden en silencio
+     *  en este teléfono. */
+    private fun writeSampleBytes(
+        muxer: MediaMuxer,
+        track: Int,
+        bytes: ByteArray,
+        ptsUs: Long,
+        flags: Int
+    ) {
+        val buffer = ByteBuffer.allocateDirect(bytes.size)
+        buffer.put(bytes)
+        buffer.flip()
+        val info = MediaCodec.BufferInfo().apply {
+            set(0, bytes.size, ptsUs, flags)
+        }
+        muxer.writeSampleData(track, buffer, info)
+    }
+
     private fun transcodeAudioFragment(
         request: LyricVideoRequest,
-        outFile: File,
         onProgress: (Float) -> Unit
-    ) {
+    ): EncodedAudio {
         val startUs = request.fragStartMs * 1000L
         val endUs = request.fragEndMs * 1000L
         val durationUs = (endUs - startUs).coerceAtLeast(1L)
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
         var encoder: MediaCodec? = null
-        var muxer: MediaMuxer? = null
-        var muxerStarted = false
         try {
             val uri = Uri.parse(request.audioUri)
             if (uri.scheme == "file") {
@@ -332,7 +358,14 @@ internal object LyricVideoExporter {
                 )
             extractor.selectTrack(trackIndex)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
+            // Frecuencia anunciada por el contenedor. OJO HE-AAC:
+            // anuncia 22050 pero el decodificador entrega PCM a
+            // 44100; la real se lee del outputFormat del
+            // decodificador (pcmSampleRate) y es la que manda en
+            // recorte, remuestreo y PTS. Sin esto el audio salía
+            // con el doble de duración que el fragmento.
             val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var pcmSampleRate = sampleRate
             // AAC a frecuencia segura para WhatsApp: 44100/48000 se
             // quedan como están; cualquier otra (22050, 32000,
             // alta resolución...) se remuestrea el PCM a una de
@@ -377,57 +410,36 @@ internal object LyricVideoExporter {
             )
             encoder!!.start()
 
-            muxer = MediaMuxer(
-                outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
-            )
-            var muxerTrack = -1
-            val pending = mutableListOf<Triple<ByteArray, Long, Int>>()
+            var encoderFormat: MediaFormat? = null
+            val samples = mutableListOf<Triple<ByteArray, Long, Int>>()
 
             fun drainEncoder(timeoutUs: Long): Boolean {
                 // Devuelve true si el codificador llegó a EOS.
+                // Las muestras AAC quedan en memoria para el
+                // muxer final (sin remux).
                 val info = MediaCodec.BufferInfo()
                 while (true) {
                     val index = encoder!!.dequeueOutputBuffer(info, timeoutUs)
                     when {
                         index == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                         index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                            muxerTrack = muxer!!.addTrack(encoder!!.outputFormat)
-                            muxer!!.start()
-                            muxerStarted = true
-                            for ((bytes, pts, flags) in pending) {
-                                val buffer = ByteBuffer.wrap(bytes)
-                                val pendingInfo = MediaCodec.BufferInfo().apply {
-                                    set(0, bytes.size, pts, flags)
-                                }
-                                muxer!!.writeSampleData(
-                                    muxerTrack, buffer, pendingInfo
-                                )
-                            }
-                            pending.clear()
+                            encoderFormat = encoder!!.outputFormat
                         }
                         index >= 0 -> {
                             val buffer = encoder!!.getOutputBuffer(index)
                             val isConfig = info.flags and
                                 MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                             if (buffer != null && info.size > 0 && !isConfig) {
-                                if (muxerStarted) {
-                                    buffer.position(info.offset)
-                                    buffer.limit(info.offset + info.size)
-                                    muxer!!.writeSampleData(
-                                        muxerTrack, buffer, info
+                                val bytes = ByteArray(info.size)
+                                buffer.position(info.offset)
+                                buffer.get(bytes)
+                                samples.add(
+                                    Triple(
+                                        bytes,
+                                        info.presentationTimeUs,
+                                        info.flags
                                     )
-                                } else {
-                                    val bytes = ByteArray(info.size)
-                                    buffer.position(info.offset)
-                                    buffer.get(bytes)
-                                    pending.add(
-                                        Triple(
-                                            bytes,
-                                            info.presentationTimeUs,
-                                            info.flags
-                                        )
-                                    )
-                                }
+                                )
                             }
                             val eos = info.flags and
                                 MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
@@ -501,7 +513,7 @@ internal object LyricVideoExporter {
                 val frameB = IntArray(outChannels)
                 while (true) {
                     val pos = resampleOutFrames.toDouble() *
-                        sampleRate / outSampleRate
+                        pcmSampleRate / outSampleRate
                     if (pos > limit) break
                     val idx = kotlin.math.floor(pos).toLong()
                     val frac = pos - idx
@@ -597,6 +609,14 @@ internal object LyricVideoExporter {
                             ).coerceAtLeast(1)
                         }
                         if (outFormat.containsKey(
+                                MediaFormat.KEY_SAMPLE_RATE
+                            )
+                        ) {
+                            pcmSampleRate = outFormat.getInteger(
+                                MediaFormat.KEY_SAMPLE_RATE
+                            ).coerceAtLeast(1)
+                        }
+                        if (outFormat.containsKey(
                                 MediaFormat.KEY_PCM_ENCODING
                             ) && outFormat.getInteger(
                                 MediaFormat.KEY_PCM_ENCODING
@@ -617,14 +637,14 @@ internal object LyricVideoExporter {
                             var firstFrame = 0
                             if (bufferStartUs < startUs) {
                                 firstFrame = ((startUs - bufferStartUs) *
-                                    sampleRate / 1_000_000L).toInt()
+                                    pcmSampleRate / 1_000_000L).toInt()
                             }
                             var lastFrame = totalFrames
                             val bufferEndUs = bufferStartUs + totalFrames *
-                                1_000_000L / sampleRate
+                                1_000_000L / pcmSampleRate
                             if (bufferEndUs > endUs) {
                                 lastFrame = totalFrames -
-                                    ((bufferEndUs - endUs) * sampleRate /
+                                    ((bufferEndUs - endUs) * pcmSampleRate /
                                         1_000_000L).toInt()
                             }
                             firstFrame = firstFrame.coerceIn(0, totalFrames)
@@ -659,9 +679,9 @@ internal object LyricVideoExporter {
                                     }
                                 }
                                 val ptsUs = (bufferStartUs + firstFrame *
-                                    1_000_000L / sampleRate - startUs)
+                                    1_000_000L / pcmSampleRate - startUs)
                                     .coerceAtLeast(0L)
-                                if (outSampleRate == sampleRate) {
+                                if (outSampleRate == pcmSampleRate) {
                                     feedEncoder(pcmBuffer, needed, ptsUs)
                                 } else {
                                     feedResampled(
@@ -678,7 +698,7 @@ internal object LyricVideoExporter {
                             MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                         decoder!!.releaseOutputBuffer(outIndex, false)
                         if (decoderEos && !encoderEosSent) {
-                            if (outSampleRate != sampleRate) {
+                            if (outSampleRate != pcmSampleRate) {
                                 feedResampled(
                                     ByteArray(0), 0, durationUs, true
                                 )
@@ -703,22 +723,21 @@ internal object LyricVideoExporter {
                 }
                 if (drainEncoder(0)) encoderDone = true
             }
-            if (!muxerStarted) {
+            val outFormat = encoderFormat
+            if (outFormat == null || samples.isEmpty()) {
                 throw IllegalStateException(
                     "No se pudo generar el audio del video."
                 )
             }
-            muxer!!.stop()
-            muxerStarted = false
+            return EncodedAudio(
+                outFormat, samples,
+                samples.sumOf { it.first.size.toLong() }
+            )
         } finally {
             try { decoder?.stop() } catch (e: Exception) { }
             try { decoder?.release() } catch (e: Exception) { }
             try { encoder?.stop() } catch (e: Exception) { }
             try { encoder?.release() } catch (e: Exception) { }
-            if (muxerStarted) {
-                try { muxer?.stop() } catch (e: Exception) { }
-            }
-            try { muxer?.release() } catch (e: Exception) { }
             extractor.release()
         }
     }
@@ -922,6 +941,7 @@ internal object LyricVideoExporter {
     private fun encodeVideo(
         request: LyricVideoRequest,
         outFile: File,
+        audio: EncodedAudio,
         onProgress: (Float) -> Unit
     ) {
         // 720x1280 de serie; si ningún codificador compatible lo
@@ -939,7 +959,7 @@ internal object LyricVideoExporter {
                 try {
                     encodeVideoAtSize(
                         request, outFile, width, height,
-                        candidate, onProgress
+                        candidate, audio, onProgress
                     )
                     return
                 } catch (e: CancellationException) {
@@ -970,6 +990,7 @@ internal object LyricVideoExporter {
         width: Int,
         height: Int,
         candidate: VideoEncoderCandidate,
+        audio: EncodedAudio,
         onProgress: (Float) -> Unit
     ) {
         val durationMs = (request.fragEndMs - request.fragStartMs)
@@ -1033,6 +1054,24 @@ internal object LyricVideoExporter {
                 outFile.absolutePath,
                 MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
             )
+            // Un solo muxer: la pista de audio entra antes de
+            // arrancar y sus muestras se entrelazan por PTS con
+            // las de video. Sin remux ni extractores.
+            val audioTrack = muxer!!.addTrack(audio.format)
+            diag.audioCsd0 = audio.format.containsKey("csd-0")
+            diag.audioCsd1 = audio.format.containsKey("csd-1")
+            var audioIndex = 0
+            var videoSamples = 0
+            var keyFrames = 0
+            fun writeAudioUpTo(ptsUs: Long) {
+                while (audioIndex < audio.samples.size &&
+                    audio.samples[audioIndex].second <= ptsUs
+                ) {
+                    val (bytes, pts, flags) = audio.samples[audioIndex]
+                    writeSampleBytes(muxer!!, audioTrack, bytes, pts, flags)
+                    audioIndex++
+                }
+            }
             var muxerTrack = -1
             val pending = mutableListOf<Triple<ByteArray, Long, Int>>()
 
@@ -1051,16 +1090,22 @@ internal object LyricVideoExporter {
                             // nada: si salió High, abortar este
                             // codificador y probar el siguiente.
                             verifyWhatsAppProfile(encoder.outputFormat)
+                            diag.videoCsd0 =
+                                encoder.outputFormat.containsKey("csd-0")
+                            diag.videoCsd1 =
+                                encoder.outputFormat.containsKey("csd-1")
                             muxerTrack = muxer!!.addTrack(encoder.outputFormat)
                             muxer!!.start()
                             muxerStarted = true
                             for ((bytes, pts, flags) in pending) {
-                                val pendingInfo = MediaCodec.BufferInfo()
-                                    .apply { set(0, bytes.size, pts, flags) }
-                                muxer!!.writeSampleData(
-                                    muxerTrack, ByteBuffer.wrap(bytes),
-                                    pendingInfo
+                                writeAudioUpTo(pts)
+                                writeSampleBytes(
+                                    muxer!!, muxerTrack, bytes, pts, flags
                                 )
+                                videoSamples++
+                                if (flags and
+                                    MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                                ) keyFrames++
                             }
                             pending.clear()
                         }
@@ -1070,11 +1115,16 @@ internal object LyricVideoExporter {
                                 MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                             if (buffer != null && info.size > 0 && !isConfig) {
                                 if (muxerStarted) {
+                                    writeAudioUpTo(info.presentationTimeUs)
                                     buffer.position(info.offset)
                                     buffer.limit(info.offset + info.size)
                                     muxer!!.writeSampleData(
                                         muxerTrack, buffer, info
                                     )
+                                    videoSamples++
+                                    if (info.flags and
+                                        MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                                    ) keyFrames++
                                 } else {
                                     val bytes = ByteArray(info.size)
                                     buffer.position(info.offset)
@@ -1124,8 +1174,22 @@ internal object LyricVideoExporter {
                     "No se pudo generar el video."
                 )
             }
+            // Resto del audio tras el último fotograma.
+            writeAudioUpTo(Long.MAX_VALUE)
             muxer!!.stop()
             muxerStarted = false
+            diag.videoSamples = videoSamples
+            diag.expectedFrames = frameCount.toLong()
+            diag.keyFrames = keyFrames
+            diag.audioSamples = audio.samples.size
+            publishDiagnostics()
+            Log.i(
+                TAG,
+                "muxer unico muestras video=" + videoSamples +
+                    " esperadas~" + frameCount +
+                    " keyframes=" + keyFrames +
+                    " audio=" + audio.samples.size
+            )
         } finally {
             try { encoder.stop() } catch (e: Exception) { }
             try { encoder.release() } catch (e: Exception) { }
@@ -1135,211 +1199,6 @@ internal object LyricVideoExporter {
                 try { muxer?.stop() } catch (e: Exception) { }
             }
             try { muxer?.release() } catch (e: Exception) { }
-        }
-    }
-
-    // ---------------------------------------------------------------
-    // Remux final: video + audio en un solo MP4, muestras
-    // entrelazadas por tiempo, sin recodificar.
-    // ---------------------------------------------------------------
-    private fun remux(
-        videoFile: File,
-        audioFile: File,
-        request: LyricVideoRequest,
-        outFile: File,
-        onProgress: (Float) -> Unit
-    ) {
-        val durationUs = (request.fragEndMs - request.fragStartMs)
-            .coerceAtLeast(1L) * 1000L
-        val videoExtractor = MediaExtractor()
-        val audioExtractor = MediaExtractor()
-        var muxer: MediaMuxer? = null
-        var muxerStarted = false
-        try {
-            videoExtractor.setDataSource(videoFile.absolutePath)
-            audioExtractor.setDataSource(audioFile.absolutePath)
-            fun selectTrack(extractor: MediaExtractor, prefix: String): Int {
-                for (i in 0 until extractor.trackCount) {
-                    val mime = extractor.getTrackFormat(i)
-                        .getString(MediaFormat.KEY_MIME) ?: ""
-                    if (mime.startsWith(prefix)) {
-                        extractor.selectTrack(i)
-                        return i
-                    }
-                }
-                throw IllegalStateException("No se pudo montar el video.")
-            }
-            val videoTrack = selectTrack(videoExtractor, "video/")
-            val audioTrack = selectTrack(audioExtractor, "audio/")
-            muxer = MediaMuxer(
-                outFile.absolutePath,
-                MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
-            )
-            // getTrackFormat trae csd-0/csd-1 (SPS/PPS y config
-            // AAC) y addTrack los preserva; se deja constancia
-            // diagnóstica de que vienen, porque sin ellos el
-            // archivo es indecodificable aunque las cajas estén
-            // perfectas.
-            val videoFormat = videoExtractor.getTrackFormat(videoTrack)
-            val audioFormat = audioExtractor.getTrackFormat(audioTrack)
-            diag.videoCsd0 = videoFormat.containsKey("csd-0")
-            diag.videoCsd1 = videoFormat.containsKey("csd-1")
-            diag.audioCsd0 = audioFormat.containsKey("csd-0")
-            diag.audioCsd1 = audioFormat.containsKey("csd-1")
-            publishDiagnostics()
-            Log.i(
-                TAG,
-                "remux video csd-0=" + videoFormat.containsKey("csd-0") +
-                    " csd-1=" + videoFormat.containsKey("csd-1") +
-                    " audio csd-0=" + audioFormat.containsKey("csd-0")
-            )
-            // Formatos mínimos para el muxer final: solo mime,
-            // dimensiones/frecuencia y csd. El formato crudo del
-            // extractor trae claves extra (duración, track-id,
-            // max-input-size...) que no deben viajar al MP4 final.
-            fun minimalFormat(
-                src: MediaFormat, keys: List<String>
-            ): MediaFormat {
-                val out = MediaFormat()
-                for (key in keys) {
-                    when {
-                        src.containsKey(key) &&
-                            key.startsWith("csd-") ->
-                            out.setByteBuffer(key, src.getByteBuffer(key))
-                        src.containsKey(key) &&
-                            key == MediaFormat.KEY_MIME ->
-                            out.setString(key, src.getString(key))
-                        src.containsKey(key) ->
-                            out.setInteger(key, src.getInteger(key))
-                    }
-                }
-                return out
-            }
-            val outVideo = muxer.addTrack(
-                minimalFormat(
-                    videoFormat,
-                    listOf(
-                        MediaFormat.KEY_MIME, MediaFormat.KEY_WIDTH,
-                        MediaFormat.KEY_HEIGHT, "csd-0", "csd-1"
-                    )
-                )
-            )
-            val outAudio = muxer.addTrack(
-                minimalFormat(
-                    audioFormat,
-                    listOf(
-                        MediaFormat.KEY_MIME,
-                        MediaFormat.KEY_SAMPLE_RATE,
-                        MediaFormat.KEY_CHANNEL_COUNT, "csd-0"
-                    )
-                )
-            )
-            muxer!!.start()
-            muxerStarted = true
-
-            class Cursor(
-                val extractor: MediaExtractor,
-                val outTrack: Int,
-                bufferSize: Int
-            ) {
-                // Buffer DIRECTO: MediaMuxer.writeSampleData lee
-                // la memoria nativa del buffer; con un ByteBuffer
-                // de heap (allocate) en este teléfono las muestras
-                // se contaban pero no se escribía ni una (MP4 final
-                // de 3.288 bytes con temporales de megas). Las
-                // etapas de codificador sí producían porque escriben
-                // los buffers directos de MediaCodec.
-                val buffer: ByteBuffer =
-                    ByteBuffer.allocateDirect(bufferSize)
-                var size: Int = -1
-                var ptsUs: Long = Long.MAX_VALUE
-                var flags: Int = 0
-                var samples: Int = 0
-                var keyFrames: Int = 0
-                // Primer PTS de cada pista a cero: el priming AAC
-                // o un arranque tardío dejan edit list / PTS
-                // inicial > 0 que WhatsApp puede rechazar.
-                private var ptsOffsetUs: Long? = null
-                private var lastPtsUs: Long = -1L
-                fun advance() {
-                    buffer.clear()
-                    size = extractor.readSampleData(buffer, 0)
-                    if (size < 0) {
-                        ptsUs = Long.MAX_VALUE
-                        return
-                    }
-                    val rawPtsUs = extractor.sampleTime
-                    if (ptsOffsetUs == null) ptsOffsetUs = rawPtsUs
-                    var normalized =
-                        (rawPtsUs - (ptsOffsetUs ?: 0L))
-                            .coerceAtLeast(0L)
-                    if (normalized <= lastPtsUs) {
-                        normalized = lastPtsUs + 1L
-                    }
-                    lastPtsUs = normalized
-                    ptsUs = normalized
-                    flags = if (extractor.sampleFlags and
-                        MediaExtractor.SAMPLE_FLAG_SYNC != 0
-                    ) {
-                        MediaCodec.BUFFER_FLAG_KEY_FRAME
-                    } else {
-                        0
-                    }
-                    extractor.advance()
-                }
-                fun write(muxer: MediaMuxer) {
-                    samples++
-                    if (flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) {
-                        keyFrames++
-                    }
-                    val info = MediaCodec.BufferInfo().apply {
-                        set(0, size, ptsUs, flags)
-                    }
-                    buffer.position(0)
-                    buffer.limit(size)
-                    muxer.writeSampleData(outTrack, buffer, info)
-                }
-            }
-
-            val video = Cursor(videoExtractor, outVideo, 2 * 1024 * 1024)
-            val audio = Cursor(audioExtractor, outAudio, 256 * 1024)
-            video.advance()
-            audio.advance()
-            while (video.size >= 0 || audio.size >= 0) {
-                checkCancelled()
-                val next = if (video.ptsUs <= audio.ptsUs) video else audio
-                next.write(muxer)
-                onProgress(
-                    (next.ptsUs.toFloat() / durationUs).coerceIn(0f, 1f)
-                )
-                next.advance()
-            }
-            muxer!!.stop()
-            muxerStarted = false
-            // Muestras reales contra las esperadas (duración x
-            // 30): si los fotogramas GL no llegaran, aquí se ve
-            // un conteo muy por debajo sin tocar la UX.
-            val expectedFrames =
-                ((durationUs / 1000L) * 30L + 999L) / 1000L
-            diag.videoSamples = video.samples
-            diag.expectedFrames = expectedFrames
-            diag.keyFrames = video.keyFrames
-            diag.audioSamples = audio.samples
-            publishDiagnostics()
-            Log.i(
-                TAG,
-                "remux muestras video=" + video.samples +
-                    " esperadas~" + expectedFrames +
-                    " keyframes=" + video.keyFrames +
-                    " audio=" + audio.samples
-            )
-        } finally {
-            if (muxerStarted) {
-                try { muxer?.stop() } catch (e: Exception) { }
-            }
-            try { muxer?.release() } catch (e: Exception) { }
-            videoExtractor.release()
-            audioExtractor.release()
         }
     }
 
