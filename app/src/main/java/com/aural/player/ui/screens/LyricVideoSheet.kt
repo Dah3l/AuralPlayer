@@ -255,9 +255,15 @@ internal fun LyricVideoSheet(
                                     .getOrNull(previewIndex + 1)?.timeMs,
                                 currentPositionMs = currentPositionMs,
                                 offsetMs = offsetMs,
-                                sungColor = MaterialTheme.colorScheme.primary,
+                                // Mismo estilo que el video: lo no
+                                // cantado apenas visible y lo cantado
+                                // en onSurface con énfasis del tema.
+                                sungColor =
+                                    MaterialTheme.colorScheme.onSurface,
                                 dimColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                glowColor =
+                                    MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Text(

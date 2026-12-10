@@ -37,7 +37,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Surface
-import com.aural.player.R
 import com.aural.player.data.LrcLine
 import java.io.File
 import java.io.FileOutputStream
@@ -1475,10 +1474,14 @@ private class LyricFrameRenderer(
         color = withAlpha(android.graphics.Color.WHITE, 0.85f)
         textSize = 30f * scale
     }
-    // Logo real de la app (ic_launcher_foreground: punto y tres
-    // barras teal #2ED3B7), renderizado del vector a tamaño
-    // grande para que salga nítido en cualquier resolución.
-    private val logoBitmap: Bitmap? = buildLogoBitmap()
+    // Logo real de Aural (punto y tres barras, misma geometría
+    // que ic_launcher_foreground) dibujado en el color del tema
+    // aplicado (primary), como pidió Dahel; al dibujarlo por
+    // formas sale nítido en cualquier resolución y el cierre
+    // puede animarlo pieza a pieza.
+    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = request.primaryArgb
+    }
     private val sloganPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(android.graphics.Color.WHITE, 0.9f)
         textSize = 40f * scale
@@ -1490,25 +1493,6 @@ private class LyricFrameRenderer(
     fun release() {
         background.recycle()
         coverThumb?.recycle()
-        logoBitmap?.recycle()
-    }
-
-    private fun buildLogoBitmap(): Bitmap? {
-        val drawable = try {
-            request.appContext.getDrawable(
-                R.drawable.ic_launcher_foreground
-            )
-        } catch (e: Exception) {
-            null
-        } ?: return null
-        val size = (512f * scale).toInt().coerceAtLeast(64)
-        val bitmap = Bitmap.createBitmap(
-            size, size, Bitmap.Config.ARGB_8888
-        )
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, size, size)
-        drawable.draw(canvas)
-        return bitmap
     }
 
     /** Fondo mesh estilo Now Playing: base del tema + 4 manchas
@@ -1717,6 +1701,65 @@ private class LyricFrameRenderer(
         for (i in request.startIndex..request.endIndex) {
             if (request.lines[i].timeMs <= lyricPosMs) active = i else break
         }
+        // Transición entre líneas (Dahel): al cambiar la activa,
+        // el bloque saliente sube y se funde mientras el entrante
+        // llega desde abajo, en vez de cambiar de sopetón. Dura
+        // 340 ms desde el inicio de la línea nueva (a 30 fps son
+        // ~10 fotogramas: se nota sin retrasar la letra) y la
+        // sincronía del destello no se toca.
+        val transitionMs = 340L
+        val sinceLineMs = lyricPosMs - request.lines[active].timeMs
+        if (active > request.startIndex && sinceLineMs in 0 until transitionMs) {
+            val raw = sinceLineMs.toFloat() / transitionMs
+            val eased = raw * raw * (3f - 2f * raw)
+            drawLyricBlock(
+                canvas, active - 1, lyricPosMs,
+                yShift = -30f * scale * eased,
+                alpha = 1f - eased
+            )
+            drawLyricBlock(
+                canvas, active, lyricPosMs,
+                yShift = 30f * scale * (1f - eased),
+                alpha = eased
+            )
+        } else if (active == request.startIndex && timeMs < transitionMs) {
+            // Entrada suave de la primera línea del fragmento.
+            val raw = timeMs.toFloat() / transitionMs
+            val eased = raw * raw * (3f - 2f * raw)
+            drawLyricBlock(
+                canvas, active, lyricPosMs,
+                yShift = 30f * scale * (1f - eased),
+                alpha = eased
+            )
+        } else {
+            drawLyricBlock(canvas, active, lyricPosMs, 0f, 1f)
+        }
+
+        drawBrand(canvas)
+        // Fade out al mesh en los últimos FADE_MS del fragmento,
+        // a la par del fade de audio: entra el cierre splash.
+        val fadeStart = fragmentMs - LyricVideoExporter.FADE_MS
+        if (timeMs > fadeStart) {
+            val alpha = ((timeMs - fadeStart).toFloat() /
+                LyricVideoExporter.FADE_MS).coerceIn(0f, 1f)
+            val fadePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                this.alpha = (alpha * 255f).toInt()
+            }
+            canvas.drawBitmap(background, 0f, 0f, fadePaint)
+        }
+    }
+
+    /** Bloque de letra centrado para una línea activa dada:
+     *  anterior, activa con destello y dos siguientes atenuadas.
+     *  [yShift]/[alpha] son de la transición entre líneas. */
+    private fun drawLyricBlock(
+        canvas: Canvas,
+        active: Int,
+        lyricPosMs: Long,
+        yShift: Float,
+        alpha: Float
+    ) {
+        if (alpha <= 0.01f) return
         val prev = if (active > request.startIndex) active - 1 else -1
         val next1 = if (active < request.endIndex) active + 1 else -1
         val next2 = if (active + 1 < request.endIndex) active + 2 else -1
@@ -1731,8 +1774,17 @@ private class LyricFrameRenderer(
         if (prev >= 0) blockHeight += neighborLayout(prev).height + gap
         if (next1 >= 0) blockHeight += neighborLayout(next1).height + gap
         if (next2 >= 0) blockHeight += neighborLayout(next2).height + gap
-        var y = (height * 0.62f) - blockHeight / 2f
+        var y = (height * 0.62f) - blockHeight / 2f + yShift
         val left = (width - textWidth) / 2f
+        val layerAlpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+        val saved = if (layerAlpha < 255) {
+            canvas.saveLayerAlpha(
+                RectF(0f, 0f, width.toFloat(), height.toFloat()),
+                layerAlpha
+            )
+        } else {
+            canvas.save()
+        }
         if (prev >= 0) {
             canvas.save()
             canvas.translate(left, y)
@@ -1772,53 +1824,52 @@ private class LyricFrameRenderer(
             neighborLayout(next2).draw(canvas)
             canvas.restore()
         }
-
-        drawBrand(canvas)
-        // Fade out al mesh en los últimos FADE_MS del fragmento,
-        // a la par del fade de audio: entra el cierre splash.
-        val fadeStart = fragmentMs - LyricVideoExporter.FADE_MS
-        if (timeMs > fadeStart) {
-            val alpha = ((timeMs - fadeStart).toFloat() /
-                LyricVideoExporter.FADE_MS).coerceIn(0f, 1f)
-            val fadePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                this.alpha = (alpha * 255f).toInt()
-            }
-            canvas.drawBitmap(background, 0f, 0f, fadePaint)
-        }
+        canvas.restoreToCount(saved)
     }
 
-    /** Cierre tipo splash: logo grande + eslogan sobre el mesh,
-     *  entrando con fade en 400 ms y quedándose el resto. */
+    /** Cierre tipo splash sobre el mesh: el logo grande se
+     *  dibuja animado (Dahel) — primero el puntito y luego las
+     *  barritas una por una creciendo desde su centro — dentro
+     *  de los 1,4 s del cierre: no lento, pero que se note.
+     *  El eslogan entra con la última barra. */
     private fun drawOutro(canvas: Canvas, outroMs: Long) {
         canvas.drawBitmap(background, 0f, 0f, bitmapPaint)
-        val alpha = (outroMs / 400f).coerceIn(0f, 1f)
         val centerX = width / 2f
         val logoSize = 460f * scale
         val logoTop = height * 0.36f - logoSize / 2f
-        logoBitmap?.let { logo ->
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                this.alpha = (alpha * 255f).toInt()
-            }
-            canvas.drawBitmap(
-                logo, null,
-                RectF(
-                    centerX - logoSize / 2f, logoTop,
-                    centerX + logoSize / 2f, logoTop + logoSize
-                ),
-                paint
-            )
+        // Línea de tiempo del cierre (ms): punto 0-240, barras
+        // escalonadas de 300 ms cada una desde 200/360/520, y el
+        // eslogan fundiendo 700-1050; el resto es reposo.
+        fun stage(startMs: Long, durationMs: Long): Float {
+            val raw = ((outroMs - startMs).toFloat() / durationMs)
+                .coerceIn(0f, 1f)
+            return 1f - (1f - raw) * (1f - raw) * (1f - raw)
         }
-        sloganPaint.alpha = (alpha * 0.9f * 255f).toInt()
+        drawAuralMark(
+            canvas,
+            boxLeft = centerX - logoSize / 2f,
+            boxTop = logoTop,
+            boxSize = logoSize,
+            dotProgress = stage(0L, 240L),
+            barProgress = listOf(
+                stage(200L, 300L),
+                stage(360L, 300L),
+                stage(520L, 300L)
+            )
+        )
+        val sloganAlpha = stage(700L, 350L)
+        sloganPaint.alpha = (sloganAlpha * 0.9f * 255f).toInt()
         canvas.drawText(
             "El sonido, sin ruido.", centerX,
-            logoTop + logoSize + 30f * scale, sloganPaint
+            logoTop + logoSize + 30f * scale +
+                14f * scale * (1f - sloganAlpha),
+            sloganPaint
         )
     }
 
-    /** Marca discreta abajo: logo real de Aural + eslogan. El
-     *  vector del lanzador trae aire alrededor (la marca ocupa
-     *  ~44 % del lienzo), así que se dibuja más grande y se
-     *  alinea por el centro óptico de la marca. */
+    /** Marca discreta abajo: logo de Aural en el color del tema
+     *  + eslogan. La marca ocupa ~44 % del lienzo de 108 del
+     *  vector, así que se alinea por su centro óptico. */
     private fun drawBrand(canvas: Canvas) {
         val text = "Aural · El sonido, sin ruido."
         val textWidthPx = logoTextPaint.measureText(text)
@@ -1827,22 +1878,63 @@ private class LyricFrameRenderer(
         val totalWidth = markWidth + 14f * scale + textWidthPx
         val x = (width - totalWidth) / 2f
         val baseline = height - 54f * scale
-        logoBitmap?.let { logo ->
-            // Centro de la marca en el vector: (52,5, 54) de 108.
-            val logoLeft = x - logoBox * (52.5f / 108f) + markWidth / 2f
-            val logoTop = baseline - 10f * scale - logoBox / 2f
-            canvas.drawBitmap(
-                logo, null,
-                RectF(
-                    logoLeft, logoTop,
-                    logoLeft + logoBox, logoTop + logoBox
-                ),
-                bitmapPaint
-            )
-        }
+        // Centro de la marca en el vector: (52,5, 54) de 108.
+        val logoLeft = x - logoBox * (52.5f / 108f) + markWidth / 2f
+        val logoTop = baseline - 10f * scale - logoBox / 2f
+        drawAuralMark(
+            canvas, logoLeft, logoTop, logoBox,
+            dotProgress = 1f,
+            barProgress = listOf(1f, 1f, 1f)
+        )
         canvas.drawText(
             text, x + markWidth + 14f * scale, baseline, logoTextPaint
         )
+    }
+
+    /** Dibuja el logo (punto + tres barras redondeadas) con la
+     *  geometría de ic_launcher_foreground (lienzo 108: punto en
+     *  (34,46) r5; barras x46/58/70, ancho 6, altos 32/48/28
+     *  centradas en y54) en el color del tema. Los progresos
+     *  0..1 animan el cierre: el punto crece y cada barra se
+     *  dibuja creciendo desde su centro. */
+    private fun drawAuralMark(
+        canvas: Canvas,
+        boxLeft: Float,
+        boxTop: Float,
+        boxSize: Float,
+        dotProgress: Float,
+        barProgress: List<Float>
+    ) {
+        val u = boxSize / 108f
+        if (dotProgress > 0f) {
+            logoPaint.alpha = (dotProgress.coerceIn(0f, 1f) * 255f).toInt()
+            canvas.drawCircle(
+                boxLeft + 34f * u, boxTop + 46f * u,
+                5f * u * dotProgress, logoPaint
+            )
+        }
+        val bars = listOf(
+            floatArrayOf(46f, 32f),
+            floatArrayOf(58f, 48f),
+            floatArrayOf(70f, 28f)
+        )
+        for ((i, bar) in bars.withIndex()) {
+            val progress = barProgress.getOrElse(i) { 1f }
+            if (progress <= 0f) continue
+            val halfHeight = bar[1] / 2f * progress
+            logoPaint.alpha =
+                ((progress * 1.6f).coerceIn(0f, 1f) * 255f).toInt()
+            canvas.drawRoundRect(
+                RectF(
+                    boxLeft + bar[0] * u,
+                    boxTop + (54f - halfHeight) * u,
+                    boxLeft + (bar[0] + 6f) * u,
+                    boxTop + (54f + halfHeight) * u
+                ),
+                3f * u, 3f * u, logoPaint
+            )
+        }
+        logoPaint.alpha = 255
     }
 
     private fun withAlpha(argb: Int, alpha: Float): Int {

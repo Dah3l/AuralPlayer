@@ -53,9 +53,10 @@ fun LyricGlowLine(
     offsetMs: Int,
     sungColor: Color,
     dimColor: Color,
-    // Brillo de la ola en acento, sin teñir toda la línea:
-    // la parte cantada va en sungColor (blanco/onSurface,
-    // legible sobre el mesh) y solo el destello lleva color.
+    // Brillo de la ola en acento: lo no cantado apenas se ve
+    // y lo cantado queda en sungColor (blanco/onSurface,
+    // legible sobre el mesh) con énfasis permanente del tema,
+    // para que el destello marque un cambio que se queda.
     glowColor: Color = sungColor,
     modifier: Modifier = Modifier
 ) {
@@ -118,14 +119,18 @@ internal fun drawGlowLine(
     val paint = layout.paint
     canvas.save()
     canvas.translate(originX, originY)
-    // Pasada 1: base atenuada (lo que falta por cantar).
-    paint.color = withAlpha(dimArgb, 0.65f)
+    // Pasada 1: base apenas visible (lo que falta por cantar).
+    // Muy atenuada a propósito (Dahel): el contraste con lo ya
+    // cantado es lo que hace notar el paso del destello.
+    paint.color = withAlpha(dimArgb, 0.30f)
     for (g in layout.glyphs) {
         canvas.drawText(g.text, g.x, g.baselineY, paint)
     }
     // Pasada 2: parte cantada recortada por el fill de cada
     // glifo (interpolado dentro de su palabra: continuo).
-    paint.color = sungArgb
+    // Queda en sungColor con énfasis del tema (mezcla hacia el
+    // acento): tras el destello no vuelve a verse como antes.
+    paint.color = blendArgb(sungArgb, glowArgb, 0.35f)
     for (g in layout.glyphs) {
         val fill = fillOf(g, posMs)
         if (fill <= 0f) continue
@@ -169,8 +174,22 @@ private fun fillOf(g: GlowGlyph, posMs: Long): Float = when {
 }
 
 private fun withAlpha(argb: Int, alpha: Float): Int {
-    val a = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+    // Factor sobre el alfa que ya trae el color, para respetar
+    // atenuaciones que ponga quien llama.
+    val base = (argb ushr 24) and 0xFF
+    val a = (base * alpha.coerceIn(0f, 1f)).toInt()
     return (a shl 24) or (argb and 0x00FFFFFF)
+}
+
+/** Mezcla dos ARGB (t=0 -> a, t=1 -> b), alfa de [a]. */
+private fun blendArgb(a: Int, b: Int, t: Float): Int {
+    fun channel(shift: Int): Int {
+        val ca = (a ushr shift) and 0xFF
+        val cb = (b ushr shift) and 0xFF
+        return (ca + (cb - ca) * t).toInt().coerceIn(0, 255)
+    }
+    return (a and 0xFF000000.toInt()) or
+        (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
 }
 
 /**
