@@ -104,6 +104,65 @@ internal object LyricVideoExporter {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<LyricVideoState>(LyricVideoState.Idle)
     val state: StateFlow<LyricVideoState> = _state
+
+    // Diagnóstico visible en la hoja (2026-12-09): MalenIA
+    // analizó el MP4 generado y pesa 3.288 bytes con cero
+    // muestras; pidió las líneas AuralLyricVideo del logcat
+    // para separar remux de codificadores. Dahel no tiene PC a
+    // mano, así que los mismos números se muestran copiables
+    // en la hoja. Solo diagnóstico: el pipeline no cambia.
+    // Vive fuera del Done (que se consume al compartir), así
+    // sigue accesible al reabrir la hoja tras compartir.
+    private val _diagnostics = MutableStateFlow<String?>(null)
+    val diagnostics: StateFlow<String?> = _diagnostics
+
+    private class DiagCollector {
+        var audioBytes: Long? = null
+        var videoMuxerBytes: Long? = null
+        var remuxBytes: Long? = null
+        var videoSamples: Int? = null
+        var expectedFrames: Long? = null
+        var keyFrames: Int? = null
+        var audioSamples: Int? = null
+        var videoCsd0: Boolean? = null
+        var videoCsd1: Boolean? = null
+        var audioCsd0: Boolean? = null
+        var audioCsd1: Boolean? = null
+        var profileIdc: Int? = null
+        var levelIdc: Int? = null
+    }
+    private var diag = DiagCollector()
+
+    private fun publishDiagnostics() {
+        fun v(value: Any?): String = value?.toString() ?: "sin dato"
+        _diagnostics.value = buildString {
+            appendLine("Diagnóstico video de letra (AuralLyricVideo)")
+            appendLine("etapa audio bytes=" + v(diag.audioBytes))
+            appendLine(
+                "etapa video-muxer bytes=" + v(diag.videoMuxerBytes)
+            )
+            appendLine(
+                "etapa remux bytes=" + v(diag.remuxBytes) +
+                    " faststart=" + FASTSTART_ENABLED
+            )
+            appendLine(
+                "remux muestras video=" + v(diag.videoSamples) +
+                    " esperadas~" + v(diag.expectedFrames) +
+                    " keyframes=" + v(diag.keyFrames) +
+                    " audio=" + v(diag.audioSamples)
+            )
+            appendLine(
+                "remux video csd-0=" + v(diag.videoCsd0) +
+                    " csd-1=" + v(diag.videoCsd1) +
+                    " audio csd-0=" + v(diag.audioCsd0) +
+                    " csd-1=" + v(diag.audioCsd1)
+            )
+            append(
+                "encoder sps profile_idc=" + v(diag.profileIdc) +
+                    " level_idc=" + v(diag.levelIdc)
+            )
+        }
+    }
     @Volatile private var cancelled = false
     private var job: Job? = null
 
@@ -112,6 +171,8 @@ internal object LyricVideoExporter {
         cancelled = false
         _state.value = LyricVideoState.Running(0f)
         job = scope.launch {
+            diag = DiagCollector()
+            _diagnostics.value = null
             val dir = File(request.appContext.cacheDir, "lyric_videos")
                 .apply { mkdirs() }
             // Temporales de generaciones anteriores fuera, pero un
@@ -137,14 +198,20 @@ internal object LyricVideoExporter {
                 // Bisección diagnóstica en logcat (sin UI nueva):
                 // tamaño tras cada etapa para saber dónde deja
                 // de abrir el archivo si esta prueba falla.
+                diag.audioBytes = tempAudio.length()
+                publishDiagnostics()
                 Log.i(TAG, "etapa audio bytes=" + tempAudio.length())
                 encodeVideo(request, tempVideo) { p ->
                     _state.value = LyricVideoState.Running(0.30f + p * 0.60f)
                 }
+                diag.videoMuxerBytes = tempVideo.length()
+                publishDiagnostics()
                 Log.i(TAG, "etapa video-muxer bytes=" + tempVideo.length())
                 remux(tempVideo, tempAudio, request, finalFile) { p ->
                     _state.value = LyricVideoState.Running(0.90f + p * 0.10f)
                 }
+                diag.remuxBytes = finalFile.length()
+                publishDiagnostics()
                 Log.i(
                     TAG,
                     "etapa remux bytes=" + finalFile.length() +
@@ -828,6 +895,9 @@ internal object LyricVideoExporter {
         }
         val sps = spsProfileAndLevelIdc(format)
         val profileIdc = sps?.first
+        diag.profileIdc = profileIdc
+        diag.levelIdc = sps?.second
+        publishDiagnostics()
         Log.i(
             TAG,
             "encoder sps profile_idc=" + profileIdc +
@@ -1104,6 +1174,11 @@ internal object LyricVideoExporter {
             // perfectas.
             val videoFormat = videoExtractor.getTrackFormat(videoTrack)
             val audioFormat = audioExtractor.getTrackFormat(audioTrack)
+            diag.videoCsd0 = videoFormat.containsKey("csd-0")
+            diag.videoCsd1 = videoFormat.containsKey("csd-1")
+            diag.audioCsd0 = audioFormat.containsKey("csd-0")
+            diag.audioCsd1 = audioFormat.containsKey("csd-1")
+            publishDiagnostics()
             Log.i(
                 TAG,
                 "remux video csd-0=" + videoFormat.containsKey("csd-0") +
@@ -1191,6 +1266,11 @@ internal object LyricVideoExporter {
             // un conteo muy por debajo sin tocar la UX.
             val expectedFrames =
                 ((durationUs / 1000L) * 30L + 999L) / 1000L
+            diag.videoSamples = video.samples
+            diag.expectedFrames = expectedFrames
+            diag.keyFrames = video.keyFrames
+            diag.audioSamples = audio.samples
+            publishDiagnostics()
             Log.i(
                 TAG,
                 "remux muestras video=" + video.samples +
