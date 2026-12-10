@@ -33,6 +33,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlin.collections.getOrNull
 
 /** Traducción alineada con las líneas originales. */
 data class LyricsTranslation(
@@ -397,7 +398,9 @@ object OnlineLyricsTranslator {
         key: String,
         translation: LyricsTranslation
     ) {
-        val path = cachePath(cacheDirectory) ?: return
+        val directory = cacheDirectory
+            ?.takeIf { it.isNotBlank() } ?: return
+        val path = "$directory/$CACHE_FILE"
         try {
             var entries = readDiskCache(cacheDirectory)
                 .filter { it.key != key } +
@@ -417,7 +420,7 @@ object OnlineLyricsTranslator {
                 compressed = compressEntries(entries)
             }
             if (compressed.size > MAX_CACHE_BYTES) return
-            LocalFiles.mkdirs(cacheDirectory)
+            LocalFiles.mkdirs(directory)
             LocalFiles.writeBytes(path, compressed)
         } catch (e: Exception) {
             // Guardar la traducción nunca debe romper la app.
