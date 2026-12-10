@@ -1131,9 +1131,21 @@ fun NowPlayingScreen(
                     if (lyricsRestored &&
                         (!showLyrics || lyricsAnimating)
                     ) {
+                        // Sin fillMaxSize: dentro de la fila
+                        // (heightIn min 60) la Column mide esta
+                        // fila con casi toda la altura disponible
+                        // y el título expandía la fila a media
+                        // pantalla, empujando pills/progreso/
+                        // controles fuera al volver a portada
+                        // (rotura reportada por Dahel, build
+                        // #1917). Mismo layout en ambos modos:
+                        // la caja mide lo que mide el título y
+                        // el mínimo de 60 dp conserva la altura
+                        // de la fila en modo letra.
                         Box(
                             Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .align(Alignment.CenterStart)
                                 .then(
                                     if (lyricsAnimating) {
                                         Modifier.graphicsLayer {
@@ -1143,9 +1155,7 @@ fun NowPlayingScreen(
                                     } else {
                                         Modifier
                                     }
-                                ),
-                            contentAlignment =
-                                Alignment.CenterStart
+                                )
                         ) {
                             CarouselTitleText(
                                 coverPagerState = coverPagerState,
