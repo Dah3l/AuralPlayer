@@ -201,6 +201,9 @@ fun NowPlayingScreen(
     youTubeManager: com.aural.player.youtube.YouTubeManager? = null,
 ) {
     var showMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Hoja de compartir: estado aquí para abrirla también desde el
+    // botón junto al corazón, no solo desde el menú ⋮.
+    var showShareSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
@@ -423,7 +426,9 @@ fun NowPlayingScreen(
                         youTubeManager = youTubeManager,
                         onSeek = onSeek,
                         onTogglePlay = onTogglePlay,
-                        lyricsOpen = showLyrics
+                        lyricsOpen = showLyrics,
+                        showShareSheet = showShareSheet,
+                        onShowShareSheetChange = { showShareSheet = it }
                     )
                     if (showSongInfo && song != null) {
                         SongInfoDialog(
@@ -767,6 +772,14 @@ fun NowPlayingScreen(
                     fallbackArtist = song.artist.ifBlank { "Artista desconocido" },
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { showShareSheet = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Compartir",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
                 IconButton(onClick = onToggleFavorite) {
                     AnimatedContent(
                         targetState = isFavorite,
@@ -1430,7 +1443,9 @@ private fun NowPlayingMenu(
     youTubeManager: com.aural.player.youtube.YouTubeManager? = null,
     onSeek: (Long) -> Unit = {},
     onTogglePlay: () -> Unit = {},
-    lyricsOpen: Boolean = false
+    lyricsOpen: Boolean = false,
+    showShareSheet: Boolean = false,
+    onShowShareSheetChange: (Boolean) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -1549,7 +1564,6 @@ private fun NowPlayingMenu(
     }
 
     // v1.0.9: hoja única de compartir + hoja de la Aural Card.
-    var showShareSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showCardSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var cardLines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>>(emptyList()) }
     var cardLinkDefaultOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -1826,7 +1840,7 @@ private fun NowPlayingMenu(
         DropdownMenuItem(
             text = { Text("Compartir") },
             leadingIcon = { Icon(Icons.Rounded.Share, null) },
-            onClick = { onDismiss(); showShareSheet = true }
+            onClick = { onDismiss(); onShowShareSheetChange(true) }
         )
         DropdownMenuItem(
             text = { Text("Eliminar de la cola") },
@@ -1868,7 +1882,7 @@ private fun NowPlayingMenu(
             coverUri = customCovers[song.id] ?: song.albumArtUri,
             hasLrc = hasLrc,
             onShareFile = {
-                showShareSheet = false
+                onShowShareSheetChange(false)
                 val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "audio/*"
                     putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(song.uri))
@@ -1879,7 +1893,7 @@ private fun NowPlayingMenu(
                 )
             },
             onShareLink = { withCard ->
-                showShareSheet = false
+                onShowShareSheetChange(false)
                 if (withCard) {
                     openCardSheet(true)
                 } else {
@@ -1893,16 +1907,16 @@ private fun NowPlayingMenu(
                 }
             },
             onShareCard = {
-                showShareSheet = false
+                onShowShareSheetChange(false)
                 openCardSheet(false)
             },
             onShareNowPlaying = { withLink ->
-                showShareSheet = false
+                onShowShareSheetChange(false)
                 viewModel.markFeatureSeen(FeatureKeys.SHARE_NOW_PLAYING)
                 shareNowPlaying(withLink)
             },
             onShareVideo = { withLink ->
-                showShareSheet = false
+                onShowShareSheetChange(false)
                 videoWithLink = withLink
                 scope.launch {
                     val lines = withContext(Dispatchers.IO) {
@@ -1920,7 +1934,7 @@ private fun NowPlayingMenu(
                 }
             },
             showNowPlayingDot = FeatureKeys.SHARE_NOW_PLAYING !in seenFeatures,
-            onDismiss = { showShareSheet = false }
+            onDismiss = { onShowShareSheetChange(false) }
         )
     }
 

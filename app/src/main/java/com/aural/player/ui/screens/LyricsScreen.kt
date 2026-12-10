@@ -1,6 +1,7 @@
 // Vista de letras sincronizadas (.lrc)
 package com.aural.player.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -86,6 +87,11 @@ fun LyricsScreen(
     var skipFirstAutoScroll by remember {
         mutableStateOf(listState.firstVisibleItemIndex > 0)
     }
+    // Atrás del sistema (botón/gesto): vuelve al Now Playing,
+    // igual que la flecha de la cabecera; sin esto, el atrás
+    // cerraba el Now Playing entero.
+    BackHandler { onBack() }
+
     var showCardSheet by remember { mutableStateOf(false) }
     var showShareMenu by remember { mutableStateOf(false) }
     var showVideoSheet by remember { mutableStateOf(false) }
@@ -574,7 +580,7 @@ fun LyricsScreen(
         }
     }
 
-    // Menú de compartir de la sección de letras: tarjeta o Aural Short,
+    // Menú de compartir de la sección de letras: Aural Card o Aural Short,
     // dos tiles con icono uno al lado del otro.
     if (showShareMenu) {
         AlertDialog(
@@ -587,7 +593,7 @@ fun LyricsScreen(
                 ) {
                     ShareLyricTile(
                         icon = Icons.Filled.Image,
-                        label = "Tarjeta de letra",
+                        label = "Aural Card",
                         modifier = Modifier.weight(1f),
                         onClick = {
                             showShareMenu = false
