@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,11 +87,6 @@ internal fun LyricVideoSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val genState by LyricVideoExporter.state.collectAsStateWithLifecycle()
-    // Diagnóstico de la última generación (números AuralLyricVideo
-    // copiables para MalenIA); vive en el exportador, así sigue
-    // accesible al reabrir la hoja tras compartir/guardar.
-    val diagnostics by LyricVideoExporter.diagnostics
-        .collectAsStateWithLifecycle()
     val wordSynced = remember(lines) { LrcParser.isWordSynced(lines) }
     val audioAvailable = !isOnlineStream && !audioUri.isNullOrBlank() &&
         !audioUri.startsWith("http", ignoreCase = true) &&
@@ -537,54 +531,6 @@ internal fun LyricVideoSheet(
                         enabled = !tooLong && fragmentMs >= 1000L,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Guardar en galería") }
-                    if (diagnostics != null) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "Diagnóstico de la última generación",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                val clipboard = context.getSystemService(
-                                    android.content.ClipboardManager::class.java
-                                )
-                                clipboard?.setPrimaryClip(
-                                    android.content.ClipData.newPlainText(
-                                        "diagnóstico Aural Short",
-                                        diagnostics!!
-                                    )
-                                )
-                                Toast.makeText(
-                                    context,
-                                    "Diagnóstico copiado",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Copiar diagnóstico") }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            diagnostics!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme
-                                        .surfaceVariant
-                                        .copy(alpha = 0.5f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .padding(12.dp)
-                        )
-                    }
-                    TextButton(
-                        onClick = onOpenLyricCard,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) { Text("Mejor la tarjeta de letra") }
                 }
             }
         }

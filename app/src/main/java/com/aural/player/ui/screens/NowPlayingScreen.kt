@@ -777,7 +777,10 @@ fun NowPlayingScreen(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Compartir",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(30.dp)
+                        // Un tilín más pequeño que el corazón para
+                        // verse proporcional (el área táctil del
+                        // IconButton no cambia).
+                        modifier = Modifier.size(28.dp)
                     )
                 }
                 IconButton(onClick = onToggleFavorite) {
@@ -1415,7 +1418,20 @@ fun NowPlayingScreen(
                     isPlaying = state.isPlaying,
                     onSeek = onSeek,
                     onTogglePlay = onTogglePlay,
-                    lyricAccentColor = lyricAccent
+                    lyricAccentColor = lyricAccent,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onCycleRepeat = onCycleRepeat,
+                    repeatModeKey = when {
+                        state.shuffleEnabled -> 3
+                        state.repeatMode == RepeatMode.ONE -> 2
+                        state.repeatMode == RepeatMode.ALL -> 1
+                        else -> 0
+                    },
+                    onOpenQueue = {
+                        showLyrics = false
+                        showQueue = true
+                    }
                 )
             }
         } else {
@@ -1892,23 +1908,19 @@ private fun NowPlayingMenu(
                     android.content.Intent.createChooser(shareIntent, "Compartir canción")
                 )
             },
-            onShareLink = { withCard ->
+            onShareLink = {
                 onShowShareSheetChange(false)
-                if (withCard) {
-                    openCardSheet(true)
-                } else {
-                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_TEXT, com.aural.player.AuralLink.shareText(effectiveSong ?: song, customMetadata[song.id]))
-                    }
-                    context.startActivity(
-                        android.content.Intent.createChooser(shareIntent, "Compartir Aural link")
-                    )
+                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, com.aural.player.AuralLink.shareText(effectiveSong ?: song, customMetadata[song.id]))
                 }
+                context.startActivity(
+                    android.content.Intent.createChooser(shareIntent, "Compartir Aural link")
+                )
             },
-            onShareCard = {
+            onShareCard = { withLink ->
                 onShowShareSheetChange(false)
-                openCardSheet(false)
+                openCardSheet(withLink)
             },
             onShareNowPlaying = { withLink ->
                 onShowShareSheetChange(false)
@@ -2344,14 +2356,14 @@ private fun ShareSheet(
     coverUri: String?,
     hasLrc: Boolean,
     onShareFile: () -> Unit,
-    onShareLink: (withCard: Boolean) -> Unit,
-    onShareCard: () -> Unit,
+    onShareLink: () -> Unit,
+    onShareCard: (withLink: Boolean) -> Unit,
     onShareNowPlaying: (withLink: Boolean) -> Unit,
     onShareVideo: (withLink: Boolean) -> Unit = {},
     showNowPlayingDot: Boolean = false,
     onDismiss: () -> Unit
 ) {
-    var linkWithCard by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var cardWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var nowPlayingWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var videoWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
@@ -2402,27 +2414,8 @@ private fun ShareSheet(
                     icon = Icons.Rounded.Link,
                     title = "Compartir Aural link",
                     subtitle = "Un enlace que abre la canción en AuralPlayer",
-                    onClick = { onShareLink(linkWithCard) }
+                    onClick = onShareLink
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 40.dp, top = 2.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Con Aural Card",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (hasLrc) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = linkWithCard,
-                        onCheckedChange = { linkWithCard = it },
-                        enabled = hasLrc
-                    )
-                }
             }
             Spacer(Modifier.height(12.dp))
             NowPlayingCard {
@@ -2432,8 +2425,27 @@ private fun ShareSheet(
                     subtitle = if (hasLrc) "Una imagen con la letra y la marca Aural"
                     else "Añade una letra para crear la tarjeta",
                     enabled = hasLrc,
-                    onClick = onShareCard
+                    onClick = { onShareCard(cardWithLink) }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Con Aural link",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasLrc) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = cardWithLink,
+                        onCheckedChange = { cardWithLink = it },
+                        enabled = hasLrc
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
             NowPlayingCard {

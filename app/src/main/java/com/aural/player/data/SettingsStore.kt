@@ -119,6 +119,10 @@ class SettingsStore(private val context: Context) {
         // Resolución elegida del video de letra (ancho en px).
         val KEY_LYRIC_VIDEO_RESOLUTION =
             intPreferencesKey("lyric_video_resolution")
+        // Tamaño de la letra en la vista detallada (sp de la
+        // línea activa; botón AA).
+        val KEY_LYRIC_FONT_SIZE =
+            intPreferencesKey("lyric_font_size_sp")
         // v1.0.8: orden de pestañas de la biblioteca + aura de la isla.
         val KEY_TAB_ORDER = stringPreferencesKey("library_tab_order")
         // v1.1.0: despertador (JSON de AlarmConfig).
@@ -1977,6 +1981,18 @@ class SettingsStore(private val context: Context) {
     suspend fun setLyricVideoResolutionWidth(width: Int) {
         context.dataStore.edit { prefs ->
             prefs[KEY_LYRIC_VIDEO_RESOLUTION] = width
+        }
+    }
+
+    /** Tamaño de la letra detallada (sp, línea activa). */
+    val lyricFontSizeSp: Flow<Int> =
+        context.dataStore.data.map { prefs ->
+            (prefs[KEY_LYRIC_FONT_SIZE] ?: 22).coerceIn(16, 32)
+        }
+
+    suspend fun setLyricFontSizeSp(sizeSp: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_FONT_SIZE] = sizeSp.coerceIn(16, 32)
         }
     }
 

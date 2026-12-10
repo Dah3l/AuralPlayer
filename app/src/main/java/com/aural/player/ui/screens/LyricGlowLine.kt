@@ -62,12 +62,14 @@ fun LyricGlowLine(
     // Tope de renglones (Now Playing: 3 con puntos suspensivos;
     // en Letras y en el video la línea va completa).
     maxRows: Int = Int.MAX_VALUE,
+    // Tamaño de la línea (vista detallada: botón AA).
+    fontSizeSp: Float = 22f,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
-        val fontSizePx = with(density) { 22.sp.toPx() }
+        val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
         val layout = remember(
             line, nextLineStartMs, maxWidthPx, fontSizePx, maxRows
         ) {

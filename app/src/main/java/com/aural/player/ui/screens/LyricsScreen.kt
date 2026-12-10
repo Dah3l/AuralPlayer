@@ -2,7 +2,10 @@
 package com.aural.player.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
@@ -14,6 +17,14 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +45,8 @@ import com.aural.player.data.LyricsTranslator
 import com.aural.player.AuralLink
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
+import com.aural.player.ui.components.formatDuration
+import com.aural.player.data.SettingsStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,6 +88,13 @@ fun LyricsScreen(
     // Énfasis de la letra por contraste con el mesh (lo
     // calcula el Now Playing con su paleta); sin él, primary.
     lyricAccentColor: Color? = null,
+    // Controles de reproducción de abajo (como el Now Playing).
+    onNext: () -> Unit = {},
+    onPrevious: () -> Unit = {},
+    onCycleRepeat: () -> Unit = {},
+    // 0 sin repetir, 1 repetir todo, 2 repetir una, 3 aleatorio.
+    repeatModeKey: Int = 0,
+    onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -96,9 +116,14 @@ fun LyricsScreen(
     var showShareMenu by remember { mutableStateOf(false) }
     var showVideoSheet by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
+    var showFontSizeDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Tamaño de letra (botón AA), recordado entre usos.
+    val settingsStore = remember(context) { SettingsStore(context) }
+    val lyricFontSizeSp by settingsStore.lyricFontSizeSp
+        .collectAsStateWithLifecycle(initialValue = 22)
 
     /* SIGNIFICADO APARCADO 2026-11-13 — para reactivar, quitar este comentario,
        el del item de la lista y el del import de MeaningClient.
@@ -249,6 +274,7 @@ fun LyricsScreen(
             lines.mapIndexed { i, line -> line.copy(text = translatedLines!![i]) }
         } else lines
     }
+    val synced = remember(lines) { LrcParser.isSynced(lines) }
     // Auto-scroll cuando cambia la línea activa
     LaunchedEffect(activeIndex) {
         if (skipFirstAutoScroll) {
@@ -422,7 +448,7 @@ fun LyricsScreen(
         when {
             loading -> {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
@@ -430,7 +456,7 @@ fun LyricsScreen(
             }
             lines.isEmpty() -> {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -440,7 +466,7 @@ fun LyricsScreen(
                 }
             }
             else -> {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -478,16 +504,28 @@ fun LyricsScreen(
                                     dimColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     glowColor = lyricAccentColor
                                         ?: MaterialTheme.colorScheme.primary,
+                                    fontSizeSp = lyricFontSizeSp.toFloat(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .alpha(itemAlpha)
+                                        .clickable(enabled = synced) {
+                                            onSeek(
+                                                (line.timeMs - lyricOffsetMs)
+                                                    .coerceAtLeast(0L)
+                                            )
+                                        }
                                 )
                             } else {
                                 // Vecinas solo atenuadas por color,
                                 // sin desenfoque (decisión de Dahel).
                                 Text(
                                     line.text,
-                                    fontSize = if (isActive) 22.sp else 17.sp,
+                                    fontSize = if (isActive) {
+                                        lyricFontSizeSp.sp
+                                    } else {
+                                        (lyricFontSizeSp - 5)
+                                            .coerceAtLeast(13).sp
+                                    },
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isActive) lyricAccentColor
                                         ?: MaterialTheme.colorScheme.primary
@@ -496,6 +534,13 @@ fun LyricsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .alpha(itemAlpha)
+                                        .clickable(enabled = synced) {
+                                            onSeek(
+                                                (line.timeMs - lyricOffsetMs)
+                                                    .coerceAtLeast(0L)
+                                            )
+                                        }
+                                        .padding(vertical = 4.dp)
                                 )
                             }
                         }
@@ -578,6 +623,22 @@ fun LyricsScreen(
                 }
             }
         }
+
+        // Controles abajo, como la referencia de Dahel: AA para
+        // el tamaño de letra, progreso con tiempos y transporte.
+        LyricsPlaybackBar(
+            currentPositionMs = currentPositionMs,
+            durationMs = durationMs,
+            isPlaying = isPlaying,
+            repeatModeKey = repeatModeKey,
+            onSeek = onSeek,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onPrevious = onPrevious,
+            onCycleRepeat = onCycleRepeat,
+            onOpenQueue = onOpenQueue,
+            onFontSizeClick = { showFontSizeDialog = true }
+        )
     }
 
     // Menú de compartir de la sección de letras: Aural Card o Aural Short,
@@ -667,6 +728,64 @@ fun LyricsScreen(
             onDismiss = { showOffsetDialog = false },
             lyricGlowEnabled = lyricGlowEnabled,
             onToggleLyricGlow = onToggleLyricGlow
+        )
+    }
+
+    if (showFontSizeDialog) {
+        var draft by remember(lyricFontSizeSp) {
+            mutableStateOf(lyricFontSizeSp.toFloat())
+        }
+        AlertDialog(
+            onDismissRequest = { showFontSizeDialog = false },
+            title = { Text("Tamaño de la letra") },
+            text = {
+                Column {
+                    Text(
+                        "Así se verá el verso activo",
+                        fontSize = draft.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Slider(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        valueRange = 16f..32f,
+                        steps = 15
+                    )
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            "Pequeña",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "Grande",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showFontSizeDialog = false
+                    scope.launch {
+                        settingsStore.setLyricFontSizeSp(
+                            draft.toInt()
+                        )
+                    }
+                }) { Text("Listo") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showFontSizeDialog = false }
+                ) { Text("Cancelar") }
+            }
         )
     }
 
@@ -923,6 +1042,171 @@ private suspend fun saveLyricVideoToGallery(
             true
         } catch (e: Exception) {
             false
+        }
+    }
+}
+
+/**
+ * Barra inferior de la vista de Letras: botón AA (tamaño de
+ * letra), progreso arrastrable con tiempos y transporte
+ * (repetir/aleatorio, anterior, play/pausa, siguiente, cola),
+ * con el estilo de la casa. La posición se sigue con un ticker
+ * local para no recomponer toda la pantalla; al arrastrar, el
+ * seek se hace una sola vez al soltar, como en el Now Playing.
+ */
+@Composable
+private fun LyricsPlaybackBar(
+    currentPositionMs: () -> Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    repeatModeKey: Int,
+    onSeek: (Long) -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onFontSizeClick: () -> Unit
+) {
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(250)
+            tick++
+        }
+    }
+    val duration = durationMs.coerceAtLeast(1L)
+    var scrubMs by remember { mutableStateOf<Long?>(null) }
+    val positionMs = remember(tick, scrubMs) {
+        scrubMs ?: currentPositionMs()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onFontSizeClick) {
+                Text(
+                    "AA",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+        }
+        Slider(
+            value = positionMs.toFloat()
+                .coerceIn(0f, duration.toFloat()),
+            onValueChange = { scrubMs = it.toLong() },
+            onValueChangeFinished = {
+                scrubMs?.let { onSeek(it) }
+                scrubMs = null
+            },
+            valueRange = 0f..duration.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor =
+                    MaterialTheme.colorScheme.surfaceVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                formatDuration(positionMs),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                formatDuration(duration),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onCycleRepeat) {
+                when (repeatModeKey) {
+                    3 -> Icon(
+                        Icons.Filled.Shuffle, "Aleatorio",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    2 -> Icon(
+                        Icons.Filled.RepeatOne, "Repetir una",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    1 -> Icon(
+                        Icons.Filled.Repeat, "Repetir todas",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    else -> Icon(
+                        Icons.Filled.Repeat, "Sin repetir",
+                        tint = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+            IconButton(onClick = onPrevious) {
+                Icon(
+                    Icons.Filled.SkipPrevious, "Anterior",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+            IconButton(
+                onClick = onTogglePlay,
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary,
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) {
+                        Icons.Filled.Pause
+                    } else {
+                        Icons.Filled.PlayArrow
+                    },
+                    contentDescription = if (isPlaying) {
+                        "Pausar"
+                    } else {
+                        "Reproducir"
+                    },
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            IconButton(onClick = onNext) {
+                Icon(
+                    Icons.Filled.SkipNext, "Siguiente",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+            IconButton(onClick = onOpenQueue) {
+                Icon(
+                    Icons.Filled.QueueMusic, "Cola",
+                    tint = MaterialTheme.colorScheme
+                        .onSurfaceVariant,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         }
     }
 }
