@@ -4,6 +4,10 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+## v1.5.1 — 2026-12-10
+- **Letra palabra por palabra automática** — si una canción ya tenía letra guardada por línea, Aural vuelve a buscarla con el método nuevo y la actualiza sola a palabra por palabra cuando está disponible, con el destello apareciendo en vivo sin cerrar el Now Playing. Si no hay letra palabra por palabra, se queda la que ya tenías.
+- **Actualizaciones más rápidas** — Aural revisa si hay actualización al abrir, como máximo una vez cada media hora.
+
 ## v1.5.0 — 2026-12-10
 - **Letras palabra por palabra** — cuando una canción tiene letra con tiempo por palabra, Aural la ilumina al ritmo de la voz, con el destello también en la letra del Now Playing. Si no hay letra palabra por palabra, sigue la letra sincronizada de siempre.
 - **Aural Shorts** — comparte un fragmento de la letra como video vertical, con la letra iluminándose, el fondo en el estilo de la app, varias resoluciones para elegir y el cierre con el logo de Aural.

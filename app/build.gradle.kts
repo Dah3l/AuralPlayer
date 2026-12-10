@@ -23,8 +23,8 @@ android {
         applicationId = "com.aural.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = debugVersionCode ?: 17
-        versionName = debugVersionName ?: "1.5.0"
+        versionCode = debugVersionCode ?: 18
+        versionName = debugVersionName ?: "1.5.1"
 
         // Solo ABIs de teléfonos reales (sin x86 de emuladores):
         // recorta el APK de librerías nativas que nadie usa.
