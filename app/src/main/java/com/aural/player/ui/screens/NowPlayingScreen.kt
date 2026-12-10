@@ -344,6 +344,17 @@ fun NowPlayingScreen(
     // con el fondo.
     val currentArtUri = song?.let { customCovers[it.id] ?: it.albumArtUri }
     val glassPalette = rememberGlassPalette(currentArtUri)
+    // Énfasis de la letra: color de la paleta del mesh que
+    // mejor contrasta con el fondo (no el primary del tema).
+    val lyricAccent = Color(
+        lyricAccentArgb(
+            paletteArgb = glassPalette.map { it.toArgb() },
+            backgroundArgb = MaterialTheme.colorScheme.background
+                .toArgb(),
+            fallbackArgb = MaterialTheme.colorScheme.onBackground
+                .toArgb()
+        )
+    )
     Box(Modifier.fillMaxSize()) {
         NowPlayingAmbientBackground(
             palette = glassPalette,
@@ -709,8 +720,10 @@ fun NowPlayingScreen(
                                         .colorScheme.onBackground,
                                     dimColor = MaterialTheme
                                         .colorScheme.onBackground,
-                                    glowColor = MaterialTheme
-                                        .colorScheme.primary,
+                                    // Énfasis por contraste con
+                                    // el mesh (paleta de la
+                                    // portada), no por tema.
+                                    glowColor = lyricAccent,
                                     // Máximo 3 renglones con
                                     // puntos suspensivos; completa
                                     // en la vista de Letras.
@@ -1388,7 +1401,8 @@ fun NowPlayingScreen(
                     durationMs = song?.durationMs ?: 0L,
                     isPlaying = state.isPlaying,
                     onSeek = onSeek,
-                    onTogglePlay = onTogglePlay
+                    onTogglePlay = onTogglePlay,
+                    lyricAccentColor = lyricAccent
                 )
             }
         } else {
@@ -2438,11 +2452,11 @@ private fun ShareSheet(
             NowPlayingCard {
                 ShareRow(
                     icon = Icons.Rounded.Movie,
-                    title = "Compartir video de la letra",
+                    title = "Compartir Aural Short",
                     subtitle = if (hasLrc) {
-                        "Un video corto con la letra iluminándose"
+                        "Un Aural Short con la letra iluminándose"
                     } else {
-                        "Añade una letra para crear el video"
+                        "Añade una letra para crear el Aural Short"
                     },
                     enabled = hasLrc,
                     onClick = { onShareVideo(videoWithLink) }

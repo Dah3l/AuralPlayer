@@ -185,7 +185,7 @@ internal object LyricVideoExporter {
     private fun publishDiagnostics() {
         fun v(value: Any?): String = value?.toString() ?: "sin dato"
         _diagnostics.value = buildString {
-            appendLine("Diagnóstico video de letra (AuralLyricVideo)")
+            appendLine("Diagnóstico Aural Short (AuralLyricVideo)")
             appendLine("etapa audio bytes=" + v(diag.audioBytes))
             appendLine(
                 "etapa video-muxer bytes=" + v(diag.videoMuxerBytes)
@@ -271,7 +271,7 @@ internal object LyricVideoExporter {
                 // orden de la suma de temporales.
                 if (finalFile.length() < 64 * 1024L) {
                     throw IllegalStateException(
-                        "No se pudo montar el video."
+                        "No se pudo montar el Aural Short."
                     )
                 }
                 Log.i(
@@ -313,7 +313,7 @@ internal object LyricVideoExporter {
                 } else {
                     LyricVideoState.Error(
                         e.message?.takeIf { it.isNotBlank() }
-                            ?: "No se pudo generar el video."
+                            ?: "No se pudo generar el Aural Short."
                     )
                 }
             }
@@ -436,7 +436,7 @@ internal object LyricVideoExporter {
                 MediaCodec.createDecoderByType(mime)
             } catch (e: Exception) {
                 throw IllegalStateException(
-                    "Este formato de audio no se puede usar para el video."
+                    "Este formato de audio no se puede usar para el Aural Short."
                 )
             }
             decoder!!.configure(format, null, null, 0)
@@ -704,7 +704,7 @@ internal object LyricVideoExporter {
                         ) {
                             throw IllegalStateException(
                                 "Este formato de audio no se puede usar " +
-                                    "para el video."
+                                    "para el Aural Short."
                             )
                         }
                     }
@@ -806,7 +806,7 @@ internal object LyricVideoExporter {
             val outFormat = encoderFormat
             if (outFormat == null || samples.isEmpty()) {
                 throw IllegalStateException(
-                    "No se pudo generar el audio del video."
+                    "No se pudo generar el audio del Aural Short."
                 )
             }
             return EncodedAudio(
@@ -1052,7 +1052,7 @@ internal object LyricVideoExporter {
                     return if (resolution != request.resolution) {
                         "Tu teléfono no pudo codificar en " +
                             request.resolution.label +
-                            "; el video salió en " +
+                            "; el Aural Short salió en " +
                             resolution.label + "."
                     } else {
                         null
@@ -1069,10 +1069,10 @@ internal object LyricVideoExporter {
             if (!anyCandidate) {
                 "Este teléfono no tiene un codificador de video " +
                     "compatible con WhatsApp (H.264 Baseline/Main " +
-                    "sin B-frames), así que no se generó un video " +
+                    "sin B-frames), así que no se generó un Aural Short " +
                     "que WhatsApp rechazaría."
             } else {
-                "Este teléfono no pudo codificar el video en un " +
+                "Este teléfono no pudo codificar el Aural Short en un " +
                     "formato compatible con WhatsApp. " +
                     (lastError?.message ?: "")
             }
@@ -1264,7 +1264,7 @@ internal object LyricVideoExporter {
             drainEncoder(true)
             if (!muxerStarted) {
                 throw IllegalStateException(
-                    "No se pudo generar el video."
+                    "No se pudo generar el Aural Short."
                 )
             }
             // Resto del audio tras el último fotograma.
@@ -1457,6 +1457,10 @@ private class LyricFrameRenderer(
     private val height: Int
 ) {
     private val scale = width / 720f
+    // Énfasis de la letra por contraste con el mesh del
+    // fondo (se calcula en buildBackground con su paleta);
+    // el logo sigue en el color del tema.
+    private var accentArgb: Int = request.primaryArgb
     private val background: Bitmap = buildBackground()
     private val coverThumb: Bitmap? = buildCoverThumb()
     private val glowLayouts = mutableMapOf<Int, GlowLayout>()
@@ -1519,6 +1523,11 @@ private class LyricFrameRenderer(
         } else {
             request.paletteArgb.ifEmpty { listOf(request.primaryArgb) }
         }
+        accentArgb = lyricAccentArgb(
+            paletteArgb = palette,
+            backgroundArgb = request.backgroundArgb,
+            fallbackArgb = android.graphics.Color.WHITE
+        )
         val isDark = android.graphics.Color.luminance(
             request.backgroundArgb
         ) < 0.5f
@@ -1809,7 +1818,7 @@ private class LyricFrameRenderer(
                 dimArgb = withAlpha(android.graphics.Color.WHITE, 0.8f),
                 originX = left,
                 originY = y,
-                glowArgb = request.primaryArgb
+                glowArgb = accentArgb
             )
         } else {
             canvas.save()

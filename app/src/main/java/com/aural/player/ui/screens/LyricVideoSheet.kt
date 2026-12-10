@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -77,9 +78,12 @@ internal fun LyricVideoSheet(
     onTogglePlay: () -> Unit,
     onOpenLyricCard: () -> Unit,
     onDismiss: () -> Unit,
-    // Aural Link que acompaña al video (interruptor del Now
-    // Playing); null = video solo.
-    shareText: String? = null
+    // Aural Link que acompaña al Aural Short (interruptor del
+    // Now Playing); null = Short solo.
+    shareText: String? = null,
+    // Énfasis de la letra por contraste con el fondo (vista
+    // previa); sin él, primary del tema.
+    lyricAccentColor: Color? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,7 +161,7 @@ internal fun LyricVideoSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Compartir video",
+                "Aural Short",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -167,7 +171,7 @@ internal fun LyricVideoSheet(
                     Text(
                         "Esta canción no tiene la letra palabra por " +
                             "palabra, así que no se puede hacer el " +
-                            "video con destello. Puedes compartir la " +
+                            "Aural Short con destello. Puedes compartir la " +
                             "tarjeta de letra de siempre.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -180,7 +184,7 @@ internal fun LyricVideoSheet(
                 }
                 !audioAvailable -> {
                     Text(
-                        "Descarga la canción para compartir su video: " +
+                        "Descarga la canción para crear su Aural Short: " +
                             "en línea no se puede recortar el audio " +
                             "con la sincronía exacta.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -196,7 +200,7 @@ internal fun LyricVideoSheet(
                     val progress =
                         (genState as LyricVideoState.Running).progress
                     Text(
-                        "Generando el video… ${(progress * 100).toInt()} %",
+                        "Generando el Aural Short… ${(progress * 100).toInt()} %",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(12.dp))
@@ -258,15 +262,16 @@ internal fun LyricVideoSheet(
                                     .getOrNull(previewIndex + 1)?.timeMs,
                                 currentPositionMs = currentPositionMs,
                                 offsetMs = offsetMs,
-                                // Mismo estilo que el video: lo no
-                                // cantado apenas visible y lo cantado
-                                // en onSurface con énfasis del tema.
+                                // Mismo estilo que el Aural Short:
+                                // lo no cantado apenas visible y lo
+                                // cantado en onSurface con énfasis
+                                // de contraste con el fondo.
                                 sungColor =
                                     MaterialTheme.colorScheme.onSurface,
                                 dimColor =
                                     MaterialTheme.colorScheme.onSurfaceVariant,
-                                glowColor =
-                                    MaterialTheme.colorScheme.primary
+                                glowColor = lyricAccentColor
+                                    ?: MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Text(
@@ -507,7 +512,7 @@ internal fun LyricVideoSheet(
                             onClick = { startGeneration(false) },
                             enabled = !tooLong && fragmentMs >= 1000L,
                             modifier = Modifier.weight(1f)
-                        ) { Text("Generar video") }
+                        ) { Text("Crear Aural Short") }
                     }
                     Spacer(Modifier.height(12.dp))
                     OutlinedButton(
@@ -546,7 +551,7 @@ internal fun LyricVideoSheet(
                                 )
                                 clipboard?.setPrimaryClip(
                                     android.content.ClipData.newPlainText(
-                                        "diagnóstico video de letra",
+                                        "diagnóstico Aural Short",
                                         diagnostics!!
                                     )
                                 )

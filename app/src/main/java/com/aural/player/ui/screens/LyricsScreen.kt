@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.*
@@ -63,13 +64,16 @@ fun LyricsScreen(
     onLyricOffsetChange: (Int) -> Unit = {},
     lyricGlowEnabled: Boolean = true,
     onToggleLyricGlow: () -> Unit = {},
-    // Para «Compartir video» (fase 3): audio de la canción actual.
+    // Para el Aural Short (fase 3): audio de la canción actual.
     audioUri: String? = null,
     isOnlineStream: Boolean = false,
     durationMs: Long = 0L,
     isPlaying: Boolean = false,
     onSeek: (Long) -> Unit = {},
     onTogglePlay: () -> Unit = {},
+    // Énfasis de la letra por contraste con el mesh (lo
+    // calcula el Now Playing con su paleta); sin él, primary.
+    lyricAccentColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -466,7 +470,8 @@ fun LyricsScreen(
                                     offsetMs = lyricOffsetMs,
                                     sungColor = MaterialTheme.colorScheme.onSurface,
                                     dimColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    glowColor = MaterialTheme.colorScheme.primary,
+                                    glowColor = lyricAccentColor
+                                        ?: MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .alpha(itemAlpha)
@@ -478,7 +483,8 @@ fun LyricsScreen(
                                     line.text,
                                     fontSize = if (isActive) 22.sp else 17.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isActive) MaterialTheme.colorScheme.primary
+                                    color = if (isActive) lyricAccentColor
+                                        ?: MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
@@ -568,7 +574,7 @@ fun LyricsScreen(
         }
     }
 
-    // Menú de compartir de la sección de letras: tarjeta o video,
+    // Menú de compartir de la sección de letras: tarjeta o Aural Short,
     // dos tiles con icono uno al lado del otro.
     if (showShareMenu) {
         AlertDialog(
@@ -590,7 +596,7 @@ fun LyricsScreen(
                     )
                     ShareLyricTile(
                         icon = Icons.Filled.Movie,
-                        label = "Compartir video",
+                        label = "Aural Short",
                         modifier = Modifier.weight(1f),
                         onClick = {
                             showShareMenu = false
@@ -608,7 +614,7 @@ fun LyricsScreen(
         )
     }
 
-    // Hoja de «Compartir video» con destello (fase 3)
+    // Hoja de «Aural Short» con destello (fase 3)
     if (showVideoSheet) {
         LyricVideoSheet(
             title = title,
@@ -628,6 +634,7 @@ fun LyricsScreen(
                 showVideoSheet = false
                 showCardSheet = true
             },
+            lyricAccentColor = lyricAccentColor,
             onDismiss = { showVideoSheet = false }
         )
     }
@@ -795,15 +802,15 @@ internal fun LyricVideoDoneEffect(enabled: Boolean) {
                 // del chooser y WhatsApp responde «formato no
                 // soportado» aunque el MP4 esté bien.
                 clipData = ClipData.newUri(
-                    context.contentResolver, "Compartir video", uri
+                    context.contentResolver, "Compartir Aural Short", uri
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(
-                intent, "Compartir video"
+                intent, "Compartir Aural Short"
             ).apply {
                 clipData = ClipData.newUri(
-                    context.contentResolver, "Compartir video", uri
+                    context.contentResolver, "Compartir Aural Short", uri
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

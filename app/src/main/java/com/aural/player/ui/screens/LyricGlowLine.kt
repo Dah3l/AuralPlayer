@@ -55,8 +55,9 @@ fun LyricGlowLine(
     dimColor: Color,
     // Brillo de la ola en acento: lo no cantado apenas se ve
     // y lo cantado queda en sungColor (blanco/onSurface,
-    // legible sobre el mesh) con énfasis permanente del tema,
-    // para que el destello marque un cambio que se queda.
+    // legible sobre el mesh) con énfasis permanente que
+    // contrasta con el fondo (lyricAccentArgb), para que el
+    // destello marque un cambio que se queda.
     glowColor: Color = sungColor,
     // Tope de renglones (Now Playing: 3 con puntos suspensivos;
     // en Letras y en el video la línea va completa).
@@ -135,7 +136,7 @@ internal fun drawGlowLine(
     }
     // Pasada 2: parte cantada recortada por el fill de cada
     // glifo (interpolado dentro de su palabra: continuo).
-    // Queda en sungColor con énfasis del tema (mezcla hacia el
+    // Queda en sungColor con énfasis de contraste (mezcla hacia el
     // acento): tras el destello no vuelve a verse como antes.
     paint.color = blendArgb(sungArgb, glowArgb, 0.35f)
     for (g in layout.glyphs) {
@@ -197,6 +198,60 @@ private fun blendArgb(a: Int, b: Int, t: Float): Int {
     }
     return (a and 0xFF000000.toInt()) or
         (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+}
+
+/**
+ * Énfasis de la letra por contraste con el fondo, no por tema
+ * (Dahel: rojo del tema sobre mesh verde se veía mal). De la
+ * paleta de la portada (la misma del mesh) y sus variantes
+ * aclaradas/oscurecidas se elige el color con mejor relación de
+ * contraste WCAG contra el fondo efectivo del mesh (mancha de
+ * la paleta sobre el fondo del tema, con su velo). Si ninguno
+ * llega a 3:1, entra [fallbackArgb] (blanco/onSurface).
+ */
+internal fun lyricAccentArgb(
+    paletteArgb: List<Int>,
+    backgroundArgb: Int,
+    fallbackArgb: Int
+): Int {
+    if (paletteArgb.isEmpty()) return fallbackArgb
+    val backgrounds = paletteArgb.map { blob ->
+        blendArgb(
+            blendArgb(backgroundArgb, blob, 0.6f),
+            backgroundArgb, 0.4f
+        )
+    } + backgroundArgb
+    val white = 0xFFFFFFFF.toInt()
+    val black = 0xFF000000.toInt()
+    val candidates = paletteArgb.flatMap { c ->
+        val opaque = c or black
+        listOf(
+            opaque,
+            blendArgb(opaque, white, 0.45f),
+            blendArgb(opaque, black, 0.35f)
+        )
+    }
+    val best = candidates.maxByOrNull { candidate ->
+        backgrounds.minOf { contrastRatio(candidate, it) }
+    } ?: return fallbackArgb
+    val bestRatio = backgrounds.minOf { contrastRatio(best, it) }
+    return if (bestRatio >= 3.0) best else fallbackArgb
+}
+
+private fun relativeLuminance(argb: Int): Double {
+    fun channel(shift: Int): Double {
+        val c = ((argb ushr shift) and 0xFF) / 255.0
+        return if (c <= 0.03928) c / 12.92
+        else Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * channel(16) + 0.7152 * channel(8) +
+        0.0722 * channel(0)
+}
+
+private fun contrastRatio(a: Int, b: Int): Double {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
 }
 
 /**
