@@ -114,7 +114,13 @@ internal fun drawGlowLine(
     dimArgb: Int,
     originX: Float,
     originY: Float,
-    glowArgb: Int = sungArgb
+    glowArgb: Int = sungArgb,
+    // Ajustes del video (anti-compresión): cuánto se mezcla lo
+    // cantado hacia el acento, alfa de la ola y ancho de su
+    // envolvente. En pantalla van los valores de siempre.
+    sungBlend: Float = 0.35f,
+    glowAlphaFactor: Float = 1f,
+    glowSigmaMs: Float = 190f
 ) {
     val paint = layout.paint
     canvas.save()
@@ -130,7 +136,7 @@ internal fun drawGlowLine(
     // glifo (interpolado dentro de su palabra: continuo).
     // Queda en sungColor con énfasis del tema (mezcla hacia el
     // acento): tras el destello no vuelve a verse como antes.
-    paint.color = blendArgb(sungArgb, glowArgb, 0.35f)
+    paint.color = blendArgb(sungArgb, glowArgb, sungBlend)
     for (g in layout.glyphs) {
         val fill = fillOf(g, posMs)
         if (fill <= 0f) continue
@@ -152,11 +158,11 @@ internal fun drawGlowLine(
     // el tiempo, así el movimiento no va a saltos.
     for (g in layout.glyphs) {
         val midMs = (g.startMs + g.endMs) / 2f
-        val dt = (posMs - midMs) / 190f
+        val dt = (posMs - midMs) / glowSigmaMs
         if (dt < -2.5f || dt > 2.5f) continue
         val env = exp(-dt * dt)
         if (env < 0.02f) continue
-        paint.color = withAlpha(glowArgb, env)
+        paint.color = withAlpha(glowArgb, env * glowAlphaFactor)
         val scale = 1f + 0.035f * env
         canvas.save()
         canvas.translate(0f, -fontSizePx * 0.09f * env)

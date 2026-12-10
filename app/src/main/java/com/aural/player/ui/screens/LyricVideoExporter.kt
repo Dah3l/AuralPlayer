@@ -1,6 +1,8 @@
 // Fase 3 letras palabra por palabra: compartir video del fragmento
-// con destello. Render offline determinista fotograma a fotograma
-// (720x1280, 30 fps) reutilizando el dibujo de glifos de la fase 2,
+// con destello. Render offline determinista fotograma a
+// fotograma a 24 fps (720x1280 recomendado para WhatsApp: menos
+// fotogramas y más bits por fotograma tras su re-codificación)
+// reutilizando el dibujo de glifos de la fase 2,
 // codificado con MediaCodec (H.264) + MediaMuxer del sistema y el
 // audio del fragmento recortado a AAC. Sin librerías nuevas.
 package com.aural.player.ui.screens
@@ -85,24 +87,48 @@ internal class LyricVideoRequest(
     val saveToGallery: Boolean = false
 )
 
-/** Resoluciones del video de letra. Bitrate pensado para que
- *  30 s de fragmento + cierre quepan en los 16 MB de WhatsApp
- *  como video: 1080p a 3,6 Mbps queda en ~14,6 MB con audio. */
+/** Fotogramas por segundo de la exportación: 24 en todas las
+ *  resoluciones. WhatsApp re-codifica a poco más de 1 Mbps;
+ *  con menos fotogramas quedan más bits para cada uno y el
+ *  destello no pierde fluidez perceptible. Las animaciones se
+ *  calculan en milisegundos, así que duran lo mismo. */
+internal const val LYRIC_VIDEO_FPS = 24
+
+/** Resoluciones del video de letra. 720x1280 es la opción
+ *  WhatsApp (re-codifica a ~720p: darle 1080 solo le da más
+ *  que romper) y el defecto; 1080 queda para HD/otros usos y
+ *  540 para ahorrar datos. Bitrate de origen alto y limpio
+ *  para que la compresión parta de una fuente sin artefactos,
+ *  capado en [effectiveBitrate] para que ni 30 s + cierre
+ *  pasen de los 16 MB de WhatsApp como video. */
 internal enum class LyricVideoResolution(
     val width: Int,
     val height: Int,
     val bitrate: Int,
     val label: String
 ) {
-    SD540(540, 960, 1_600_000, "540 × 960"),
-    HD720(720, 1280, 2_500_000, "720 × 1280"),
-    FHD1080(1080, 1920, 3_600_000, "1080 × 1920");
+    SD540(540, 960, 2_400_000, "540 × 960"),
+    HD720(720, 1280, 4_000_000, "720 × 1280"),
+    FHD1080(1080, 1920, 4_500_000, "1080 × 1920");
+
+    /** Bitrate real para un fragmento: el nominal, salvo que
+     *  fragmento + cierre se pasaran de ~15,5 MB (margen bajo
+     *  los 16 MB de WhatsApp), donde se recorta lo justo. Con
+     *  30 s + 1,4 s de cierre, 720 sale a ~3,82 Mbps en vez de
+     *  4,0; en fragmentos más cortos va el nominal entero. */
+    fun effectiveBitrate(fragmentMs: Long): Int {
+        val totalMs = (fragmentMs + LyricVideoExporter.OUTRO_MS)
+            .coerceAtLeast(1L)
+        val capBps = 15_500_000L * 8L * 1000L / totalMs - 128_000L
+        return minOf(bitrate.toLong(), capBps)
+            .coerceAtLeast(800_000L).toInt()
+    }
 
     /** Tamaño estimado en MB para un fragmento dado (+ cierre). */
     fun estimatedMb(fragmentMs: Long): Double {
         val totalMs = fragmentMs + LyricVideoExporter.OUTRO_MS
-        return (bitrate + 128_000).toDouble() * totalMs /
-            1000.0 / 8.0 / 1_000_000.0
+        return (effectiveBitrate(fragmentMs) + 128_000).toDouble() *
+            totalMs / 1000.0 / 8.0 / 1_000_000.0
     }
 
     companion object {
@@ -924,7 +950,7 @@ internal object LyricVideoExporter {
         spsProfileAndLevelIdc(format)?.first
 
     /** (profile_idc, level_idc) del SPS (csd-0). El nivel importa:
-     *  720x1280 a 30 fps necesita nivel 3.1 como mínimo (se pide
+     *  720x1280 a 24 fps necesita nivel 3.1 como mínimo (se pide
      *  nivel 4; 540x960 pide 3.2) y un nivel corto en el SPS
      *  puede dar un stream inválido sin que el codificador se
      *  queje. Null si no se puede leer. */
@@ -1040,7 +1066,8 @@ internal object LyricVideoExporter {
                         request, outFile, resolution,
                         candidate, audio, onProgress
                     )
-                    diag.resolution = resolution.label
+                    diag.resolution = resolution.label + " " +
+                        LYRIC_VIDEO_FPS + "fps"
                     publishDiagnostics()
                     return if (resolution != request.resolution) {
                         "Tu teléfono no pudo codificar en " +
@@ -1085,7 +1112,8 @@ internal object LyricVideoExporter {
         // Fragmento + cierre splash (OUTRO_MS tras el audio).
         val durationMs = (request.fragEndMs - request.fragStartMs)
             .coerceAtLeast(1L) + OUTRO_MS
-        val frameCount = ((durationMs * 30L + 999L) / 1000L).toInt()
+        val frameCount = ((durationMs * LYRIC_VIDEO_FPS + 999L) /
+            1000L).toInt()
             .coerceAtLeast(1)
         val format = MediaFormat.createVideoFormat(
             MediaFormat.MIMETYPE_VIDEO_AVC, width, height
@@ -1094,10 +1122,15 @@ internal object LyricVideoExporter {
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
             )
-            // Bitrate por resolución: ni 1080p con 30 s + cierre
-            // pasa de los 16 MB de WhatsApp como video.
-            setInteger(MediaFormat.KEY_BIT_RATE, resolution.bitrate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            // Bitrate por resolución, capado por duración: ni
+            // 30 s + cierre pasan de los 16 MB de WhatsApp.
+            setInteger(
+                MediaFormat.KEY_BIT_RATE,
+                resolution.effectiveBitrate(
+                    request.fragEndMs - request.fragStartMs
+                )
+            )
+            setInteger(MediaFormat.KEY_FRAME_RATE, LYRIC_VIDEO_FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             // Perfil siempre, en todos los intentos: Baseline o
             // Main, nunca sin perfil.
@@ -1241,9 +1274,13 @@ internal object LyricVideoExporter {
             try {
                 for (frame in 0 until frameCount) {
                     checkCancelled()
-                    val timeMs = frame * 1000L / 30L
+                    val timeMs = frame * 1000L / LYRIC_VIDEO_FPS
                     renderer.draw(frameCanvas, timeMs)
-                    gl.drawBitmap(frameBitmap, timeMs * 1_000_000L)
+                    // PTS exacto de 24 fps (sin el redondeo a ms).
+                    gl.drawBitmap(
+                        frameBitmap,
+                        frame * 1_000_000L / LYRIC_VIDEO_FPS
+                    )
                     drainEncoder(false)
                     if (frame % 10 == 0 || frame == frameCount - 1) {
                         onProgress((frame + 1).toFloat() / frameCount)
@@ -1466,9 +1503,15 @@ private class LyricFrameRenderer(
         textSize = 34f * scale
         textAlign = Paint.Align.CENTER
     }
+    // Vecinas más grandes, gruesas y con más contraste: son
+    // las primeras que la compresión de WhatsApp deshace. La
+    // jerarquía se mantiene por tamaño y alfa frente a la
+    // activa, y lo no cantado de la activa sigue apenas
+    // visible (eso va en drawGlowLine, no aquí).
     private val neighborPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(android.graphics.Color.WHITE, 0.55f)
-        textSize = 40f * scale
+        color = withAlpha(android.graphics.Color.WHITE, 0.68f)
+        textSize = 44f * scale
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val logoTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(android.graphics.Color.WHITE, 0.85f)
@@ -1487,7 +1530,9 @@ private class LyricFrameRenderer(
         textSize = 40f * scale
         textAlign = Paint.Align.CENTER
     }
-    private val glowFontPx = 56f * scale
+    // Activa grande y gruesa (el layout ya va en DEFAULT_BOLD):
+    // el texto fino es lo primero que rompe la compresión.
+    private val glowFontPx = 64f * scale
     private val textWidth = (624f * scale).toInt()
 
     fun release() {
@@ -1515,26 +1560,33 @@ private class LyricFrameRenderer(
         val isDark = android.graphics.Color.luminance(
             request.backgroundArgb
         ) < 0.5f
-        val blobAlpha = if (isDark) 0.85f else 0.65f
-        // Mismas manchas que NowPlayingAmbientBackground
-        // (x, y, radio, índice de color), fase en reposo.
+        // Anti-compresión WhatsApp: manchas grandes, oscuras y
+        // de poco contraste entre ellas, fijas (el fondo se
+        // precalcula una vez), para que sea ambiente plano y no
+        // detalle que la re-codificación rompa en bandas o
+        // bloques. Cada color se apaga mezclándolo con negro.
+        val blobAlpha = if (isDark) 0.50f else 0.38f
+        val flatPalette = palette.map { darken(it, 0.45f) }
+        // Manchas de NowPlayingAmbientBackground (x, y, radio,
+        // índice de color) con radios más grandes: transiciones
+        // más tendidas, menos borde que bandear.
         val blobs = listOf(
-            floatArrayOf(0.25f, 0.20f, 0.75f, 0f),
-            floatArrayOf(0.90f, 0.45f, 0.70f, 2f),
-            floatArrayOf(0.20f, 0.80f, 0.70f, 1f),
-            floatArrayOf(0.85f, 0.95f, 0.60f, 0f)
+            floatArrayOf(0.25f, 0.20f, 1.00f, 0f),
+            floatArrayOf(0.90f, 0.45f, 0.95f, 2f),
+            floatArrayOf(0.20f, 0.80f, 0.95f, 1f),
+            floatArrayOf(0.85f, 0.95f, 0.85f, 0f)
         )
         val maxDim = maxOf(width, height).toFloat()
         for ((x, y, rad, ci) in blobs) {
-            val color = palette[ci.toInt() % palette.size]
+            val color = flatPalette[ci.toInt() % flatPalette.size]
             val gradient = RadialGradient(
                 width * x, height * y, maxDim * rad,
                 intArrayOf(
                     withAlpha(color, blobAlpha),
-                    withAlpha(color, blobAlpha * 0.35f),
+                    withAlpha(color, blobAlpha * 0.55f),
                     android.graphics.Color.TRANSPARENT
                 ),
-                floatArrayOf(0f, 0.55f, 1f),
+                floatArrayOf(0f, 0.70f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(
@@ -1542,15 +1594,15 @@ private class LyricFrameRenderer(
                 Paint().apply { shader = gradient }
             )
         }
-        // Velo del tema como en la app (más opaco arriba y abajo)
-        // + oscurecido suave: el texto del video va en blanco y
-        // tiene que leerse sobre cualquier paleta.
+        // Velo oscuro del tema como en el Now Playing (más
+        // opaco arriba y abajo) + oscurecido: fondo ambiente
+        // plano y texto blanco legible sobre cualquier paleta.
         val veil = LinearGradient(
             0f, 0f, 0f, height.toFloat(),
             intArrayOf(
+                withAlpha(request.backgroundArgb, 0.70f),
                 withAlpha(request.backgroundArgb, 0.55f),
-                withAlpha(request.backgroundArgb, 0.30f),
-                withAlpha(request.backgroundArgb, 0.55f)
+                withAlpha(request.backgroundArgb, 0.70f)
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
@@ -1559,7 +1611,7 @@ private class LyricFrameRenderer(
             0f, 0f, width.toFloat(), height.toFloat(),
             Paint().apply { shader = veil }
         )
-        canvas.drawColor(android.graphics.Color.argb(80, 0, 0, 0))
+        canvas.drawColor(android.graphics.Color.argb(110, 0, 0, 0))
         // Velo inferior para que la marca se lea siempre.
         val bottomVeil = LinearGradient(
             0f, height * 0.75f, 0f, height.toFloat(),
@@ -1615,8 +1667,11 @@ private class LyricFrameRenderer(
             )
             val out = FloatArray(3)
             android.graphics.Color.colorToHSV(rgb, out)
-            out[1] = out[1].coerceIn(0.55f, 0.95f)
-            out[2] = out[2].coerceIn(0.65f, 0.95f)
+            // Apagados a propósito (anti-compresión): saturación
+            // y brillo contenidos, nada de color vivo que sangre
+            // o bandee al re-codificar.
+            out[1] = out[1].coerceIn(0.35f, 0.60f)
+            out[2] = out[2].coerceIn(0.35f, 0.55f)
             android.graphics.Color.HSVToColor(out)
         }
     }
@@ -1704,8 +1759,8 @@ private class LyricFrameRenderer(
         // Transición entre líneas (Dahel): al cambiar la activa,
         // el bloque saliente sube y se funde mientras el entrante
         // llega desde abajo, en vez de cambiar de sopetón. Dura
-        // 340 ms desde el inicio de la línea nueva (a 30 fps son
-        // ~10 fotogramas: se nota sin retrasar la letra) y la
+        // 340 ms desde el inicio de la línea nueva (a 24 fps son
+        // ~8 fotogramas: se nota sin retrasar la letra) y la
         // sincronía del destello no se toca.
         val transitionMs = 340L
         val sinceLineMs = lyricPosMs - request.lines[active].timeMs
@@ -1802,7 +1857,15 @@ private class LyricFrameRenderer(
                 dimArgb = withAlpha(android.graphics.Color.WHITE, 0.8f),
                 originX = left,
                 originY = y,
-                glowArgb = request.primaryArgb
+                glowArgb = request.primaryArgb,
+                // Acento suave y amplio, no color de texto fino:
+                // lo cantado queda casi blanco con un toque del
+                // tema y la ola brilla atenuada y más ancha, que
+                // el color saturado sobre oscuro sangra al
+                // comprimir. En pantalla sigue como estaba.
+                sungBlend = 0.25f,
+                glowAlphaFactor = 0.55f,
+                glowSigmaMs = 260f
             )
         } else {
             canvas.save()
@@ -1940,6 +2003,16 @@ private class LyricFrameRenderer(
     private fun withAlpha(argb: Int, alpha: Float): Int {
         val a = (alpha.coerceIn(0f, 1f) * 255f).toInt()
         return (a shl 24) or (argb and 0x00FFFFFF)
+    }
+
+    /** Apaga un color mezclándolo con negro ([amount] 0..1). */
+    private fun darken(argb: Int, amount: Float): Int {
+        val keep = 1f - amount.coerceIn(0f, 1f)
+        return android.graphics.Color.rgb(
+            (android.graphics.Color.red(argb) * keep).toInt(),
+            (android.graphics.Color.green(argb) * keep).toInt(),
+            (android.graphics.Color.blue(argb) * keep).toInt()
+        )
     }
 
 }

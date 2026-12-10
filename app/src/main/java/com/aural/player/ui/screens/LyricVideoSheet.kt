@@ -482,7 +482,8 @@ internal fun LyricVideoSheet(
                                 resolution.estimatedMb(fragmentMs)
                             ) +
                             " MB, con cierre de logo incluido. " +
-                            "1080 se ve mejor en WhatsApp.",
+                            "720 es la recomendada para WhatsApp; " +
+                            "1080, para HD.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
