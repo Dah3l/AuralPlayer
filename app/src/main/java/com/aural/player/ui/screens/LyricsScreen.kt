@@ -110,6 +110,10 @@ fun LyricsScreen(
     // modelos, puede ajustar sincronía)
     onActionsChanged: (Boolean, Boolean, Boolean, Boolean) -> Unit =
         { _, _, _, _ -> },
+    // Letra palabra por palabra (karaoke disponible): el Now
+    // Playing pone el micrófono indicador junto a los iconos
+    // de la letra. Solo indicador, sin acción.
+    onWordSyncedChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -167,20 +171,16 @@ fun LyricsScreen(
     // línea se funde en el mesh en vez de taparse con una sombra.
     val fadePx = with(LocalDensity.current) { 96.dp.toPx() }
 
-    // Fuente que ganó la búsqueda (cabecera del .lrc), diagnóstico.
-    var lyricsSource by remember(lrcPath) { mutableStateOf<String?>(null) }
-
     // Cargar y parsear el .lrc
     LaunchedEffect(lrcPath) {
         loading = true
-        val loaded = withContext(Dispatchers.IO) {
+        lines = withContext(Dispatchers.IO) {
             try {
-                val content = File(lrcPath).readText()
-                LrcParser.parse(content) to LrcParser.parseSource(content)
-            } catch (e: Exception) { emptyList<com.aural.player.data.LrcLine>() to null }
+                LrcParser.parse(File(lrcPath).readText())
+            } catch (e: Exception) {
+                emptyList<com.aural.player.data.LrcLine>()
+            }
         }
-        lines = loaded.first
-        lyricsSource = loaded.second
         loading = false
     }
 
@@ -309,16 +309,47 @@ fun LyricsScreen(
             lines.isNotEmpty() && synced
         )
     }
+    // Contadores de acción: solo actúan cuando el valor
+    // CAMBIA respecto al último visto. La vista embebida se
+    // desmonta al volver a la portada y se remonta al entrar
+    // en la letra; sin esto, el LaunchedEffect de la primera
+    // composición re-disparaba la última acción pedida
+    // (p. ej. el diálogo de tamaño de letra en cada cambio
+    // portada<->letra, bug reportado por Dahel).
+    var lastTranslateRequest by remember {
+        mutableIntStateOf(translateRequest)
+    }
+    var lastTuneRequest by remember {
+        mutableIntStateOf(tuneRequest)
+    }
+    var lastFontSizeRequest by remember {
+        mutableIntStateOf(fontSizeRequest)
+    }
     LaunchedEffect(translateRequest) {
-        if (translateRequest > 0) onTranslateClick()
+        if (translateRequest != lastTranslateRequest) {
+            lastTranslateRequest = translateRequest
+            onTranslateClick()
+        }
     }
     LaunchedEffect(tuneRequest) {
-        if (tuneRequest > 0 && lines.isNotEmpty() && synced) {
-            showOffsetDialog = true
+        if (tuneRequest != lastTuneRequest) {
+            lastTuneRequest = tuneRequest
+            if (lines.isNotEmpty() && synced) {
+                showOffsetDialog = true
+            }
         }
     }
     LaunchedEffect(fontSizeRequest) {
-        if (fontSizeRequest > 0) showFontSizeDialog = true
+        if (fontSizeRequest != lastFontSizeRequest) {
+            lastFontSizeRequest = fontSizeRequest
+            showFontSizeDialog = true
+        }
+    }
+    val latestOnWordSyncedChanged by rememberUpdatedState(
+        onWordSyncedChanged
+    )
+    LaunchedEffect(lines) {
+        latestOnWordSyncedChanged(LrcParser.isWordSynced(lines))
     }
     // Auto-scroll cuando cambia la línea activa
     LaunchedEffect(activeIndex) {
@@ -425,21 +456,6 @@ fun LyricsScreen(
         }
 
 
-        // Fuente de la letra en texto pequeño (diagnóstico fase 1
-        // word-sync: saber de dónde vino y si trae palabra por palabra).
-        lyricsSource?.let { source ->
-            Text(
-                if (LrcParser.isWordSynced(lines)) {
-                    "Fuente: $source · palabra por palabra"
-                } else {
-                    "Fuente: $source"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
-            )
-        }
-
         // Descarga de modelos en segundo plano: no bloquea la app y
         // sigue aunque cambies de canción.
         if (modelState == LyricsTranslator.ModelState.DOWNLOADING) {
@@ -521,15 +537,21 @@ fun LyricsScreen(
                     ) {
                         itemsIndexed(displayLines) { index, line ->
                             val isActive = index == activeIndex
-                            // Desvanecido superior: la línea se funde en
-                            // el mesh al subir (su alpha baja según su
-                            // borde inferior se acerca al borde de arriba
-                            // de la lista), sin banda de sombra.
+                            // Difuminado arriba y abajo: el verso
+                            // se funde en el mesh al acercarse a
+                            // cualquiera de los dos bordes de la
+                            // lista, sin banda de sombra.
                             val itemInfo = listState.layoutInfo.visibleItemsInfo
                                 .firstOrNull { it.index == index }
+                            val viewportHeight = listState.layoutInfo
+                                .viewportSize.height
                             val itemAlpha = if (itemInfo == null) 1f
-                            else ((itemInfo.offset + itemInfo.size) / fadePx)
-                                .coerceIn(0f, 1f)
+                            else minOf(
+                                ((itemInfo.offset + itemInfo.size) /
+                                    fadePx).coerceIn(0f, 1f),
+                                ((viewportHeight - itemInfo.offset) /
+                                    fadePx).coerceIn(0f, 1f)
+                            )
                             // Destello palabra por palabra: solo la
                             // línea activa con tiempos por unidad y
                             // sin traducción encima; el resto se ve
