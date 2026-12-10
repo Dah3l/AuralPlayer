@@ -200,9 +200,10 @@ fun LyricsScreen(
     val modelStates by LyricsTranslator.modelStates.collectAsStateWithLifecycle()
     val modelState = detectedLang?.let { modelStates[it] }
 
-    // Zona del desvanecido superior de las líneas (96dp): al subir, la
-    // línea se funde en el mesh en vez de taparse con una sombra.
-    val fadePx = with(LocalDensity.current) { 96.dp.toPx() }
+    // Zona del desvanecido de las líneas arriba y abajo
+    // (112dp): el verso se funde en el mesh en vez de
+    // cortarse contra el borde de la lista.
+    val fadePx = with(LocalDensity.current) { 112.dp.toPx() }
 
     // Cargar y parsear el .lrc
     LaunchedEffect(lrcPath) {
@@ -611,7 +612,13 @@ fun LyricsScreen(
                                 val info = listState.layoutInfo
                                     .visibleItemsInfo
                                     .firstOrNull { it.index == index }
-                                alpha = if (info == null) 1f
+                                // Al cuadrado: el verso ya casi
+                                // invisible cuando el borde lo
+                                // corta (abajo se veía el corte
+                                // contra la fila de iconos,
+                                // reporte de Dahel) y opaco en
+                                // cuanto entra del todo.
+                                val edge = if (info == null) 1f
                                 else minOf(
                                     ((info.offset + info.size) /
                                         fadePx).coerceIn(0f, 1f),
@@ -620,6 +627,7 @@ fun LyricsScreen(
                                         info.offset) /
                                         fadePx).coerceIn(0f, 1f)
                                 )
+                                alpha = edge * edge
                             }
                             // Destello palabra por palabra: solo la
                             // línea activa con tiempos por unidad y

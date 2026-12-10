@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
@@ -279,7 +280,7 @@ fun NowPlayingScreen(
             lyricsAnimating = true
             lyricsProgress.animateTo(
                 target,
-                tween(300, easing = FastOutSlowInEasing)
+                tween(240, easing = FastOutSlowInEasing)
             )
             lyricsAnimating = false
         }
@@ -290,11 +291,32 @@ fun NowPlayingScreen(
     // Acciones de la letra integrada (traducción/ajuste/aA):
     // los botones viven en la línea de favorito/compartir y
     // piden la acción a LyricsScreen con contadores.
-    var lyricCanTranslate by remember { mutableStateOf(false) }
-    var lyricTranslationOn by remember { mutableStateOf(false) }
+    // Acciones de la letra recordadas en el proceso para la
+    // canción actual: al salir del Now Playing en modo letra
+    // y volver, los iconos ya están en su estado final en el
+    // primer fotograma, sin repetir su aparición cuando
+    // LyricsScreen vuelve a reportarlas (reporte de Dahel).
+    val cachedLyricActions = remember {
+        if (lastLyricActionsSongId == state.currentSong?.id) {
+            lastLyricActions
+        } else {
+            null
+        }
+    }
+    var lyricCanTranslate by remember {
+        mutableStateOf(cachedLyricActions?.first ?: false)
+    }
+    var lyricTranslationOn by remember {
+        mutableStateOf(cachedLyricActions?.second ?: false)
+    }
     var lyricTranslating by remember { mutableStateOf(false) }
-    var lyricCanTune by remember { mutableStateOf(false) }
-    var lyricWordSynced by remember { mutableStateOf(false) }
+    var lyricCanTune by remember {
+        mutableStateOf(cachedLyricActions?.third ?: false)
+    }
+    var lyricWordSynced by remember {
+        mutableStateOf(lastLyricWordSyncedSongId ==
+            state.currentSong?.id && lastLyricWordSynced)
+    }
     var translateRequest by remember { mutableIntStateOf(0) }
     var tuneRequest by remember { mutableIntStateOf(0) }
     var fontSizeRequest by remember { mutableIntStateOf(0) }
@@ -713,8 +735,12 @@ fun NowPlayingScreen(
             // no hay una guardada, se busca en línea en ese momento.
             LaunchedEffect(song?.id) {
                 // El micrófono es de la canción anterior hasta
-                // que la letra nueva diga lo contrario.
-                lyricWordSynced = false
+                // que la letra nueva diga lo contrario; si es
+                // la misma canción (reabrir el Now Playing) se
+                // conserva el valor recordado, sin parpadeo.
+                if (lastLyricWordSyncedSongId != song?.id) {
+                    lyricWordSynced = false
+                }
                 val s = song ?: return@LaunchedEffect
                 viewModel.ensureLyrics(s)
             }
@@ -736,11 +762,24 @@ fun NowPlayingScreen(
                     Column(
                         Modifier
                             .fillMaxSize()
-                            // Solo fade: escalar/desplazar la
-                            // columna entera costaba fluidez.
-                            .graphicsLayer {
-                                alpha = 1f - lyricsProgress.value
-                            }
+                            // Una sola capa con alpha en todo el
+                            // cambio: la saliente va encima y se
+                            // desvanece; la entrante, debajo,
+                            // opaca y sin capa. Dos columnas
+                            // grandes con alpha a la vez costaban
+                            // fluidez en el teléfono de Dahel.
+                            .then(
+                                if (showLyrics) {
+                                    Modifier
+                                        .zIndex(1f)
+                                        .graphicsLayer {
+                                            alpha = 1f -
+                                                lyricsProgress.value
+                                        }
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val coverBoxWidth = maxWidth
@@ -794,7 +833,13 @@ fun NowPlayingScreen(
                         // no depende del ticker de 500 ms del reproductor.
                         // Solo recompone este Box, no todo el Now Playing.
                         var lyricsTick by remember { mutableIntStateOf(0) }
-                        LaunchedEffect(Unit) {
+                        // En pausa durante el cambio
+                        // portada<->letra: recomponer la línea
+                        // en mitad del fade suma tirones.
+                        LaunchedEffect(lyricsAnimating) {
+                            if (lyricsAnimating) {
+                                return@LaunchedEffect
+                            }
                             while (true) {
                                 kotlinx.coroutines.delay(200)
                                 lyricsTick++
@@ -884,9 +929,18 @@ fun NowPlayingScreen(
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = lyricsProgress.value
-                            }
+                            .then(
+                                if (!showLyrics) {
+                                    Modifier
+                                        .zIndex(1f)
+                                        .graphicsLayer {
+                                            alpha =
+                                                lyricsProgress.value
+                                        }
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                         // Cabecera: miniatura (tocarla restaura la
                         // portada) + título/artista. Compartir y
@@ -1004,6 +1058,9 @@ fun NowPlayingScreen(
                                     fontSizeRequest = fontSizeRequest,
                                     onWordSyncedChanged = {
                                         lyricWordSynced = it
+                                        lastLyricWordSyncedSongId =
+                                            song.id
+                                        lastLyricWordSynced = it
                                     },
                                     glowFrozen = lyricsAnimating,
                                     onActionsChanged = {
@@ -1013,6 +1070,12 @@ fun NowPlayingScreen(
                                         lyricTranslationOn = translationOn
                                         lyricTranslating = translating
                                         lyricCanTune = canTune
+                                        lastLyricActionsSongId = song.id
+                                        lastLyricActions = Triple(
+                                            canTranslate,
+                                            translationOn,
+                                            canTune
+                                        )
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -1053,12 +1116,71 @@ fun NowPlayingScreen(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Botones de la letra en la misma fila que
-                // compartir y favorito (Dahel): traducción,
-                // Ajuste de letra, micrófono indicador de
-                // palabra por palabra y aA, a la izquierda;
-                // compartir/favorito fijos a la derecha.
-                if (showLyrics && lrcMapState[song.id] != null) {
+                // Título e iconos de la letra ocupan EL MISMO
+                // espacio, superpuestos: el título desaparece
+                // y los iconos aparecen en su lugar, sin
+                // empujarlo hacia la derecha ni mover la fila
+                // (reporte de Dahel). Compartir/favorito fijos
+                // a la derecha. El alpha solo se aplica
+                // durante el cambio; en reposo no hay capa.
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 60.dp)
+                ) {
+                    if (lyricsRestored &&
+                        (!showLyrics || lyricsAnimating)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (lyricsAnimating) {
+                                        Modifier.graphicsLayer {
+                                            alpha = 1f -
+                                                lyricsProgress.value
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment =
+                                Alignment.CenterStart
+                        ) {
+                            CarouselTitleText(
+                                coverPagerState = coverPagerState,
+                                coverItems = coverItems,
+                                coverCenterPage = coverCenterPage,
+                                customMetadata = customMetadata,
+                                fallbackTitle = song.title,
+                                fallbackArtist = song.artist
+                                    .ifBlank {
+                                        "Artista desconocido"
+                                    },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    if (lyricsRestored &&
+                        (showLyrics || lyricsAnimating) &&
+                        lrcMapState[song.id] != null
+                    ) {
+                        Row(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .then(
+                                    if (lyricsAnimating) {
+                                        Modifier.graphicsLayer {
+                                            alpha =
+                                                lyricsProgress.value
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
                                 if (lyricCanTranslate) {
                                     Box {
                                         IconButton(
@@ -1165,28 +1287,8 @@ fun NowPlayingScreen(
                                             .colorScheme.onBackground
                                     )
                                 }
-                                            }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .graphicsLayer {
-                            alpha = if (lyricsRestored) {
-                                1f - lyricsProgress.value
-                            } else {
-                                0f
-                            }
                         }
-                ) {
-                    CarouselTitleText(
-                        coverPagerState = coverPagerState,
-                        coverItems = coverItems,
-                        coverCenterPage = coverCenterPage,
-                        customMetadata = customMetadata,
-                        fallbackTitle = song.title,
-                        fallbackArtist = song.artist
-                            .ifBlank { "Artista desconocido" },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    }
                 }
                 ShareFavoriteButtons(
                     isFavorite = isFavorite,
@@ -3491,6 +3593,16 @@ private fun downloadDetailLine(
  *  proceso: reabrirlo entra directo en ese modo, sin
  *  pintar la portada y cambiar junto con la apertura. */
 private var lastNpLyricsMode: Boolean? = null
+
+/** Acciones de la letra (traducción activa/disponible y
+ *  ajuste) y micrófono de la última canción vista en este
+ *  proceso: reabrir el Now Playing en modo letra muestra los
+ *  iconos ya en su estado final, sin repetir su aparición. */
+private var lastLyricActionsSongId: Long? = null
+private var lastLyricActions: Triple<Boolean, Boolean, Boolean>? =
+    null
+private var lastLyricWordSyncedSongId: Long? = null
+private var lastLyricWordSynced: Boolean = false
 
 /** Compartir (junto al corazón) + favorito: la misma pareja
  *  en modo portada y en la cabecera del modo letra. */
