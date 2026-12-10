@@ -45,6 +45,27 @@ object LyricsSearch {
         LyricsResult(withSource, source, wordSync = false)
     }
 
+    /**
+     * Solo la carrera word-sync, sin respaldo LRCLIB: para
+     * actualizar una letra por línea ya guardada a palabra por
+     * palabra sin degradarla nunca. Null si ninguna fuente
+     * trae sincronía por palabra.
+     */
+    suspend fun searchWordSync(
+        artist: String,
+        track: String,
+        album: String? = null,
+        durationSec: Int? = null
+    ): LyricsResult? = withContext(Dispatchers.IO) {
+        raceWordSync(artist, track, album, durationSec)?.let { data ->
+            LyricsResult(
+                content = EnhancedLrcWriter.write(data.lines, data.source),
+                source = data.source,
+                wordSync = true
+            )
+        }
+    }
+
     private suspend fun raceWordSync(
         artist: String,
         track: String,

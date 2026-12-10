@@ -1029,6 +1029,27 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         initialValue = emptyMap()
     )
 
+    /**
+     * Versión de la letra por canción: sube en cada guardado.
+     * Reescribir el mismo lyrics_<id>.lrc no cambia la ruta y
+     * lrcMap ni emite; la UI usa (ruta, versión) como clave
+     * para refrescar en vivo sin cerrar el Now Playing.
+     */
+    private val _lyricVersions =
+        MutableStateFlow<Map<Long, Int>>(emptyMap())
+    val lyricVersions: StateFlow<Map<Long, Int>> =
+        _lyricVersions.asStateFlow()
+
+    private fun bumpLyricVersion(songId: Long) {
+        _lyricVersions.value = _lyricVersions.value +
+            (songId to ((_lyricVersions.value[songId] ?: 0) + 1))
+    }
+
+    /** Intentos de actualización a palabra por palabra en esta
+     * sesión: una canción sin word-sync no se re-busca en
+     * cada apertura del Now Playing. */
+    private val wordSyncUpgradeAttempts = mutableSetOf<Long>()
+
     init {
         // La puerta del ahorro de datos sigue al ajuste.
         viewModelScope.launch {
@@ -2662,11 +2683,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setLrcForSong(songId: Long, lrcPath: String) {
-        viewModelScope.launch { settings.setLrcForSong(songId, lrcPath) }
+        viewModelScope.launch {
+            settings.setLrcForSong(songId, lrcPath)
+            bumpLyricVersion(songId)
+        }
     }
 
     fun removeLrcForSong(songId: Long) {
-        viewModelScope.launch { settings.removeLrcForSong(songId) }
+        viewModelScope.launch {
+            settings.removeLrcForSong(songId)
+            bumpLyricVersion(songId)
+        }
     }
 
     /**
@@ -2684,12 +2711,51 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      * una guardada y los metadatos sirven, se busca en línea y se guarda.
      * No se busca al reproducir en segundo plano. La UI se entera sola:
      * guardar actualiza lrcMap y el NP recarga la línea.
+     *
+     * Si ya hay letra guardada por la app pero es por línea (LRCLIB de
+     * antes de la función), se dispara de nuevo la búsqueda con el
+     * método nuevo (solo la carrera word-sync) para actualizarla a
+     * palabra por palabra en vivo; solo se sustituye si llega
+     * word-sync, nunca se degrada la existente. Un .lrc local elegido
+     * por el usuario no se toca, y cada canción se intenta una vez
+     * por sesión.
      */
     fun ensureLyrics(song: Song) {
-        if (lrcMap.value.containsKey(song.id)) return
         if (!hasSearchableMetadata(song.title, song.artist)) return
+        val existingPath = lrcMap.value[song.id]
+        if (existingPath == null) {
+            viewModelScope.launch {
+                searchAndSaveLyrics(
+                    song.id, song.title, song.artist,
+                    song.durationMs, song.album
+                )
+            }
+            return
+        }
+        val appFile = File(
+            getApplication<Application>().filesDir,
+            "lyrics_${song.id}.lrc"
+        )
+        if (existingPath != appFile.absolutePath) return
+        if (!wordSyncUpgradeAttempts.add(song.id)) return
         viewModelScope.launch {
-            searchAndSaveLyrics(song.id, song.title, song.artist, song.durationMs, song.album)
+            val alreadyWordSynced = withContext(Dispatchers.IO) {
+                try {
+                    com.aural.player.data.LrcParser.isWordSynced(
+                        com.aural.player.data.LrcParser.parse(
+                            appFile.readText()
+                        )
+                    )
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            if (alreadyWordSynced) return@launch
+            searchAndSaveLyrics(
+                song.id, song.title, song.artist,
+                song.durationMs, song.album,
+                wordSyncOnly = true
+            )
         }
     }
 
@@ -2741,22 +2807,48 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      */
     suspend fun searchAndSaveLyrics(
         songId: Long, track: String, artist: String,
-        durationMs: Long? = null, album: String? = null
+        durationMs: Long? = null, album: String? = null,
+        // Actualización automática: solo palabra por palabra;
+        // si no llega, la letra guardada queda como está.
+        wordSyncOnly: Boolean = false
     ): Boolean {
         return try {
-            val durationSec = durationMs?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
-            val lrcContent = com.aural.player.data.LyricsSearch.search(
-                artist, track, album, durationSec
-            )?.content?.takeIf { it.isNotBlank() }
-                ?: return false
-            // Guardar el .lrc en almacenamiento interno (hilo IO: antes
-            // se escribía en el hilo principal).
             val file = java.io.File(
                 getApplication<android.app.Application>().filesDir,
                 "lyrics_$songId.lrc"
             )
+            // Sello del archivo al empezar: si mientras busca el
+            // usuario elige otro .lrc o re-busca a mano, la
+            // actualización automática no pisa su elección.
+            val stampBefore = if (wordSyncOnly) {
+                file.lastModified() to file.length()
+            } else {
+                null
+            }
+            val durationSec = durationMs?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
+            val result = if (wordSyncOnly) {
+                com.aural.player.data.LyricsSearch.searchWordSync(
+                    artist, track, album, durationSec
+                )
+            } else {
+                com.aural.player.data.LyricsSearch.search(
+                    artist, track, album, durationSec
+                )
+            }
+            if (wordSyncOnly && result?.wordSync != true) return false
+            val lrcContent = result?.content?.takeIf { it.isNotBlank() }
+                ?: return false
+            if (stampBefore != null &&
+                (lrcMap.value[songId] != file.absolutePath ||
+                    (file.lastModified() to file.length()) != stampBefore)
+            ) {
+                return false
+            }
+            // Guardar el .lrc en almacenamiento interno (hilo IO: antes
+            // se escribía en el hilo principal).
             withContext(Dispatchers.IO) { file.writeText(lrcContent) }
             settings.setLrcForSong(songId, file.absolutePath)
+            bumpLyricVersion(songId)
             true
         } catch (e: Exception) {
             android.util.Log.e("AuralViewModel", "Error guardando letra: ${e.message}")

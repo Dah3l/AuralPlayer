@@ -323,6 +323,8 @@ fun NowPlayingScreen(
     var tuneRequest by remember { mutableIntStateOf(0) }
     var fontSizeRequest by remember { mutableIntStateOf(0) }
     val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
+    val lyricVersionsState by viewModel.lyricVersions
+        .collectAsStateWithLifecycle()
     val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
     val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
@@ -848,7 +850,14 @@ fun NowPlayingScreen(
                         mutableStateOf<List<com.aural.player.data.LrcLine>>(emptyList())
                     }
                     val lrcPath = song?.let { lrcMapState[it.id] }
-                    LaunchedEffect(song?.id, lrcPath) {
+                    // La versión refresca en vivo cuando el
+                    // .lrc se reescribe en la misma ruta
+                    // (actualización a palabra por palabra o
+                    // re-búsqueda manual).
+                    val lrcVersion = song?.let {
+                        lyricVersionsState[it.id]
+                    } ?: 0
+                    LaunchedEffect(song?.id, lrcPath, lrcVersion) {
                         lrcLines = if (lrcPath != null) {
                             withContext(Dispatchers.IO) {
                                 try {
@@ -1046,6 +1055,8 @@ fun NowPlayingScreen(
                                 // contraste ya lo da el énfasis.
                                 LyricsScreen(
                                     lrcPath = integratedLrcPath,
+                                    lyricVersion = lyricVersionsState[song.id]
+                                        ?: 0,
                                     title = customMetadata[song.id]
                                         ?.first?.ifBlank { song.title }
                                         ?: song.title,

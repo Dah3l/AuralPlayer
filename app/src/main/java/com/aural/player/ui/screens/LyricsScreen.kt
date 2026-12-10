@@ -74,6 +74,10 @@ import androidx.core.content.FileProvider
 @Composable
 fun LyricsScreen(
     lrcPath: String,
+    // Versión de la letra: sube cuando el .lrc se reescribe
+    // en la misma ruta; con la ruta forma la clave de
+    // refresco en vivo (sin remontar la vista).
+    lyricVersion: Int = 0,
     title: String,
     artist: String,
     coverUri: String?,
@@ -133,9 +137,9 @@ fun LyricsScreen(
     // durante la animación (montaje en frío = tirones). La
     // clave lleva fecha y tamaño: si el archivo cambia, se
     // vuelve a leer.
-    val cacheKey = remember(lrcPath) {
+    val cacheKey = remember(lrcPath, lyricVersion) {
         val f = File(lrcPath)
-        "$lrcPath|${f.lastModified()}|${f.length()}"
+        "$lrcPath|$lyricVersion|${f.lastModified()}|${f.length()}"
     }
     var lines by remember {
         mutableStateOf(
@@ -204,8 +208,9 @@ fun LyricsScreen(
     // cortarse contra el borde de la lista.
     val fadePx = with(LocalDensity.current) { 112.dp.toPx() }
 
-    // Cargar y parsear el .lrc
-    LaunchedEffect(lrcPath) {
+    // Cargar y parsear el .lrc (y recargar en vivo si se
+    // reescribe en la misma ruta: cambia lyricVersion).
+    LaunchedEffect(lrcPath, lyricVersion) {
         if (LyricsParseCache.key == cacheKey &&
             LyricsParseCache.lines.isNotEmpty()
         ) {
@@ -213,7 +218,9 @@ fun LyricsScreen(
             loading = false
             return@LaunchedEffect
         }
-        loading = true
+        // En un refresco en vivo la letra vieja se queda
+        // visible hasta que llega la nueva, sin parpadeo.
+        loading = lines.isEmpty()
         lines = withContext(Dispatchers.IO) {
             try {
                 LrcParser.parse(File(lrcPath).readText())
