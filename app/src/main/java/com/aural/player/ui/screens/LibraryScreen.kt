@@ -1694,7 +1694,7 @@ fun LibraryScreen(
                     onClick = { showGeneralMenu = false; onOpenContact() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Tu Top 10") },
+                    text = { Text("Estadísticas") },
                     trailingIcon = if (FeatureKeys.TOP10 !in seenFeatures) {
                         { FeatureDot() }
                     } else null,
@@ -3288,7 +3288,7 @@ private fun QuickActionsSection(
             )
         }
         QuickActionButton(
-            label = "Top 10",
+            label = "Estadísticas",
             onClick = onOpenTop10,
             modifier = Modifier.weight(1f)
         ) {

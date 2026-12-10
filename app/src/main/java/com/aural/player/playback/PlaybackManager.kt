@@ -240,7 +240,7 @@ class PlaybackManager(private val context: Context) {
         _endlessDjActive.value = active
     }
 
-    /** Registro de escucha para "Tu Top 10". */
+    /** Registro de escucha para Estadísticas. */
     private val playHistory = PlayHistoryStore(context)
 
     /**
@@ -248,9 +248,19 @@ class PlaybackManager(private val context: Context) {
      * milisegundos). Se vuelca al registro al cambiar de canción, al
      * pausar y cada minuto; nunca interfiere con la reproducción.
      */
-    private val trackedMillis = mutableMapOf<Long, Triple<String, String, Long>>()
+    private data class TrackedListen(
+        val title: String, val artist: String, val album: String,
+        val genre: String, val millis: Long, val hour: Int
+    )
+    private val trackedMillis = mutableMapOf<Long, TrackedListen>()
     private var lastTrackedId: Long? = null
     private var tickerTickCount = 0
+    // Play de Estadísticas: ms de ESTA reproducción; al superar ~30 s
+    // cuenta 1 (cada vuelta de repetir-una vuelve a contar).
+    private var instanceSongId: Long? = null
+    private var instanceMillis = 0L
+    private var instancePlayCounted = false
+    private var lastInstancePositionMs = -1L
 
     /** Caché de metadatos personalizados: songId -> (título, artista, álbum). */
     private var customMetadataCache: Map<Long, Triple<String, String, String>> = emptyMap()
@@ -807,9 +817,13 @@ class PlaybackManager(private val context: Context) {
         ioScope.launch {
             try {
                 snapshot.forEach { (id, data) ->
-                    val seconds = data.third / 1000
+                    val seconds = data.millis / 1000
                     if (seconds > 0) {
-                        playHistory.record(id, data.first, data.second, seconds)
+                        playHistory.record(
+                            id, data.title, data.artist, seconds,
+                            album = data.album, genre = data.genre,
+                            hour = data.hour
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -1466,18 +1480,54 @@ class PlaybackManager(private val context: Context) {
                 // Registro de escucha: 500 ms más para la canción actual.
                 try {
                     val current = _state.value.currentSong
-                    if (current != null) {
+                    // Radio y podcasts fuera de las estadísticas de canciones.
+                    if (current != null && !current.isRadioStation &&
+                        !current.isPodcastEpisode
+                    ) {
                         if (current.id != lastTrackedId) {
                             flushTracking()
                             lastTrackedId = current.id
                         }
                         val prev = trackedMillis[current.id]
                         val meta = customMetadataCache[current.id]
-                        trackedMillis[current.id] = Triple(
-                            meta?.first?.ifBlank { current.title } ?: current.title,
-                            meta?.second?.ifBlank { current.artist } ?: current.artist,
-                            (prev?.third ?: 0L) + 500L
+                        val title = meta?.first?.ifBlank { current.title }
+                            ?: current.title
+                        val artist = meta?.second?.ifBlank { current.artist }
+                            ?: current.artist
+                        val album = meta?.third?.ifBlank { current.album }
+                            ?: current.album
+                        trackedMillis[current.id] = TrackedListen(
+                            title, artist, album, current.genre,
+                            (prev?.millis ?: 0L) + 500L,
+                            prev?.hour ?: java.util.Calendar.getInstance()
+                                .get(java.util.Calendar.HOUR_OF_DAY)
                         )
+                        // Nueva reproducción: otra canción o vuelta de
+                        // repetir-una (la posición cae de golpe).
+                        val pos = _state.value.positionMs
+                        if (instanceSongId != current.id ||
+                            (lastInstancePositionMs > 10_000L && pos < 5_000L)
+                        ) {
+                            instanceSongId = current.id
+                            instanceMillis = 0L
+                            instancePlayCounted = false
+                        }
+                        lastInstancePositionMs = pos
+                        instanceMillis += 500L
+                        if (!instancePlayCounted && instanceMillis >= 30_000L) {
+                            instancePlayCounted = true
+                            ioScope.launch {
+                                try {
+                                    playHistory.record(
+                                        current.id, title, artist, 0L,
+                                        album = album, genre = current.genre,
+                                        plays = 1L
+                                    )
+                                } catch (e: Exception) {
+                                    // Nunca rompe la reproducción
+                                }
+                            }
+                        }
                         tickerTickCount++
                         if (tickerTickCount >= 120) {
                             tickerTickCount = 0

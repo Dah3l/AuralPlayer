@@ -123,6 +123,10 @@ interface PlayerActions {
     // ---- Historial ----
     suspend fun loadTopSongs(limit: Int): List<TopSong>
 
+    /** Estadísticas de escucha del periodo (pantalla Estadísticas). */
+    suspend fun loadStatistics(period: StatsPeriod): ListeningStats =
+        ListeningStats(period = period)
+
     /** Resumen de la pestaña Inicio (semana, racha, artistas, recientes). */
     suspend fun loadHomeStats(): HomeStats = HomeStats()
 

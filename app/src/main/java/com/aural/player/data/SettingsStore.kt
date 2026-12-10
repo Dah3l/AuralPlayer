@@ -2457,7 +2457,14 @@ class SettingsStore(private val context: Context) {
         if (historyRawJson.isNullOrBlank()) return emptySet()
         return try {
             val ids = mutableSetOf<Long>()
-            val days = JSONObject(historyRawJson).optJSONObject("days") ?: return emptySet()
+            val root = JSONObject(historyRawJson)
+            root.optJSONObject("totals")?.let { totals ->
+                val keys = totals.keys()
+                while (keys.hasNext()) {
+                    keys.next().toLongOrNull()?.let { ids.add(it) }
+                }
+            }
+            val days = root.optJSONObject("days") ?: return ids
             val dayKeys = days.keys()
             while (dayKeys.hasNext()) {
                 val songsObj = days.optJSONObject(dayKeys.next())?.optJSONObject("songs")
@@ -2661,6 +2668,10 @@ class SettingsStore(private val context: Context) {
                     val existing = newSongs.optJSONObject(newId.toString())
                     if (existing != null) {
                         existing.put("seconds", existing.optLong("seconds") + seconds)
+                        existing.put(
+                            "plays",
+                            existing.optLong("plays") + entry.optLong("plays")
+                        )
                     } else {
                         newSongs.put(newId.toString(), JSONObject(entry.toString()))
                     }
@@ -2668,6 +2679,36 @@ class SettingsStore(private val context: Context) {
                 }
                 day.put("songs", newSongs)
                 day.put("seconds", newTotal)
+            }
+            // Totales históricos v2: mismo remapeo, sumando si chocan.
+            // Respaldos viejos sin totals quedan como están: el store
+            // los siembra al leer (migración honesta).
+            historyJson.optJSONObject("totals")?.let { totals ->
+                val newTotals = JSONObject()
+                val keys = totals.keys()
+                val idList = mutableListOf<String>()
+                while (keys.hasNext()) idList.add(keys.next())
+                for (idStr in idList) {
+                    val oldId = idStr.toLongOrNull() ?: continue
+                    val newId = remap[oldId] ?: continue
+                    val entry = totals.optJSONObject(idStr) ?: continue
+                    val existing = newTotals.optJSONObject(newId.toString())
+                    if (existing != null) {
+                        existing.put(
+                            "seconds",
+                            existing.optLong("seconds") + entry.optLong("seconds")
+                        )
+                        existing.put(
+                            "plays",
+                            existing.optLong("plays") + entry.optLong("plays")
+                        )
+                    } else {
+                        newTotals.put(
+                            newId.toString(), JSONObject(entry.toString())
+                        )
+                    }
+                }
+                historyJson.put("totals", newTotals)
             }
             historyJson.toString()
         } catch (e: Exception) {

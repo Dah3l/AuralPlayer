@@ -310,6 +310,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 .firstOrNull { it.videoId == videoId }?.id
             ?: return
         settings.migrateSongIdentity(onlineId, mediaId)
+        // El historial de escucha también pasa a la identidad local:
+        // la canción descargada no duplica sus estadísticas.
+        playHistory.migrateIdentity(onlineId, mediaId)
     }
 
     private fun artKey(value: String): String {
@@ -4085,11 +4088,47 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Tu Top 10 ----
 
+    /** Estadísticas del periodo elegido (pantalla Estadísticas). */
+    private val _statistics = MutableStateFlow<
+        com.aural.player.shared.ListeningStats?>(null)
+    val statistics: StateFlow<com.aural.player.shared.ListeningStats?> =
+        _statistics.asStateFlow()
+    private val _statsPeriod = MutableStateFlow(
+        com.aural.player.shared.StatsPeriod.MONTH)
+    val statsPeriod: StateFlow<com.aural.player.shared.StatsPeriod> =
+        _statsPeriod.asStateFlow()
+
+    fun refreshStatistics(
+        period: com.aural.player.shared.StatsPeriod = _statsPeriod.value
+    ) {
+        _statsPeriod.value = period
+        _statistics.value = null
+        viewModelScope.launch {
+            _statistics.value = playHistory.getStatistics(period)
+        }
+    }
+
+    /** Canción de una fila de Estadísticas (local visible u online). */
+    fun statSong(songId: Long?): Song? =
+        songId?.let { libraryById()[it] }
+
+    /** Tocar una canción de Estadísticas la reproduce. */
+    fun playStatSong(songId: Long) {
+        val song = libraryById()[songId] ?: return
+        if (song.isOnline) playOnlineSongs(listOf(song), 0)
+        else playSongs(listOf(song), 0)
+    }
+
+    /** ¿El artista tiene canciones locales visibles? */
+    fun hasLocalArtist(name: String): Boolean =
+        visibleSongs().any { it.artist == name }
+
     /** Recarga las 10 canciones más escuchadas. */
     fun refreshTopSongs() {
         viewModelScope.launch {
             // Cruzado contra las visibles: lo oculto no se enseña.
-            val visibleIds = visibleSongs().map { it.id }.toSet()
+            val visibleIds = visibleSongs().map { it.id }.toSet() +
+                onlineSongs.value.keys
             _topSongs.value = playHistory.getTopSongs()
                 .filter { it.songId in visibleIds }
         }

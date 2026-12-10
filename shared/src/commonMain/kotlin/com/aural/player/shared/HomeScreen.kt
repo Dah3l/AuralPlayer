@@ -803,7 +803,7 @@ private fun QuickActions(
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
-        "Top 10" to {
+        "Estadísticas" to {
             Text(
                 "10",
                 style = MaterialTheme.typography.headlineSmall,

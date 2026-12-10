@@ -139,6 +139,8 @@ fun App(
         var query by remember { mutableStateOf("") }
         var searchFocused by remember { mutableStateOf(false) }
         var top10Songs by remember { mutableStateOf<List<TopSong>?>(null) }
+        var statsPeriod by remember { mutableStateOf(StatsPeriod.MONTH) }
+        var listeningStats by remember { mutableStateOf<ListeningStats?>(null) }
         var showNowPlaying by remember { mutableStateOf(false) }
         // Periodo del filtro de Agregadas recientemente (como en
         // Android: semana / mes / año / todas; por defecto, mes).
@@ -246,10 +248,12 @@ fun App(
         val daily = remember(state.songs) { dailyPlaylist(state.songs) }
 
         // El Top 10 se carga al abrir su pantalla; el Top 50 alimenta "Para ti".
-        LaunchedEffect(overlay) {
+        LaunchedEffect(overlay, statsPeriod) {
             if (overlay == Overlay.TOP10) {
-                top10Songs = null
-                top10Songs = runCatching { actions.loadTopSongs(10) }.getOrDefault(emptyList())
+                listeningStats = null
+                listeningStats = runCatching {
+                    actions.loadStatistics(statsPeriod)
+                }.getOrDefault(ListeningStats(period = statsPeriod))
             }
         }
         LaunchedEffect(state.songs.isNotEmpty()) {
@@ -503,7 +507,7 @@ fun App(
                                     onClick = { showGeneralMenu = false; overlay = Overlay.CONTACT }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Tu Top 10", color = scheme.onSurface) },
+                                    text = { Text("Estadísticas", color = scheme.onSurface) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.TOP10 }
                                 )
                                 DropdownMenuItem(
@@ -610,9 +614,41 @@ fun App(
                             onSelect = { actions.setTheme(it) },
                             onBack = { overlay = null }
                         )
-                        Overlay.TOP10 -> Top10Screen(
-                            topSongs = top10Songs,
-                            onBack = { overlay = null }
+                        Overlay.TOP10 -> StatisticsScreen(
+                            stats = listeningStats,
+                            period = statsPeriod,
+                            onPeriodChange = { statsPeriod = it },
+                            onBack = { overlay = null },
+                            onPlaySong = { id ->
+                                val index = state.songs.indexOfFirst { it.id == id }
+                                if (index >= 0) actions.playFrom(state.songs, index)
+                            },
+                            onOpenArtist = { name ->
+                                overlay = null
+                                openDrill(Drill.Artist(name))
+                            },
+                            onOpenAlbum = { title ->
+                                val album = albums.firstOrNull { it.title == title }
+                                if (album != null) {
+                                    overlay = null
+                                    openDrill(
+                                        Drill.Album(
+                                            album.key, album.title,
+                                            "${album.artist} · ${album.songs.size} canciones"
+                                        )
+                                    )
+                                }
+                            },
+                            cover = { id ->
+                                val song = state.songs.firstOrNull { it.id == id }
+                                CoverArt(
+                                    bitmap = rememberCoverImage(
+                                        song, actions::loadCoverBytes
+                                    ),
+                                    modifier = Modifier.size(44.dp),
+                                    cornerRadius = 8.dp
+                                )
+                            }
                         )
                         Overlay.DONATE -> DonateScreen(
                             onBack = { overlay = null },

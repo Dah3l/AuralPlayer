@@ -45,7 +45,9 @@ data class Song(
     /** GUID del episodio si la pista es un episodio. */
     val podcastGuid: String? = null,
     /** URL remota del episodio (para descargar aunque suene local). */
-    val podcastAudioUrl: String? = null
+    val podcastAudioUrl: String? = null,
+    /** Género de los metadatos; "" si no consta (nunca inventado). */
+    val genre: String = ""
 ) {
     /** True si la pista se reproduce en línea (streaming), no desde un archivo. */
     val isOnline: Boolean get() = onlineVideoId != null

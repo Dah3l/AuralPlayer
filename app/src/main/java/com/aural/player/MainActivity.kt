@@ -2212,11 +2212,30 @@ private fun AuralApp(viewModel: AuralViewModel,
             viewModel = viewModel
         )
     }
-    // ---- v1.1.0: pantalla "Tu Top 10" ----
+    // ---- Estadísticas (antes "Tu Top 10") ----
     if (showTop10Screen) {
         com.aural.player.ui.screens.Top10Screen(
             onBack = { showTop10Screen = false },
-            viewModel = viewModel
+            viewModel = viewModel,
+            onOpenArtist = { name ->
+                showTop10Screen = false
+                if (viewModel.hasLocalArtist(name)) {
+                    screen = Screen.Artist(name)
+                } else {
+                    // Artista solo online: su sección online, como en Inicio.
+                    kotlinx.coroutines.CoroutineScope(
+                        kotlinx.coroutines.Dispatchers.Main
+                    ).launch {
+                        youTubeManager?.findOnlineArtist(name)?.let {
+                            screen = Screen.OnlineCollection(it)
+                        }
+                    }
+                }
+            },
+            onOpenAlbum = { title ->
+                showTop10Screen = false
+                screen = Screen.Album(title)
+            }
         )
     }
     // ---- v1.0.7: pantalla propia del ecualizador ----

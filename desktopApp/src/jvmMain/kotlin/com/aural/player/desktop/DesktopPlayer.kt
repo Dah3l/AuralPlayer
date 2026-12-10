@@ -22,6 +22,9 @@ import com.aural.player.shared.RepeatMode
 import com.aural.player.shared.Song
 import com.aural.player.shared.SongOverride
 import com.aural.player.shared.StopMode
+import com.aural.player.shared.ListeningStats
+import com.aural.player.shared.StatsPeriod
+import com.aural.player.shared.SystemDates
 import com.aural.player.shared.TopSong
 import com.aural.player.shared.YoutubeDownload
 import com.aural.player.shared.YoutubeResult
@@ -136,6 +139,13 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     // el ticker y se guardan cada 30 s o al cambiar de canción.
     private var pendingSong: Song? = null
     private var pendingSeconds = 0.0
+    private var pendingHour: Int? = null
+    // Play de Estadísticas: segundos de ESTA reproducción; al superar
+    // ~30 s cuenta 1 (cada vuelta de repetir-una vuelve a contar).
+    private var instanceSongId: Long? = null
+    private var instanceSeconds = 0.0
+    private var instancePlayCounted = false
+    private var lastInstancePositionMs = -1L
 
     /** Escanea las carpetas de música en segundo plano e inicializa VLC. */
     fun start() {
@@ -1238,6 +1248,14 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     }
 
     /** Resumen de Inicio: semana, racha, artistas favoritos y recientes. */
+    override suspend fun loadStatistics(period: StatsPeriod): ListeningStats {
+        return try {
+            history.getStatistics(period)
+        } catch (_: Throwable) {
+            ListeningStats(period = period)
+        }
+    }
+
     override suspend fun loadHomeStats(): HomeStats {
         return try {
             history.loadHomeStats()
@@ -1657,12 +1675,17 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     private fun flushHistory() {
         val song = pendingSong
         val whole = pendingSeconds.toLong()
+        val hour = pendingHour
         pendingSong = null
         pendingSeconds = 0.0
+        pendingHour = null
         if (song == null || whole <= 0) return
         scope.launch(Dispatchers.IO) {
             try {
-                history.record(song.id, song.title, song.artist, whole)
+                history.record(
+                    song.id, song.title, song.artist, whole,
+                    album = song.album, hour = hour
+                )
             } catch (t: Throwable) {
                 // El historial nunca debe romper la reproducción
             }
@@ -1689,8 +1712,33 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                     if (pendingSong?.id != song.id) {
                         flushHistory()
                         pendingSong = song
+                        pendingHour = SystemDates.hour()
                     }
                     pendingSeconds += 0.5
+                    // Nueva reproducción: otra canción o vuelta de
+                    // repetir-una (la posición cae de golpe).
+                    val pos = vlc.positionMs
+                    if (instanceSongId != song.id ||
+                        (lastInstancePositionMs > 10_000L && pos < 5_000L)
+                    ) {
+                        instanceSongId = song.id
+                        instanceSeconds = 0.0
+                        instancePlayCounted = false
+                    }
+                    lastInstancePositionMs = pos
+                    instanceSeconds += 0.5
+                    if (!instancePlayCounted && instanceSeconds >= 30.0) {
+                        instancePlayCounted = true
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                history.record(
+                                    song.id, song.title, song.artist, 0L,
+                                    album = song.album, plays = 1L
+                                )
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
                     if (pendingSeconds >= 30.0) flushHistory()
                 } else if (pendingSong != null) {
                     flushHistory()
