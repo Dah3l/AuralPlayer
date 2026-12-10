@@ -111,6 +111,8 @@ data class ListeningStats(
     val distinctArtists: Int = 0,
     val distinctAlbums: Int = 0,
     val daily: List<DayActivity> = emptyList(),
+    /** Actividad por mes ("yyyy-MM"), para la gráfica de Todo el tiempo. */
+    val monthly: List<DayActivity> = emptyList(),
     val topSongs: List<StatRow> = emptyList(),
     val topArtists: List<StatRow> = emptyList(),
     val topAlbums: List<StatRow> = emptyList(),
@@ -118,6 +120,35 @@ data class ListeningStats(
     /** Primer día registrado ("yyyy-MM-dd"); null sin datos. */
     val dataSince: String? = null
 )
+
+/**
+ * Agrega los segundos diarios por mes ("yyyy-MM"), rellenando los
+ * meses sin escucha entre el primero y el último para que la
+ * gráfica mensual no salte meses.
+ */
+fun monthlyActivity(dailySeconds: Map<String, Long>): List<DayActivity> {
+    val byMonth = mutableMapOf<String, Long>()
+    for ((dateKey, seconds) in dailySeconds) {
+        if (dateKey.length < 7) continue
+        val month = dateKey.substring(0, 7)
+        byMonth[month] = (byMonth[month] ?: 0L) + seconds
+    }
+    if (byMonth.isEmpty()) return emptyList()
+    val first = byMonth.keys.min()
+    val last = byMonth.keys.max()
+    var year = first.substring(0, 4).toIntOrNull() ?: return emptyList()
+    var month = first.substring(5, 7).toIntOrNull() ?: return emptyList()
+    val result = mutableListOf<DayActivity>()
+    while (true) {
+        val key = year.toString().padStart(4, '0') + "-" +
+            month.toString().padStart(2, '0')
+        result.add(DayActivity(key, byMonth[key] ?: 0L))
+        if (key >= last) break
+        month++
+        if (month > 12) { month = 1; year++ }
+    }
+    return result
+}
 
 class PlayHistoryStore(private val directory: String) {
 
@@ -388,18 +419,26 @@ class PlayHistoryStore(private val directory: String) {
                     }
                 }
                 val entries = byId.values.filter { it.seconds > 0 }
-                // Gráfica y horas desde el agregado diario.
+                // Gráfica y horas desde el agregado diario. En Todo
+                // el tiempo la gráfica es mensual, no diaria.
+                val allDailyKeys = daily.keys.sorted()
                 val graphKeys = if (window != null) {
                     lastDayKeys(period.days!!).reversed()
                 } else {
-                    daily.keys.sorted()
+                    emptyList()
                 }
                 val graph = graphKeys.map { dateKey ->
                     val agg = daily.obj(dateKey)
                     DayActivity(dateKey, agg?.long("seconds") ?: 0L)
                 }
+                val monthly = monthlyActivity(
+                    allDailyKeys.associateWith { dateKey ->
+                        daily.obj(dateKey)?.long("seconds") ?: 0L
+                    }
+                )
                 val hours = LongArray(24)
-                for (dateKey in graphKeys) {
+                for (dateKey in if (window != null) graphKeys
+                    else allDailyKeys) {
                     val h = hoursOf(daily.obj(dateKey))
                     for (i in 0..23) hours[i] += h[i]
                 }
@@ -428,6 +467,7 @@ class PlayHistoryStore(private val directory: String) {
                         .filter { it.isNotBlank() }
                         .distinct().size,
                     daily = graph,
+                    monthly = monthly,
                     topSongs = entries.sortedByDescending { it.seconds }
                         .take(10).map {
                             StatRow(it.id, it.title, it.artist, it.seconds,

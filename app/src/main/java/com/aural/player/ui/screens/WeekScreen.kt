@@ -1,6 +1,7 @@
 // Pantalla "Estadísticas" (antes "Tu Top 10"): la UI vive en shared
 // (paridad PC); aquí solo se conecta con el ViewModel, las portadas
-// de Android y la tarjeta compartible del Top 10. (El archivo
+// de Android y la tarjeta compartible de la tabla que se esté
+// viendo (top canciones/artistas/álbumes o historial). (El archivo
 // conserva el nombre WeekScreen.kt porque la pantalla nació como
 // "Tu semana en Aural".)
 package com.aural.player.ui.screens
@@ -31,6 +32,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
+import com.aural.player.shared.StatRow
+import com.aural.player.shared.StatsListKind
 import com.aural.player.ui.components.CoverArt
 import kotlinx.coroutines.launch
 
@@ -43,22 +46,55 @@ fun Top10Screen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val topSongs by viewModel.topSongs.collectAsStateWithLifecycle()
     val stats by viewModel.statistics.collectAsStateWithLifecycle()
     val period by viewModel.statsPeriod.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val accent = MaterialTheme.colorScheme.primary
 
-    fun onTop10Action(saveLocally: Boolean) {
+    // Compartir/guardar actúan sobre la tabla visible en ese
+    // momento (la del dropdown), con sus filas del periodo.
+    fun onStatsAction(
+        saveLocally: Boolean,
+        kind: StatsListKind,
+        rows: List<StatRow>
+    ) {
+        val (cardTitle, cardSubtitle, fileName) = when (kind) {
+            StatsListKind.SONGS -> Triple(
+                "Top canciones",
+                "Las canciones que más has escuchado en Aural",
+                "aural-top-canciones.png"
+            )
+            StatsListKind.ARTISTS -> Triple(
+                "Top artistas",
+                "Los artistas que más has escuchado en Aural",
+                "aural-top-artistas.png"
+            )
+            StatsListKind.ALBUMS -> Triple(
+                "Top álbumes",
+                "Los álbumes que más has escuchado en Aural",
+                "aural-top-albumes.png"
+            )
+            StatsListKind.RECENT -> Triple(
+                "Historial reciente",
+                "Lo último que has escuchado en Aural",
+                "aural-historial.png"
+            )
+        }
         scope.launch {
             try {
                 val bitmap = captureCard(context) {
-                    Top10CardContent(topSongs = topSongs, accentColor = accent)
+                    StatsTableCardContent(
+                        title = cardTitle,
+                        subtitle = cardSubtitle,
+                        rows = rows,
+                        showRank = kind != StatsListKind.RECENT,
+                        accentColor = accent
+                    )
                 }
                 if (saveLocally) {
                     val uri = saveCardImageLocally(
                         context = context, bitmap = bitmap,
-                        fileName = "aural-top10.png"
+                        fileName = fileName
                     )
                     android.widget.Toast.makeText(
                         context,
@@ -69,8 +105,9 @@ fun Top10Screen(
                 } else {
                     shareCardImage(
                         context = context, bitmap = bitmap,
-                        fileName = "aural-top10.png",
-                        chooserTitle = "Compartir mi Top 10"
+                        fileName = fileName,
+                        chooserTitle = "Compartir " +
+                            cardTitle.lowercase()
                     )
                 }
             } catch (e: Exception) {
@@ -83,7 +120,6 @@ fun Top10Screen(
     }
 
     LaunchedEffect(Unit) {
-        viewModel.refreshTopSongs()
         viewModel.refreshStatistics()
     }
 
@@ -108,20 +144,28 @@ fun Top10Screen(
                     cornerRadius = 8.dp
                 )
             },
-            extraContent = {
-                if (topSongs.isNotEmpty()) {
+            extraContent = { kind, rows ->
+                if (rows.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth()) {
                         Button(
-                            onClick = { onTop10Action(false) },
+                            onClick = { onStatsAction(false, kind, rows) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.Share, null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Compartir mi Top 10")
+                            Text(
+                                "Compartir " + when (kind) {
+                                    StatsListKind.SONGS -> "top canciones"
+                                    StatsListKind.ARTISTS -> "top artistas"
+                                    StatsListKind.ALBUMS -> "top álbumes"
+                                    StatsListKind.RECENT ->
+                                        "historial reciente"
+                                }
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
-                            onClick = { onTop10Action(true) },
+                            onClick = { onStatsAction(true, kind, rows) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.Download, null)

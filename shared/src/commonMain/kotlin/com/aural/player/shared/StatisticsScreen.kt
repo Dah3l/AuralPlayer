@@ -1,7 +1,10 @@
 // Pantalla de Estadísticas (antes "Tu Top 10"), compartida Android/PC.
 // Diseño de tarjeta grande con el tiempo total del periodo y tres
-// tarjetas (canciones/artistas/álbumes distintos), gráfica diaria
-// interactiva y una sola lista con selector desplegable. Todo se
+// tarjetas (canciones/artistas/álbumes distintos), gráfica
+// interactiva (diaria en 7/30 días, mensual en Todo el tiempo;
+// tocar o deslizar entre barras cambia el dato) y una sola lista
+// con selector desplegable. Las tarjetas llevan el mismo molde
+// que las del Inicio. Todo se
 // mide y se ordena solo por tiempo de reproducción. Los agregados
 // llegan precalculados de PlayHistoryStore; aquí no se recalcula
 // nada por recomposición.
@@ -9,7 +12,9 @@ package com.aural.player.shared
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,7 +55,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** Qué muestra la lista única de Estadísticas. */
-private enum class StatsListKind(val label: String, val title: String) {
+enum class StatsListKind(val label: String, val title: String) {
     SONGS("Canciones", "Top canciones"),
     ARTISTS("Artistas", "Top artistas"),
     ALBUMS("Álbumes", "Top álbumes"),
@@ -68,7 +72,12 @@ fun StatisticsScreen(
     onOpenArtist: (String) -> Unit = {},
     onOpenAlbum: (String) -> Unit = {},
     cover: @Composable (Long?) -> Unit = {},
-    extraContent: @Composable () -> Unit = {}
+    /**
+     * Contenido bajo la lista (compartir/guardar en Android): recibe
+     * la tabla que se está mostrando en ese momento.
+     */
+    extraContent: @Composable (StatsListKind, List<StatRow>) -> Unit =
+        { _, _ -> }
 ) {
     val scheme = MaterialTheme.colorScheme
     var listKind by remember { mutableStateOf(StatsListKind.SONGS) }
@@ -79,7 +88,12 @@ fun StatisticsScreen(
         listKind = kind
         scope.launch {
             // Items: 0 tarjeta grande, 1 conteos, 2 gráfica (si hay), 3 lista.
-            val target = if (stats?.daily?.any { it.seconds > 0 } == true) 3 else 2
+            val chart = if (period == StatsPeriod.ALL) {
+                stats?.monthly
+            } else {
+                stats?.daily
+            }
+            val target = if (chart?.any { it.seconds > 0 } == true) 3 else 2
             listState.animateScrollToItem(target)
         }
     }
@@ -135,7 +149,19 @@ fun StatisticsScreen(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
-            else -> LazyColumn(
+            else -> {
+                val currentRows = when (listKind) {
+                    StatsListKind.SONGS -> stats.topSongs
+                    StatsListKind.ARTISTS -> stats.topArtists
+                    StatsListKind.ALBUMS -> stats.topAlbums
+                    StatsListKind.RECENT -> stats.recent
+                }
+                val chartData = if (period == StatsPeriod.ALL) {
+                    stats.monthly
+                } else {
+                    stats.daily
+                }
+                LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 20.dp),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -160,19 +186,18 @@ fun StatisticsScreen(
                         ) { goToList(StatsListKind.ALBUMS) }
                     }
                 }
-                if (stats.daily.any { it.seconds > 0 }) {
-                    item { DailyChart(stats.daily) }
+                if (chartData.any { it.seconds > 0 }) {
+                    item {
+                        ActivityChart(
+                            data = chartData,
+                            monthly = period == StatsPeriod.ALL
+                        )
+                    }
                 }
                 item {
-                    val rows = when (listKind) {
-                        StatsListKind.SONGS -> stats.topSongs
-                        StatsListKind.ARTISTS -> stats.topArtists
-                        StatsListKind.ALBUMS -> stats.topAlbums
-                        StatsListKind.RECENT -> stats.recent
-                    }
                     StatList(
                         kind = listKind,
-                        rows = rows,
+                        rows = currentRows,
                         cover = cover,
                         onKindChange = { listKind = it },
                         onClick = { row ->
@@ -187,8 +212,9 @@ fun StatisticsScreen(
                     )
                 }
                 item {
-                    extraContent()
+                    extraContent(listKind, currentRows)
                     Spacer(Modifier.height(100.dp))
+                }
                 }
             }
         }
@@ -220,6 +246,19 @@ private fun PeriodChip(
 }
 
 /**
+ * Molde de tarjeta del Inicio: mismo radio, fondo y borde en toda
+ * la app (FavoriteArtistsCard/StreakCard/WeekCard de HomeScreen).
+ */
+@Composable
+private fun Modifier.statsCard(): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    return this
+        .clip(RoundedCornerShape(16.dp))
+        .background(scheme.surfaceContainerLow)
+        .border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
+}
+
+/**
  * Tarjeta grande con el tiempo total del periodo. Al tocarla muestra
  * el dato de la hora pico (y lo oculta al tocarla otra vez).
  */
@@ -229,10 +268,9 @@ private fun TotalTimeCard(stats: ListeningStats, period: StatsPeriod) {
     var showDetail by remember(period) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(scheme.surfaceContainerLow)
+            .statsCard()
             .clickable { showDetail = !showDetail }
-            .padding(horizontal = 20.dp, vertical = 22.dp),
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -282,10 +320,9 @@ private fun CountCard(
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerLow)
+            .statsCard()
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 14.dp),
+            .padding(horizontal = 10.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -304,33 +341,40 @@ private fun CountCard(
 }
 
 /**
- * Gráfica de actividad diaria. Al tocar una barra muestra el día y
- * el tiempo escuchado ese día; la barra tocada queda destacada.
+ * Gráfica de actividad: diaria en 7/30 días y mensual en Todo el
+ * tiempo. Tocar una barra o deslizar de barra en barra (scrub)
+ * cambia el dato mostrado; la barra elegida queda destacada.
+ * Todas las barras son rectangulares, misma forma.
  */
 @Composable
-private fun DailyChart(daily: List<DayActivity>) {
+private fun ActivityChart(data: List<DayActivity>, monthly: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val max = daily.maxOfOrNull { it.seconds } ?: 0L
-    var selected by remember(daily) { mutableStateOf<Int?>(null) }
+    val max = data.maxOfOrNull { it.seconds } ?: 0L
+    var selected by remember(data, monthly) { mutableStateOf<Int?>(null) }
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerLow)
-            .padding(14.dp)
+            .statsCard()
+            .padding(16.dp)
     ) {
         Text(
-            "Actividad diaria",
+            if (monthly) "Actividad mensual" else "Actividad diaria",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(4.dp))
-        val sel = selected?.let { daily.getOrNull(it) }
+        val sel = selected?.let { data.getOrNull(it) }
         Text(
             if (sel != null) {
-                "${formatDateKey(sel.dateKey)} · " +
-                    formatListeningTime(sel.seconds)
+                val label = if (monthly) {
+                    formatMonthKey(sel.dateKey)
+                } else {
+                    formatDateKey(sel.dateKey)
+                }
+                "$label · " + formatListeningTime(sel.seconds)
+            } else if (monthly) {
+                "Toca o desliza entre barras para ver el mes"
             } else {
-                "Toca una barra para ver el día"
+                "Toca o desliza entre barras para ver el día"
             },
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant
@@ -338,22 +382,42 @@ private fun DailyChart(daily: List<DayActivity>) {
         Spacer(Modifier.height(10.dp))
         Canvas(
             Modifier.fillMaxWidth().height(96.dp)
-                .pointerInput(daily) {
-                    detectTapGestures { offset ->
-                        if (daily.isNotEmpty() && size.width > 0) {
-                            selected = (offset.x / size.width * daily.size)
-                                .toInt().coerceIn(0, daily.lastIndex)
+                .pointerInput(data) {
+                    fun selectAt(x: Float) {
+                        if (data.isNotEmpty() && size.width > 0) {
+                            selected = (x / size.width * data.size)
+                                .toInt().coerceIn(0, data.lastIndex)
                         }
                     }
+                    detectTapGestures { offset -> selectAt(offset.x) }
+                }
+                .pointerInput(data) {
+                    fun selectAt(x: Float) {
+                        if (data.isNotEmpty() && size.width > 0) {
+                            selected = (x / size.width * data.size)
+                                .toInt().coerceIn(0, data.lastIndex)
+                        }
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset -> selectAt(offset.x) },
+                        onHorizontalDrag = { change, _ ->
+                            selectAt(change.position.x)
+                            change.consume()
+                        }
+                    )
                 }
         ) {
-            if (daily.isEmpty() || max <= 0L) return@Canvas
-            val slot = size.width / daily.size
+            if (data.isEmpty() || max <= 0L) return@Canvas
+            val slot = size.width / data.size
             val barWidth = (slot * 0.62f).coerceAtLeast(1.5f)
-            daily.forEachIndexed { index, day ->
-                val h = size.height * (day.seconds.toFloat() / max.toFloat())
-                if (h <= 0f) return@forEachIndexed
-                drawRoundRect(
+            data.forEachIndexed { index, entry ->
+                if (entry.seconds <= 0L) return@forEachIndexed
+                val h = (size.height *
+                    (entry.seconds.toFloat() / max.toFloat()))
+                    .coerceAtLeast(2f)
+                // Rectangulares todas: sin radio que dependa del
+                // alto (antes las bajas salían ovaladas).
+                drawRect(
                     color = if (index == selected) {
                         scheme.tertiary
                     } else {
@@ -363,21 +427,28 @@ private fun DailyChart(daily: List<DayActivity>) {
                         index * slot + (slot - barWidth) / 2f,
                         size.height - h
                     ),
-                    size = Size(barWidth, h),
-                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    size = Size(barWidth, h)
                 )
             }
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth()) {
             Text(
-                formatDateKey(daily.first().dateKey),
+                if (monthly) {
+                    formatMonthKeyShort(data.first().dateKey)
+                } else {
+                    formatDateKey(data.first().dateKey)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
             Text(
-                formatDateKey(daily.last().dateKey),
+                if (monthly) {
+                    formatMonthKeyShort(data.last().dateKey)
+                } else {
+                    formatDateKey(data.last().dateKey)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
@@ -402,9 +473,8 @@ private fun StatList(
     var menuOpen by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerLow)
-            .padding(14.dp)
+            .statsCard()
+            .padding(16.dp)
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -517,6 +587,33 @@ private fun StatList(
                 )
             }
         }
+    }
+}
+
+private val MONTH_NAMES = listOf(
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+    "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+)
+
+/** "2026-12" -> "diciembre 2026" sin librerías de fecha. */
+private fun formatMonthKey(key: String): String {
+    val parts = key.split("-")
+    val month = parts.getOrNull(1)?.toIntOrNull()
+    return if (parts.size == 2 && month in 1..12) {
+        "${MONTH_NAMES[month!! - 1]} ${parts[0]}"
+    } else {
+        key
+    }
+}
+
+/** "2026-12" -> "dic 2026" para los extremos de la gráfica. */
+private fun formatMonthKeyShort(key: String): String {
+    val parts = key.split("-")
+    val month = parts.getOrNull(1)?.toIntOrNull()
+    return if (parts.size == 2 && month in 1..12) {
+        "${MONTH_NAMES[month!! - 1].take(3)} ${parts[0]}"
+    } else {
+        key
     }
 }
 

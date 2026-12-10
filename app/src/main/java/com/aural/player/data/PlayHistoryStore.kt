@@ -23,6 +23,7 @@ import com.aural.player.shared.DayActivity
 import com.aural.player.shared.ListeningStats
 import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsPeriod
+import com.aural.player.shared.monthlyActivity
 
 /** Una canción dentro del resumen semanal, ordenada por tiempo escuchado. */
 data class WeekSongStat(
@@ -353,13 +354,15 @@ class PlayHistoryStore(private val context: Context) {
                     }
                     val entries = byId.values
                         .filter { it.seconds > 0 }
+                    // En Todo el tiempo la gráfica es mensual.
+                    val allDailyKeys = mutableListOf<String>()
+                    val itKeys = daily.keys()
+                    while (itKeys.hasNext()) allDailyKeys.add(itKeys.next())
+                    allDailyKeys.sort()
                     val graphKeys = if (window != null) {
                         lastDayKeys(period.days!!).reversed()
                     } else {
-                        val keys = mutableListOf<String>()
-                        val itKeys = daily.keys()
-                        while (itKeys.hasNext()) keys.add(itKeys.next())
-                        keys.sorted()
+                        emptyList()
                     }
                     val graph = graphKeys.map { dateKey ->
                         val agg = daily.optJSONObject(dateKey)
@@ -367,8 +370,15 @@ class PlayHistoryStore(private val context: Context) {
                             dateKey, agg?.optLong("seconds") ?: 0L
                         )
                     }
+                    val monthly = monthlyActivity(
+                        allDailyKeys.associateWith { dateKey ->
+                            daily.optJSONObject(dateKey)
+                                ?.optLong("seconds") ?: 0L
+                        }
+                    )
                     val hours = LongArray(24)
-                    for (dateKey in graphKeys) {
+                    for (dateKey in if (window != null) graphKeys
+                        else allDailyKeys) {
                         val h = hoursOf(daily.optJSONObject(dateKey))
                         for (i in 0..23) hours[i] += h[i]
                     }
@@ -399,6 +409,7 @@ class PlayHistoryStore(private val context: Context) {
                             .filter { it.isNotBlank() }
                             .distinct().size,
                         daily = graph,
+                        monthly = monthly,
                         topSongs = entries
                             .sortedByDescending { it.seconds }
                             .take(10).map {

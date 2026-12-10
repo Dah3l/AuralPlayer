@@ -289,6 +289,85 @@ fun NowPlayingCardContent(
 }
 
 @Composable
+/**
+ * Tarjeta compartible de la tabla de Estadísticas que se está
+ * viendo (top canciones/artistas/álbumes o historial reciente),
+ * ordenada por tiempo de reproducción.
+ */
+@Composable
+fun StatsTableCardContent(
+    title: String,
+    subtitle: String,
+    rows: List<com.aural.player.shared.StatRow>,
+    showRank: Boolean = true,
+    accentColor: Color = CardTeal,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(CardBg)
+            .padding(36.dp)
+    ) {
+        androidx.compose.material3.Text(
+            text = title.uppercase(),
+            color = accentColor,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 4.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.Text(
+            text = subtitle,
+            color = CardMuted,
+            fontSize = 22.sp
+        )
+        Spacer(Modifier.height(24.dp))
+        rows.take(10).forEachIndexed { index, row ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp)
+            ) {
+                if (showRank) {
+                    androidx.compose.material3.Text(
+                        text = "${index + 1}",
+                        color = accentColor,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(44.dp)
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    androidx.compose.material3.Text(
+                        text = row.title,
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (row.subtitle.isNotBlank()) {
+                        androidx.compose.material3.Text(
+                            text = row.subtitle,
+                            color = CardMuted,
+                            fontSize = 19.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                androidx.compose.material3.Text(
+                    text = formatListeningTime(row.seconds),
+                    color = Color.White,
+                    fontSize = 22.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        CardBrandFooter(accentColor)
+    }
+}
+
+@Composable
 fun Top10CardContent(
     topSongs: List<com.aural.player.data.TopSong>,
     accentColor: Color = CardTeal,
