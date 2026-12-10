@@ -281,7 +281,7 @@ fun NowPlayingScreen(
             lyricsAnimating = true
             lyricsProgress.animateTo(
                 target,
-                tween(400, easing = FastOutSlowInEasing)
+                tween(520, easing = FastOutSlowInEasing)
             )
             lyricsAnimating = false
         }
@@ -764,29 +764,33 @@ fun NowPlayingScreen(
                 // oculta va debajo con alpha 0, sin semántica y
                 // sin toques (bloqueador entre capas, abajo), con
                 // sus bucles en pausa. Así al cambiar solo corre
-                // el fade de 400 ms y nada se monta en ese
+                // el fade secuencial y nada se monta en ese
                 // momento, que era lo que se veía laggy. El coste
                 // de montar se paga una vez al abrir, no al tocar.
                 if (lyricsRestored) {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            // Una sola capa con alpha en todo el
-                            // cambio: la saliente va encima y se
-                            // desvanece; la entrante, debajo,
-                            // opaca y sin capa. Dos columnas
-                            // grandes con alpha a la vez costaban
-                            // fluidez en el teléfono de Dahel. En
+                            // Fade secuencial en orden (Dahel:
+                            // nada montado encima de nada): en
+                            // la primera mitad del progreso la
+                            // saliente se va del todo y en la
+                            // segunda entra la otra; en ningún
+                            // fotograma se ven las dos a la vez
+                            // (antes la entrante ya estaba opaca
+                            // debajo y la letra quedaba sobre la
+                            // portada unos milisegundos). En
                             // reposo la visible va sin capa y la
                             // oculta pre-montada con alpha 0.
                             .then(
                                 when {
-                                    showLyrics && lyricsAnimating ->
+                                    lyricsAnimating ->
                                         Modifier
-                                            .zIndex(2f)
+                                            .zIndex(1f)
                                             .graphicsLayer {
-                                                alpha = 1f -
-                                                    lyricsProgress.value
+                                                alpha = (1f - 2f *
+                                                    lyricsProgress.value)
+                                                    .coerceIn(0f, 1f)
                                             }
                                     showLyrics ->
                                         Modifier
@@ -954,12 +958,13 @@ fun NowPlayingScreen(
                             .fillMaxSize()
                             .then(
                                 when {
-                                    !showLyrics && lyricsAnimating ->
+                                    lyricsAnimating ->
                                         Modifier
-                                            .zIndex(2f)
+                                            .zIndex(1f)
                                             .graphicsLayer {
-                                                alpha =
-                                                    lyricsProgress.value
+                                                alpha = (2f *
+                                                    lyricsProgress.value -
+                                                    1f).coerceIn(0f, 1f)
                                             }
                                     !showLyrics ->
                                         Modifier
@@ -1204,8 +1209,9 @@ fun NowPlayingScreen(
                                 .then(
                                     if (lyricsAnimating) {
                                         Modifier.graphicsLayer {
-                                            alpha = 1f -
-                                                lyricsProgress.value
+                                            alpha = (1f - 2f *
+                                                lyricsProgress.value)
+                                                .coerceIn(0f, 1f)
                                         }
                                     } else {
                                         Modifier
@@ -1236,8 +1242,9 @@ fun NowPlayingScreen(
                                 .then(
                                     if (lyricsAnimating) {
                                         Modifier.graphicsLayer {
-                                            alpha =
-                                                lyricsProgress.value
+                                            alpha = (2f *
+                                                lyricsProgress.value -
+                                                1f).coerceIn(0f, 1f)
                                         }
                                     } else {
                                         Modifier
