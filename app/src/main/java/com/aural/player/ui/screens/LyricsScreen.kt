@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -114,10 +114,30 @@ fun LyricsScreen(
     // Playing pone el micrófono indicador junto a los iconos
     // de la letra. Solo indicador, sin acción.
     onWordSyncedChanged: (Boolean) -> Unit = {},
+    // Destello congelado mientras dura la transición
+    // portada<->letra del Now Playing (fluidez).
+    glowFrozen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    // Caché en memoria de la última letra parseada: al entrar
+    // en la vista de letra no se paga leer+parsear el .lrc
+    // durante la animación (montaje en frío = tirones). La
+    // clave lleva fecha y tamaño: si el archivo cambia, se
+    // vuelve a leer.
+    val cacheKey = remember(lrcPath) {
+        val f = File(lrcPath)
+        "$lrcPath|${f.lastModified()}|${f.length()}"
+    }
+    var lines by remember {
+        mutableStateOf(
+            if (LyricsParseCache.key == cacheKey) {
+                LyricsParseCache.lines
+            } else {
+                emptyList()
+            }
+        )
+    }
+    var loading by remember { mutableStateOf(lines.isEmpty()) }
     // Estado guardable: al cerrar y reabrir la letra, la lista vuelve a
     // la posición donde la dejó el usuario.
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -153,8 +173,21 @@ fun LyricsScreen(
     */
 
     // --- Traducción al español (ML Kit, en el teléfono) ---
-    var detectedLang by remember(title, artist) { mutableStateOf<String?>(null) }
-    var langDetectionDone by remember(title, artist) { mutableStateOf(false) }
+    var detectedLang by remember(title, artist) {
+        mutableStateOf(
+            if (LyricsParseCache.key == cacheKey) {
+                LyricsParseCache.detectedLang
+            } else {
+                null
+            }
+        )
+    }
+    var langDetectionDone by remember(title, artist) {
+        mutableStateOf(
+            LyricsParseCache.key == cacheKey &&
+                LyricsParseCache.langDetectionDone
+        )
+    }
     var translatedLines by remember(title, artist) { mutableStateOf<List<String>?>(null) }
     var showTranslation by remember(title, artist) { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
@@ -173,6 +206,13 @@ fun LyricsScreen(
 
     // Cargar y parsear el .lrc
     LaunchedEffect(lrcPath) {
+        if (LyricsParseCache.key == cacheKey &&
+            LyricsParseCache.lines.isNotEmpty()
+        ) {
+            lines = LyricsParseCache.lines
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         lines = withContext(Dispatchers.IO) {
             try {
@@ -181,6 +221,10 @@ fun LyricsScreen(
                 emptyList<com.aural.player.data.LrcLine>()
             }
         }
+        LyricsParseCache.key = cacheKey
+        LyricsParseCache.lines = lines
+        LyricsParseCache.detectedLang = null
+        LyricsParseCache.langDetectionDone = false
         loading = false
     }
 
@@ -189,6 +233,10 @@ fun LyricsScreen(
         if (lines.isEmpty() || langDetectionDone) return@LaunchedEffect
         detectedLang = LyricsTranslator.detectLanguage(lines.joinToString("\n") { it.text })
         langDetectionDone = true
+        if (LyricsParseCache.key == cacheKey) {
+            LyricsParseCache.detectedLang = detectedLang
+            LyricsParseCache.langDetectionDone = true
+        }
     }
 
     // Flujo de traducción: caché → modelos (con diálogo) → traducir → mostrar.
@@ -351,16 +399,30 @@ fun LyricsScreen(
     LaunchedEffect(lines) {
         latestOnWordSyncedChanged(LrcParser.isWordSynced(lines))
     }
-    // Auto-scroll cuando cambia la línea activa
+    // Auto-scroll cuando cambia la línea activa. El primer
+    // posicionamiento al montar es instantáneo: animarlo a
+    // la vez que la transición portada->letra componía
+    // versos nuevos en cada fotograma (tirones).
+    var firstPositioned by remember(lrcPath) { mutableStateOf(false) }
     LaunchedEffect(activeIndex) {
         if (skipFirstAutoScroll) {
             skipFirstAutoScroll = false
+            firstPositioned = true
             return@LaunchedEffect
         }
         if (activeIndex < 0) return@LaunchedEffect
         if (lines.isNotEmpty()) {
             try {
-                listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+                if (!firstPositioned) {
+                    listState.scrollToItem(
+                        (activeIndex - 2).coerceAtLeast(0)
+                    )
+                    firstPositioned = true
+                } else {
+                    listState.animateScrollToItem(
+                        (activeIndex - 2).coerceAtLeast(0)
+                    )
+                }
             } catch (e: Exception) { }
         }
     }
@@ -541,17 +603,24 @@ fun LyricsScreen(
                             // se funde en el mesh al acercarse a
                             // cualquiera de los dos bordes de la
                             // lista, sin banda de sombra.
-                            val itemInfo = listState.layoutInfo.visibleItemsInfo
-                                .firstOrNull { it.index == index }
-                            val viewportHeight = listState.layoutInfo
-                                .viewportSize.height
-                            val itemAlpha = if (itemInfo == null) 1f
-                            else minOf(
-                                ((itemInfo.offset + itemInfo.size) /
-                                    fadePx).coerceIn(0f, 1f),
-                                ((viewportHeight - itemInfo.offset) /
-                                    fadePx).coerceIn(0f, 1f)
-                            )
+                            // El alpha se calcula en la lambda de
+                            // graphicsLayer (fase de dibujo): leer
+                            // layoutInfo en composición recomponía
+                            // los versos visibles en cada scroll.
+                            val fadeModifier = Modifier.graphicsLayer {
+                                val info = listState.layoutInfo
+                                    .visibleItemsInfo
+                                    .firstOrNull { it.index == index }
+                                alpha = if (info == null) 1f
+                                else minOf(
+                                    ((info.offset + info.size) /
+                                        fadePx).coerceIn(0f, 1f),
+                                    ((listState.layoutInfo
+                                        .viewportSize.height -
+                                        info.offset) /
+                                        fadePx).coerceIn(0f, 1f)
+                                )
+                            }
                             // Destello palabra por palabra: solo la
                             // línea activa con tiempos por unidad y
                             // sin traducción encima; el resto se ve
@@ -570,9 +639,10 @@ fun LyricsScreen(
                                     glowColor = lyricAccentColor
                                         ?: MaterialTheme.colorScheme.primary,
                                     fontSizeSp = lyricFontSizeSp.toFloat(),
+                                    frozen = glowFrozen,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .alpha(itemAlpha)
+                                        .then(fadeModifier)
                                         .clickable(enabled = synced) {
                                             onSeek(
                                                 (line.timeMs - lyricOffsetMs)
@@ -598,7 +668,7 @@ fun LyricsScreen(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .alpha(itemAlpha)
+                                        .then(fadeModifier)
                                         .clickable(enabled = synced) {
                                             onSeek(
                                                 (line.timeMs - lyricOffsetMs)
@@ -1284,4 +1354,14 @@ private fun LyricsPlaybackBar(
             }
         }
     }
+}
+
+/** Última letra parseada (una entrada): entrar en la vista
+ *  de letra no re-lee ni re-parsea el .lrc ni re-detecta el
+ *  idioma durante la animación. */
+private object LyricsParseCache {
+    var key: String? = null
+    var lines: List<LrcLine> = emptyList()
+    var detectedLang: String? = null
+    var langDetectionDone: Boolean = false
 }

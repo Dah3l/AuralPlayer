@@ -149,7 +149,6 @@ import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -173,7 +172,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -226,14 +224,27 @@ fun NowPlayingScreen(
     val savedLyricsMode by npSettingsStore.npLyricsMode
         .collectAsStateWithLifecycle(initialValue = null)
     val npScope = rememberCoroutineScope()
-    var showLyrics by remember { mutableStateOf(false) }
-    var lyricsRestored by remember { mutableStateOf(false) }
+    // Modo recordado en memoria del proceso: al salir del
+    // Now Playing y volver, abre directamente en el modo
+    // guardado, sin pintar la portada un instante y luego
+    // hacer el cambio junto con la apertura (reporte de
+    // Dahel). En frío manda DataStore y hasta que emite no
+    // se pinta ninguna de las dos capas.
+    val initialLyricsMode = remember { lastNpLyricsMode }
+    var showLyrics by remember {
+        mutableStateOf(initialLyricsMode ?: false)
+    }
+    var lyricsRestored by remember {
+        mutableStateOf(initialLyricsMode != null)
+    }
     var lyricsAnimating by remember { mutableStateOf(false) }
     // Progreso de la transición portada<->letra: se anima
     // localmente a ritmo de pantalla y solo se lee dentro
     // de graphicsLayer (sin recomponer la pantalla por
     // fotograma, lección del fundido de portada).
-    val lyricsProgress = remember { Animatable(0f) }
+    val lyricsProgress = remember {
+        Animatable(if (initialLyricsMode == true) 1f else 0f)
+    }
     fun setShowLyrics(open: Boolean) {
         if (showLyrics == open) return
         // Animando desde el primer fotograma: si se espera al
@@ -242,6 +253,7 @@ fun NowPlayingScreen(
         // ve el pestañeo/salto que reportó Dahel.
         lyricsAnimating = true
         showLyrics = open
+        lastNpLyricsMode = open
         npScope.launch { npSettingsStore.setNpLyricsMode(open) }
     }
     LaunchedEffect(savedLyricsMode) {
@@ -249,8 +261,11 @@ fun NowPlayingScreen(
         // valor inicial o se perdería el modo guardado.
         val saved = savedLyricsMode
         if (saved != null && !lyricsRestored) {
-            showLyrics = saved
+            // Progreso primero y modo después: abrir directo
+            // en el modo guardado, sin animación de cambio.
             lyricsProgress.snapTo(if (saved) 1f else 0f)
+            showLyrics = saved
+            lastNpLyricsMode = saved
             lyricsRestored = true
         }
     }
@@ -264,7 +279,7 @@ fun NowPlayingScreen(
             lyricsAnimating = true
             lyricsProgress.animateTo(
                 target,
-                tween(450, easing = FastOutSlowInEasing)
+                tween(300, easing = FastOutSlowInEasing)
             )
             lyricsAnimating = false
         }
@@ -439,7 +454,8 @@ fun NowPlayingScreen(
         NowPlayingAmbientBackground(
             palette = glassPalette,
             modifier = Modifier.fillMaxSize(),
-            isPlaying = state.isPlaying
+            // Mesh congelado durante el cambio portada<->letra.
+            isPlaying = state.isPlaying && !lyricsAnimating
         )
         // Scrim hermano: bloquea los toques para que no lleguen a la lista
         // detrás. Al estar DETRÁS del contenido (no ser su padre), solo ve
@@ -716,17 +732,14 @@ fun NowPlayingScreen(
                     .weight(1f)
             ) {
                 val npBoxWidth = maxWidth
-                if (!showLyrics || lyricsAnimating) {
+                if (lyricsRestored && (!showLyrics || lyricsAnimating)) {
                     Column(
                         Modifier
                             .fillMaxSize()
+                            // Solo fade: escalar/desplazar la
+                            // columna entera costaba fluidez.
                             .graphicsLayer {
-                                val p = lyricsProgress.value
-                                alpha = 1f - p
-                                val s = 1f - 0.06f * p
-                                scaleX = s
-                                scaleY = s
-                                translationY = -24.dp.toPx() * p
+                                alpha = 1f - lyricsProgress.value
                             }
                     ) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -840,6 +853,7 @@ fun NowPlayingScreen(
                                             // puntos suspensivos; completa
                                             // en la vista de Letras.
                                             maxRows = 3,
+                                            frozen = lyricsAnimating,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 24.dp)
@@ -866,14 +880,12 @@ fun NowPlayingScreen(
                     }
                     }
                 }
-                if (showLyrics || lyricsAnimating) {
+                if (lyricsRestored && (showLyrics || lyricsAnimating)) {
                     Column(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val p = lyricsProgress.value
-                                alpha = p
-                                translationY = 24.dp.toPx() * (1f - p)
+                                alpha = lyricsProgress.value
                             }
                     ) {
                         // Cabecera: miniatura (tocarla restaura la
@@ -993,6 +1005,7 @@ fun NowPlayingScreen(
                                     onWordSyncedChanged = {
                                         lyricWordSynced = it
                                     },
+                                    glowFrozen = lyricsAnimating,
                                     onActionsChanged = {
                                             canTranslate, translationOn,
                                             translating, canTune ->
@@ -1004,24 +1017,49 @@ fun NowPlayingScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            // Botones de la letra abajo, en la
-                            // línea del aA (sobre el progreso):
-                            // traducción, Ajuste de letra y el
-                            // micrófono indicador de palabra por
-                            // palabra (karaoke disponible, sin
-                            // acción). Tamaño de los botones de
-                            // arriba (icono 24 dp). Compartir y
-                            // favorito no se mueven de su fila fija.
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment =
-                                    Alignment.CenterVertically
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
                             ) {
-                                AnimatedVisibility(
-                                    visible = lyricCanTranslate,
-                                    enter = fadeIn(tween(300)),
-                                    exit = fadeOut(tween(200))
-                                ) {
+                                Text(
+                                    "Buscando la letra…",
+                                    style = MaterialTheme.typography
+                                        .bodyMedium,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                // Sin portada viajera: la reubicación compleja
+                // costaba fluidez; el cambio es un fade sencillo
+                // entre portada y letra (Dahel: sencillo pero
+                // fluido).
+            }
+
+
+            // ---- Título + artista + compartir/favorito ----
+            // Fila FIJA en ambos modos: compartir y favorito
+            // no van de un lado a otro y la fila conserva su
+            // altura (sin salto de pills/progreso al cambiar).
+            // En modo letra el título/artista se desvanece aquí
+            // (arriba va junto a la miniatura) y solo quedan
+            // compartir/favorito en su sitio de siempre.
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Botones de la letra en la misma fila que
+                // compartir y favorito (Dahel): traducción,
+                // Ajuste de letra, micrófono indicador de
+                // palabra por palabra y aA, a la izquierda;
+                // compartir/favorito fijos a la derecha.
+                if (showLyrics && lrcMapState[song.id] != null) {
+                                if (lyricCanTranslate) {
                                     Box {
                                         IconButton(
                                             onClick = {
@@ -1076,11 +1114,7 @@ fun NowPlayingScreen(
                                         }
                                     }
                                 }
-                                AnimatedVisibility(
-                                    visible = lyricCanTune,
-                                    enter = fadeIn(tween(300)),
-                                    exit = fadeOut(tween(200))
-                                ) {
+                                if (lyricCanTune) {
                                     IconButton(
                                         onClick = { tuneRequest++ }
                                     ) {
@@ -1113,7 +1147,6 @@ fun NowPlayingScreen(
                                         )
                                     }
                                 }
-                                Spacer(Modifier.weight(1f))
                                 // «aA» clásico: tamaño de la letra.
                                 TextButton(
                                     onClick = { fontSizeRequest++ }
@@ -1132,87 +1165,16 @@ fun NowPlayingScreen(
                                             .colorScheme.onBackground
                                     )
                                 }
-                            }
-                        } else {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "Buscando la letra…",
-                                    style = MaterialTheme.typography
-                                        .bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-                // Portada que se reubica: durante la transición
-                // una copia de la portada grande viaja y encoge
-                // hasta la miniatura de la cabecera (y al revés),
-                // como el nombre/logo de Inicio. Se pinta solo
-                // en graphicsLayer desde el progreso local (a
-                // ritmo de pantalla, sin recomponer por
-                // fotograma); al terminar coincide exacta con
-                // la miniatura/portada de debajo y desaparece
-                // sin salto. La grande del carrusel va a
-                // (20, 28) dp con tamaño ancho-40; la miniatura
-                // a (0, 0) con 56 dp.
-                if (lyricsAnimating) {
-                    currentCoverItem?.let { item ->
-                        CoverArt(
-                            uri = item.uri,
-                            largeUri = item.largeUri,
-                            entityKey = item.entityKey,
-                            preferLarge = true,
-                            size = npBoxWidth - 40.dp,
-                            cornerRadius = 16.dp,
-                            showBorder = false,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .offset(x = 20.dp, y = 28.dp)
-                                .graphicsLayer {
-                                    val p = lyricsProgress.value
-                                    val targetScale = 56f /
-                                        (npBoxWidth.value - 40f)
-                                            .coerceAtLeast(1f)
-                                    val sc = 1f +
-                                        (targetScale - 1f) * p
-                                    scaleX = sc
-                                    scaleY = sc
-                                    transformOrigin =
-                                        TransformOrigin(0f, 0f)
-                                    translationX =
-                                        -20.dp.toPx() * p
-                                    translationY =
-                                        -28.dp.toPx() * p
-                                }
-                        )
-                    }
-                }
-            }
-
-
-            // ---- Título + artista + compartir/favorito ----
-            // Fila FIJA en ambos modos: compartir y favorito
-            // no van de un lado a otro y la fila conserva su
-            // altura (sin salto de pills/progreso al cambiar).
-            // En modo letra el título/artista se desvanece aquí
-            // (arriba va junto a la miniatura) y solo quedan
-            // compartir/favorito en su sitio de siempre.
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                                            }
                 Box(
                     Modifier
                         .weight(1f)
                         .graphicsLayer {
-                            alpha = 1f - lyricsProgress.value
+                            alpha = if (lyricsRestored) {
+                                1f - lyricsProgress.value
+                            } else {
+                                0f
+                            }
                         }
                 ) {
                     CarouselTitleText(
@@ -3524,6 +3486,11 @@ private fun downloadDetailLine(
         "Descargando ${detail.percent}%"
     }
 }
+
+/** Último modo portada/letra del Now Playing en este
+ *  proceso: reabrirlo entra directo en ese modo, sin
+ *  pintar la portada y cambiar junto con la apertura. */
+private var lastNpLyricsMode: Boolean? = null
 
 /** Compartir (junto al corazón) + favorito: la misma pareja
  *  en modo portada y en la cabecera del modo letra. */

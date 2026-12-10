@@ -64,6 +64,10 @@ fun LyricGlowLine(
     maxRows: Int = Int.MAX_VALUE,
     // Tamaño de la línea (vista detallada: botón AA).
     fontSizeSp: Float = 22f,
+    // Congelado durante la transición portada<->letra: sin
+    // bucle de frames redibujando dentro de la capa que se
+    // desvanece (tirones); se pinta un fotograma fijo.
+    frozen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -80,9 +84,11 @@ fun LyricGlowLine(
         // Bucle de frames solo mientras esta línea está en pantalla:
         // al salir de composición el LaunchedEffect se cancela.
         var frameTick by remember { mutableLongStateOf(0L) }
-        LaunchedEffect(line) {
-            while (true) {
-                withFrameNanos { frameTick = it }
+        LaunchedEffect(line, frozen) {
+            if (!frozen) {
+                while (true) {
+                    withFrameNanos { frameTick = it }
+                }
             }
         }
         val heightDp = with(density) { layout.heightPx.toDp() }
