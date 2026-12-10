@@ -626,6 +626,10 @@ fun LyricsScreen(
     LaunchedEffect(videoGenState) {
         val done = videoGenState as? LyricVideoState.Done
             ?: return@LaunchedEffect
+        // Aviso si el codificador bajó la resolución pedida.
+        done.notice?.let { notice ->
+            Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+        }
         if (done.saveToGallery) {
             // «Guardar en galería»: copia el MP4 a Movies/Aural y
             // avisa; no se abre la hoja de compartir.

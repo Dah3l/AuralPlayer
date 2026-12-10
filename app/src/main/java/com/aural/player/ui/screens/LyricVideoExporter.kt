@@ -9,6 +9,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.RadialGradient
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -36,6 +37,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Surface
+import com.aural.player.R
 import com.aural.player.data.LrcLine
 import java.io.File
 import java.io.FileOutputStream
@@ -74,15 +76,52 @@ internal class LyricVideoRequest(
     val dimArgb: Int,
     val primaryArgb: Int,
     val backgroundArgb: Int,
+    // Paleta del tema (primary, tertiary, secondary) para el
+    // mesh si la portada no da colores, como en el Now Playing.
+    val paletteArgb: List<Int> = listOf(primaryArgb),
+    val resolution: LyricVideoResolution =
+        LyricVideoResolution.HD720,
     // true: al terminar se guarda en la galería en vez de abrir
     // la hoja de compartir (para sacar el archivo y analizarlo).
     val saveToGallery: Boolean = false
 )
 
+/** Resoluciones del video de letra. Bitrate pensado para que
+ *  30 s de fragmento + cierre quepan en los 16 MB de WhatsApp
+ *  como video: 1080p a 3,6 Mbps queda en ~14,6 MB con audio. */
+internal enum class LyricVideoResolution(
+    val width: Int,
+    val height: Int,
+    val bitrate: Int,
+    val label: String
+) {
+    SD540(540, 960, 1_600_000, "540 × 960"),
+    HD720(720, 1280, 2_500_000, "720 × 1280"),
+    FHD1080(1080, 1920, 3_600_000, "1080 × 1920");
+
+    /** Tamaño estimado en MB para un fragmento dado (+ cierre). */
+    fun estimatedMb(fragmentMs: Long): Double {
+        val totalMs = fragmentMs + LyricVideoExporter.OUTRO_MS
+        return (bitrate + 128_000).toDouble() * totalMs /
+            1000.0 / 8.0 / 1_000_000.0
+    }
+
+    companion object {
+        fun fromWidth(width: Int): LyricVideoResolution =
+            entries.firstOrNull { it.width == width } ?: HD720
+    }
+}
+
 internal sealed class LyricVideoState {
     object Idle : LyricVideoState()
     data class Running(val progress: Float) : LyricVideoState()
-    data class Done(val file: File, val saveToGallery: Boolean = false) : LyricVideoState()
+    data class Done(
+        val file: File,
+        val saveToGallery: Boolean = false,
+        // Aviso honesto si el codificador rechazó la resolución
+        // pedida y se bajó a otra (null si salió la pedida).
+        val notice: String? = null
+    ) : LyricVideoState()
     data class Error(val message: String) : LyricVideoState()
 }
 
@@ -101,6 +140,12 @@ internal object LyricVideoExporter {
     // para reactivarlo si se demuestra inocente.
     private const val FASTSTART_ENABLED = false
     private const val TAG = "AuralLyricVideo"
+    // Cierre tipo splash tras el fragmento: fade out del
+    // contenido y del audio en los últimos 600 ms y logo grande
+    // con el eslogan durante 1,4 s añadidos al final. El tope de
+    // 30 s sigue siendo del fragmento; el video dura eso + 1,4 s.
+    const val OUTRO_MS = 1_400L
+    const val FADE_MS = 600L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<LyricVideoState>(LyricVideoState.Idle)
     val state: StateFlow<LyricVideoState> = _state
@@ -130,6 +175,7 @@ internal object LyricVideoExporter {
         var audioCsd1: Boolean? = null
         var profileIdc: Int? = null
         var levelIdc: Int? = null
+        var resolution: String? = null
     }
     private var diag = DiagCollector()
 
@@ -157,10 +203,11 @@ internal object LyricVideoExporter {
                     " audio csd-0=" + v(diag.audioCsd0) +
                     " csd-1=" + v(diag.audioCsd1)
             )
-            append(
+            appendLine(
                 "encoder sps profile_idc=" + v(diag.profileIdc) +
                     " level_idc=" + v(diag.levelIdc)
             )
+            append("resolucion=" + v(diag.resolution))
         }
     }
     @Volatile private var cancelled = false
@@ -208,7 +255,7 @@ internal object LyricVideoExporter {
                 diag.audioBytes = audio.totalBytes
                 publishDiagnostics()
                 Log.i(TAG, "etapa audio bytes=" + audio.totalBytes)
-                encodeVideo(request, finalFile, audio) { p ->
+                val notice = encodeVideo(request, finalFile, audio) { p ->
                     _state.value = LyricVideoState.Running(0.30f + p * 0.70f)
                 }
                 diag.videoMuxerBytes = finalFile.length()
@@ -237,7 +284,7 @@ internal object LyricVideoExporter {
                     Log.i(TAG, "etapa faststart bytes=" + finalFile.length())
                 }
                 if (cancelled) throw CancellationException()
-                _state.value = LyricVideoState.Done(finalFile, request.saveToGallery)
+                _state.value = LyricVideoState.Done(finalFile, request.saveToGallery, notice)
                 // Limpieza tras compartir: el archivo vive lo justo
                 // para que la hoja del sistema lo entregue.
                 scope.launch {
@@ -450,7 +497,34 @@ internal object LyricVideoExporter {
                 }
             }
 
-            fun feedEncoder(bytes: ByteArray, length: Int, ptsUs: Long) {
+            fun feedEncoder(rawBytes: ByteArray, length: Int, ptsUs: Long) {
+                // Fade out de audio en los últimos FADE_MS del
+                // fragmento: el cierre splash no corta seco.
+                val fadeStartUs = durationUs - FADE_MS * 1000L
+                val bytes = if (ptsUs + length / (outChannels * 2) *
+                    1_000_000L / outSampleRate > fadeStartUs
+                ) {
+                    val copy = rawBytes.copyOf(length)
+                    val frames = length / (outChannels * 2)
+                    for (f in 0 until frames) {
+                        val tUs = ptsUs + f * 1_000_000L / outSampleRate
+                        if (tUs <= fadeStartUs) continue
+                        val gain = ((durationUs - tUs).toDouble() /
+                            (FADE_MS * 1000L)).coerceIn(0.0, 1.0)
+                        for (c in 0 until outChannels) {
+                            val pos = (f * outChannels + c) * 2
+                            val lo = copy[pos].toInt() and 0xFF
+                            val hi = copy[pos + 1].toInt()
+                            val value = (((hi shl 8) or lo) * gain)
+                                .toInt().coerceIn(-32768, 32767)
+                            copy[pos] = (value and 0xFF).toByte()
+                            copy[pos + 1] = (value shr 8).toByte()
+                        }
+                    }
+                    copy
+                } else {
+                    rawBytes
+                }
                 var offset = 0
                 while (offset < length) {
                     checkCancelled()
@@ -938,30 +1012,45 @@ internal object LyricVideoExporter {
         }
     }
 
+    /** Devuelve el aviso si hubo que bajar de resolución. */
     private fun encodeVideo(
         request: LyricVideoRequest,
         outFile: File,
         audio: EncodedAudio,
         onProgress: (Float) -> Unit
-    ) {
-        // 720x1280 de serie; si ningún codificador compatible lo
-        // sostiene, se baja a 540x960, también con perfil
-        // Baseline/Main exigido y verificado. Sin codificador
-        // compatible no se entrega un video que WhatsApp
-        // rechace: error honesto en la app.
+    ): String? {
+        // La resolución pedida primero; si ningún codificador
+        // compatible la sostiene, se baja al siguiente nivel,
+        // también con perfil Baseline/Main exigido y verificado,
+        // y se avisa. Sin codificador compatible no se entrega
+        // un video que WhatsApp rechace: error honesto.
         var lastError: Exception? = null
         var anyCandidate = false
-        for ((width, height) in listOf(720 to 1280, 540 to 960)) {
-            val candidates = videoEncoderCandidates(width, height)
+        val chain = LyricVideoResolution.entries
+            .filter { it.width <= request.resolution.width }
+            .sortedByDescending { it.width }
+        for (resolution in chain) {
+            val candidates = videoEncoderCandidates(
+                resolution.width, resolution.height
+            )
             if (candidates.isNotEmpty()) anyCandidate = true
             for (candidate in candidates) {
                 checkCancelled()
                 try {
                     encodeVideoAtSize(
-                        request, outFile, width, height,
+                        request, outFile, resolution,
                         candidate, audio, onProgress
                     )
-                    return
+                    diag.resolution = resolution.label
+                    publishDiagnostics()
+                    return if (resolution != request.resolution) {
+                        "Tu teléfono no pudo codificar en " +
+                            request.resolution.label +
+                            "; el video salió en " +
+                            resolution.label + "."
+                    } else {
+                        null
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -987,14 +1076,16 @@ internal object LyricVideoExporter {
     private fun encodeVideoAtSize(
         request: LyricVideoRequest,
         outFile: File,
-        width: Int,
-        height: Int,
+        resolution: LyricVideoResolution,
         candidate: VideoEncoderCandidate,
         audio: EncodedAudio,
         onProgress: (Float) -> Unit
     ) {
+        val width = resolution.width
+        val height = resolution.height
+        // Fragmento + cierre splash (OUTRO_MS tras el audio).
         val durationMs = (request.fragEndMs - request.fragStartMs)
-            .coerceAtLeast(1L)
+            .coerceAtLeast(1L) + OUTRO_MS
         val frameCount = ((durationMs * 30L + 999L) / 1000L).toInt()
             .coerceAtLeast(1)
         val format = MediaFormat.createVideoFormat(
@@ -1004,13 +1095,9 @@ internal object LyricVideoExporter {
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
             )
-            // ~2,5 Mbps: un fragmento de 30 s queda en ~9,8 MB
-            // con el audio, lejos del tope de 16 MB de WhatsApp
-            // como video.
-            setInteger(
-                MediaFormat.KEY_BIT_RATE,
-                if (width >= 720) 2_500_000 else 1_600_000
-            )
+            // Bitrate por resolución: ni 1080p con 30 s + cierre
+            // pasa de los 16 MB de WhatsApp como video.
+            setInteger(MediaFormat.KEY_BIT_RATE, resolution.bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, 30)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             // Perfil siempre, en todos los intentos: Baseline o
@@ -1388,8 +1475,14 @@ private class LyricFrameRenderer(
         color = withAlpha(android.graphics.Color.WHITE, 0.85f)
         textSize = 30f * scale
     }
-    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = request.primaryArgb
+    // Logo real de la app (ic_launcher_foreground: punto y tres
+    // barras teal #2ED3B7), renderizado del vector a tamaño
+    // grande para que salga nítido en cualquier resolución.
+    private val logoBitmap: Bitmap? = buildLogoBitmap()
+    private val sloganPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = withAlpha(android.graphics.Color.WHITE, 0.9f)
+        textSize = 40f * scale
+        textAlign = Paint.Align.CENTER
     }
     private val glowFontPx = 56f * scale
     private val textWidth = (624f * scale).toInt()
@@ -1397,50 +1490,94 @@ private class LyricFrameRenderer(
     fun release() {
         background.recycle()
         coverThumb?.recycle()
+        logoBitmap?.recycle()
     }
 
+    private fun buildLogoBitmap(): Bitmap? {
+        val drawable = try {
+            request.appContext.getDrawable(
+                R.drawable.ic_launcher_foreground
+            )
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        val size = (512f * scale).toInt().coerceAtLeast(64)
+        val bitmap = Bitmap.createBitmap(
+            size, size, Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        return bitmap
+    }
+
+    /** Fondo mesh estilo Now Playing: base del tema + 4 manchas
+     *  radiales suaves con la paleta de la portada (o del tema si
+     *  la portada no da colores) + velo de legibilidad. Nada de
+     *  ampliar una miniatura: eso salía pixelado con bloques. */
     private fun buildBackground(): Bitmap {
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
-        val cover = request.coverBitmap
-        if (cover != null && !cover.isRecycled) {
-            // Desenfoque barato precalculado: bajar a miniatura y
-            // subir filtrado; una sola vez, no por fotograma.
-            val side = minOf(cover.width, cover.height)
-            val square = Bitmap.createBitmap(
-                cover, (cover.width - side) / 2, (cover.height - side) / 2,
-                side, side
-            )
-            val tiny = Bitmap.createScaledBitmap(square, 36, 64, true)
-            if (square !== cover) square.recycle()
-            canvas.drawBitmap(
-                tiny, null, Rect(0, 0, width, height),
-                Paint(Paint.FILTER_BITMAP_FLAG)
-            )
-            tiny.recycle()
-            canvas.drawColor(android.graphics.Color.argb(120, 0, 0, 0))
+        canvas.drawColor(request.backgroundArgb)
+        val fromCover = request.coverBitmap
+            ?.takeIf { !it.isRecycled }
+            ?.let { extractMeshColors(it) }
+            ?: emptyList()
+        val palette = if (fromCover.size >= 2) {
+            (fromCover + request.paletteArgb).take(3)
         } else {
-            val gradient = LinearGradient(
-                0f, 0f, width.toFloat(), height.toFloat(),
-                darken(request.primaryArgb, 0.35f),
-                request.backgroundArgb,
+            request.paletteArgb.ifEmpty { listOf(request.primaryArgb) }
+        }
+        val isDark = android.graphics.Color.luminance(
+            request.backgroundArgb
+        ) < 0.5f
+        val blobAlpha = if (isDark) 0.85f else 0.65f
+        // Mismas manchas que NowPlayingAmbientBackground
+        // (x, y, radio, índice de color), fase en reposo.
+        val blobs = listOf(
+            floatArrayOf(0.25f, 0.20f, 0.75f, 0f),
+            floatArrayOf(0.90f, 0.45f, 0.70f, 2f),
+            floatArrayOf(0.20f, 0.80f, 0.70f, 1f),
+            floatArrayOf(0.85f, 0.95f, 0.60f, 0f)
+        )
+        val maxDim = maxOf(width, height).toFloat()
+        for ((x, y, rad, ci) in blobs) {
+            val color = palette[ci.toInt() % palette.size]
+            val gradient = RadialGradient(
+                width * x, height * y, maxDim * rad,
+                intArrayOf(
+                    withAlpha(color, blobAlpha),
+                    withAlpha(color, blobAlpha * 0.35f),
+                    android.graphics.Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP
             )
-            val paint = Paint().apply { shader = gradient }
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-            val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(request.primaryArgb, 0.25f)
-            }
-            canvas.drawCircle(
-                width * 0.85f, height * 0.15f, width * 0.45f, circlePaint
+            canvas.drawRect(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                Paint().apply { shader = gradient }
             )
-            canvas.drawCircle(
-                width * 0.05f, height * 0.9f, width * 0.5f, circlePaint
-            )
-            canvas.drawColor(android.graphics.Color.argb(70, 0, 0, 0))
         }
-        // Velo inferior para que la marca se lea siempre.
+        // Velo del tema como en la app (más opaco arriba y abajo)
+        // + oscurecido suave: el texto del video va en blanco y
+        // tiene que leerse sobre cualquier paleta.
         val veil = LinearGradient(
+            0f, 0f, 0f, height.toFloat(),
+            intArrayOf(
+                withAlpha(request.backgroundArgb, 0.55f),
+                withAlpha(request.backgroundArgb, 0.30f),
+                withAlpha(request.backgroundArgb, 0.55f)
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(
+            0f, 0f, width.toFloat(), height.toFloat(),
+            Paint().apply { shader = veil }
+        )
+        canvas.drawColor(android.graphics.Color.argb(80, 0, 0, 0))
+        // Velo inferior para que la marca se lea siempre.
+        val bottomVeil = LinearGradient(
             0f, height * 0.75f, 0f, height.toFloat(),
             android.graphics.Color.TRANSPARENT,
             android.graphics.Color.argb(140, 0, 0, 0),
@@ -1448,9 +1585,56 @@ private class LyricFrameRenderer(
         )
         canvas.drawRect(
             0f, height * 0.75f, width.toFloat(), height.toFloat(),
-            Paint().apply { shader = veil }
+            Paint().apply { shader = bottomVeil }
         )
         return result
+    }
+
+    /** Colores dominantes de la portada, misma extracción que el
+     *  mesh del Now Playing (extractGlassColors/vivid). */
+    private fun extractMeshColors(bitmap: Bitmap): List<Int> {
+        val n = 32
+        val px = IntArray(n * n)
+        val scaled = Bitmap.createScaledBitmap(bitmap, n, n, true)
+        scaled.getPixels(px, 0, n, 0, 0, n, n)
+        if (scaled !== bitmap) scaled.recycle()
+        val w = FloatArray(12)
+        val r = FloatArray(12)
+        val g = FloatArray(12)
+        val b = FloatArray(12)
+        val hsv = FloatArray(3)
+        for (pixel in px) {
+            android.graphics.Color.colorToHSV(pixel, hsv)
+            if (hsv[1] < 0.25f || hsv[2] < 0.2f) continue
+            val k = (hsv[0] / 30f).toInt().coerceAtMost(11)
+            val wt = hsv[1] * hsv[2]
+            w[k] += wt
+            r[k] += android.graphics.Color.red(pixel) * wt
+            g[k] += android.graphics.Color.green(pixel) * wt
+            b[k] += android.graphics.Color.blue(pixel) * wt
+        }
+        val chosen = mutableListOf<Int>()
+        for (k in (0 until 12).filter { w[it] > 0.5f }
+            .sortedByDescending { w[it] }) {
+            val tooClose = chosen.any {
+                val d = kotlin.math.abs(it - k)
+                minOf(d, 12 - d) < 2
+            }
+            if (!tooClose) chosen += k
+            if (chosen.size == 3) break
+        }
+        return chosen.map { k ->
+            val rgb = android.graphics.Color.rgb(
+                (r[k] / w[k]).toInt(),
+                (g[k] / w[k]).toInt(),
+                (b[k] / w[k]).toInt()
+            )
+            val out = FloatArray(3)
+            android.graphics.Color.colorToHSV(rgb, out)
+            out[1] = out[1].coerceIn(0.55f, 0.95f)
+            out[2] = out[2].coerceIn(0.65f, 0.95f)
+            android.graphics.Color.HSVToColor(out)
+        }
     }
 
     private fun buildCoverThumb(): Bitmap? {
@@ -1501,6 +1685,12 @@ private class LyricFrameRenderer(
         }
 
     fun draw(canvas: Canvas, timeMs: Long) {
+        val fragmentMs = (request.fragEndMs - request.fragStartMs)
+            .coerceAtLeast(1L)
+        if (timeMs >= fragmentMs) {
+            drawOutro(canvas, timeMs - fragmentMs)
+            return
+        }
         canvas.drawBitmap(background, 0f, 0f, bitmapPaint)
         val centerX = width / 2f
         var cursorY = 70f * scale
@@ -1559,7 +1749,8 @@ private class LyricFrameRenderer(
                 sungArgb = android.graphics.Color.WHITE,
                 dimArgb = withAlpha(android.graphics.Color.WHITE, 0.8f),
                 originX = left,
-                originY = y
+                originY = y,
+                glowArgb = request.primaryArgb
             )
         } else {
             canvas.save()
@@ -1583,34 +1774,75 @@ private class LyricFrameRenderer(
         }
 
         drawBrand(canvas)
+        // Fade out al mesh en los últimos FADE_MS del fragmento,
+        // a la par del fade de audio: entra el cierre splash.
+        val fadeStart = fragmentMs - LyricVideoExporter.FADE_MS
+        if (timeMs > fadeStart) {
+            val alpha = ((timeMs - fadeStart).toFloat() /
+                LyricVideoExporter.FADE_MS).coerceIn(0f, 1f)
+            val fadePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                this.alpha = (alpha * 255f).toInt()
+            }
+            canvas.drawBitmap(background, 0f, 0f, fadePaint)
+        }
     }
 
-    /** Marca discreta abajo: punto y barras de Aural + eslogan. */
+    /** Cierre tipo splash: logo grande + eslogan sobre el mesh,
+     *  entrando con fade en 400 ms y quedándose el resto. */
+    private fun drawOutro(canvas: Canvas, outroMs: Long) {
+        canvas.drawBitmap(background, 0f, 0f, bitmapPaint)
+        val alpha = (outroMs / 400f).coerceIn(0f, 1f)
+        val centerX = width / 2f
+        val logoSize = 460f * scale
+        val logoTop = height * 0.36f - logoSize / 2f
+        logoBitmap?.let { logo ->
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                this.alpha = (alpha * 255f).toInt()
+            }
+            canvas.drawBitmap(
+                logo, null,
+                RectF(
+                    centerX - logoSize / 2f, logoTop,
+                    centerX + logoSize / 2f, logoTop + logoSize
+                ),
+                paint
+            )
+        }
+        sloganPaint.alpha = (alpha * 0.9f * 255f).toInt()
+        canvas.drawText(
+            "El sonido, sin ruido.", centerX,
+            logoTop + logoSize + 30f * scale, sloganPaint
+        )
+    }
+
+    /** Marca discreta abajo: logo real de Aural + eslogan. El
+     *  vector del lanzador trae aire alrededor (la marca ocupa
+     *  ~44 % del lienzo), así que se dibuja más grande y se
+     *  alinea por el centro óptico de la marca. */
     private fun drawBrand(canvas: Canvas) {
         val text = "Aural · El sonido, sin ruido."
         val textWidthPx = logoTextPaint.measureText(text)
-        val markWidth = 44f * scale
+        val logoBox = 76f * scale
+        val markWidth = logoBox * 0.44f
         val totalWidth = markWidth + 14f * scale + textWidthPx
-        var x = (width - totalWidth) / 2f
+        val x = (width - totalWidth) / 2f
         val baseline = height - 54f * scale
-        // Punto y tres barras (la onda del logo).
-        canvas.drawCircle(
-            x + 6f * scale, baseline - 10f * scale, 6f * scale, logoPaint
-        )
-        val barHeights = floatArrayOf(18f, 30f, 22f)
-        var barX = x + 18f * scale
-        for (barHeight in barHeights) {
-            val h = barHeight * scale
-            canvas.drawRoundRect(
+        logoBitmap?.let { logo ->
+            // Centro de la marca en el vector: (52,5, 54) de 108.
+            val logoLeft = x - logoBox * (52.5f / 108f) + markWidth / 2f
+            val logoTop = baseline - 10f * scale - logoBox / 2f
+            canvas.drawBitmap(
+                logo, null,
                 RectF(
-                    barX, baseline - h, barX + 7f * scale, baseline
+                    logoLeft, logoTop,
+                    logoLeft + logoBox, logoTop + logoBox
                 ),
-                3.5f * scale, 3.5f * scale, logoPaint
+                bitmapPaint
             )
-            barX += 11f * scale
         }
-        x += markWidth + 14f * scale
-        canvas.drawText(text, x, baseline, logoTextPaint)
+        canvas.drawText(
+            text, x + markWidth + 14f * scale, baseline, logoTextPaint
+        )
     }
 
     private fun withAlpha(argb: Int, alpha: Float): Int {
@@ -1618,12 +1850,6 @@ private class LyricFrameRenderer(
         return (a shl 24) or (argb and 0x00FFFFFF)
     }
 
-    private fun darken(argb: Int, factor: Float): Int {
-        val r = (android.graphics.Color.red(argb) * factor).toInt()
-        val g = (android.graphics.Color.green(argb) * factor).toInt()
-        val b = (android.graphics.Color.blue(argb) * factor).toInt()
-        return android.graphics.Color.rgb(r, g, b)
-    }
 }
 
 /**

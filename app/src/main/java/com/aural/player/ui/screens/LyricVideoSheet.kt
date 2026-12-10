@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.data.LrcLine
 import com.aural.player.data.LrcParser
+import com.aural.player.data.SettingsStore
 import kotlinx.coroutines.launch
 
 private const val MAX_FRAGMENT_MS = 30_000L
@@ -106,6 +108,19 @@ internal fun LyricVideoSheet(
         )
     }
     var pickingEnd by remember { mutableStateOf(false) }
+    // Resolución del video, recordada entre usos.
+    val settingsStore = remember(context) { SettingsStore(context) }
+    val storedResolutionWidth by settingsStore
+        .lyricVideoResolutionWidth
+        .collectAsStateWithLifecycle(initialValue = 720)
+    var resolution by remember {
+        mutableStateOf(LyricVideoResolution.HD720)
+    }
+    LaunchedEffect(storedResolutionWidth) {
+        resolution = LyricVideoResolution.fromWidth(
+            storedResolutionWidth
+        )
+    }
 
     val fragStartMs = fragmentStartMs(lines, startIndex, offsetMs)
     val fragEndMs = fragmentEndMs(lines, endIndex, offsetMs, durationMs)
@@ -334,6 +349,11 @@ internal fun LyricVideoSheet(
                         .onSurfaceVariant.toArgb()
                     val backgroundArgb = MaterialTheme.colorScheme
                         .background.toArgb()
+                    val paletteArgb = listOf(
+                        MaterialTheme.colorScheme.primary.toArgb(),
+                        MaterialTheme.colorScheme.tertiary.toArgb(),
+                        MaterialTheme.colorScheme.secondary.toArgb()
+                    )
                     fun startGeneration(saveToGallery: Boolean) {
                         LyricVideoExporter.clearError()
                         scope.launch {
@@ -358,6 +378,8 @@ internal fun LyricVideoSheet(
                                     dimArgb = dimArgb,
                                     primaryArgb = sungArgb,
                                     backgroundArgb = backgroundArgb,
+                                    paletteArgb = paletteArgb,
+                                    resolution = resolution,
                                     saveToGallery = saveToGallery
                                 )
                             )
@@ -381,6 +403,84 @@ internal fun LyricVideoSheet(
                                 ).show()
                             }
                         }
+                    Text(
+                        "Resolución",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LyricVideoResolution.entries.forEach { option ->
+                            val selectedOption = option == resolution
+                            Text(
+                                option.label,
+                                style = MaterialTheme.typography
+                                    .bodyMedium,
+                                fontWeight = if (selectedOption) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                color = if (selectedOption) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (selectedOption) {
+                                            MaterialTheme.colorScheme
+                                                .primaryContainer
+                                                .copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .surface
+                                        },
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selectedOption) {
+                                            MaterialTheme.colorScheme
+                                                .primary
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .outlineVariant
+                                        },
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        resolution = option
+                                        scope.launch {
+                                            settingsStore
+                                                .setLyricVideoResolutionWidth(
+                                                    option.width
+                                                )
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Tamaño estimado: ≈ " +
+                            String.format(
+                                "%.1f",
+                                resolution.estimatedMb(fragmentMs)
+                            ) +
+                            " MB, con cierre de logo incluido. " +
+                            "1080 se ve mejor en WhatsApp.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)

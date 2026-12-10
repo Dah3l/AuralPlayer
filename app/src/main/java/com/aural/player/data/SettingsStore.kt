@@ -114,6 +114,9 @@ class SettingsStore(private val context: Context) {
         val KEY_LYRIC_OFFSET_MAP = stringPreferencesKey("lyric_offset_map_json")
         val KEY_LYRIC_GLOW_ENABLED =
             booleanPreferencesKey("lyric_glow_enabled")
+        // Resolución elegida del video de letra (ancho en px).
+        val KEY_LYRIC_VIDEO_RESOLUTION =
+            intPreferencesKey("lyric_video_resolution")
         // v1.0.8: orden de pestañas de la biblioteca + aura de la isla.
         val KEY_TAB_ORDER = stringPreferencesKey("library_tab_order")
         // v1.1.0: despertador (JSON de AlarmConfig).
@@ -1943,6 +1946,18 @@ class SettingsStore(private val context: Context) {
     suspend fun setLyricGlowEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_LYRIC_GLOW_ENABLED] = enabled
+        }
+    }
+
+    /** Resolución del video de letra (ancho: 540/720/1080). */
+    val lyricVideoResolutionWidth: Flow<Int> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_LYRIC_VIDEO_RESOLUTION] ?: 720
+        }
+
+    suspend fun setLyricVideoResolutionWidth(width: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_VIDEO_RESOLUTION] = width
         }
     }
 
