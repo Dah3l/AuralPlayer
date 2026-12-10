@@ -4,6 +4,23 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+## v1.5.0 — 2026-12-10
+- **Letras palabra por palabra** — cuando una canción tiene letra con tiempo por palabra, Aural la ilumina al ritmo de la voz, con el destello también en la letra del Now Playing. Si no hay letra palabra por palabra, sigue la letra sincronizada de siempre.
+- **Aural Shorts** — comparte un fragmento de la letra como video vertical, con la letra iluminándose, el fondo en el estilo de la app, varias resoluciones para elegir y el cierre con el logo de Aural.
+- **Vista de letra en el Now Playing** — toca la letra y la portada se aparta con una animación suave para darle su espacio, con los controles siempre a mano, el verso actual centrado en su espacio y el estado guardado al salir.
+- **Traducción de letras en línea** — la traducción aparece bajo cada verso y queda guardada en el teléfono, así después se ve sin conexión.
+- **Estadísticas de tu escucha** — el Top 10 se convierte en estadísticas por periodo (7 días, 30 días o todo el tiempo), medidas por tiempo de reproducción, con tus canciones, artistas y álbumes más escuchados, tu historial, tu hora pico y tarjetas de tu Top 5 listas para compartir. Un artista cuenta aunque participe sin ser el primero, y si renombras una canción o un álbum fuera, la estadística se conserva con el nombre nuevo. Todo queda en tu teléfono, sin cuentas.
+- **Descargas que no se pierden** — si una descarga de álbum o playlist se interrumpe por la red, la cancelas o cierras la app, queda en el centro de descargas para reanudarla sin repetir lo ya bajado.
+- **Calidad por descarga** — en el diálogo de descarga eliges la calidad solo para esa descarga y el tamaño estimado se recalcula ahí mismo, sin tocar tu ajuste general.
+- **Tu modo se queda** — el aleatorio y la repetición ya no se apagan al cambiar de álbum, playlist o canción; solo cambian cuando tú los cambias.
+- **Compartir más claro** — botón de compartir en el Now Playing, Aural Card y Aural Short con su nombre, y el interruptor de Aural Link donde corresponde.
+- **Fundido a tu manera** — elige si el fundido suena también al saltar de canción y si la portada se funde junto con el audio; la portada ahora se funde suave, sin tirones ni destellos de la portada por defecto al cambiar o deslizar.
+- **Aural abre tus audios** — desde otra app, «Abrir con» ofrece Aural para reproducir un archivo de audio sin importarlo a tu biblioteca.
+- **Sin canciones locales también hay música** — el aviso de biblioteca vacía ya no tapa la búsqueda ni las sugerencias en línea.
+- **La música respeta lo demás** — pausa o baja el volumen con llamadas, notas de voz y audio de otras apps, y sigue sola si estaba sonando.
+- **Actualizaciones más atentas** — Aural revisa si hay actualización al abrir, como máximo una vez por hora, y al instalar muestra las novedades de esa versión.
+- **Detalles que se notan** — la racha y «Tu semana» cuentan desde que la tarjeta se asoma, tocar un verso en la letra detallada salta a ese punto de la canción, el menú principal gana iconos y desde el Now Playing puedes crear una lista nueva al agregar una canción.
+
 ## v1.4.1 — 2026-12-06
 - **Archivos MP2 que sí suenan** — Aural deja que la canción intente sonar primero: si tu teléfono puede con ella, suena sin aviso; si de verdad no puede, avisa a los pocos segundos en vez de quedarse mudo. Y ya no confunde una portada grande con un archivo dañado.
 - **Favoritas sin duplicar** — al descargar una canción que ya tenías en Favoritas, queda una sola vez, con el corazón igual en todas partes; quitarla desde cualquier sitio la quita de verdad.
