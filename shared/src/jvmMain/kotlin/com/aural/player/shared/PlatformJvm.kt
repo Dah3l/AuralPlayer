@@ -58,3 +58,27 @@ actual object SystemDates {
 
     actual fun nowEpochMillis(): Long = System.currentTimeMillis()
 }
+
+actual object TranslationPlatform {
+    actual fun sha256Hex(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") {
+                "%02x".format(it.toInt() and 0xFF)
+            }
+
+    actual fun gzipCompress(bytes: ByteArray): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(out).use { it.write(bytes) }
+        return out.toByteArray()
+    }
+
+    actual fun gzipDecompress(bytes: ByteArray): ByteArray? =
+        try {
+            java.util.zip.GZIPInputStream(
+                java.io.ByteArrayInputStream(bytes)
+            ).use { it.readBytes() }
+        } catch (e: Exception) {
+            null
+        }
+}

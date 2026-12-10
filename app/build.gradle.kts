@@ -26,8 +26,8 @@ android {
         versionCode = debugVersionCode ?: 16
         versionName = debugVersionName ?: "1.4.1"
 
-        // Solo ABIs de teléfonos reales (sin x86 de emuladores): las
-        // librerías nativas de ML Kit pesan mucho y esto recorta el APK.
+        // Solo ABIs de teléfonos reales (sin x86 de emuladores):
+        // recorta el APK de librerías nativas que nadie usa.
         ndk {
             abiFilters += "armeabi-v7a"
             abiFilters += "arm64-v8a"
@@ -119,9 +119,9 @@ android {
     packaging {
         jniLibs {
             // Comprimir las librerías nativas dentro del APK: la descarga
-            // pesa mucho menos (las de ML Kit son lo más pesado de la app).
-            // A cambio, se extraen al instalar (instalación más lenta y
-            // más espacio ocupado). Para datos móviles, compensa.
+            // pesa mucho menos. A cambio, se extraen al instalar
+            // (instalación más lenta y más espacio ocupado).
+            // Para datos móviles, compensa.
             useLegacyPackaging = true
         }
     }
@@ -180,8 +180,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // await() sobre ListenableFuture (usado por MediaController)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.8.1")
-    // await() sobre Task de Play Services (usado por ML Kit)
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
 
     // ---- Media3 / ExoPlayer (reproducción + MediaSession + notificación) ----
     implementation("androidx.media3:media3-exoplayer:1.11.1")
@@ -201,8 +199,7 @@ dependencies {
     // ---- Realtime BPM Analyzer (tempo para la Mezcla DJ, sin dependencias) ----
     implementation("io.github.dlepaux:realtime-bpm-analyzer:6.3.0")
 
-    // ---- ML Kit (traducción de letras en el teléfono + detección de idioma) ----
-    implementation("com.google.mlkit:translate:17.0.3")
-    implementation("com.google.mlkit:language-id:17.0.6")
+    // Traducción de letras: en línea desde shared
+    // (OnlineLyricsTranslator), sin ML Kit ni modelos.
 
 }

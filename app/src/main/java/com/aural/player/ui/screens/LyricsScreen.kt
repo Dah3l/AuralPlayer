@@ -43,7 +43,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import com.aural.player.data.LrcLine
 import com.aural.player.data.LrcParser
-import com.aural.player.data.LyricsTranslator
+import com.aural.player.shared.LyricsTranslationError
+import com.aural.player.shared.LyricsTranslationResult
+import com.aural.player.shared.OnlineLyricsTranslator
 // APARCADO 2026-11-13: import com.aural.player.data.MeaningClient
 import com.aural.player.AuralLink
 import com.aural.player.ui.components.CoverArt
@@ -106,8 +108,8 @@ fun LyricsScreen(
     translateRequest: Int = 0,
     tuneRequest: Int = 0,
     fontSizeRequest: Int = 0,
-    // (puede traducir, traducción visible, descargando
-    // modelos, puede ajustar sincronía)
+    // (puede traducir, traducción visible, traduciendo,
+    // puede ajustar sincronía)
     onActionsChanged: (Boolean, Boolean, Boolean, Boolean) -> Unit =
         { _, _, _, _ -> },
     // Letra palabra por palabra (karaoke disponible): el Now
@@ -118,9 +120,9 @@ fun LyricsScreen(
     // portada<->letra del Now Playing (fluidez).
     glowFrozen: Boolean = false,
     // Pre-montada oculta en el Now Playing (modo portada):
-    // sin ticker, auto-scroll ni atrás; el parseo y la
-    // detección de idioma sí corren una vez por canción,
-    // para que al entrar en la letra no se monte nada.
+    // sin ticker, auto-scroll ni atrás; el parseo sí corre
+    // una vez por canción, para que al entrar en la letra
+    // no se monte nada.
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -177,33 +179,23 @@ fun LyricsScreen(
     var meaningDone by remember(title, artist) { mutableStateOf(false) }
     */
 
-    // --- Traducción al español (ML Kit, en el teléfono) ---
+    // --- Traducción al español en línea (shared, con caché:
+    // cada canción se traduce una sola vez y después va sin
+    // internet). Sin modelos que descargar.
     var detectedLang by remember(title, artist) {
-        mutableStateOf(
-            if (LyricsParseCache.key == cacheKey) {
-                LyricsParseCache.detectedLang
-            } else {
-                null
-            }
-        )
-    }
-    var langDetectionDone by remember(title, artist) {
-        mutableStateOf(
-            LyricsParseCache.key == cacheKey &&
-                LyricsParseCache.langDetectionDone
-        )
+        mutableStateOf<String?>(null)
     }
     var translatedLines by remember(title, artist) { mutableStateOf<List<String>?>(null) }
+    // De qué letra exacta es la traducción guardada en
+    // pantalla: si la letra cambia, no se sirve la vieja.
+    var translatedFor by remember(title, artist) { mutableStateOf<String?>(null) }
     var showTranslation by remember(title, artist) { mutableStateOf(false) }
-    var showDownloadDialog by remember { mutableStateOf(false) }
-    var translateStatus by remember(title, artist) { mutableStateOf<String?>(null) }
+    var translating by remember(title, artist) { mutableStateOf(false) }
     var translateError by remember(title, artist) { mutableStateOf<String?>(null) }
-    // El usuario pidió traducir ESTA canción y se espera a los modelos:
-    // al terminar la descarga, la traducción arranca sola.
-    var translatePending by remember(title, artist) { mutableStateOf(false) }
-    // Estado global de las descargas (sobrevive al cambio de canción).
-    val modelStates by LyricsTranslator.modelStates.collectAsStateWithLifecycle()
-    val modelState = detectedLang?.let { modelStates[it] }
+    var translateInfo by remember(title, artist) { mutableStateOf<String?>(null) }
+    val translationSongKey = "$lrcPath|$title|$artist"
+    val translationCacheDir =
+        remember(context) { context.filesDir.absolutePath + "/translations-online" }
 
     // Zona del desvanecido de las líneas arriba y abajo
     // (112dp): el verso se funde en el mesh en vez de
@@ -229,100 +221,70 @@ fun LyricsScreen(
         }
         LyricsParseCache.key = cacheKey
         LyricsParseCache.lines = lines
-        LyricsParseCache.detectedLang = null
-        LyricsParseCache.langDetectionDone = false
         loading = false
     }
 
-    // Detectar el idioma de la letra (modelo en el teléfono, sin internet)
+    // Traducción ya guardada de esta canción (memoria o
+    // disco, sin red): si existe, el botón solo alterna las
+    // sub-líneas, también sin conexión; si ya se sabe que
+    // está en español, el botón ni aparece.
     LaunchedEffect(lines) {
-        if (lines.isEmpty() || langDetectionDone) return@LaunchedEffect
-        detectedLang = LyricsTranslator.detectLanguage(lines.joinToString("\n") { it.text })
-        langDetectionDone = true
-        if (LyricsParseCache.key == cacheKey) {
-            LyricsParseCache.detectedLang = detectedLang
-            LyricsParseCache.langDetectionDone = true
+        if (lines.isEmpty()) return@LaunchedEffect
+        val currentKey = translationSongKey + "|" +
+            lines.map { it.text }.hashCode()
+        if (translatedLines != null && translatedFor != currentKey) {
+            translatedLines = null
+            translatedFor = null
+            showTranslation = false
         }
-    }
-
-    // Flujo de traducción: caché → modelos (con diálogo) → traducir → mostrar.
-    // La descarga vive en LyricsTranslator (segundo plano): si el usuario
-    // cambia de canción, la descarga sigue y al terminar traduce sola
-    // la canción que la pidió (si sigue en pantalla).
-    fun runTranslation(lang: String, originals: List<String>) {
-        scope.launch {
-            translateStatus = "Traduciendo…"
-            val result = LyricsTranslator.translateLines(originals, lang) { done, total ->
-                translateStatus = "Traduciendo… $done de $total"
-            }
-            translateStatus = null
-            if (result != null) {
-                LyricsTranslator.putCached(context, lang, originals, result)
-                translatedLines = result
-                showTranslation = true
-            } else {
-                translateError = "No se pudo traducir. Inténtalo de nuevo."
-            }
-        }
-    }
-
-    // La descarga terminó: traducir la canción que la pidió, o avisar el fallo.
-    LaunchedEffect(modelState, detectedLang, translatePending) {
-        if (!translatePending) return@LaunchedEffect
-        val lang = detectedLang ?: return@LaunchedEffect
-        when (modelState) {
-            LyricsTranslator.ModelState.READY -> {
-                if (translatedLines == null) {
-                    translatePending = false
-                    runTranslation(lang, lines.map { it.text })
-                }
-            }
-            LyricsTranslator.ModelState.FAILED -> {
-                translatePending = false
-                translateError =
-                    "No se pudieron descargar los modelos. Revisa tu conexión e inténtalo de nuevo."
-            }
-            else -> {}
+        if (translatedLines != null) return@LaunchedEffect
+        val cached = OnlineLyricsTranslator.cached(
+            translationSongKey, lines.map { it.text },
+            translationCacheDir
+        ) ?: return@LaunchedEffect
+        detectedLang = cached.detectedLanguage
+        if (cached.detectedLanguage != "es") {
+            translatedLines = cached.lines
+            translatedFor = currentKey
         }
     }
 
     fun startTranslation() {
-        val lang = detectedLang
+        if (translating || lines.isEmpty()) return
         translateError = null
-        if (lang == null) {
-            translateError = "No se pudo detectar el idioma de esta letra."
-            return
-        }
-        if (lang == LyricsTranslator.TARGET_TAG || !LyricsTranslator.isSupported(lang)) {
-            translateError = "Este idioma no se puede traducir al español."
-            return
-        }
+        translateInfo = null
+        translating = true
         val originals = lines.map { it.text }
         scope.launch {
-            val cached = LyricsTranslator.getCached(context, lang, originals)
-            if (cached != null) {
-                translatedLines = cached
-                showTranslation = true
-                return@launch
-            }
-            when (LyricsTranslator.modelStates.value[lang]) {
-                // Ya está bajando (quizás desde otra canción): esperar a que termine.
-                LyricsTranslator.ModelState.DOWNLOADING -> {
-                    translatePending = true
-                    return@launch
-                }
-                LyricsTranslator.ModelState.READY -> {
-                    runTranslation(lang, originals)
-                    return@launch
-                }
-                else -> {
-                    if (!LyricsTranslator.areModelsReady(lang)) {
-                        showDownloadDialog = true
-                        return@launch
+            try {
+                when (val result = OnlineLyricsTranslator.translate(
+                    translationSongKey, originals,
+                    translationCacheDir
+                )) {
+                    is LyricsTranslationResult.Success -> {
+                        detectedLang =
+                            result.translation.detectedLanguage
+                        if (result.translation.detectedLanguage == "es") {
+                            translateInfo =
+                                "La letra ya está en español."
+                        } else {
+                            translatedLines = result.translation.lines
+                            translatedFor = translationSongKey + "|" +
+                                originals.hashCode()
+                            showTranslation = true
+                        }
                     }
-                    LyricsTranslator.refreshState(lang)
-                    runTranslation(lang, originals)
+                    is LyricsTranslationResult.Failure -> {
+                        translateError = when (result.error) {
+                            LyricsTranslationError.NO_CONNECTION ->
+                                "Sin conexión para traducir"
+                            LyricsTranslationError.FAILED ->
+                                "No se pudo traducir. Inténtalo de nuevo."
+                        }
+                    }
                 }
+            } finally {
+                translating = false
             }
         }
     }
@@ -337,12 +299,10 @@ fun LyricsScreen(
     LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs, offsetMs = lyricOffsetMs, active = active) { index ->
         if (index != activeIndex) activeIndex = index
     }
-    // Líneas que se muestran: traducidas si el usuario activó la traducción
-    val displayLines = remember(lines, translatedLines, showTranslation) {
-        if (showTranslation && translatedLines != null && translatedLines!!.size == lines.size) {
-            lines.mapIndexed { i, line -> line.copy(text = translatedLines!![i]) }
-        } else lines
-    }
+    // La línea que se muestra es siempre la original; la
+    // traducción va como sub-línea pequeña debajo de cada
+    // verso (y el destello sigue sobre la original).
+    val displayLines = lines
     val synced = remember(lines) { LrcParser.isSynced(lines) }
     fun onTranslateClick() {
         onTranslateInteracted()
@@ -351,15 +311,16 @@ fun LyricsScreen(
     }
     // Acciones pedidas desde el Now Playing integrado.
     val latestOnActionsChanged by rememberUpdatedState(onActionsChanged)
-    val canTranslate = langDetectionDone && detectedLang != null &&
-        detectedLang != LyricsTranslator.TARGET_TAG
+    // El idioma se sabe al traducir (viene en la respuesta)
+    // o desde la caché: si ya consta español, no se ofrece.
+    val canTranslate = lines.isNotEmpty() && detectedLang != "es"
     LaunchedEffect(
-        canTranslate, showTranslation, modelState, synced, lines
+        canTranslate, showTranslation, translating, synced, lines
     ) {
         latestOnActionsChanged(
             canTranslate,
             showTranslation,
-            modelState == LyricsTranslator.ModelState.DOWNLOADING,
+            translating,
             lines.isNotEmpty() && synced
         )
     }
@@ -483,10 +444,10 @@ fun LyricsScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (langDetectionDone && detectedLang != null && detectedLang != LyricsTranslator.TARGET_TAG) {
+            if (canTranslate) {
                 Box {
                     IconButton(onClick = { onTranslateClick() }) {
-                        if (modelState == LyricsTranslator.ModelState.DOWNLOADING) {
+                        if (translating) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
                                 strokeWidth = 2.dp,
@@ -531,14 +492,15 @@ fun LyricsScreen(
         }
 
 
-        // Descarga de modelos en segundo plano: no bloquea la app y
-        // sigue aunque cambies de canción.
-        if (modelState == LyricsTranslator.ModelState.DOWNLOADING) {
+        // Traduciendo en línea: texto en línea, sin diálogo
+        // y sin bloquear la letra ni la reproducción.
+        if (translating) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
@@ -547,17 +509,16 @@ fun LyricsScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Descargando los modelos de traducción… Puedes seguir usando la app.",
+                    "Traduciendo…",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Traduciendo (rápido, en el teléfono): texto en línea, sin diálogo.
-        if (translateStatus != null) {
+        if (translateInfo != null) {
             Text(
-                translateStatus!!,
+                translateInfo!!,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -641,12 +602,37 @@ fun LyricsScreen(
                                 )
                                 alpha = edge * edge
                             }
-                            // Destello palabra por palabra: solo la
-                            // línea activa con tiempos por unidad y
-                            // sin traducción encima; el resto se ve
-                            // exactamente como siempre.
+                            // Destello palabra por palabra sobre la
+                            // línea original activa; la traducción
+                            // va debajo como sub-línea pequeña y
+                            // no se anima.
                             val useGlow = isActive && lyricGlowEnabled &&
-                                !showTranslation && line.hasSyllables
+                                line.hasSyllables
+                            val translationLine =
+                                if (showTranslation) {
+                                    translatedLines?.getOrNull(index)
+                                        ?.takeIf {
+                                            it.isNotBlank() &&
+                                                it.trim() !=
+                                                line.text.trim()
+                                        }
+                                } else {
+                                    null
+                                }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(fadeModifier)
+                                    .clickable(enabled = synced) {
+                                        onSeek(
+                                            (line.timeMs -
+                                                lyricOffsetMs)
+                                                .coerceAtLeast(0L)
+                                        )
+                                    },
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally
+                            ) {
                             if (useGlow) {
                                 LyricGlowLine(
                                     line = line,
@@ -660,15 +646,7 @@ fun LyricsScreen(
                                         ?: MaterialTheme.colorScheme.primary,
                                     fontSizeSp = lyricFontSizeSp.toFloat(),
                                     frozen = glowFrozen,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(fadeModifier)
-                                        .clickable(enabled = synced) {
-                                            onSeek(
-                                                (line.timeMs - lyricOffsetMs)
-                                                    .coerceAtLeast(0L)
-                                            )
-                                        }
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
                                 // Vecinas solo atenuadas por color,
@@ -688,15 +666,23 @@ fun LyricsScreen(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .then(fadeModifier)
-                                        .clickable(enabled = synced) {
-                                            onSeek(
-                                                (line.timeMs - lyricOffsetMs)
-                                                    .coerceAtLeast(0L)
-                                            )
-                                        }
                                         .padding(vertical = 4.dp)
                                 )
+                            }
+                            if (translationLine != null) {
+                                Text(
+                                    translationLine,
+                                    fontSize = (lyricFontSizeSp - 8)
+                                        .coerceAtLeast(12).sp,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                        .copy(alpha = 0.75f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp)
+                                )
+                            }
                             }
                         }
 /* SIGNIFICADO APARCADO 2026-11-13 — item de la lista. Para reactivar, quitar este comentario. */
@@ -946,32 +932,6 @@ fun LyricsScreen(
         )
     }
 
-    if (showDownloadDialog) {
-        val langName = detectedLang?.let { LyricsTranslator.displayName(it) } ?: ""
-        AlertDialog(
-            onDismissRequest = { showDownloadDialog = false },
-            title = { Text("Descargar traducción") },
-            text = {
-                Text(
-                    "Para traducir esta letra hay que descargar los modelos de $langName y español " +
-                    "(unos ${LyricsTranslator.MODEL_SIZE_MB_TOTAL} MB entre los dos). Es una descarga única: " +
-                    "después la traducción funciona sin internet. Se recomienda Wi-Fi. Si la descarga no avanza, prueba con VPN."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDownloadDialog = false
-                    // La descarga arranca en segundo plano y la traducción
-                    // de esta canción se dispara sola al terminar.
-                    detectedLang?.let { LyricsTranslator.startDownload(it) }
-                    translatePending = true
-                }) { Text("Descargar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDownloadDialog = false }) { Text("Ahora no") }
-            }
-        )
-    }
 }
 
 /** Tile del menú «Compartir letra»: icono en círculo del tema y
@@ -1385,11 +1345,9 @@ private fun LyricsPlaybackBar(
 }
 
 /** Última letra parseada (una entrada): entrar en la vista
- *  de letra no re-lee ni re-parsea el .lrc ni re-detecta el
- *  idioma durante la animación. */
+ *  de letra no re-lee ni re-parsea el .lrc durante la
+ *  animación. */
 private object LyricsParseCache {
     var key: String? = null
     var lines: List<LrcLine> = emptyList()
-    var detectedLang: String? = null
-    var langDetectionDone: Boolean = false
 }

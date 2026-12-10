@@ -18,3 +18,10 @@ expect object LocalFiles {
     fun writeBytes(path: String, bytes: ByteArray)
     fun deleteFile(path: String): Boolean
 }
+
+/** Hash y compresión para la caché de traducciones. */
+expect object TranslationPlatform {
+    fun sha256Hex(text: String): String
+    fun gzipCompress(bytes: ByteArray): ByteArray
+    fun gzipDecompress(bytes: ByteArray): ByteArray?
+}
