@@ -140,12 +140,6 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     private var pendingSong: Song? = null
     private var pendingSeconds = 0.0
     private var pendingHour: Int? = null
-    // Play de Estadísticas: segundos de ESTA reproducción; al superar
-    // ~30 s cuenta 1 (cada vuelta de repetir-una vuelve a contar).
-    private var instanceSongId: Long? = null
-    private var instanceSeconds = 0.0
-    private var instancePlayCounted = false
-    private var lastInstancePositionMs = -1L
 
     /** Escanea las carpetas de música en segundo plano e inicializa VLC. */
     fun start() {
@@ -1715,30 +1709,6 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                         pendingHour = SystemDates.hour()
                     }
                     pendingSeconds += 0.5
-                    // Nueva reproducción: otra canción o vuelta de
-                    // repetir-una (la posición cae de golpe).
-                    val pos = vlc.positionMs
-                    if (instanceSongId != song.id ||
-                        (lastInstancePositionMs > 10_000L && pos < 5_000L)
-                    ) {
-                        instanceSongId = song.id
-                        instanceSeconds = 0.0
-                        instancePlayCounted = false
-                    }
-                    lastInstancePositionMs = pos
-                    instanceSeconds += 0.5
-                    if (!instancePlayCounted && instanceSeconds >= 30.0) {
-                        instancePlayCounted = true
-                        scope.launch(Dispatchers.IO) {
-                            try {
-                                history.record(
-                                    song.id, song.title, song.artist, 0L,
-                                    album = song.album, plays = 1L
-                                )
-                            } catch (_: Throwable) {
-                            }
-                        }
-                    }
                     if (pendingSeconds >= 30.0) flushHistory()
                 } else if (pendingSong != null) {
                     flushHistory()

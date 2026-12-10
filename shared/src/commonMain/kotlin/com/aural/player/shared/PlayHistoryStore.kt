@@ -1,5 +1,5 @@
 // Registro de escucha para Estadísticas (antes "Tu Top 10"):
-// segundos y reproducciones por canción y día, guardados en un JSON
+// segundos por canción y día, guardados en un JSON
 // en la carpeta de datos de la plataforma. Detalle canción×día
 // podado a 90 días; agregados diarios y totales históricos por
 // canción se conservan siempre (pesan KB, sin historial de eventos
@@ -85,13 +85,12 @@ enum class StatsPeriod(val days: Int?) {
     WEEK(7), MONTH(30), ALL(null)
 }
 
-/** Una fila de un top de Estadísticas (canción, artista, álbum o género). */
+/** Una fila de un top de Estadísticas (canción, artista o álbum). */
 data class StatRow(
     val songId: Long? = null,
     val title: String,
     val subtitle: String = "",
     val seconds: Long = 0L,
-    val plays: Long = 0L,
     /** Canción representativa para la portada de la fila. */
     val topSongId: Long? = null
 )
@@ -99,24 +98,22 @@ data class StatRow(
 /** Actividad de un día para la gráfica de Estadísticas. */
 data class DayActivity(
     val dateKey: String,
-    val seconds: Long = 0L,
-    val plays: Long = 0L
+    val seconds: Long = 0L
 )
 
 /** Todo lo que pinta Estadísticas en un periodo, precalculado al leer. */
 data class ListeningStats(
     val period: StatsPeriod = StatsPeriod.MONTH,
     val totalSeconds: Long = 0L,
-    val totalPlays: Long = 0L,
     /** Hora (0-23) con más segundos escuchados; null si aún no consta. */
     val peakHour: Int? = null,
     val distinctSongs: Int = 0,
     val distinctArtists: Int = 0,
+    val distinctAlbums: Int = 0,
     val daily: List<DayActivity> = emptyList(),
     val topSongs: List<StatRow> = emptyList(),
     val topArtists: List<StatRow> = emptyList(),
     val topAlbums: List<StatRow> = emptyList(),
-    val genres: List<StatRow> = emptyList(),
     val recent: List<StatRow> = emptyList(),
     /** Primer día registrado ("yyyy-MM-dd"); null sin datos. */
     val dataSince: String? = null
@@ -184,10 +181,11 @@ class PlayHistoryStore(private val directory: String) {
 
     // ---- Formato v2 (Estadísticas) ----
     // Raíz: days (detalle canción×día, 90 días), daily (agregado por
-    // día: segundos/plays/horas, siempre), totals (histórico por
-    // canción, siempre), firstDay y v=2. La migración siembra daily y
-    // totals desde los days viejos sin inventar plays ni horas: esos
-    // quedan a cero hasta que se registren de verdad.
+    // día: segundos/horas, siempre), totals (histórico por canción,
+    // siempre), firstDay y v=2. La migración siembra daily y totals
+    // desde los days viejos sin inventar horas: quedan a cero hasta
+    // que se registren de verdad. Campos viejos de plays/género en
+    // archivos anteriores se ignoran y dejan de escribirse.
 
     private fun hoursOf(obj: JsonObject?): LongArray {
         val out = LongArray(24)
@@ -205,15 +203,13 @@ class PlayHistoryStore(private val directory: String) {
     /** Entrada de canción con los campos de v2 sobre la vieja. */
     private fun songEntry(
         old: JsonObject?, title: String, artist: String,
-        album: String, genre: String, addSeconds: Long, addPlays: Long,
+        album: String, addSeconds: Long,
         lastPlayedAt: Long
     ): JsonObject = buildJsonObject {
         put("seconds", (old?.long("seconds") ?: 0L) + addSeconds)
-        put("plays", (old?.long("plays") ?: 0L) + addPlays)
         put("title", title.ifBlank { old?.str("title") ?: "" })
         put("artist", artist.ifBlank { old?.str("artist") ?: "" })
         put("album", album.ifBlank { old?.str("album") ?: "" })
-        put("genre", genre.ifBlank { old?.str("genre") ?: "" })
         put("lastPlayedAt", maxOf(old?.long("lastPlayedAt") ?: 0L, lastPlayedAt))
     }
 
@@ -227,7 +223,6 @@ class PlayHistoryStore(private val directory: String) {
             val day = dayEl as? JsonObject ?: continue
             daily[dateKey] = buildJsonObject {
                 put("seconds", day.long("seconds"))
-                put("plays", day.long("plays"))
                 put("hours", hoursJson(hoursOf(day)))
             }
             val songs = day.obj("songs") ?: continue
@@ -235,8 +230,8 @@ class PlayHistoryStore(private val directory: String) {
                 val e = el as? JsonObject ?: continue
                 totals[idStr] = songEntry(
                     totals[idStr], e.str("title"), e.str("artist"),
-                    e.str("album"), e.str("genre"),
-                    e.long("seconds"), e.long("plays"), e.long("lastPlayedAt")
+                    e.str("album"),
+                    e.long("seconds"), e.long("lastPlayedAt")
                 )
             }
         }
@@ -251,16 +246,15 @@ class PlayHistoryStore(private val directory: String) {
     }
 
     /**
-     * Suma una escucha al día actual: segundos, plays (1 al superar
-     * ~30 s de una reproducción, lo decide quien reproduce), álbum,
-     * género y cubeta horaria de los segundos.
+     * Suma una escucha al día actual: segundos, álbum y cubeta
+     * horaria de los segundos. Todo se mide por tiempo.
      */
     suspend fun record(
         songId: Long, title: String, artist: String, seconds: Long,
-        album: String = "", genre: String = "", plays: Long = 0L,
+        album: String = "",
         hour: Int? = null
     ) {
-        if (seconds <= 0 && plays <= 0) return
+        if (seconds <= 0) return
         try {
             mutex.withLock {
                 val root = ensureV2(readRoot())
@@ -272,14 +266,13 @@ class PlayHistoryStore(private val directory: String) {
                 val day = days.obj(today) ?: JsonObject(emptyMap())
                 val songs = day.obj("songs") ?: JsonObject(emptyMap())
                 val newSongs = JsonObject(songs + (key to songEntry(
-                    songs.obj(key), title, artist, album, genre,
-                    seconds, plays, now
+                    songs.obj(key), title, artist, album,
+                    seconds, now
                 )))
-                val newDay = JsonObject(
-                    day + ("seconds" to JsonPrimitive(day.long("seconds") + seconds)) +
-                        ("plays" to JsonPrimitive(day.long("plays") + plays)) +
-                        ("songs" to newSongs)
-                )
+                val newDay = buildJsonObject {
+                    put("seconds", day.long("seconds") + seconds)
+                    put("songs", newSongs)
+                }
                 // Agregado diario (siempre) con cubeta horaria
                 val daily = root.obj("daily") ?: JsonObject(emptyMap())
                 val agg = daily.obj(today) ?: JsonObject(emptyMap())
@@ -289,14 +282,13 @@ class PlayHistoryStore(private val directory: String) {
                 }
                 val newAgg = buildJsonObject {
                     put("seconds", agg.long("seconds") + seconds)
-                    put("plays", agg.long("plays") + plays)
                     put("hours", hoursJson(hours))
                 }
                 // Total histórico por canción (siempre)
                 val totals = root.obj("totals") ?: JsonObject(emptyMap())
                 val newTotals = JsonObject(totals + (key to songEntry(
-                    totals.obj(key), title, artist, album, genre,
-                    seconds, plays, now
+                    totals.obj(key), title, artist, album,
+                    seconds, now
                 )))
                 var newRoot = root +
                     ("days" to JsonObject(days + (today to newDay))) +
@@ -328,8 +320,8 @@ class PlayHistoryStore(private val directory: String) {
                     val cur = songs.obj(newKey)
                     val entry = songEntry(
                         cur, old.str("title"), old.str("artist"),
-                        old.str("album"), old.str("genre"),
-                        old.long("seconds"), old.long("plays"),
+                        old.str("album"),
+                        old.long("seconds"),
                         old.long("lastPlayedAt")
                     )
                     return JsonObject((songs - oldKey) + (newKey to entry))
@@ -351,13 +343,13 @@ class PlayHistoryStore(private val directory: String) {
 
     private data class StatEntry(
         val id: Long, val title: String, val artist: String,
-        val album: String, val genre: String,
-        val seconds: Long, val plays: Long, val lastPlayedAt: Long
+        val album: String,
+        val seconds: Long, val lastPlayedAt: Long
     )
 
     private fun entryOf(id: Long, e: JsonObject) = StatEntry(
         id, e.str("title"), e.str("artist"), e.str("album"),
-        e.str("genre"), e.long("seconds"), e.long("plays"),
+        e.long("seconds"),
         e.long("lastPlayedAt")
     )
 
@@ -383,7 +375,6 @@ class PlayHistoryStore(private val directory: String) {
                             val prev = byId[id]
                             byId[id] = if (prev == null) cur else cur.copy(
                                 seconds = prev.seconds + cur.seconds,
-                                plays = prev.plays + cur.plays,
                                 lastPlayedAt = maxOf(prev.lastPlayedAt, cur.lastPlayedAt)
                             )
                         }
@@ -396,7 +387,7 @@ class PlayHistoryStore(private val directory: String) {
                         byId[id] = entryOf(id, e)
                     }
                 }
-                val entries = byId.values.filter { it.seconds > 0 || it.plays > 0 }
+                val entries = byId.values.filter { it.seconds > 0 }
                 // Gráfica y horas desde el agregado diario.
                 val graphKeys = if (window != null) {
                     lastDayKeys(period.days!!).reversed()
@@ -405,8 +396,7 @@ class PlayHistoryStore(private val directory: String) {
                 }
                 val graph = graphKeys.map { dateKey ->
                     val agg = daily.obj(dateKey)
-                    DayActivity(dateKey, agg?.long("seconds") ?: 0L,
-                        agg?.long("plays") ?: 0L)
+                    DayActivity(dateKey, agg?.long("seconds") ?: 0L)
                 }
                 val hours = LongArray(24)
                 for (dateKey in graphKeys) {
@@ -423,30 +413,26 @@ class PlayHistoryStore(private val directory: String) {
                         title = name,
                         subtitle = subtitle(list),
                         seconds = list.sumOf { it.seconds },
-                        plays = list.sumOf { it.plays },
                         topSongId = list.maxByOrNull { it.seconds }?.id
                     )
-                }.sortedWith(
-                    compareByDescending<StatRow> { it.seconds }
-                        .thenByDescending { it.plays }
-                ).take(10)
+                }.sortedByDescending { it.seconds }.take(10)
                 ListeningStats(
                     period = period,
                     totalSeconds = entries.sumOf { it.seconds },
-                    totalPlays = entries.sumOf { it.plays },
                     peakHour = peak,
                     distinctSongs = entries.size,
                     distinctArtists = entries.map { it.artist }
                         .filter { it.isNotBlank() && it != "Artista misterioso" }
                         .distinct().size,
+                    distinctAlbums = entries.map { it.album }
+                        .filter { it.isNotBlank() }
+                        .distinct().size,
                     daily = graph,
-                    topSongs = entries.sortedWith(
-                        compareByDescending<StatEntry> { it.seconds }
-                            .thenByDescending { it.plays }
-                    ).take(10).map {
-                        StatRow(it.id, it.title, it.artist, it.seconds,
-                            it.plays, it.id)
-                    },
+                    topSongs = entries.sortedByDescending { it.seconds }
+                        .take(10).map {
+                            StatRow(it.id, it.title, it.artist, it.seconds,
+                                it.id)
+                        },
                     topArtists = rows(
                         entries.filter {
                             it.artist.isNotBlank() &&
@@ -459,13 +445,10 @@ class PlayHistoryStore(private val directory: String) {
                     ) { list ->
                         list.maxByOrNull { it.seconds }?.artist ?: ""
                     },
-                    genres = rows(
-                        entries.groupBy { it.genre.ifBlank { "Sin género" } }
-                    ) { list -> "${list.size} canciones" },
                     recent = entries.sortedByDescending { it.lastPlayedAt }
                         .take(10).map {
                             StatRow(it.id, it.title, it.artist, it.seconds,
-                                it.plays, it.id)
+                                it.id)
                         },
                     dataSince = root.str("firstDay").ifBlank { null }
                 )

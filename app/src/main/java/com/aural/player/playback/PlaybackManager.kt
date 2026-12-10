@@ -250,17 +250,11 @@ class PlaybackManager(private val context: Context) {
      */
     private data class TrackedListen(
         val title: String, val artist: String, val album: String,
-        val genre: String, val millis: Long, val hour: Int
+        val millis: Long, val hour: Int
     )
     private val trackedMillis = mutableMapOf<Long, TrackedListen>()
     private var lastTrackedId: Long? = null
     private var tickerTickCount = 0
-    // Play de Estadísticas: ms de ESTA reproducción; al superar ~30 s
-    // cuenta 1 (cada vuelta de repetir-una vuelve a contar).
-    private var instanceSongId: Long? = null
-    private var instanceMillis = 0L
-    private var instancePlayCounted = false
-    private var lastInstancePositionMs = -1L
 
     /** Caché de metadatos personalizados: songId -> (título, artista, álbum). */
     private var customMetadataCache: Map<Long, Triple<String, String, String>> = emptyMap()
@@ -821,7 +815,7 @@ class PlaybackManager(private val context: Context) {
                     if (seconds > 0) {
                         playHistory.record(
                             id, data.title, data.artist, seconds,
-                            album = data.album, genre = data.genre,
+                            album = data.album,
                             hour = data.hour
                         )
                     }
@@ -1497,37 +1491,11 @@ class PlaybackManager(private val context: Context) {
                         val album = meta?.third?.ifBlank { current.album }
                             ?: current.album
                         trackedMillis[current.id] = TrackedListen(
-                            title, artist, album, current.genre,
+                            title, artist, album,
                             (prev?.millis ?: 0L) + 500L,
                             prev?.hour ?: java.util.Calendar.getInstance()
                                 .get(java.util.Calendar.HOUR_OF_DAY)
                         )
-                        // Nueva reproducción: otra canción o vuelta de
-                        // repetir-una (la posición cae de golpe).
-                        val pos = _state.value.positionMs
-                        if (instanceSongId != current.id ||
-                            (lastInstancePositionMs > 10_000L && pos < 5_000L)
-                        ) {
-                            instanceSongId = current.id
-                            instanceMillis = 0L
-                            instancePlayCounted = false
-                        }
-                        lastInstancePositionMs = pos
-                        instanceMillis += 500L
-                        if (!instancePlayCounted && instanceMillis >= 30_000L) {
-                            instancePlayCounted = true
-                            ioScope.launch {
-                                try {
-                                    playHistory.record(
-                                        current.id, title, artist, 0L,
-                                        album = album, genre = current.genre,
-                                        plays = 1L
-                                    )
-                                } catch (e: Exception) {
-                                    // Nunca rompe la reproducción
-                                }
-                            }
-                        }
                         tickerTickCount++
                         if (tickerTickCount >= 120) {
                             tickerTickCount = 0

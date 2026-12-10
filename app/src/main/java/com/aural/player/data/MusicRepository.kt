@@ -43,10 +43,6 @@ class MusicRepository(private val context: Context) {
                 add(MediaStore.Audio.Media.DATA)
             }
             add(MediaStore.Audio.Media.DATE_ADDED)
-            // GENRE existe desde API 30; pedirla antes rompe la consulta.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                add(MediaStore.Audio.Media.GENRE)
-            }
         }.toTypedArray()
 
         // Solo pistas musicales reales, con duración mínima razonable
@@ -68,7 +64,6 @@ class MusicRepository(private val context: Context) {
                 val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                 // DATE_ADDED (segundos): alimenta "Agregadas recientemente". v1.0.9.
                 val dateAddedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
-                val genreCol = cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -92,14 +87,7 @@ class MusicRepository(private val context: Context) {
                         else folderPathFromData(
                             if (dataCol >= 0) cursor.getString(dataCol) else null
                         ),
-                        dateAddedSec = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0,
-                        genre = if (genreCol >= 0) {
-                            cursor.getString(genreCol)
-                                ?.takeUnless {
-                                    it.isBlank() ||
-                                        it.equals("<unknown>", true)
-                                } ?: ""
-                        } else ""
+                        dateAddedSec = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0
                     )
                 }
             }

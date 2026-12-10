@@ -2668,10 +2668,8 @@ class SettingsStore(private val context: Context) {
                     val existing = newSongs.optJSONObject(newId.toString())
                     if (existing != null) {
                         existing.put("seconds", existing.optLong("seconds") + seconds)
-                        existing.put(
-                            "plays",
-                            existing.optLong("plays") + entry.optLong("plays")
-                        )
+                        existing.remove("plays")
+                        existing.remove("genre")
                     } else {
                         newSongs.put(newId.toString(), JSONObject(entry.toString()))
                     }
@@ -2698,10 +2696,8 @@ class SettingsStore(private val context: Context) {
                             "seconds",
                             existing.optLong("seconds") + entry.optLong("seconds")
                         )
-                        existing.put(
-                            "plays",
-                            existing.optLong("plays") + entry.optLong("plays")
-                        )
+                        existing.remove("plays")
+                        existing.remove("genre")
                     } else {
                         newTotals.put(
                             newId.toString(), JSONObject(entry.toString())
