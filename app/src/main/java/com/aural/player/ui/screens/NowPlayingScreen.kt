@@ -42,6 +42,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
@@ -2018,6 +2019,7 @@ private fun NowPlayingMenu(
     }
 
     var showPlaylists by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showNewPlaylist by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showTimer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSpeed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showLyricsPicker by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -2606,35 +2608,82 @@ private fun NowPlayingMenu(
         )
     }
 
-    // Diálogo: elegir playlist
+    // Diálogo: elegir playlist. Tamaño fijo por proporciones de
+    // pantalla (mitad del alto): no crece ni encoge con el contenido,
+    // la lista de playlists hace scroll dentro.
     if (showPlaylists && song != null) {
+        val dialogHeight =
+            (LocalConfiguration.current.screenHeightDp * 0.5f).dp
         AlertDialog(
             onDismissRequest = { showPlaylists = false },
             title = { Text("Agregar a playlist") },
             text = {
-                NowPlayingCard {
-                    playlists.forEachIndexed { index, pl ->
-                        if (index > 0) HorizontalDivider()
-                        TextButton(
-                            onClick = {
-                                viewModel.addToPlaylist(pl.id, song.id)
-                                showPlaylists = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(pl.name, modifier = Modifier.fillMaxWidth())
-                        }
+                Column(Modifier.fillMaxWidth().height(dialogHeight)) {
+                    TextButton(
+                        onClick = { showNewPlaylist = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlaylistAdd, null,
+                            Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "Crear nueva lista",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    if (playlists.isEmpty()) {
-                        Text("No tienes playlists. Créalas en la pestaña Playlists.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(vertical = 12.dp))
+                    HorizontalDivider()
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(
+                            playlists.distinctBy { it.id },
+                            key = { it.id }
+                        ) { pl ->
+                            TextButton(
+                                onClick = {
+                                    viewModel.addToPlaylist(pl.id, song.id)
+                                    showPlaylists = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    pl.name,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                        if (playlists.isEmpty()) {
+                            item {
+                                Text(
+                                    "No tienes playlists todavía. " +
+                                        "Crea la primera arriba.",
+                                    style = MaterialTheme.typography
+                                        .bodySmall,
+                                    modifier = Modifier
+                                        .padding(vertical = 12.dp)
+                                )
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showPlaylists = false }) { Text("Cancelar") }
+            }
+        )
+    }
+    if (showNewPlaylist && song != null) {
+        NewPlaylistDialog(
+            onDismiss = { showNewPlaylist = false },
+            onCreate = { name ->
+                viewModel.createPlaylistAndAdd(name, song.id)
+                showNewPlaylist = false
+                showPlaylists = false
             }
         )
     }

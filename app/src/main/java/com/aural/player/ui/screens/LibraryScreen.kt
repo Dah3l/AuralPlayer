@@ -48,6 +48,10 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -1657,10 +1661,12 @@ fun LibraryScreen(
             ) {
                 DropdownMenuItem(
                     text = { Text("Tema") },
+                    leadingIcon = { Icon(Icons.Rounded.Brush, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenThemes() }
                 )
                 DropdownMenuItem(
                     text = { Text("Buscar actualizaciones") },
+                    leadingIcon = { Icon(Icons.Rounded.Download, null, Modifier.size(22.dp)) },
                     onClick = {
                         showGeneralMenu = false
                         if (!checkingUpdate) {
@@ -1686,15 +1692,18 @@ fun LibraryScreen(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Apoyar a Aural ❤") },
+                    text = { Text("Apoyar a Aural") },
+                    leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenDonate() }
                 )
                 DropdownMenuItem(
                     text = { Text("Contacto") },
+                    leadingIcon = { Icon(Icons.Rounded.Email, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenContact() }
                 )
                 DropdownMenuItem(
                     text = { Text("Estadísticas") },
+                    leadingIcon = { Icon(Icons.Rounded.BarChart, null, Modifier.size(22.dp)) },
                     trailingIcon = if (FeatureKeys.TOP10 !in seenFeatures) {
                         { FeatureDot() }
                     } else null,
@@ -1706,6 +1715,7 @@ fun LibraryScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Ajustes") },
+                    leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenSettings() }
                 )
             }

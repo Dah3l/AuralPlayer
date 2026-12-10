@@ -68,6 +68,7 @@ import com.aural.player.ui.screens.DAILY_PLAYLIST_ID
 import com.aural.player.ui.screens.RECENTLY_ADDED_ID
 import com.aural.player.ui.screens.LibraryScreen
 import com.aural.player.ui.screens.OnlineSongMenuSheet
+import com.aural.player.ui.screens.NewPlaylistDialog
 import com.aural.player.ui.screens.PodcastContinueScreen
 import com.aural.player.ui.screens.PodcastDetailScreen
 import com.aural.player.ui.screens.RadioStationDetailScreen
@@ -2283,6 +2284,11 @@ private fun AuralApp(viewModel: AuralViewModel,
                 songMenuTarget = null
                 songMenuPlaylistId = null
             },
+            onCreatePlaylistAndAdd = { name ->
+                viewModel.createPlaylistAndAdd(name, song.id)
+                songMenuTarget = null
+                songMenuPlaylistId = null
+            },
             onEnqueue = {
                 viewModel.playback.enqueue(song)
                 songMenuTarget = null
@@ -2448,9 +2454,20 @@ private fun SongMenuSheet(
     onToggleFavorite: () -> Unit,
     onShareAuralLink: () -> Unit = {},
     onAddToPlaylist: (String) -> Unit,
+    onCreatePlaylistAndAdd: (String) -> Unit = {},
     onEnqueue: () -> Unit,
     onRemoveFromPlaylist: () -> Unit = {}
 ) {
+    var showNewPlaylist by remember { mutableStateOf(false) }
+    if (showNewPlaylist) {
+        NewPlaylistDialog(
+            onDismiss = { showNewPlaylist = false },
+            onCreate = { name ->
+                showNewPlaylist = false
+                onCreatePlaylistAndAdd(name)
+            }
+        )
+    }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface
@@ -2485,9 +2502,19 @@ private fun SongMenuSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 24.dp, top = 12.dp)
             )
+            TextButton(
+                onClick = { showNewPlaylist = true },
+                modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
+            ) {
+                Text(
+                    "Crear nueva lista",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                )
+            }
             if (playlists.isEmpty()) {
                 Text(
-                    "No tienes playlists todavía",
+                    "No tienes playlists todavía. Crea la primera arriba.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp)

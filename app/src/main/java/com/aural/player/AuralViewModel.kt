@@ -2540,6 +2540,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.createPlaylist(name) }
     }
 
+    /** Crea una playlist nueva y le añade la canción (si el nombre ya
+     *  existe, añade a esa, sin duplicar la lista). */
+    fun createPlaylistAndAdd(name: String, songId: Long) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val existing = playlists.value.firstOrNull {
+                it.name.equals(name.trim(), ignoreCase = true)
+            }
+            val id = existing?.id ?: settings.createPlaylist(name)
+            settings.addToPlaylist(id, canonicalSongId(songId))
+        }
+    }
+
     fun deletePlaylist(id: String) {
         viewModelScope.launch { settings.deletePlaylist(id) }
     }

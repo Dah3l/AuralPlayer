@@ -1393,6 +1393,22 @@ internal fun OnlineSongMenuSheet(
     var showDownloadQuality by remember(result.videoId) {
         mutableStateOf(false)
     }
+    var showNewPlaylist by remember(result.videoId) {
+        mutableStateOf(false)
+    }
+    if (showNewPlaylist) {
+        NewPlaylistDialog(
+            onDismiss = { showNewPlaylist = false },
+            onCreate = { name ->
+                showNewPlaylist = false
+                onDismiss()
+                scope.launch {
+                    val song = viewModel.registerOnlineSong(result)
+                    viewModel.createPlaylistAndAdd(name, song.id)
+                }
+            }
+        )
+    }
     if (showDownloadQuality) {
         val generalQuality by viewModel.downloadQuality
             .collectAsStateWithLifecycle()
@@ -1483,6 +1499,16 @@ internal fun OnlineSongMenuSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 24.dp, top = 12.dp)
         )
+        TextButton(
+            onClick = { showNewPlaylist = true },
+            modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
+        ) {
+            Text(
+                "Crear nueva lista",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+        }
         if (playlists.isEmpty()) {
             Text(
                 "No tienes playlists todavía",
