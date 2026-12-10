@@ -123,6 +123,10 @@ class SettingsStore(private val context: Context) {
         // línea activa; botón AA).
         val KEY_LYRIC_FONT_SIZE =
             intPreferencesKey("lyric_font_size_sp")
+        // Vista de letra integrada en el Now Playing: se
+        // recuerda si quedó abierta al salir de él.
+        val KEY_NP_LYRICS_MODE =
+            booleanPreferencesKey("np_lyrics_mode")
         // v1.0.8: orden de pestañas de la biblioteca + aura de la isla.
         val KEY_TAB_ORDER = stringPreferencesKey("library_tab_order")
         // v1.1.0: despertador (JSON de AlarmConfig).
@@ -1993,6 +1997,18 @@ class SettingsStore(private val context: Context) {
     suspend fun setLyricFontSizeSp(sizeSp: Int) {
         context.dataStore.edit { prefs ->
             prefs[KEY_LYRIC_FONT_SIZE] = sizeSp.coerceIn(16, 32)
+        }
+    }
+
+    /** Letra integrada abierta en el Now Playing (recordado). */
+    val npLyricsMode: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_NP_LYRICS_MODE] ?: false
+        }
+
+    suspend fun setNpLyricsMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_NP_LYRICS_MODE] = enabled
         }
     }
 

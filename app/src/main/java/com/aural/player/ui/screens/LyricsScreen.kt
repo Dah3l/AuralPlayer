@@ -38,6 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import com.aural.player.data.LrcLine
 import com.aural.player.data.LrcParser
 import com.aural.player.data.LyricsTranslator
@@ -95,6 +98,18 @@ fun LyricsScreen(
     // 0 sin repetir, 1 repetir todo, 2 repetir una, 3 aleatorio.
     repeatModeKey: Int = 0,
     onOpenQueue: () -> Unit = {},
+    // Integrada en el Now Playing: sin cabecera ni barra
+    // propia (la cabecera miniatura+título y los controles
+    // son los del Now Playing); traducción, ajuste y tamaño
+    // se piden desde fuera con contadores que se incrementan.
+    embedded: Boolean = false,
+    translateRequest: Int = 0,
+    tuneRequest: Int = 0,
+    fontSizeRequest: Int = 0,
+    // (puede traducir, traducción visible, descargando
+    // modelos, puede ajustar sincronía)
+    onActionsChanged: (Boolean, Boolean, Boolean, Boolean) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var lines by remember { mutableStateOf<List<LrcLine>>(emptyList()) }
@@ -275,6 +290,36 @@ fun LyricsScreen(
         } else lines
     }
     val synced = remember(lines) { LrcParser.isSynced(lines) }
+    fun onTranslateClick() {
+        onTranslateInteracted()
+        if (translatedLines != null) showTranslation = !showTranslation
+        else startTranslation()
+    }
+    // Acciones pedidas desde el Now Playing integrado.
+    val latestOnActionsChanged by rememberUpdatedState(onActionsChanged)
+    val canTranslate = langDetectionDone && detectedLang != null &&
+        detectedLang != LyricsTranslator.TARGET_TAG
+    LaunchedEffect(
+        canTranslate, showTranslation, modelState, synced, lines
+    ) {
+        latestOnActionsChanged(
+            canTranslate,
+            showTranslation,
+            modelState == LyricsTranslator.ModelState.DOWNLOADING,
+            lines.isNotEmpty() && synced
+        )
+    }
+    LaunchedEffect(translateRequest) {
+        if (translateRequest > 0) onTranslateClick()
+    }
+    LaunchedEffect(tuneRequest) {
+        if (tuneRequest > 0 && lines.isNotEmpty() && synced) {
+            showOffsetDialog = true
+        }
+    }
+    LaunchedEffect(fontSizeRequest) {
+        if (fontSizeRequest > 0) showFontSizeDialog = true
+    }
     // Auto-scroll cuando cambia la línea activa
     LaunchedEffect(activeIndex) {
         if (skipFirstAutoScroll) {
@@ -295,9 +340,11 @@ fun LyricsScreen(
         modifier = modifier
             .fillMaxSize()
     ) {
-        // Cabecera tipo Spotify (con margen de la barra de estado para
-        // que no quede pegada): portada + título + artista de la canción
-        Row(
+        // Cabecera (con margen de la barra de estado para
+        // que no quede pegada): portada + título + artista de la canción.
+        // Integrada en el Now Playing no va: allí la cabecera es
+        // la miniatura + título/artista del propio Now Playing.
+        if (!embedded) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
@@ -332,11 +379,7 @@ fun LyricsScreen(
             }
             if (langDetectionDone && detectedLang != null && detectedLang != LyricsTranslator.TARGET_TAG) {
                 Box {
-                    IconButton(onClick = {
-                        onTranslateInteracted()
-                        if (translatedLines != null) showTranslation = !showTranslation
-                        else startTranslation()
-                    }) {
+                    IconButton(onClick = { onTranslateClick() }) {
                         if (modelState == LyricsTranslator.ModelState.DOWNLOADING) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
@@ -624,9 +667,11 @@ fun LyricsScreen(
             }
         }
 
-        // Controles abajo, como la referencia de Dahel: AA para
+        // Controles abajo, como la referencia de Dahel: aA para
         // el tamaño de letra, progreso con tiempos y transporte.
-        LyricsPlaybackBar(
+        // Integrada no va: mandan los controles del Now Playing
+        // (que no sacan de la vista de letra).
+        if (!embedded) LyricsPlaybackBar(
             currentPositionMs = currentPositionMs,
             durationMs = durationMs,
             isPlaying = isPlaying,
@@ -1092,8 +1137,16 @@ private fun LyricsPlaybackBar(
             horizontalArrangement = Arrangement.End
         ) {
             TextButton(onClick = onFontSizeClick) {
+                // «aA» clásico: una letra más grande que la otra.
                 Text(
-                    "AA",
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontSize = 15.sp)) {
+                            append("a")
+                        }
+                        withStyle(SpanStyle(fontSize = 21.sp)) {
+                            append("A")
+                        }
+                    },
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )

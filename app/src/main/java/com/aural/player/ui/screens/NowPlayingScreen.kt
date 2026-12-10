@@ -140,6 +140,7 @@ import androidx.compose.material.icons.rounded.Edit
 import com.aural.player.ui.components.CoverPickerDialog
 import com.aural.player.ui.components.EditMetadataDialog
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -148,6 +149,9 @@ import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -156,6 +160,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -168,6 +173,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.pager.HorizontalPager
@@ -205,7 +217,62 @@ fun NowPlayingScreen(
     // botón junto al corazón, no solo desde el menú ⋮.
     var showShareSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
+    // Vista de letra integrada: el modo (portada/letra) se
+    // guarda en SettingsStore, así al salir del Now Playing
+    // y volver sigue como lo dejó Dahel.
+    val npContext = LocalContext.current
+    val npSettingsStore = remember(npContext) {
+        com.aural.player.data.SettingsStore(npContext)
+    }
+    val savedLyricsMode by npSettingsStore.npLyricsMode
+        .collectAsStateWithLifecycle(initialValue = null)
+    val npScope = rememberCoroutineScope()
     var showLyrics by remember { mutableStateOf(false) }
+    var lyricsRestored by remember { mutableStateOf(false) }
+    var lyricsAnimating by remember { mutableStateOf(false) }
+    // Progreso de la transición portada<->letra: se anima
+    // localmente a ritmo de pantalla y solo se lee dentro
+    // de graphicsLayer (sin recomponer la pantalla por
+    // fotograma, lección del fundido de portada).
+    val lyricsProgress = remember { Animatable(0f) }
+    fun setShowLyrics(open: Boolean) {
+        if (showLyrics == open) return
+        showLyrics = open
+        npScope.launch { npSettingsStore.setNpLyricsMode(open) }
+    }
+    LaunchedEffect(savedLyricsMode) {
+        // null = DataStore aún no emitió: no restaurar con el
+        // valor inicial o se perdería el modo guardado.
+        val saved = savedLyricsMode
+        if (saved != null && !lyricsRestored) {
+            showLyrics = saved
+            lyricsProgress.snapTo(if (saved) 1f else 0f)
+            lyricsRestored = true
+        }
+    }
+    LaunchedEffect(showLyrics, lyricsRestored) {
+        if (lyricsRestored) {
+            lyricsAnimating = true
+            lyricsProgress.animateTo(
+                if (showLyrics) 1f else 0f,
+                tween(450, easing = FastOutSlowInEasing)
+            )
+            lyricsAnimating = false
+        }
+    }
+    // Atrás desde la letra: vuelve a la portada, no sale
+    // del Now Playing.
+    BackHandler(enabled = showLyrics) { setShowLyrics(false) }
+    // Acciones de la letra integrada (traducción/ajuste/aA):
+    // los botones viven en la línea de favorito/compartir y
+    // piden la acción a LyricsScreen con contadores.
+    var lyricCanTranslate by remember { mutableStateOf(false) }
+    var lyricTranslationOn by remember { mutableStateOf(false) }
+    var lyricTranslating by remember { mutableStateOf(false) }
+    var lyricCanTune by remember { mutableStateOf(false) }
+    var translateRequest by remember { mutableIntStateOf(0) }
+    var tuneRequest by remember { mutableIntStateOf(0) }
+    var fontSizeRequest by remember { mutableIntStateOf(0) }
     val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
     val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
     val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
@@ -420,7 +487,7 @@ fun NowPlayingScreen(
                         viewModel = viewModel,
                         state = state,
                         onRemoveFromQueue = onRemoveFromQueue,
-                        onShowLyrics = { showLyrics = true },
+                        onShowLyrics = { setShowLyrics(true) },
                         onOpenEqualizer = onOpenEqualizer,
                         onShowSongInfo = { showSongInfo = true },
                         youTubeManager = youTubeManager,
@@ -616,141 +683,452 @@ fun NowPlayingScreen(
             } else {
                 null
             }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val coverBoxWidth = maxWidth
-                CoverCarousel(
-                    coverPagerState = coverPagerState,
-                    coverItems = coverItems,
-                    glowColor = glassPalette.firstOrNull()
-                        ?: MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                // Capa acotada al tamaño de la portada, centrada sobre
-                // la del carrusel (el carrusel lleva 8 dp arriba: la
-                // capa se desplaza 4 dp para coincidir con su centro).
-                if (fadeState != null) {
-                    incomingCover?.takeIf { it.id != currentCoverItem?.id }
-                        ?.let { incoming ->
-                            CrossfadeCoverOverlay(
-                                incoming = incoming,
-                                fadeState = fadeState,
-                                size = coverBoxWidth - 40.dp,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .offset(y = 4.dp)
-                            )
-                        }
-                }
-            }
-            // ---- Línea actual de la letra (debajo de la carátula) ----
-            var lrcLines by remember(song?.id) {
-                mutableStateOf<List<com.aural.player.data.LrcLine>>(emptyList())
-            }
-            val lrcPath = song?.let { lrcMapState[it.id] }
-            LaunchedEffect(song?.id, lrcPath) {
-                lrcLines = if (lrcPath != null) {
-                    withContext(Dispatchers.IO) {
-                        try {
-                            val content = java.io.File(lrcPath).readText()
-                            com.aural.player.data.LrcParser.parse(content)
-                        } catch (e: Exception) { emptyList() }
-                    }
-                } else emptyList()
-            }
             // Letra automática al abrir el Now Playing (como en PC): si
             // no hay una guardada, se busca en línea en ese momento.
             LaunchedEffect(song?.id) {
                 val s = song ?: return@LaunchedEffect
                 viewModel.ensureLyrics(s)
             }
-            // La letra ocupa el espacio flexible y se centra verticalmente
+            // ---- Portada <-> letra integrada ----
+            // Mismo Now Playing: al pulsar la línea de letra, la
+            // portada se recoge a miniatura arriba con título y
+            // artista y la letra completa ocupa su espacio; al
+            // tocar la miniatura vuelve con la misma animación
+            // al revés. La transición se pinta solo en
+            // graphicsLayer desde lyricsProgress (local, a
+            // ritmo de pantalla, sin recomponer por fotograma).
             Box(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .weight(1f)
             ) {
-                // Ticker propio (200 ms) con posición en vivo: la línea
-                // no depende del ticker de 500 ms del reproductor.
-                // Solo recompone este Box, no todo el Now Playing.
-                var lyricsTick by remember { mutableIntStateOf(0) }
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        kotlinx.coroutines.delay(200)
-                        lyricsTick++
+                if (!showLyrics || lyricsAnimating) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = lyricsProgress.value
+                                alpha = 1f - p
+                                val s = 1f - 0.06f * p
+                                scaleX = s
+                                scaleY = s
+                                translationY = -24.dp.toPx() * p
+                            }
+                    ) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val coverBoxWidth = maxWidth
+                        CoverCarousel(
+                            coverPagerState = coverPagerState,
+                            coverItems = coverItems,
+                            glowColor = glassPalette.firstOrNull()
+                                ?: MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        // Capa acotada al tamaño de la portada, centrada sobre
+                        // la del carrusel (el carrusel lleva 8 dp arriba: la
+                        // capa se desplaza 4 dp para coincidir con su centro).
+                        if (fadeState != null) {
+                            incomingCover?.takeIf { it.id != currentCoverItem?.id }
+                                ?.let { incoming ->
+                                    CrossfadeCoverOverlay(
+                                        incoming = incoming,
+                                        fadeState = fadeState,
+                                        size = coverBoxWidth - 40.dp,
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .offset(y = 4.dp)
+                                    )
+                                }
+                        }
+                    }
+                    // ---- Línea actual de la letra (debajo de la carátula) ----
+                    var lrcLines by remember(song?.id) {
+                        mutableStateOf<List<com.aural.player.data.LrcLine>>(emptyList())
+                    }
+                    val lrcPath = song?.let { lrcMapState[it.id] }
+                    LaunchedEffect(song?.id, lrcPath) {
+                        lrcLines = if (lrcPath != null) {
+                            withContext(Dispatchers.IO) {
+                                try {
+                                    val content = java.io.File(lrcPath).readText()
+                                    com.aural.player.data.LrcParser.parse(content)
+                                } catch (e: Exception) { emptyList() }
+                            }
+                        } else emptyList()
+                    }
+                    // La letra ocupa el espacio flexible y se centra verticalmente
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Ticker propio (200 ms) con posición en vivo: la línea
+                        // no depende del ticker de 500 ms del reproductor.
+                        // Solo recompone este Box, no todo el Now Playing.
+                        var lyricsTick by remember { mutableIntStateOf(0) }
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                kotlinx.coroutines.delay(200)
+                                lyricsTick++
+                            }
+                        }
+                        if (lrcLines.isNotEmpty()) {
+                            val livePositionMs = remember(lyricsTick) {
+                                viewModel.currentPositionMs()
+                            }
+                            val synced = remember(lrcLines) {
+                                com.aural.player.data.LrcParser.isSynced(lrcLines)
+                            }
+                            val lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0
+                            val currentIdx = if (synced) {
+                                com.aural.player.data.LrcParser.currentIndexWithOffset(
+                                    lrcLines, livePositionMs, lyricOffsetMs
+                                )
+                            } else -1
+                            val currentLrcLine = lrcLines.getOrNull(currentIdx)
+                            val currentLine = if (synced) {
+                                currentLrcLine?.text ?: ""
+                            } else {
+                                // Letra plana: se muestra la primera línea.
+                                lrcLines.firstOrNull()?.text ?: ""
+                            }
+                            if (currentLine.isNotBlank()) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    // Destello palabra por palabra también en
+                                    // el Now Playing (pedido de Dahel): misma
+                                    // implementación de la fase 2, mismo
+                                    // interruptor y offset. Solo con
+                                    // word-sync; si no, el Text de siempre.
+                                    if (lyricGlowOn && currentLrcLine != null &&
+                                        currentLrcLine.hasSyllables
+                                    ) {
+                                        LyricGlowLine(
+                                            line = currentLrcLine,
+                                            nextLineStartMs = lrcLines
+                                                .getOrNull(currentIdx + 1)?.timeMs,
+                                            currentPositionMs = {
+                                                viewModel.currentPositionMs()
+                                            },
+                                            offsetMs = lyricOffsetMs,
+                                            // Contraste: cantada en
+                                            // onBackground (legible sobre
+                                            // el mesh), brillo en acento.
+                                            sungColor = MaterialTheme
+                                                .colorScheme.onBackground,
+                                            dimColor = MaterialTheme
+                                                .colorScheme.onBackground,
+                                            // Énfasis por contraste con
+                                            // el mesh (paleta de la
+                                            // portada), no por tema.
+                                            glowColor = lyricAccent,
+                                            // Máximo 3 renglones con
+                                            // puntos suspensivos; completa
+                                            // en la vista de Letras.
+                                            maxRows = 3,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 24.dp)
+                                                .clickable { setShowLyrics(true) }
+                                        )
+                                    } else {
+                                        Text(
+                                            currentLine,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 24.dp)
+                                                .clickable { setShowLyrics(true) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     }
                 }
-                if (lrcLines.isNotEmpty()) {
-                    val livePositionMs = remember(lyricsTick) {
-                        viewModel.currentPositionMs()
-                    }
-                    val synced = remember(lrcLines) {
-                        com.aural.player.data.LrcParser.isSynced(lrcLines)
-                    }
-                    val lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0
-                    val currentIdx = if (synced) {
-                        com.aural.player.data.LrcParser.currentIndexWithOffset(
-                            lrcLines, livePositionMs, lyricOffsetMs
-                        )
-                    } else -1
-                    val currentLrcLine = lrcLines.getOrNull(currentIdx)
-                    val currentLine = if (synced) {
-                        currentLrcLine?.text ?: ""
-                    } else {
-                        // Letra plana: se muestra la primera línea.
-                        lrcLines.firstOrNull()?.text ?: ""
-                    }
-                    if (currentLine.isNotBlank()) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            // Destello palabra por palabra también en
-                            // el Now Playing (pedido de Dahel): misma
-                            // implementación de la fase 2, mismo
-                            // interruptor y offset. Solo con
-                            // word-sync; si no, el Text de siempre.
-                            if (lyricGlowOn && currentLrcLine != null &&
-                                currentLrcLine.hasSyllables
+                if (showLyrics || lyricsAnimating) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = lyricsProgress.value
+                                alpha = p
+                                translationY = 24.dp.toPx() * (1f - p)
+                            }
+                    ) {
+                        // Cabecera: miniatura (tocarla restaura la
+                        // portada) + título/artista y, en la misma
+                        // línea que compartir/favorito, traducción
+                        // y ajuste de letra con animación. Arriba
+                        // a la derecha solo quedan los tres puntitos.
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CoverArt(
+                                uri = currentArtUri,
+                                size = 56.dp,
+                                cornerRadius = 12.dp,
+                                modifier = Modifier
+                                    .clickable { setShowLyrics(false) }
+                                    .graphicsLayer {
+                                        val p = lyricsProgress.value
+                                        val s = 1.35f - 0.35f * p
+                                        scaleX = s
+                                        scaleY = s
+                                        transformOrigin =
+                                            TransformOrigin(0f, 0f)
+                                    }
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = customMetadata[song.id]?.first
+                                        ?.ifBlank { song.title }
+                                        ?: song.title,
+                                    style = MaterialTheme.typography
+                                        .titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = customMetadata[song.id]?.second
+                                        ?.ifBlank { song.artist }
+                                        ?: song.artist.ifBlank {
+                                            "Artista desconocido"
+                                        },
+                                    style = MaterialTheme.typography
+                                        .bodyMedium,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = showLyrics &&
+                                    lyricCanTranslate,
+                                enter = fadeIn(tween(300)) +
+                                    scaleIn(
+                                        initialScale = 0.6f,
+                                        animationSpec = tween(300)
+                                    ),
+                                exit = fadeOut(tween(200)) +
+                                    scaleOut(
+                                        targetScale = 0.6f,
+                                        animationSpec = tween(200)
+                                    )
                             ) {
-                                LyricGlowLine(
-                                    line = currentLrcLine,
-                                    nextLineStartMs = lrcLines
-                                        .getOrNull(currentIdx + 1)?.timeMs,
+                                Box {
+                                    IconButton(
+                                        onClick = { translateRequest++ }
+                                    ) {
+                                        if (lyricTranslating) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier
+                                                    .size(24.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme
+                                                    .colorScheme.primary
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Rounded.Translate,
+                                                contentDescription =
+                                                    if (lyricTranslationOn) {
+                                                        "Ver letra original"
+                                                    } else {
+                                                        "Ver en español"
+                                                    },
+                                                tint = if (
+                                                    lyricTranslationOn
+                                                ) {
+                                                    MaterialTheme
+                                                        .colorScheme.primary
+                                                } else {
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onSurfaceVariant
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (FeatureKeys.TRANSLATE !in
+                                        seenFeatures
+                                    ) {
+                                        FeatureDot(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 8.dp, end = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = showLyrics && lyricCanTune,
+                                enter = fadeIn(tween(300)) +
+                                    scaleIn(
+                                        initialScale = 0.6f,
+                                        animationSpec = tween(300)
+                                    ),
+                                exit = fadeOut(tween(200)) +
+                                    scaleOut(
+                                        targetScale = 0.6f,
+                                        animationSpec = tween(200)
+                                    )
+                            ) {
+                                IconButton(
+                                    onClick = { tuneRequest++ }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Tune,
+                                        contentDescription =
+                                            "Ajuste de letra",
+                                        tint = MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                    )
+                                }
+                            }
+                            ShareFavoriteButtons(
+                                isFavorite = isFavorite,
+                                onShare = { showShareSheet = true },
+                                onToggleFavorite = onToggleFavorite
+                            )
+                        }
+                        val integratedLrcPath = lrcMapState[song.id]
+                        if (integratedLrcPath != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            ) {
+                                // Velo suave sobre el mesh para
+                                // leer la letra sin esfuerzo.
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            MaterialTheme.colorScheme
+                                                .background
+                                                .copy(alpha = 0.35f)
+                                        )
+                                )
+                                LyricsScreen(
+                                    lrcPath = integratedLrcPath,
+                                    title = customMetadata[song.id]
+                                        ?.first?.ifBlank { song.title }
+                                        ?: song.title,
+                                    artist = customMetadata[song.id]
+                                        ?.second?.ifBlank { song.artist }
+                                        ?: song.artist,
+                                    coverUri = currentArtUri,
                                     currentPositionMs = {
                                         viewModel.currentPositionMs()
                                     },
-                                    offsetMs = lyricOffsetMs,
-                                    // Contraste: cantada en
-                                    // onBackground (legible sobre
-                                    // el mesh), brillo en acento.
-                                    sungColor = MaterialTheme
-                                        .colorScheme.onBackground,
-                                    dimColor = MaterialTheme
-                                        .colorScheme.onBackground,
-                                    // Énfasis por contraste con
-                                    // el mesh (paleta de la
-                                    // portada), no por tema.
-                                    glowColor = lyricAccent,
-                                    // Máximo 3 renglones con
-                                    // puntos suspensivos; completa
-                                    // en la vista de Letras.
-                                    maxRows = 3,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp)
-                                        .clickable { showLyrics = true }
+                                    onBack = { setShowLyrics(false) },
+                                    showTranslateDot =
+                                        FeatureKeys.TRANSLATE !in
+                                            seenFeatures,
+                                    onTranslateInteracted = {
+                                        viewModel.markFeatureSeen(
+                                            FeatureKeys.TRANSLATE
+                                        )
+                                    },
+                                    lyricOffsetMs =
+                                        lyricOffsetMapState[song.id] ?: 0,
+                                    onLyricOffsetChange = { ms ->
+                                        viewModel.setLyricOffset(
+                                            song.id, ms
+                                        )
+                                    },
+                                    lyricGlowEnabled = lyricGlowOn,
+                                    onToggleLyricGlow = {
+                                        viewModel.setLyricGlowEnabled(
+                                            !lyricGlowOn
+                                        )
+                                    },
+                                    audioUri = song.uri,
+                                    isOnlineStream = isOnlineStream,
+                                    durationMs = song.durationMs,
+                                    isPlaying = state.isPlaying,
+                                    onSeek = onSeek,
+                                    onTogglePlay = onTogglePlay,
+                                    lyricAccentColor = lyricAccent,
+                                    onNext = onNext,
+                                    onPrevious = onPrevious,
+                                    onCycleRepeat = onCycleRepeat,
+                                    repeatModeKey = when {
+                                        state.shuffleEnabled -> 3
+                                        state.repeatMode ==
+                                            RepeatMode.ONE -> 2
+                                        state.repeatMode ==
+                                            RepeatMode.ALL -> 1
+                                        else -> 0
+                                    },
+                                    // La cola se abre encima y al
+                                    // cerrarla se sigue en la letra.
+                                    onOpenQueue = { showQueue = true },
+                                    embedded = true,
+                                    translateRequest = translateRequest,
+                                    tuneRequest = tuneRequest,
+                                    fontSizeRequest = fontSizeRequest,
+                                    onActionsChanged = {
+                                            canTranslate, translationOn,
+                                            translating, canTune ->
+                                        lyricCanTranslate = canTranslate
+                                        lyricTranslationOn = translationOn
+                                        lyricTranslating = translating
+                                        lyricCanTune = canTune
+                                    },
+                                    modifier = Modifier.fillMaxSize()
                                 )
-                            } else {
+                            }
+                            // «aA» clásico: tamaño de la letra.
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement =
+                                    Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = { fontSizeRequest++ }
+                                ) {
+                                    Text(
+                                        buildAnnotatedString {
+                                            withStyle(
+                                                SpanStyle(fontSize = 15.sp)
+                                            ) { append("a") }
+                                            withStyle(
+                                                SpanStyle(fontSize = 21.sp)
+                                            ) { append("A") }
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme
+                                            .colorScheme.onBackground
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    currentLine,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp)
-                                        .clickable { showLyrics = true }
+                                    "Buscando la letra…",
+                                    style = MaterialTheme.typography
+                                        .bodyMedium,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
                                 )
                             }
                         }
@@ -758,7 +1136,15 @@ fun NowPlayingScreen(
                 }
             }
 
-            // ---- Título + artista + estrella ----
+
+            // ---- Título + artista + compartir/favorito ----
+            // Solo en modo portada: en modo letra van arriba,
+            // junto a la miniatura.
+            AnimatedVisibility(
+                visible = !showLyrics,
+                enter = expandVertically(tween(450)) + fadeIn(tween(450)),
+                exit = shrinkVertically(tween(450)) + fadeOut(tween(300))
+            ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -772,36 +1158,12 @@ fun NowPlayingScreen(
                     fallbackArtist = song.artist.ifBlank { "Artista desconocido" },
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = { showShareSheet = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = "Compartir",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // Un tilín más pequeño que el corazón para
-                        // verse proporcional (el área táctil del
-                        // IconButton no cambia).
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                IconButton(onClick = onToggleFavorite) {
-                    AnimatedContent(
-                        targetState = isFavorite,
-                        transitionSpec = {
-                            (fadeIn(tween(160)) + scaleIn(initialScale = 0.6f, animationSpec = tween(160))) togetherWith
-                                (fadeOut(tween(120)) + scaleOut(targetScale = 0.6f, animationSpec = tween(120)))
-                        },
-                        label = "favorito"
-                    ) { fav ->
-                        Icon(
-                            imageVector = if (fav) Icons.Rounded.Favorite
-                            else Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Favorito",
-                            tint = if (fav) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
+                ShareFavoriteButtons(
+                    isFavorite = isFavorite,
+                    onShare = { showShareSheet = true },
+                    onToggleFavorite = onToggleFavorite
+                )
+            }
             }
             // Tags de la canción: tempo (si ya tiene BPM analizado) y
             // calidad del archivo (bitrate · mono/estéreo). Dos pills
@@ -1352,91 +1714,6 @@ fun NowPlayingScreen(
             } // fin LazyColumn
         } // fin Column altura fija
     }
-    }
-
-    // Overlay de letras sincronizadas
-    if (showLyrics) {
-        val lrcPath = song?.let { lrcMapState[it.id] }
-        if (lrcPath != null) {
-            Box(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                // Mesh ambiental con la paleta de la portada (la misma
-                // del Now Playing): la ventana de letras vive en el
-                // mismo mundo visual.
-                NowPlayingAmbientBackground(
-                    palette = glassPalette,
-                    modifier = Modifier.fillMaxSize(),
-                    isPlaying = state.isPlaying
-                )
-                // Velo extra de la ventana de letras: el fondo queda
-                // más tapado que en el Now Playing para que las líneas
-                // se lean sin esfuerzo; los colores del mesh asoman
-                // suave en los bordes.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.45f))
-                )
-                // Scrim hermano: bloquea lo que LyricsScreen no consumió
-                // (el botón ⋮ está casi en el mismo sitio que el de
-                // compartir de la cabecera de letras), sin robarle sus
-                // gestos internos.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown().consume()
-                            }
-                        }
-                )
-                LyricsScreen(
-                    lrcPath = lrcPath,
-                    title = song?.let {
-                        customMetadata[it.id]?.first?.ifBlank { it.title } ?: it.title
-                    } ?: "",
-                    artist = song?.let {
-                        customMetadata[it.id]?.second?.ifBlank { it.artist } ?: it.artist
-                    } ?: "",
-                    coverUri = song?.let { customCovers[it.id] ?: it.albumArtUri },
-                    currentPositionMs = { viewModel.currentPositionMs() },
-                    onBack = { showLyrics = false },
-                    showTranslateDot = FeatureKeys.TRANSLATE !in seenFeatures,
-                    onTranslateInteracted = { viewModel.markFeatureSeen(FeatureKeys.TRANSLATE) },
-                    lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0,
-                    onLyricOffsetChange = { ms ->
-                        song?.let { viewModel.setLyricOffset(it.id, ms) }
-                    },
-                    lyricGlowEnabled = lyricGlowOn,
-                    onToggleLyricGlow = {
-                        viewModel.setLyricGlowEnabled(!lyricGlowOn)
-                    },
-                    audioUri = song?.uri,
-                    isOnlineStream = isOnlineStream,
-                    durationMs = song?.durationMs ?: 0L,
-                    isPlaying = state.isPlaying,
-                    onSeek = onSeek,
-                    onTogglePlay = onTogglePlay,
-                    lyricAccentColor = lyricAccent,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onCycleRepeat = onCycleRepeat,
-                    repeatModeKey = when {
-                        state.shuffleEnabled -> 3
-                        state.repeatMode == RepeatMode.ONE -> 2
-                        state.repeatMode == RepeatMode.ALL -> 1
-                        else -> 0
-                    },
-                    onOpenQueue = {
-                        showLyrics = false
-                        showQueue = true
-                    }
-                )
-            }
-        } else {
-            showLyrics = false
-        }
     }
 
 }
@@ -3178,5 +3455,48 @@ private fun downloadDetailLine(
         "${fmt(detail.downloadedBytes)}/${fmt(detail.totalBytes)} · ${detail.percent}%"
     } else {
         "Descargando ${detail.percent}%"
+    }
+}
+
+/** Compartir (junto al corazón) + favorito: la misma pareja
+ *  en modo portada y en la cabecera del modo letra. */
+@Composable
+private fun ShareFavoriteButtons(
+    isFavorite: Boolean,
+    onShare: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    IconButton(onClick = onShare) {
+        Icon(
+            imageVector = Icons.Rounded.Share,
+            contentDescription = "Compartir",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Un tilín más pequeño que el corazón para verse
+            // proporcional (el área táctil no cambia).
+            modifier = Modifier.size(28.dp)
+        )
+    }
+    IconButton(onClick = onToggleFavorite) {
+        AnimatedContent(
+            targetState = isFavorite,
+            transitionSpec = {
+                (fadeIn(tween(160)) + scaleIn(
+                    initialScale = 0.6f, animationSpec = tween(160)
+                )) togetherWith
+                    (fadeOut(tween(120)) + scaleOut(
+                        targetScale = 0.6f, animationSpec = tween(120)
+                    ))
+            },
+            label = "favorito"
+        ) { fav ->
+            Icon(
+                imageVector = if (fav) Icons.Rounded.Favorite
+                else Icons.Rounded.FavoriteBorder,
+                contentDescription = "Favorito",
+                tint = if (fav) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(30.dp)
+            )
+        }
     }
 }
