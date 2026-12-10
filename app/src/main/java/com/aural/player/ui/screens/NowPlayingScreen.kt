@@ -668,29 +668,59 @@ fun NowPlayingScreen(
                         com.aural.player.data.LrcParser.isSynced(lrcLines)
                     }
                     val lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0
-                    val currentLine = if (synced) {
-                        val currentIdx = com.aural.player.data.LrcParser.currentIndexWithOffset(
+                    val currentIdx = if (synced) {
+                        com.aural.player.data.LrcParser.currentIndexWithOffset(
                             lrcLines, livePositionMs, lyricOffsetMs
                         )
-                        lrcLines.getOrNull(currentIdx)?.text ?: ""
+                    } else -1
+                    val currentLrcLine = lrcLines.getOrNull(currentIdx)
+                    val currentLine = if (synced) {
+                        currentLrcLine?.text ?: ""
                     } else {
                         // Letra plana: se muestra la primera línea.
                         lrcLines.firstOrNull()?.text ?: ""
                     }
                     if (currentLine.isNotBlank()) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                currentLine,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 3,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp)
-                                    .clickable { showLyrics = true }
-                            )
+                            // Destello palabra por palabra también en
+                            // el Now Playing (pedido de Dahel): misma
+                            // implementación de la fase 2, mismo
+                            // interruptor y offset. Solo con
+                            // word-sync; si no, el Text de siempre.
+                            if (lyricGlowOn && currentLrcLine != null &&
+                                currentLrcLine.hasSyllables
+                            ) {
+                                LyricGlowLine(
+                                    line = currentLrcLine,
+                                    nextLineStartMs = lrcLines
+                                        .getOrNull(currentIdx + 1)?.timeMs,
+                                    currentPositionMs = {
+                                        viewModel.currentPositionMs()
+                                    },
+                                    offsetMs = lyricOffsetMs,
+                                    sungColor = MaterialTheme
+                                        .colorScheme.primary,
+                                    dimColor = MaterialTheme
+                                        .colorScheme.onBackground,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp)
+                                        .clickable { showLyrics = true }
+                                )
+                            } else {
+                                Text(
+                                    currentLine,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 3,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp)
+                                        .clickable { showLyrics = true }
+                                )
+                            }
                         }
                     }
                 }

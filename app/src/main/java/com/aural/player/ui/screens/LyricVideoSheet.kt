@@ -428,24 +428,6 @@ internal fun LyricVideoSheet(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            diagnostics!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme
-                                        .surfaceVariant
-                                        .copy(alpha = 0.5f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .padding(12.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {
                                 val clipboard = context.getSystemService(
@@ -465,6 +447,23 @@ internal fun LyricVideoSheet(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Copiar diagnóstico") }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            diagnostics!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .surfaceVariant
+                                        .copy(alpha = 0.5f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(12.dp)
+                        )
                     }
                     TextButton(
                         onClick = onOpenLyricCard,

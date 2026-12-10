@@ -212,6 +212,14 @@ internal object LyricVideoExporter {
                 }
                 diag.remuxBytes = finalFile.length()
                 publishDiagnostics()
+                // Guarda: nunca entregar un MP4 vacío como si
+                // hubiera salido bien. El final debe pesar del
+                // orden de la suma de temporales.
+                if (finalFile.length() < 64 * 1024L) {
+                    throw IllegalStateException(
+                        "No se pudo montar el video."
+                    )
+                }
                 Log.i(
                     TAG,
                     "etapa remux bytes=" + finalFile.length() +
@@ -1185,8 +1193,47 @@ internal object LyricVideoExporter {
                     " csd-1=" + videoFormat.containsKey("csd-1") +
                     " audio csd-0=" + audioFormat.containsKey("csd-0")
             )
-            val outVideo = muxer.addTrack(videoFormat)
-            val outAudio = muxer.addTrack(audioFormat)
+            // Formatos mínimos para el muxer final: solo mime,
+            // dimensiones/frecuencia y csd. El formato crudo del
+            // extractor trae claves extra (duración, track-id,
+            // max-input-size...) que no deben viajar al MP4 final.
+            fun minimalFormat(
+                src: MediaFormat, keys: List<String>
+            ): MediaFormat {
+                val out = MediaFormat()
+                for (key in keys) {
+                    when {
+                        src.containsKey(key) &&
+                            key.startsWith("csd-") ->
+                            out.setByteBuffer(key, src.getByteBuffer(key))
+                        src.containsKey(key) &&
+                            key == MediaFormat.KEY_MIME ->
+                            out.setString(key, src.getString(key))
+                        src.containsKey(key) ->
+                            out.setInteger(key, src.getInteger(key))
+                    }
+                }
+                return out
+            }
+            val outVideo = muxer.addTrack(
+                minimalFormat(
+                    videoFormat,
+                    listOf(
+                        MediaFormat.KEY_MIME, MediaFormat.KEY_WIDTH,
+                        MediaFormat.KEY_HEIGHT, "csd-0", "csd-1"
+                    )
+                )
+            )
+            val outAudio = muxer.addTrack(
+                minimalFormat(
+                    audioFormat,
+                    listOf(
+                        MediaFormat.KEY_MIME,
+                        MediaFormat.KEY_SAMPLE_RATE,
+                        MediaFormat.KEY_CHANNEL_COUNT, "csd-0"
+                    )
+                )
+            )
             muxer!!.start()
             muxerStarted = true
 
@@ -1195,7 +1242,15 @@ internal object LyricVideoExporter {
                 val outTrack: Int,
                 bufferSize: Int
             ) {
-                val buffer: ByteBuffer = ByteBuffer.allocate(bufferSize)
+                // Buffer DIRECTO: MediaMuxer.writeSampleData lee
+                // la memoria nativa del buffer; con un ByteBuffer
+                // de heap (allocate) en este teléfono las muestras
+                // se contaban pero no se escribía ni una (MP4 final
+                // de 3.288 bytes con temporales de megas). Las
+                // etapas de codificador sí producían porque escriben
+                // los buffers directos de MediaCodec.
+                val buffer: ByteBuffer =
+                    ByteBuffer.allocateDirect(bufferSize)
                 var size: Int = -1
                 var ptsUs: Long = Long.MAX_VALUE
                 var flags: Int = 0
