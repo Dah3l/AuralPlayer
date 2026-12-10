@@ -107,6 +107,8 @@ data class ListeningStats(
     val totalSeconds: Long = 0L,
     /** Hora (0-23) con más segundos escuchados; null si aún no consta. */
     val peakHour: Int? = null,
+    /** Segundos reales registrados dentro de la hora pico. */
+    val peakHourSeconds: Long = 0L,
     val distinctSongs: Int = 0,
     val distinctArtists: Int = 0,
     val distinctAlbums: Int = 0,
@@ -459,6 +461,7 @@ class PlayHistoryStore(private val directory: String) {
                     period = period,
                     totalSeconds = entries.sumOf { it.seconds },
                     peakHour = peak,
+                    peakHourSeconds = peak?.let { hours[it] } ?: 0L,
                     distinctSongs = entries.size,
                     distinctArtists = entries.map { it.artist }
                         .filter { it.isNotBlank() && it != "Artista misterioso" }

@@ -399,6 +399,7 @@ class PlayHistoryStore(private val context: Context) {
                         period = period,
                         totalSeconds = entries.sumOf { it.seconds },
                         peakHour = peak,
+                        peakHourSeconds = peak?.let { hours[it] } ?: 0L,
                         distinctSongs = entries.size,
                         distinctArtists = entries.map { it.artist }
                             .filter {

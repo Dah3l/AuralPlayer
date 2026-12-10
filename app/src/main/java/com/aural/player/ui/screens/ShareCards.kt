@@ -51,6 +51,9 @@ private val CardBg = Color(0xFF121212)
 private val CardSurface = Color(0xFF1C1C1C)
 private val CardTeal = Color(0xFF2ED3B7)
 private val CardMuted = Color(0xFF9A9A9A)
+private val MedalGold = Color(0xFFFFC94D)
+private val MedalSilver = Color(0xFFC0C8D0)
+private val MedalBronze = Color(0xFFE09A63)
 
 /** "3 h 42 min", "58 min" o "menos de 1 min". */
 fun formatListeningTime(totalSeconds: Long): String {
@@ -298,6 +301,8 @@ fun StatsTableCardContent(
     title: String,
     subtitle: String,
     rows: List<com.aural.player.shared.StatRow>,
+    /** Miniaturas por id de canción representativa de cada fila. */
+    covers: Map<Long, Bitmap?> = emptyMap(),
     showRank: Boolean = true,
     accentColor: Color = CardTeal,
     modifier: Modifier = Modifier
@@ -323,21 +328,63 @@ fun StatsTableCardContent(
         )
         Spacer(Modifier.height(24.dp))
         rows.take(10).forEachIndexed { index, row ->
+            // Top 3 sutil: oro, plata y bronce en el número y un
+            // tinte leve de fondo, sin romper la lista.
+            val medal = if (showRank) {
+                when (index) {
+                    0 -> MedalGold
+                    1 -> MedalSilver
+                    2 -> MedalBronze
+                    else -> null
+                }
+            } else {
+                null
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 5.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        medal?.copy(alpha = 0.10f) ?: Color.Transparent
+                    )
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 if (showRank) {
                     androidx.compose.material3.Text(
                         text = "${index + 1}",
-                        color = accentColor,
+                        color = medal ?: accentColor,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.width(44.dp)
                     )
                 }
+                val coverBitmap = row.topSongId?.let { covers[it] }
+                if (coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CardSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "♪",
+                            color = CardMuted,
+                            fontSize = 28.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     androidx.compose.material3.Text(
                         text = row.title,

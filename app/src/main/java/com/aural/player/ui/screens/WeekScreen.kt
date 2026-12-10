@@ -82,11 +82,23 @@ fun Top10Screen(
         }
         scope.launch {
             try {
+                // Miniaturas de las canciones de la tabla visible.
+                val covers = rows.take(10)
+                    .mapNotNull { it.topSongId }
+                    .distinct()
+                    .associateWith { songId ->
+                        val song = viewModel.statSong(songId)
+                        loadCardCoverBitmap(
+                            context,
+                            customCovers[songId] ?: song?.albumArtUri
+                        )
+                    }
                 val bitmap = captureCard(context) {
                     StatsTableCardContent(
                         title = cardTitle,
                         subtitle = cardSubtitle,
                         rows = rows,
+                        covers = covers,
                         showRank = kind != StatsListKind.RECENT,
                         accentColor = accent
                     )

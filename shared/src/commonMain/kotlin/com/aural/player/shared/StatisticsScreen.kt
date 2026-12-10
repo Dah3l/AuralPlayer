@@ -10,6 +10,9 @@
 // nada por recomposición.
 package com.aural.player.shared
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +53,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Qué muestra la lista única de Estadísticas. */
@@ -81,6 +88,18 @@ fun StatisticsScreen(
 ) {
     val scheme = MaterialTheme.colorScheme
     var listKind by remember { mutableStateOf(StatsListKind.SONGS) }
+    // Odómetro: corre una sola vez al entrar en el apartado; al
+    // terminar, los valores se pintan directos (sin repetir al
+    // hacer scroll ni al cambiar de periodo).
+    var odometerDone by remember { mutableStateOf(false) }
+    LaunchedEffect(stats != null) {
+        if (stats != null && !odometerDone) {
+            delay(1250)
+            odometerDone = true
+        }
+    }
+    val currentYear = remember { SystemDates.today().year }
+    var selectedYear by remember { mutableStateOf(currentYear) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Tocar una tarjeta de conteo lleva a su top en la lista única.
@@ -88,12 +107,9 @@ fun StatisticsScreen(
         listKind = kind
         scope.launch {
             // Items: 0 tarjeta grande, 1 conteos, 2 gráfica (si hay), 3 lista.
-            val chart = if (period == StatsPeriod.ALL) {
-                stats?.monthly
-            } else {
-                stats?.daily
-            }
-            val target = if (chart?.any { it.seconds > 0 } == true) 3 else 2
+            val chartShown = period == StatsPeriod.ALL ||
+                stats?.daily?.any { it.seconds > 0 } == true
+            val target = if (chartShown) 3 else 2
             listState.animateScrollToItem(target)
         }
     }
@@ -156,8 +172,24 @@ fun StatisticsScreen(
                     StatsListKind.ALBUMS -> stats.topAlbums
                     StatsListKind.RECENT -> stats.recent
                 }
+                // Todo el tiempo: los 12 meses del año elegido
+                // (selector en la tarjeta, del primer año con
+                // registro al actual), meses sin escucha a cero.
+                val firstYear = (stats.dataSince?.take(4)?.toIntOrNull()
+                    ?: stats.monthly.firstOrNull()?.dateKey
+                        ?.take(4)?.toIntOrNull()
+                    ?: currentYear).coerceAtMost(currentYear)
+                val years = (firstYear..currentYear).toList()
+                val chartYear = selectedYear.coerceIn(firstYear, currentYear)
                 val chartData = if (period == StatsPeriod.ALL) {
-                    stats.monthly
+                    val byMonth = stats.monthly.associate {
+                        it.dateKey to it.seconds
+                    }
+                    (1..12).map { month ->
+                        val key = chartYear.toString() + "-" +
+                            month.toString().padStart(2, '0')
+                        DayActivity(key, byMonth[key] ?: 0L)
+                    }
                 } else {
                     stats.daily
                 }
@@ -166,31 +198,40 @@ fun StatisticsScreen(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item { TotalTimeCard(stats, period) }
+                item { TotalTimeCard(stats, period, odometerDone) }
                 item {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CountCard(
-                            Modifier.weight(1f), "${stats.distinctSongs}",
-                            "Canciones"
+                            Modifier.weight(1f), stats.distinctSongs,
+                            "Canciones", odometerDone
                         ) { goToList(StatsListKind.SONGS) }
                         CountCard(
-                            Modifier.weight(1f), "${stats.distinctArtists}",
-                            "Artistas"
+                            Modifier.weight(1f), stats.distinctArtists,
+                            "Artistas", odometerDone
                         ) { goToList(StatsListKind.ARTISTS) }
                         CountCard(
-                            Modifier.weight(1f), "${stats.distinctAlbums}",
-                            "Álbumes"
+                            Modifier.weight(1f), stats.distinctAlbums,
+                            "Álbumes", odometerDone
                         ) { goToList(StatsListKind.ALBUMS) }
                     }
                 }
-                if (chartData.any { it.seconds > 0 }) {
+                if (period == StatsPeriod.ALL ||
+                    chartData.any { it.seconds > 0 }
+                ) {
                     item {
                         ActivityChart(
                             data = chartData,
-                            monthly = period == StatsPeriod.ALL
+                            monthly = period == StatsPeriod.ALL,
+                            years = if (period == StatsPeriod.ALL) {
+                                years
+                            } else {
+                                emptyList()
+                            },
+                            selectedYear = chartYear,
+                            onYearChange = { selectedYear = it }
                         )
                     }
                 }
@@ -259,26 +300,57 @@ private fun Modifier.statsCard(): Modifier {
 }
 
 /**
- * Tarjeta grande con el tiempo total del periodo. Al tocarla muestra
- * el dato de la hora pico (y lo oculta al tocarla otra vez).
+ * Odómetro (mismo molde que el del Inicio: animateIntAsState
+ * 0 -> valor, 1200 ms). Solo corre al entrar en Estadísticas;
+ * cuando [done], el valor se pinta directo.
  */
 @Composable
-private fun TotalTimeCard(stats: ListeningStats, period: StatsPeriod) {
+private fun OdometerValue(
+    value: Int,
+    done: Boolean,
+    style: TextStyle,
+    color: Color,
+    format: (Int) -> String = { it.toString() }
+) {
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { started = true }
+    val animated by animateIntAsState(
+        targetValue = if (started || done) value else 0,
+        animationSpec = tween(
+            durationMillis = 1200, easing = FastOutSlowInEasing
+        ),
+        label = "stats-odometer"
+    )
+    Text(
+        text = format(if (done) value else animated),
+        style = style,
+        fontWeight = FontWeight.Bold,
+        color = color
+    )
+}
+
+/**
+ * Tarjeta grande con el tiempo total del periodo (odómetro al
+ * entrar) y la hora pico siempre visible, sin tocar nada.
+ */
+@Composable
+private fun TotalTimeCard(
+    stats: ListeningStats, period: StatsPeriod, odometerDone: Boolean
+) {
     val scheme = MaterialTheme.colorScheme
-    var showDetail by remember(period) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
             .statsCard()
-            .clickable { showDetail = !showDetail }
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            formatListeningTime(stats.totalSeconds),
-            fontSize = 44.sp,
-            lineHeight = 48.sp,
-            fontWeight = FontWeight.Bold,
-            color = scheme.primary
+        OdometerValue(
+            value = stats.totalSeconds
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            done = odometerDone,
+            style = TextStyle(fontSize = 44.sp, lineHeight = 48.sp),
+            color = scheme.primary,
+            format = { formatListeningTime(it.toLong()) }
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -290,24 +362,35 @@ private fun TotalTimeCard(stats: ListeningStats, period: StatsPeriod) {
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
         )
-        if (showDetail) {
-            Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(10.dp))
+        // Hora pico siempre visible: la franja de una hora con más
+        // segundos reales registrados, con su tiempo para que el
+        // número se lea con su contexto.
+        Text(
+            stats.peakHour?.let { peak ->
+                "Tu hora pico: " +
+                    peak.toString().padStart(2, '0') + ":00–" +
+                    ((peak + 1) % 24).toString().padStart(2, '0') +
+                    ":00"
+            } ?: "Tu hora pico aún no consta",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface
+        )
+        if (stats.peakHour != null && stats.peakHourSeconds > 0) {
             Text(
-                stats.peakHour?.let {
-                    "Tu hora pico: " +
-                        it.toString().padStart(2, '0') + ":00"
-                } ?: "Tu hora pico aún no consta",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface
+                formatListeningTime(stats.peakHourSeconds) +
+                    " escuchados en esa hora",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
             )
-            stats.dataSince?.let { since ->
-                Text(
-                    "Datos desde el ${formatDateKey(since)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            }
+        }
+        stats.dataSince?.let { since ->
+            Text(
+                "Datos desde el ${formatDateKey(since)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -315,7 +398,8 @@ private fun TotalTimeCard(stats: ListeningStats, period: StatsPeriod) {
 /** Tarjeta de conteo; al tocarla lleva a su top en la lista. */
 @Composable
 private fun CountCard(
-    modifier: Modifier, value: String, label: String, onClick: () -> Unit
+    modifier: Modifier, value: Int, label: String,
+    odometerDone: Boolean, onClick: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -325,10 +409,10 @@ private fun CountCard(
             .padding(horizontal = 10.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            value,
+        OdometerValue(
+            value = value,
+            done = odometerDone,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
             color = scheme.primary
         )
         Spacer(Modifier.height(2.dp))
@@ -347,7 +431,13 @@ private fun CountCard(
  * Todas las barras son rectangulares, misma forma.
  */
 @Composable
-private fun ActivityChart(data: List<DayActivity>, monthly: Boolean) {
+private fun ActivityChart(
+    data: List<DayActivity>,
+    monthly: Boolean,
+    years: List<Int> = emptyList(),
+    selectedYear: Int = 0,
+    onYearChange: (Int) -> Unit = {}
+) {
     val scheme = MaterialTheme.colorScheme
     val max = data.maxOfOrNull { it.seconds } ?: 0L
     var selected by remember(data, monthly) { mutableStateOf<Int?>(null) }
@@ -356,11 +446,56 @@ private fun ActivityChart(data: List<DayActivity>, monthly: Boolean) {
             .statsCard()
             .padding(16.dp)
     ) {
-        Text(
-            if (monthly) "Actividad mensual" else "Actividad diaria",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (monthly) "Actividad mensual" else "Actividad diaria",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            if (monthly && years.isNotEmpty()) {
+                var yearMenuOpen by remember { mutableStateOf(false) }
+                Box {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable { yearMenuOpen = true }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "$selectedYear",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurface
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            AuralIcons.ChevronDown, "Cambiar año",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = yearMenuOpen,
+                        onDismissRequest = { yearMenuOpen = false }
+                    ) {
+                        years.reversed().forEach { year ->
+                            DropdownMenuItem(
+                                text = { Text("$year") },
+                                onClick = {
+                                    yearMenuOpen = false
+                                    onYearChange(year)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(4.dp))
         val sel = selected?.let { data.getOrNull(it) }
         Text(
