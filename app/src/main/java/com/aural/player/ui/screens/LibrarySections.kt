@@ -92,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,6 +127,8 @@ import com.aural.player.ui.components.SongRow
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.components.AlphabetFastScroller
+import com.aural.player.ui.components.animatedAlphabetEndInset
+import com.aural.player.ui.components.rememberAlphabetBarState
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -1192,7 +1195,10 @@ internal fun OnlineSearchCollectionRow(
 internal fun OnlineArtistsTab(
     artists: List<com.aural.player.youtube.OnlineCollectionResult>,
     onOpen: (com.aural.player.youtube.OnlineCollectionResult) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    // Hueco inferior de la barra A-Z: 100 dp con MiniPlayer,
+    // 8 dp sin él. Online no lleva selector de orden.
+    bottomInset: Dp = 100.dp
 ) {
     if (artists.isEmpty()) {
         OnlineEmptyState(); return
@@ -1218,6 +1224,7 @@ internal fun OnlineArtistsTab(
             keys = artistNames,
             onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
             modifier = Modifier.fillMaxSize(),
+            bottomInset = bottomInset
         )
     }
 }
@@ -1230,7 +1237,10 @@ internal fun OnlineArtistsTab(
 internal fun OnlineAlbumsTab(
     albums: List<com.aural.player.youtube.OnlineCollectionResult>,
     onOpen: (com.aural.player.youtube.OnlineCollectionResult) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    // Hueco inferior de la barra A-Z: 100 dp con MiniPlayer,
+    // 8 dp sin él. Online no lleva selector de orden.
+    bottomInset: Dp = 100.dp
 ) {
     if (albums.isEmpty()) {
         OnlineEmptyState(); return
@@ -1251,6 +1261,7 @@ internal fun OnlineAlbumsTab(
             keys = albumTitles,
             onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
             modifier = Modifier.fillMaxSize(),
+            bottomInset = bottomInset
         )
     }
 }
@@ -1687,6 +1698,11 @@ internal fun SongsTab(
     // deduplica una sola vez y la lista única alimenta
     // también el scroller A–Z (mismos índices).
     val uniqueSongs = remember(songs) { songs.distinctBy { it.id } }
+    // Barra A-Z animada: entra y sale deslizando, y el hueco
+    // derecho de la lista crece y encoge con ella (sin hueco
+    // fijo cuando el criterio no es alfabético). Online
+    // conserva su barra de siempre, con el alto correcto.
+    val alphabetBar = rememberAlphabetBarState(showAlphabetBar)
     // Pre-resolución solo con el scroll quieto: mientras el
     // usuario desliza no se dispara nada; al detenerse
     // (~600 ms) se avisa con las canciones visibles.
@@ -1709,8 +1725,10 @@ internal fun SongsTab(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 100.dp, end = 32.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .animatedAlphabetEndInset(alphabetBar.progress),
+            contentPadding = PaddingValues(bottom = 100.dp)
         ) {
             items(uniqueSongs, key = { it.id }) { song ->
                 val meta = customMetadata[song.id]
@@ -1747,7 +1765,9 @@ internal fun SongsTab(
                 )
             }
         }
-        if (showAlphabetBar) {
+        if (alphabetBar.mounted) {
+            // Claves solo con la barra montada y recordadas por
+            // lista y criterio: nada de recalcularlas por fotograma.
             val songKeys = remember(uniqueSongs, alphabetByArtist) {
                 uniqueSongs.map {
                     if (alphabetByArtist) it.artist else it.title
@@ -1757,7 +1777,10 @@ internal fun SongsTab(
                 keys = songKeys,
                 onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
                 modifier = Modifier.fillMaxSize(),
-                reversed = alphabetReversed
+                reversed = alphabetReversed,
+                // Sin MiniPlayer la barra baja casi hasta el borde.
+                bottomInset = if (currentId != null) 100.dp else 8.dp,
+                progress = alphabetBar.progress
             )
         }
     }
@@ -1769,22 +1792,37 @@ internal fun SongsTab(
 internal fun ArtistsTab(
     artists: List<com.aural.player.data.Artist>,
     onOpen: (String) -> Unit,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState
-,
-    customCovers: Map<Long, String> = emptyMap()
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    customCovers: Map<Long, String> = emptyMap(),
+    // Orden de Artistas (1.5.2): la barra A-Z solo con el
+    // criterio por nombre, en el sentido visible. Por
+    // defecto, lo de siempre.
+    showAlphabetBar: Boolean = true,
+    alphabetReversed: Boolean = false,
+    bottomInset: Dp = 100.dp
 ) {
     if (artists.isEmpty()) {
         EmptyState("Sin resultados"); return
     }
     val scope = rememberCoroutineScope()
+    // Una sola lista sin repetidos para la rejilla Y las
+    // claves de la barra: antes la rejilla deduplicaba y las
+    // claves no, así que los índices podían no casar.
+    val uniqueArtists = remember(artists) {
+        artists.distinctBy { it.name }
+    }
+    val alphabetBar = rememberAlphabetBarState(showAlphabetBar)
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(start = 10.dp, end = 36.dp, top = 10.dp, bottom = 100.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .animatedAlphabetEndInset(alphabetBar.progress),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(artists.distinctBy { it.name }, key = { it.name }) { artist ->
+            items(uniqueArtists, key = { it.name }) { artist ->
                 MediaGridCard(
                     coverUri = artist.representativeSong.albumArtUri,
                     title = artist.name,
@@ -1793,12 +1831,19 @@ internal fun ArtistsTab(
                 )
             }
         }
-        val artistNames = remember(artists) { artists.map { it.name } }
-        AlphabetFastScroller(
-            keys = artistNames,
-            onJumpToIndex = { index -> scope.launch { gridState.scrollToItem(index) } },
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (alphabetBar.mounted) {
+            val artistNames = remember(uniqueArtists) {
+                uniqueArtists.map { it.name }
+            }
+            AlphabetFastScroller(
+                keys = artistNames,
+                onJumpToIndex = { index -> scope.launch { gridState.scrollToItem(index) } },
+                modifier = Modifier.fillMaxSize(),
+                reversed = alphabetReversed,
+                bottomInset = bottomInset,
+                progress = alphabetBar.progress
+            )
+        }
     }
 }
 
@@ -1815,20 +1860,34 @@ internal fun AlbumsTab(
     // real (albumId), para que dos álbumes homónimos no se fundan
     // en el detalle ni compartan renombre o foto.
     albumCovers: Map<String, String> = emptyMap(),
-    onOpenAlbum: ((String, Long) -> Unit)? = null
+    onOpenAlbum: ((String, Long) -> Unit)? = null,
+    // Orden de Álbumes (1.5.2): la barra A-Z solo en título
+    // o artista, con la clave del criterio y en el sentido
+    // visible. Por defecto, lo de siempre.
+    showAlphabetBar: Boolean = true,
+    alphabetByArtist: Boolean = false,
+    alphabetReversed: Boolean = false,
+    bottomInset: Dp = 100.dp
 ) {
     if (albums.isEmpty()) {
         EmptyState("Sin resultados"); return
     }
     val scope = rememberCoroutineScope()
+    // Una sola lista sin repetidos para la rejilla Y las
+    // claves de la barra, para que los índices casen siempre.
+    val uniqueAlbums = remember(albums) { albums.distinctBy { it.id } }
+    val alphabetBar = rememberAlphabetBarState(showAlphabetBar)
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(minSize = 150.dp),
-            contentPadding = PaddingValues(start = 10.dp, end = 36.dp, top = 10.dp, bottom = 100.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .animatedAlphabetEndInset(alphabetBar.progress),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(albums.distinctBy { it.id }, key = { it.id }) { album ->
+            items(uniqueAlbums, key = { it.id }) { album ->
                 MediaGridCard(
                     // La foto del álbum manda; sin ella, lo de siempre.
                     coverUri = album.songs.firstOrNull()?.let {
@@ -1849,12 +1908,21 @@ internal fun AlbumsTab(
                 )
             }
         }
-        val albumTitles = remember(albums) { albums.map { it.title } }
-        AlphabetFastScroller(
-            keys = albumTitles,
-            onJumpToIndex = { index -> scope.launch { gridState.scrollToItem(index) } },
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (alphabetBar.mounted) {
+            val albumKeys = remember(uniqueAlbums, alphabetByArtist) {
+                uniqueAlbums.map {
+                    if (alphabetByArtist) it.artist else it.title
+                }
+            }
+            AlphabetFastScroller(
+                keys = albumKeys,
+                onJumpToIndex = { index -> scope.launch { gridState.scrollToItem(index) } },
+                modifier = Modifier.fillMaxSize(),
+                reversed = alphabetReversed,
+                bottomInset = bottomInset,
+                progress = alphabetBar.progress
+            )
+        }
     }
 }
 
