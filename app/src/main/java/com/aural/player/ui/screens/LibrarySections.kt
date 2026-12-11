@@ -1667,7 +1667,14 @@ internal fun SongsTab(
     emptyText: String = "Sin resultados para tu búsqueda",
     /** Canciones visibles cuando el scroll se detiene
      *  (pre-resolución online con debounce, 2ª tanda). */
-    onVisibleSongsIdle: (List<Song>) -> Unit = {}
+    onVisibleSongsIdle: (List<Song>) -> Unit = {},
+    // Orden de Canciones (1.5.2): la barra A-Z solo en
+    // alfabético o artista, con la clave del criterio
+    // (título o artista) y en el sentido visible. Por
+    // defecto, lo de siempre (online incluido).
+    showAlphabetBar: Boolean = true,
+    alphabetByArtist: Boolean = false,
+    alphabetReversed: Boolean = false
 ) {
     if (songs.isEmpty()) {
         EmptyState(emptyText)
@@ -1740,12 +1747,19 @@ internal fun SongsTab(
                 )
             }
         }
-        val songTitles = remember(uniqueSongs) { uniqueSongs.map { it.title } }
-        AlphabetFastScroller(
-            keys = songTitles,
-            onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (showAlphabetBar) {
+            val songKeys = remember(uniqueSongs, alphabetByArtist) {
+                uniqueSongs.map {
+                    if (alphabetByArtist) it.artist else it.title
+                }
+            }
+            AlphabetFastScroller(
+                keys = songKeys,
+                onJumpToIndex = { index -> scope.launch { listState.scrollToItem(index) } },
+                modifier = Modifier.fillMaxSize(),
+                reversed = alphabetReversed
+            )
+        }
     }
 }
 
