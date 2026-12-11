@@ -4,6 +4,13 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+<!-- En construcción, sin versión ni fecha todavía: el encabezado va solo en la preparación del release. -->
+- **Tus álbumes, a tu manera** — ponle a un álbum su propia foto, desde tu galería o buscada en internet, sin cambiar la foto de sus canciones; se ve en la biblioteca, en el detalle y en tus estadísticas. Y si renombras un álbum, el nombre nuevo se escribe en los archivos de sus canciones, con progreso y un aviso claro si algún archivo no se pudo tocar.
+- **Elige de dónde viene la letra** — en la letra de la canción puedes dejar que Aural elija sola, como siempre, o escoger tú la fuente: las de palabra por palabra (BetterLyrics, BiniLyrics, LyricsPlus, Unison y LRC.RED) o las normales (LRCLIB y lyrics.ovh). Tu elección se guarda para todas las canciones, y si una fuente no tiene esa letra, Aural lo dice claro en vez de inventar.
+- **Canciones en el orden que quieras** — tus canciones locales se ordenan por recientes, más escuchadas, A-Z, artista o duración, también al revés, y Aural recuerda tu orden. La cola suena en el orden que estás viendo.
+- **Aural Shorts más largos** — el fragmento de letra para compartir como video llega hasta un minuto, y si el video estimado sale grande, Aural avisa sin bloquearte.
+- **Estadísticas solo de tus canciones** — la radio y los podcasts salen de las estadísticas de canciones, también de lo ya registrado, sin romper tu racha: los días de radio y podcast siguen contando. «Artista misterioso» ya no aparece entre tus artistas más escuchados, aunque esas canciones siguen contando, y la gráfica de todo el tiempo muestra los meses sin repetir el año en cada etiqueta.
+
 ## v1.5.1 — 2026-12-10
 - **Letra palabra por palabra automática** — si una canción ya tenía letra guardada por línea, Aural vuelve a buscarla con el método nuevo y la actualiza sola a palabra por palabra cuando está disponible, con el destello apareciendo en vivo sin cerrar el Now Playing. Si no hay letra palabra por palabra, se queda la que ya tenías.
 - **Actualizaciones más rápidas** — Aural revisa si hay actualización al abrir, como máximo una vez cada media hora.
