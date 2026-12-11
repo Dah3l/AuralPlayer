@@ -103,7 +103,9 @@ private sealed class Screen {
     data object Themes : Screen()
     data object Donate : Screen()
     data object Contact : Screen()
-    data class Album(val title: String) : Screen()
+    // albumId = identidad real del grupo (1.5.2); null entrando
+    // por nombre (Estadísticas), como se abría siempre.
+    data class Album(val title: String, val albumId: Long? = null) : Screen()
     data class Folder(val path: String) : Screen()
     data class Artist(val name: String) : Screen()
     data class Playlist(val id: String) : Screen()
@@ -1030,6 +1032,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                         showNowPlaying = true
                     },
                     onOpenAlbum = { screen = Screen.Album(it) },
+                    onOpenAlbumById = { title, albumId ->
+                        screen = Screen.Album(title, albumId)
+                    },
                     onOpenFolder = { screen = Screen.Folder(it.path) },
                     onOpenArtist = { screen = Screen.Artist(it) },
                     onOpenPlaylist = { screen = Screen.Playlist(it) },
@@ -1079,12 +1084,21 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // remember: la rama se recompone con el ticker de 500 ms
                     // del reproductor; sin esto, filtrar+ordenar corría
                     // 2 veces por segundo.
-                    val songs = remember(allSongs, s.title) {
-                        allSongs.filter {
+                    val songs = remember(allSongs, s.title, s.albumId) {
+                        val byTitle = allSongs.filter {
                             it.album.trim().equals(
                                 s.title.trim(), ignoreCase = true
                             )
-                        }.sortedWith(
+                        }
+                        // Con albumId (parrilla de Álbumes) el detalle
+                        // es ESE grupo, sin fundir homónimos; si el
+                        // grupo ya no existe con ese id (MediaStore
+                        // re-indexó), se cae al nombre de siempre.
+                        val group = s.albumId?.let { id ->
+                            byTitle.filter { it.albumId == id }
+                                .takeIf { it.isNotEmpty() }
+                        } ?: byTitle
+                        group.sortedWith(
                             compareBy(
                                 { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE },
                                 { it.dateAddedSec },
@@ -1092,6 +1106,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                             )
                         )
                     }
+                    val albumCovers by viewModel.albumCovers
+                        .collectAsStateWithLifecycle()
                     DetailScreen(
                         viewModel = viewModel,
                         title = s.title,
@@ -1103,6 +1119,28 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onSongMenu = { song ->
                             songMenuTarget = song
                             songMenuPlaylistId = null
+                        },
+                        // ⋮ del álbum local (1.5.2): renombrar en los
+                        // archivos y foto propia del álbum. Tras
+                        // renombrar se abre por nombre: el albumId
+                        // puede cambiar al re-indexar y alguna
+                        // canción puede quedar solo en la app.
+                        headerMenu = if (songs.isEmpty()) null else {
+                            {
+                                com.aural.player.ui.screens.AlbumDetailMenu(
+                                    viewModel = viewModel,
+                                    albumTitle = s.title,
+                                    songs = songs,
+                                    onRenamed = { newName ->
+                                        screen = Screen.Album(newName)
+                                    }
+                                )
+                            }
+                        },
+                        headerCoverOverride = songs.firstNotNullOfOrNull {
+                            albumCovers[
+                                com.aural.player.data.albumCoverKey(it)
+                            ]
                         }
                     )
                 }
