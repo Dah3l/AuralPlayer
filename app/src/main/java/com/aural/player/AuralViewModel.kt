@@ -5,8 +5,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aural.player.data.Album
+import com.aural.player.data.AlbumsSort
 import com.aural.player.data.albumCoverKey
 import com.aural.player.data.Artist
+import com.aural.player.data.ArtistsSort
 import com.aural.player.data.Folder
 import com.aural.player.data.PlayHistoryStore
 import com.aural.player.data.Playlist
@@ -29,6 +31,8 @@ import com.aural.player.data.TopSong
 import com.aural.player.data.WeekStats
 import com.aural.player.data.buildM3u
 import com.aural.player.data.parseM3uFile
+import com.aural.player.data.sortAlbums
+import com.aural.player.data.sortArtists
 import com.aural.player.data.youtubeVideoId
 import android.app.PendingIntent
 import android.app.RecoverableSecurityException
@@ -2335,6 +2339,59 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val albumsFlow: StateFlow<List<Album>> = filteredSongsFlow
         .map { repository.groupByAlbum(it) }
         .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // ---- Orden de Artistas y Álbumes (1.5.2) ----
+    // Mismo patrón que Canciones: artistsFlow y albumsFlow
+    // quedan en su A-Z de agrupado para los demás usos, y la
+    // lista que se pinta sale de aquí. Ordenar corre en
+    // Default y solo cuando cambia el agrupado (búsqueda
+    // incluida), la preferencia o el tiempo escuchado, nunca
+    // por recomposición. Los segundos son los mismos de
+    // Canciones (_listenedSeconds, declarado arriba): quien
+    // abra estas listas refresca con refreshListenedSeconds()
+    // para que «Más escuchados» no lea datos de cuando se
+    // abrió la app.
+    val artistsSort: StateFlow<ArtistsSort> =
+        settings.artistsSort
+            .map { ArtistsSort.decode(it) }
+            .stateIn(
+                viewModelScope, SharingStarted.Eagerly,
+                ArtistsSort()
+            )
+
+    fun setArtistsSort(sort: ArtistsSort) {
+        viewModelScope.launch { settings.setArtistsSort(sort.encode()) }
+    }
+
+    val albumsSort: StateFlow<AlbumsSort> =
+        settings.albumsSort
+            .map { AlbumsSort.decode(it) }
+            .stateIn(
+                viewModelScope, SharingStarted.Eagerly,
+                AlbumsSort()
+            )
+
+    fun setAlbumsSort(sort: AlbumsSort) {
+        viewModelScope.launch { settings.setAlbumsSort(sort.encode()) }
+    }
+
+    /** Artistas visibles ya ordenados (el orden se aplica
+     *  sobre lo filtrado por la búsqueda, como en
+     *  Canciones). */
+    val sortedArtistsFlow: StateFlow<List<Artist>> = combine(
+        artistsFlow, artistsSort, _listenedSeconds
+    ) { artists, sort, listened ->
+        sortArtists(artists, sort, listened)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Álbumes visibles ya ordenados, igual que los artistas. */
+    val sortedAlbumsFlow: StateFlow<List<Album>> = combine(
+        albumsFlow, albumsSort, _listenedSeconds
+    ) { albums, sort, listened ->
+        sortAlbums(albums, sort, listened)
+    }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Carpetas agrupadas (sin las ocultas por el usuario). v1.0.7. */
