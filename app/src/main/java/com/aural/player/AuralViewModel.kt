@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aural.player.data.Album
+import com.aural.player.data.albumCoverKey
 import com.aural.player.data.Artist
 import com.aural.player.data.Folder
 import com.aural.player.data.PlayHistoryStore
@@ -1251,6 +1252,259 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             val local = SongCoverStore.saveFromContentUri(app, songId, uri)
             settings.setCustomCover(songId, local ?: uri.toString())
+        }
+    }
+
+    // ---------------- Foto y renombre de álbum (1.5.2) ----------------
+
+    /**
+     * Foto propia de cada álbum: albumCoverKey (albumId + nombre,
+     * la identidad del agrupado de la biblioteca) -> ruta local o
+     * enlace. Decisión de Dahel: es SOLO la portada del álbum, a
+     * nivel app; no se incrusta en los archivos ni se pone a sus
+     * canciones, y el Now Playing no cambia.
+     */
+    val albumCovers: StateFlow<Map<String, String>> =
+        settings.albumCovers.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptyMap()
+        )
+
+    /** Foto del álbum buscada en internet: se descarga y se guarda
+     *  en el teléfono (si la descarga falla, queda el enlace,
+     *  como la portada de canción). El archivo lleva sufijo único,
+     *  así la URI cambia y ninguna caché sirve la foto vieja. */
+    fun setAlbumCover(keys: Collection<String>, coverUrl: String) {
+        val first = keys.firstOrNull() ?: return
+        if (coverUrl.isBlank()) {
+            viewModelScope.launch { settings.setAlbumCover(keys, "") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val local = SongCoverStore.saveAlbumFromUrl(app, first, coverUrl)
+            settings.setAlbumCover(keys, local ?: coverUrl)
+        }
+    }
+
+    /** Foto del álbum elegida en la galería: se copia a la carpeta local. */
+    fun setAlbumCoverFromGallery(keys: Collection<String>, uri: Uri) {
+        val first = keys.firstOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val local =
+                SongCoverStore.saveAlbumFromContentUri(app, first, uri)
+            settings.setAlbumCover(keys, local ?: uri.toString())
+        }
+    }
+
+    /**
+     * Resultado honesto de renombrar un álbum: cuántas canciones
+     * quedaron escritas en su archivo, cuántas solo en Aural
+     * (formato que no se puede editar, mismo respaldo que la
+     * edición de una canción) y cuántas sin cambiar (permiso
+     * denegado). [permissionIntent] no nulo = falta el diálogo del
+     * sistema y el renombre sigue pendiente.
+     */
+    data class AlbumRenameOutcome(
+        val written: Int,
+        val inAppOnly: Int,
+        val notChanged: Int,
+        val total: Int,
+        val permissionIntent: PendingIntent? = null
+    )
+
+    private class PendingAlbumRename(
+        var remaining: List<Song>,
+        val newName: String,
+        val oldKeys: Set<String>,
+        val total: Int,
+        var written: Int = 0,
+        var inAppOnly: Int = 0,
+        var notChanged: Int = 0,
+        val writtenSongs: MutableList<Song> = mutableListOf(),
+        val changedIds: MutableList<Long> = mutableListOf()
+    )
+
+    private var pendingAlbumRename: PendingAlbumRename? = null
+
+    /**
+     * Renombra el álbum escribiendo el tag de álbum en el archivo
+     * de cada canción mostrada, con la maquinaria de siempre
+     * (TagEditor: remux sin pérdida para MP4 fragmentado,
+     * temporales con la extensión real, verificación releyendo).
+     * En serie a propósito: TagEditor usa temporales de nombre
+     * fijo y dos escrituras a la vez se pisarían. Sin portada en
+     * la escritura: cada archivo conserva su arte tal cual y la
+     * foto del álbum jamás se incrusta. Título y artista se
+     * escriben como están (los efectivos que muestra la app).
+     * Solo canciones locales: el detalle de álbum local sale de la
+     * biblioteca de MediaStore, ahí no hay canciones en línea sin
+     * descargar. [onProgress] recibe (intentadas, total).
+     */
+    suspend fun renameAlbum(
+        songs: List<Song>,
+        newName: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): AlbumRenameOutcome {
+        val local = songs.filter { !it.isOnline }
+        val state = PendingAlbumRename(
+            remaining = local,
+            newName = newName.trim(),
+            oldKeys = local.map { albumCoverKey(it) }.toSet(),
+            total = local.size,
+            notChanged = songs.size - local.size
+        )
+        return runAlbumRename(state, onProgress)
+    }
+
+    /** Tras conceder el permiso, sigue con las que faltaban. En
+     *  Android 10 el sistema pide permiso por archivo: cada vuelta
+     *  puede devolver el diálogo de la siguiente. */
+    suspend fun confirmAlbumRename(
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): AlbumRenameOutcome? {
+        val state = pendingAlbumRename ?: return null
+        pendingAlbumRename = null
+        return runAlbumRename(state, onProgress)
+    }
+
+    /** Permiso denegado: las que faltaban quedan sin cambiar (no se
+     *  disfraza de éxito) y se cierra con lo ya hecho. */
+    suspend fun cancelAlbumRename(): AlbumRenameOutcome? {
+        val state = pendingAlbumRename ?: return null
+        pendingAlbumRename = null
+        state.notChanged += state.remaining.size
+        state.remaining = emptyList()
+        finishAlbumRename(state)
+        return state.outcome()
+    }
+
+    private fun PendingAlbumRename.outcome(
+        intent: PendingIntent? = null
+    ) = AlbumRenameOutcome(
+        written, inAppOnly, notChanged, total, intent
+    )
+
+    private suspend fun runAlbumRename(
+        state: PendingAlbumRename,
+        onProgress: (Int, Int) -> Unit
+    ): AlbumRenameOutcome {
+        val needsPermission = mutableListOf<Pair<Song, PendingIntent?>>()
+        var attempted = state.total - state.remaining.size
+        for (song in state.remaining) {
+            val result = TagEditor.writeTags(
+                getApplication(), song.uri,
+                song.title, song.artist, state.newName
+            )
+            when (result) {
+                TagWriteResult.Success -> {
+                    // El archivo lleva la verdad: fuera el overlay y
+                    // parche en memoria para verse al instante.
+                    settings.setCustomMetadata(song.id, "", "", "")
+                    refreshLibrarySong(
+                        song, song.id, song.title, song.artist,
+                        state.newName
+                    )
+                    state.written++
+                    state.writtenSongs += song
+                    state.changedIds += song.id
+                }
+                is TagWriteResult.NeedsPermission ->
+                    needsPermission += song to result.recoverableIntent
+                TagWriteResult.Failed -> {
+                    // Formato no editable: solo en Aural, como la
+                    // edición de una canción, y se avisa al final.
+                    settings.setCustomMetadata(
+                        song.id, song.title, song.artist, state.newName
+                    )
+                    state.inAppOnly++
+                    state.changedIds += song.id
+                }
+            }
+            attempted++
+            onProgress(attempted, state.total)
+        }
+        state.remaining = needsPermission.map { it.first }
+        if (needsPermission.isNotEmpty()) {
+            // Android 11+: UN diálogo para todos los archivos que
+            // faltan. Android 10: el diálogo recuperable de la
+            // primera; al aceptarlo se reintenta y sale el de la
+            // siguiente, sin fallar en silencio.
+            val intent =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    try {
+                        MediaStore.createWriteRequest(
+                            getApplication<Application>().contentResolver,
+                            needsPermission.map { Uri.parse(it.first.uri) }
+                        )
+                    } catch (e: Exception) {
+                        null
+                    }
+                } else {
+                    needsPermission.firstNotNullOfOrNull { it.second }
+                }
+            if (intent != null) {
+                pendingAlbumRename = state
+                return state.outcome(intent)
+            }
+            // Sin diálogo posible: esas quedan solo en Aural.
+            for (song in state.remaining) {
+                settings.setCustomMetadata(
+                    song.id, song.title, song.artist, state.newName
+                )
+                state.inAppOnly++
+                state.changedIds += song.id
+            }
+            state.remaining = emptyList()
+        }
+        finishAlbumRename(state)
+        return state.outcome()
+    }
+
+    /**
+     * Cierre del renombre: el historial conserva la escucha con el
+     * nombre nuevo (snapshot incluido, sin tocar segundos ni
+     * racha), la biblioteca se re-escanea y la foto del álbum
+     * migra a las claves que el álbum tenga DESPUÉS del escaneo
+     * (MediaStore puede dar otro albumId al re-indexar; las que
+     * solo quedaron en la app conservan el suyo con el nombre
+     * nuevo, así la foto se pone en todos los grupos resultantes).
+     */
+    private suspend fun finishAlbumRename(state: PendingAlbumRename) {
+        if (state.changedIds.isEmpty()) return
+        playHistory.renameAlbumInSnapshots(
+            state.changedIds, state.newName
+        )
+        rescan {
+            // Si MediaStore devolvió la fila vieja de alguna escrita
+            // (re-indexando), se parchea desde la fila escaneada
+            // para no revertir su albumId nuevo.
+            for (song in state.writtenSongs) {
+                val scanned =
+                    _library.value.songs.find { it.id == song.id }
+                if (scanned == null || scanned.album != state.newName) {
+                    refreshLibrarySong(
+                        scanned ?: song, song.id, song.title,
+                        song.artist, state.newName
+                    )
+                }
+            }
+            val newKeys = _library.value.songs
+                .filter { it.id in state.changedIds }
+                .map { albumCoverKey(it.albumId, state.newName) }
+                .toSet()
+                .ifEmpty {
+                    state.oldKeys.map { key ->
+                        albumCoverKey(
+                            key.substringBefore('\u0001')
+                                .toLongOrNull() ?: 0L,
+                            state.newName
+                        )
+                    }.toSet()
+                }
+            viewModelScope.launch {
+                settings.migrateAlbumCover(state.oldKeys, newKeys)
+            }
         }
     }
 
