@@ -134,6 +134,24 @@ data class Album(
 }
 
 /**
+ * Identidad real de un álbum local: la misma del agrupado de la
+ * biblioteca (MusicRepository.groupByAlbum agrupa por
+ * albumId de MediaStore + nombre de álbum, NO por artista: las
+ * pistas con feats varían de artista dentro del mismo álbum y
+ * agrupar por artista lo partiría en pedazos). El nombre va
+ * recortado y en minúsculas porque el detalle ya casa el álbum
+ * sin importar mayúsculas. Es la clave de la foto propia del
+ * álbum (1.5.2); el separador es un carácter de control que no
+ * puede venir en un tag, así el albumId se puede recuperar.
+ */
+fun albumCoverKey(albumId: Long, album: String): String =
+    "$albumId\u0001${album.trim().lowercase()}"
+
+/** Clave de foto del álbum al que pertenece esta canción. */
+fun albumCoverKey(song: Song): String =
+    albumCoverKey(song.albumId, song.album)
+
+/**
  * Playlist creada por el usuario, persistida como JSON en DataStore.
  *
  * @param songIds IDs de las canciones que contiene, en orden
