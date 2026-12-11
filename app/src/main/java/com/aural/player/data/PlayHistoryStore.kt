@@ -24,6 +24,7 @@ import com.aural.player.shared.ListeningStats
 import com.aural.player.shared.StatMetadata
 import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsPeriod
+import com.aural.player.shared.isPlaceholderAlbum
 import com.aural.player.shared.isRadioOrPodcastHistoryId
 import com.aural.player.shared.monthlyActivity
 import com.aural.player.shared.splitArtistNames
@@ -582,7 +583,7 @@ class PlayHistoryStore(private val context: Context) {
                     val albumDisplay =
                         mutableMapOf<String, Pair<String, Long>>()
                     for (entry in entries) {
-                        if (entry.album.isBlank()) continue
+                        if (isPlaceholderAlbum(entry.album)) continue
                         val key = statNameKey(entry.album)
                         albumGroups.getOrPut(key) { mutableListOf() }
                             .add(entry)
