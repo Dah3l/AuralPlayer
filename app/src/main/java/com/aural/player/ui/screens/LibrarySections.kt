@@ -1796,7 +1796,12 @@ internal fun AlbumsTab(
     onOpen: (String) -> Unit,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState
 ,
-    customCovers: Map<Long, String> = emptyMap()
+    customCovers: Map<Long, String> = emptyMap(),
+    // Foto propia del álbum (1.5.2) y apertura con su identidad
+    // real (albumId), para que dos álbumes homónimos no se fundan
+    // en el detalle ni compartan renombre o foto.
+    albumCovers: Map<String, String> = emptyMap(),
+    onOpenAlbum: ((String, Long) -> Unit)? = null
 ) {
     if (albums.isEmpty()) {
         EmptyState("Sin resultados"); return
@@ -1811,12 +1816,22 @@ internal fun AlbumsTab(
         ) {
             items(albums.distinctBy { it.id }, key = { it.id }) { album ->
                 MediaGridCard(
+                    // La foto del álbum manda; sin ella, lo de siempre.
                     coverUri = album.songs.firstOrNull()?.let {
-                        customCovers[it.id] ?: it.albumArtUri
+                        albumCovers[
+                            com.aural.player.data.albumCoverKey(it)
+                        ] ?: customCovers[it.id] ?: it.albumArtUri
                     },
                     title = album.title,
                     subtitle = album.artist,
-                    onClick = { onOpen(album.title) }
+                    onClick = {
+                        val albumId = album.songs.firstOrNull()?.albumId
+                        if (onOpenAlbum != null && albumId != null) {
+                            onOpenAlbum(album.title, albumId)
+                        } else {
+                            onOpen(album.title)
+                        }
+                    }
                 )
             }
         }
