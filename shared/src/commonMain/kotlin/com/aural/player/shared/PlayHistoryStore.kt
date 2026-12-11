@@ -114,6 +114,37 @@ fun statNameKey(name: String): String =
     name.trim().lowercase().replace(Regex("\\s+"), " ")
 
 /**
+ * Marcadores de «sin artista» que existen de verdad en la app:
+ * Android normaliza los de MediaStore ("<unknown>",
+ * "<unknown artist>") a "Artista misterioso" al escanear y la PC
+ * usa "Artista desconocido"; los crudos se quedan en la lista por
+ * si un historial viejo o un tag editado fuera los trae tal cual.
+ * Sin artista real no hay artista: nunca entran en una agregación
+ * por artista (la canción sí cuenta en canciones y tiempo total).
+ */
+private val PLACEHOLDER_ARTIST_KEYS = setOf(
+    "artista misterioso", "artista desconocido",
+    "<unknown>", "<unknown artist>", "unknown artist"
+)
+
+/** ¿Es [name] un marcador de sin-artista y no un artista real? */
+fun isPlaceholderArtist(name: String): Boolean =
+    name.isBlank() || statNameKey(name) in PLACEHOLDER_ARTIST_KEYS
+
+/**
+ * ¿Es [id] una emisora de radio o un episodio de podcast de
+ * Android según su rango propio de ids? Radio:
+ * -2_000_000_000 - (hash and 0x7fffffff); podcast lo mismo desde
+ * -3_000_000_000. La unión es continua y no toca locales de
+ * MediaStore (positivos), online secuenciales (-1, -2…) ni
+ * «Abrir con» (-9_000_000_000 hacia abajo). Radio y podcasts no
+ * son canciones: fuera de las estadísticas de canciones (la
+ * racha sí los cuenta, porque vive de la presencia del día).
+ */
+fun isRadioOrPodcastHistoryId(id: Long): Boolean =
+    id in -5_147_483_647L..-2_000_000_000L
+
+/**
  * Artistas que participan en una canción según su tag: separa
  * colaboraciones (coma, &, ft./feat./featuring, ;) para que cada
  * artista cuente en su contador aunque no sea el primero, sin
@@ -130,9 +161,10 @@ fun splitArtistNames(artistTag: String): List<String> {
     return artistTag.split(separator)
         .map { it.trim().trim('(', ')').trim() }
         .filter { name ->
-            name.isNotBlank() &&
-                statNameKey(name) != "artista misterioso" &&
-                statNameKey(name) != "artista desconocido" &&
+            // El marcador de sin-artista se salta como
+            // participante: los co-artistas reales de la misma
+            // canción se quedan.
+            !isPlaceholderArtist(name) &&
                 seen.add(statNameKey(name))
         }
 }
@@ -205,13 +237,111 @@ class PlayHistoryStore(private val directory: String) {
     private fun JsonObject.str(key: String): String =
         (this[key] as? JsonPrimitive)?.contentOrNull ?: ""
 
+    /**
+     * Radio/podcast que aquí se puede reconocer sin riesgo: los ids
+     * locales de PC son el hashCode (Int) de la ruta, y su cola
+     * negativa solapa el principio del rango de radio de Android.
+     * Por debajo de Int.MIN_VALUE ya no puede ser una canción de PC,
+     * así que solo esa parte se purga en shared; Android (su propio
+     * store) purga el rango completo. La PC no tiene emisoras ni
+     * podcasts: esto solo limpia un historial traído de fuera.
+     */
+    private fun isNonSongHistoryId(id: Long): Boolean =
+        isRadioOrPodcastHistoryId(id) && id < Int.MIN_VALUE.toLong()
+
+    /**
+     * Quita radio/podcasts del historial de canciones: sus claves
+     * de days[].songs y totals, y sus segundos de days[] y daily[]
+     * (suelo 0, restando solo el detalle que consta; si el detalle
+     * de un día ya se podó, su agregado se deja como está antes que
+     * inventar una resta). El día NUNCA se borra aunque quede sin
+     * canciones: la racha cuenta todo lo escuchado y vive de la
+     * presencia del día. Idempotente; devuelve la raíz y si cambió.
+     * Las cubetas horarias no se tocan: nacieron en v2, cuando el
+     * registro ya excluía radio/podcasts.
+     */
+    private fun withoutNonSongs(
+        root: JsonObject
+    ): Pair<JsonObject, Boolean> {
+        var changed = false
+        val removedByDay = mutableMapOf<String, Long>()
+        var out = root
+        root.obj("days")?.let { days ->
+            val newDays = days.mapValues { (dateKey, dayEl) ->
+                val day = dayEl as? JsonObject ?: return@mapValues dayEl
+                val songs = day.obj("songs") ?: return@mapValues dayEl
+                val removed = songs.filterKeys { idStr ->
+                    idStr.toLongOrNull()?.let { isNonSongHistoryId(it) }
+                        == true
+                }
+                if (removed.isEmpty()) return@mapValues dayEl
+                changed = true
+                val seconds = removed.values.sumOf {
+                    (it as? JsonObject)?.long("seconds") ?: 0L
+                }
+                removedByDay[dateKey] = seconds
+                JsonObject(
+                    day + ("seconds" to JsonPrimitive(
+                        (day.long("seconds") - seconds).coerceAtLeast(0L)
+                    )) + ("songs" to JsonObject(songs - removed.keys))
+                )
+            }
+            if (changed) {
+                out = JsonObject(out + ("days" to JsonObject(newDays)))
+            }
+        }
+        if (removedByDay.isNotEmpty()) {
+            out.obj("daily")?.let { daily ->
+                val newDaily = daily.mapValues { (dateKey, aggEl) ->
+                    val agg = aggEl as? JsonObject
+                        ?: return@mapValues aggEl
+                    val seconds = removedByDay[dateKey]
+                        ?: return@mapValues aggEl
+                    JsonObject(
+                        agg + ("seconds" to JsonPrimitive(
+                            (agg.long("seconds") - seconds)
+                                .coerceAtLeast(0L)
+                        ))
+                    )
+                }
+                out = JsonObject(out + ("daily" to JsonObject(newDaily)))
+            }
+        }
+        out.obj("totals")?.let { totals ->
+            val kept = totals.filterKeys { idStr ->
+                idStr.toLongOrNull()?.let { !isNonSongHistoryId(it) }
+                    ?: true
+            }
+            if (kept.size != totals.size) {
+                changed = true
+                out = JsonObject(out + ("totals" to JsonObject(kept)))
+            }
+        }
+        return out to changed
+    }
+
     private fun readRoot(): JsonObject {
         val text = LocalFiles.readText(filePath()) ?: return JsonObject(emptyMap())
-        return try {
+        val parsed = try {
             json.parseToJsonElement(text).jsonObject
         } catch (e: Exception) {
-            JsonObject(emptyMap())
+            return JsonObject(emptyMap())
         }
+        // Punto único de lectura: todo lector (estadísticas,
+        // Inicio, semana, recientes, racha) ve el historial ya sin
+        // radio/podcasts, y la limpieza se guarda una sola vez.
+        // Antes de ensureV2, así un archivo v1 siembra daily/totals
+        // ya limpios. La racha no se entera: los días se conservan.
+        val (clean, changed) = withoutNonSongs(parsed)
+        if (changed) {
+            try {
+                writeRoot(clean)
+            } catch (e: Exception) {
+                // Si no se pudo guardar, esta lectura ya va limpia
+                // y la próxima lo reintenta.
+            }
+        }
+        return clean
     }
 
     private fun writeRoot(root: JsonObject) {
@@ -323,7 +453,9 @@ class PlayHistoryStore(private val directory: String) {
         album: String = "",
         hour: Int? = null
     ) {
-        if (seconds <= 0) return
+        // Radio/podcasts nunca entran, aunque un llamador nuevo se
+        // olvide de separar por tipo en el origen.
+        if (seconds <= 0 || isNonSongHistoryId(songId)) return
         try {
             mutex.withLock {
                 val root = ensureV2(readRoot())
