@@ -2657,13 +2657,25 @@ class SettingsStore(private val context: Context) {
                 val songsObj = day.optJSONObject("songs") ?: continue
                 val newSongs = JSONObject()
                 var newTotal = 0L
+                var nonSongSeconds = 0L
                 val keys = songsObj.keys()
                 val idList = mutableListOf<String>()
                 while (keys.hasNext()) idList.add(keys.next())
                 for (idStr in idList) {
                     val oldId = idStr.toLongOrNull() ?: continue
-                    val newId = remap[oldId] ?: continue
                     val entry = songsObj.optJSONObject(idStr) ?: continue
+                    // Radio/podcasts de un respaldo viejo: fuera de
+                    // las canciones y de su agregado diario (si no,
+                    // el detalle se pierde al remapear y daily se
+                    // queda con sus segundos para siempre). El día
+                    // se conserva: la racha cuenta todo.
+                    if (com.aural.player.shared
+                            .isRadioOrPodcastHistoryId(oldId)
+                    ) {
+                        nonSongSeconds += entry.optLong("seconds")
+                        continue
+                    }
+                    val newId = remap[oldId] ?: continue
                     val seconds = entry.optLong("seconds")
                     val existing = newSongs.optJSONObject(newId.toString())
                     if (existing != null) {
@@ -2677,6 +2689,16 @@ class SettingsStore(private val context: Context) {
                 }
                 day.put("songs", newSongs)
                 day.put("seconds", newTotal)
+                if (nonSongSeconds != 0L) {
+                    historyJson.optJSONObject("daily")
+                        ?.optJSONObject(dayKey)?.let { agg ->
+                            agg.put(
+                                "seconds",
+                                (agg.optLong("seconds") -
+                                    nonSongSeconds).coerceAtLeast(0L)
+                            )
+                        }
+                }
             }
             // Totales históricos v2: mismo remapeo, sumando si chocan.
             // Respaldos viejos sin totals quedan como están: el store
@@ -2688,6 +2710,9 @@ class SettingsStore(private val context: Context) {
                 while (keys.hasNext()) idList.add(keys.next())
                 for (idStr in idList) {
                     val oldId = idStr.toLongOrNull() ?: continue
+                    if (com.aural.player.shared
+                            .isRadioOrPodcastHistoryId(oldId)
+                    ) continue
                     val newId = remap[oldId] ?: continue
                     val entry = totals.optJSONObject(idStr) ?: continue
                     val existing = newTotals.optJSONObject(newId.toString())
