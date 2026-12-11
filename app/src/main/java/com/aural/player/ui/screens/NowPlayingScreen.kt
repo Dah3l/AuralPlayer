@@ -322,7 +322,15 @@ fun NowPlayingScreen(
     var translateRequest by remember { mutableIntStateOf(0) }
     var tuneRequest by remember { mutableIntStateOf(0) }
     var fontSizeRequest by remember { mutableIntStateOf(0) }
-    val lrcMapState by viewModel.lrcMap.collectAsStateWithLifecycle()
+    // La letra MOSTRADA (1.5.2): en Auto es lrcMap exacto;
+    // con una fuente concreta, solo la suya. Línea, vista
+    // integrada e iconos leen de aquí.
+    val lrcMapState by viewModel.displayedLrcMap.collectAsStateWithLifecycle()
+    val lyricSourcePref by viewModel.lyricSourcePref
+        .collectAsStateWithLifecycle()
+    val lyricSourceStates by viewModel.lyricSourceStates
+        .collectAsStateWithLifecycle()
+    var showLyricSourceSheet by remember { mutableStateOf(false) }
     val lyricVersionsState by viewModel.lyricVersions
         .collectAsStateWithLifecycle()
     val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
@@ -1042,7 +1050,22 @@ fun NowPlayingScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            // Fuente de la letra (1.5.2): pill
+                            // en la cabecera que ya existe, sin
+                            // montar nada encima de la transición
+                            // premontada.
+                            Spacer(Modifier.width(8.dp))
+                            LyricSourcePill(
+                                pref = lyricSourcePref,
+                                onClick = {
+                                    showLyricSourceSheet = true
+                                }
+                            )
                         }
+                        LyricSourceKindNote(
+                            pref = lyricSourcePref,
+                            state = lyricSourceStates[song.id]
+                        )
                         val integratedLrcPath = lrcMapState[song.id]
                         if (integratedLrcPath != null) {
                             Box(
@@ -1151,12 +1174,22 @@ fun NowPlayingScreen(
                                     .weight(1f),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    "Buscando la letra…",
-                                    style = MaterialTheme.typography
-                                        .bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
+                                LyricSourceEmptyState(
+                                    pref = lyricSourcePref,
+                                    state = lyricSourceStates[song.id],
+                                    onAuto = {
+                                        viewModel.setLyricSource(
+                                            com.aural.player.data
+                                                .LyricsSearch.SOURCE_AUTO,
+                                            song
+                                        )
+                                    },
+                                    onChoose = {
+                                        showLyricSourceSheet = true
+                                    },
+                                    onRetry = {
+                                        viewModel.retryLyricSource(song)
+                                    }
                                 )
                             }
                         }
@@ -1838,6 +1871,20 @@ fun NowPlayingScreen(
         }
     }
 
+    // ---- Selector de fuente de letra (1.5.2) ----
+    // Diálogo aparte, fuera de las capas premontadas: la
+    // transición portada<->letra no se toca.
+    if (showLyricSourceSheet) {
+        LyricSourceSheet(
+            pref = lyricSourcePref,
+            onSelect = { sourceId ->
+                showLyricSourceSheet = false
+                viewModel.setLyricSource(sourceId, song)
+            },
+            onDismiss = { showLyricSourceSheet = false }
+        )
+    }
+
     // ---- Cola como hoja inferior ----
     if (showQueue) {
         ModalBottomSheet(
@@ -2048,7 +2095,9 @@ private fun NowPlayingMenu(
     var lyricsSearchError by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var lrcFiles by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var lrcLoading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    val lrcMap by viewModel.lrcMap.collectAsStateWithLifecycle()
+    // Misma letra mostrada que el Now Playing (1.5.2):
+    // tarjeta y Aural Shorts no enseñan otra fuente.
+    val lrcMap by viewModel.displayedLrcMap.collectAsStateWithLifecycle()
     val hasLrc = song?.let { lrcMap.containsKey(it.id) } ?: false
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -2809,6 +2858,15 @@ private fun NowPlayingMenu(
                     } ?: false
                     isSearchingLyrics = false
                     if (found) {
+                        // Búsqueda manual = la letra de Auto:
+                        // si había una fuente concreta elegida
+                        // (1.5.2), se vuelve a Auto para que se
+                        // vea lo que se acaba de buscar.
+                        viewModel.setLyricSource(
+                            com.aural.player.data.LyricsSearch
+                                .SOURCE_AUTO,
+                            null
+                        )
                         showLyricsPicker = false
                         onShowLyrics()
                     } else {
@@ -2817,6 +2875,12 @@ private fun NowPlayingMenu(
                 }
             },
             onSelectLrc = { lrcPath ->
+                // .lrc local elegido a mano: manda él, así que
+                // la fuente vuelve a Auto (1.5.2).
+                viewModel.setLyricSource(
+                    com.aural.player.data.LyricsSearch.SOURCE_AUTO,
+                    null
+                )
                 song?.let { viewModel.setLrcForSong(it.id, lrcPath) }
                 showLyricsPicker = false
             }
