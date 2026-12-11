@@ -515,7 +515,12 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
 fun AlphabetFastScroller(
     keys: List<String>,
     onJumpToIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Lista en orden alfabético invertido (1.5.2): la barra
+    // se dibuja Z-A para que arrastrar hacia abajo siga la
+    // lista; el salto ya era el primer índice de cada letra
+    // en el orden visible, así que acierta en ambos sentidos.
+    reversed: Boolean = false
 ) {
     val letterMap = remember(keys) {
         val map = mutableMapOf<Char, Int>()
@@ -531,8 +536,13 @@ fun AlphabetFastScroller(
     var barHeightPx by remember { mutableStateOf(0) }
     var activeLetter by remember { mutableStateOf<Char?>(null) }
     var isDragging by remember { mutableStateOf(false) }
-    // Símbolos primero (#), luego A-Z — 27 elementos en total
-    val letters = listOf('#') + ('A'..'Z').toList()
+    // Símbolos primero (#), luego A-Z — 27 elementos en total;
+    // invertida, Z-A con los símbolos al final, como la lista.
+    val letters = if (reversed) {
+        ('Z' downTo 'A').toList() + listOf('#')
+    } else {
+        listOf('#') + ('A'..'Z').toList()
+    }
 
     fun letterAtY(y: Float): Char? {
         if (barHeightPx <= 0) return null
