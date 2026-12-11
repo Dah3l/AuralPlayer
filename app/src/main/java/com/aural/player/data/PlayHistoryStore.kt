@@ -385,6 +385,43 @@ class PlayHistoryStore(private val context: Context) {
         }
     }
 
+    /**
+     * Renombre de álbum (1.5.2): actualiza SOLO el nombre de álbum
+     * del snapshot de esas canciones en totales y detalle por
+     * día, para que una canción que después salga de la biblioteca
+     * no resucite el nombre viejo en Estadísticas. No toca
+     * segundos, agregados diarios, horas ni la racha. Para las
+     * canciones presentes ya mandaba la biblioteca actual.
+     */
+    suspend fun renameAlbumInSnapshots(songIds: Collection<Long>, album: String) {
+        if (songIds.isEmpty() || album.isBlank()) return
+        try {
+            mutex.withLock {
+                val root = ensureV2(readRoot())
+                val keys = songIds.map { it.toString() }
+                fun patch(songs: JSONObject?) {
+                    if (songs == null) return
+                    for (key in keys) {
+                        songs.optJSONObject(key)?.put("album", album)
+                    }
+                }
+                patch(root.optJSONObject("totals"))
+                root.optJSONObject("days")?.let { days ->
+                    val dayKeys = days.keys()
+                    while (dayKeys.hasNext()) {
+                        patch(
+                            days.optJSONObject(dayKeys.next())
+                                ?.optJSONObject("songs")
+                        )
+                    }
+                }
+                file().writeText(root.toString())
+            }
+        } catch (e: Exception) {
+            // El registro nunca debe romper un renombre
+        }
+    }
+
     private data class StatEntry(
         val id: Long, val title: String, val artist: String,
         val album: String,
