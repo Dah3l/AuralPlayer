@@ -337,6 +337,35 @@ fun NowPlayingScreen(
     val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
+    // Burbuja de primera vez del micrófono de fuentes
+    // (1.5.2, pedido de Dahel): sale una sola vez, con la
+    // vista de letra ya asentada (nunca durante el fade
+    // premontado), y se marca vista en preferencias en
+    // cuanto aparece, así no vuelve ni al reentrar, ni en
+    // la canción siguiente, ni si el usuario la ignora y
+    // se va. La clave es nueva: quien actualiza la ve una
+    // vez al entrar en la letra. El respiro de 650 ms
+    // también deja que DataStore emita las funciones
+    // vistas antes de decidir, sin destello a quien ya la
+    // vio.
+    val micHintSeen = FeatureKeys.LYRIC_SOURCE_MIC in seenFeatures
+    var showMicHint by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        showLyrics, lyricsAnimating, lyricsRestored, micHintSeen
+    ) {
+        if (!showLyrics) {
+            showMicHint = false
+            return@LaunchedEffect
+        }
+        if (!lyricsRestored || lyricsAnimating || micHintSeen ||
+            showMicHint
+        ) {
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(650)
+        showMicHint = true
+        viewModel.markFeatureSeen(FeatureKeys.LYRIC_SOURCE_MIC)
+    }
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
     val bpmMap by viewModel.bpmMap.collectAsStateWithLifecycle()
     val podcastDownloadProgress by viewModel.podcastDownloadProgress
@@ -1050,17 +1079,6 @@ fun NowPlayingScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            // Fuente de la letra (1.5.2): pill
-                            // en la cabecera que ya existe, sin
-                            // montar nada encima de la transición
-                            // premontada.
-                            Spacer(Modifier.width(8.dp))
-                            LyricSourcePill(
-                                pref = lyricSourcePref,
-                                onClick = {
-                                    showLyricSourceSheet = true
-                                }
-                            )
                         }
                         LyricSourceKindNote(
                             pref = lyricSourcePref,
@@ -1289,9 +1307,17 @@ fun NowPlayingScreen(
                         }
                     }
                     if (lyricsRestored &&
-                        (showLyrics || lyricsAnimating) &&
-                        lrcMapState[song.id] != null
+                        (showLyrics || lyricsAnimating)
                     ) {
+                        // Sin letra también hay fila: el
+                        // micrófono de fuentes sale siempre
+                        // (pedido de Dahel), atenuado, para
+                        // poder cambiar de fuente justo
+                        // cuando la elegida no trajo nada.
+                        // Traducción, ajuste y aA siguen
+                        // siendo solo con letra mostrada.
+                        val hasShownLyric =
+                            lrcMapState[song.id] != null
                         Row(
                             Modifier
                                 .align(Alignment.CenterStart)
@@ -1309,7 +1335,7 @@ fun NowPlayingScreen(
                             verticalAlignment =
                                 Alignment.CenterVertically
                         ) {
-                                if (lyricCanTranslate) {
+                                if (hasShownLyric && lyricCanTranslate) {
                                     Box {
                                         IconButton(
                                             onClick = {
@@ -1364,7 +1390,7 @@ fun NowPlayingScreen(
                                         }
                                     }
                                 }
-                                if (lyricCanTune) {
+                                if (hasShownLyric && lyricCanTune) {
                                     IconButton(
                                         onClick = { tuneRequest++ }
                                     ) {
@@ -1380,24 +1406,71 @@ fun NowPlayingScreen(
                                         )
                                     }
                                 }
-                                if (lyricWordSynced) {
-                                    Box(
-                                        Modifier.size(48.dp),
-                                        contentAlignment =
-                                            Alignment.Center
+                                // El micrófono ES el selector
+                                // de fuente (Dahel, tras probar
+                                // el pill: fuera el pill). Sale
+                                // siempre en su sitio, así la
+                                // fila no se mueve al cambiar de
+                                // canción o de tipo de letra:
+                                // iluminado si la letra MOSTRADA
+                                // es palabra por palabra (lo
+                                // reporta LyricsScreen sobre las
+                                // líneas parseadas de
+                                // displayedLrcMap, fuente elegida
+                                // incluida), atenuado si es por
+                                // línea, plana o no hay letra.
+                                // No manda la preferencia: una
+                                // fuente palabra por palabra que
+                                // no trajo esta canción deja el
+                                // micrófono atenuado.
+                                Box {
+                                    val micLit = hasShownLyric &&
+                                        lyricWordSynced
+                                    IconButton(
+                                        onClick = {
+                                            showMicHint = false
+                                            showLyricSourceSheet =
+                                                true
+                                        }
                                     ) {
                                         Icon(
                                             Icons.Rounded.Mic,
                                             contentDescription =
-                                                "Karaoke disponible",
-                                            tint = MaterialTheme
-                                                .colorScheme.primary,
+                                                when {
+                                                    micLit ->
+                                                        "Fuente de la letra, palabra por palabra"
+                                                    hasShownLyric ->
+                                                        "Fuente de la letra, normal"
+                                                    else ->
+                                                        "Fuente de la letra, sin letra"
+                                                },
+                                            tint = if (micLit) {
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .primary
+                                            } else {
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant
+                                                    .copy(alpha = 0.45f)
+                                            },
                                             modifier = Modifier
                                                 .size(24.dp)
                                         )
                                     }
+                                    if (showMicHint &&
+                                        showLyrics &&
+                                        !lyricsAnimating
+                                    ) {
+                                        LyricSourceMicHint(
+                                            onDismiss = {
+                                                showMicHint = false
+                                            }
+                                        )
+                                    }
                                 }
                                 // «aA» clásico: tamaño de la letra.
+                                if (hasShownLyric) {
                                 TextButton(
                                     onClick = { fontSizeRequest++ }
                                 ) {
@@ -1414,6 +1487,7 @@ fun NowPlayingScreen(
                                         color = MaterialTheme
                                             .colorScheme.onBackground
                                     )
+                                }
                                 }
                         }
                     }

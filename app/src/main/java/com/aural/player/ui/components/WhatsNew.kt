@@ -53,6 +53,11 @@ object FeatureKeys {
     const val BACKUP = "backup"
     const val STOP_MODE = "stop_mode"
     const val SHARE_NOW_PLAYING = "share_now_playing"
+    // Burbuja de primera vez del micrófono de fuentes de
+    // letra (1.5.2): clave nueva, así quien actualiza la
+    // ve una vez al entrar en la letra, sin depender del
+    // primer arranque de la app.
+    const val LYRIC_SOURCE_MIC = "lyric_source_mic"
 }
 
 /** Puntito del color del tema con un pulso suave. Nunca se congela. */
