@@ -530,7 +530,7 @@ class AlphabetBarState internal constructor(initiallyVisible: Boolean) {
     private val mountedState = mutableStateOf(initiallyVisible)
 
     /** Progreso 0..1; leerlo en layout/dibujo, no en composición. */
-    val progress: State<Float> = animatable
+    val progress: State<Float> = animatable.asState()
 
     /** ¿La barra va compuesta ahora mismo? (lectura de estado). */
     val mounted: Boolean get() = mountedState.value
@@ -691,8 +691,9 @@ fun AlphabetFastScroller(
     val density = LocalDensity.current
     val letterFontSize = if (barHeightPx > 0) {
         val cellPx = barHeightPx / letters.size.toFloat()
-        with(density) { (cellPx * 0.68f).toSp() }
-            .coerceIn(7.sp, 11.sp)
+        // TextUnit no es Comparable: se acota el valor en sp (Float)
+        // y luego se vuelve a TextUnit, mismo 7..11sp de antes.
+        (with(density) { (cellPx * 0.68f).toSp() }.value.coerceIn(7f, 11f)).sp
     } else {
         11.sp
     }
