@@ -17,16 +17,20 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -159,12 +164,31 @@ internal fun LyricVideoSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // La hoja arranca expandida: con el estado por defecto la
+    // hoja alta se quedaba en el ancla intermedia y el pie
+    // quedaba fuera de la pantalla.
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        // La Column de la hoja mide a sus hijos sin peso con
+        // alto infinito: sin weight, el contenido crecía por
+        // encima de la pantalla y «Guardar en galería» quedaba
+        // fuera. Con weight(1f, fill = false) esta Column
+        // recibe el alto real disponible (la hoja ya descuenta
+        // su tirador y los insets) y es la lista de líneas la
+        // que cede, no los botones.
         Column(
             modifier = Modifier
+                .weight(1f, fill = false)
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
         ) {
             Text(
                 "Aural Short",
@@ -228,141 +252,9 @@ internal fun LyricVideoSheet(
                     ) { Text("Cancelar") }
                 }
                 else -> {
-                    if (genState is LyricVideoState.Error) {
-                        Text(
-                            (genState as LyricVideoState.Error).message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    Text(
-                        "Toca la línea donde empieza el fragmento y " +
-                            "luego donde termina (máximo 60 segundos).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    // Vista previa: la línea activa con su destello
-                    // mientras suena el fragmento.
-                    val previewIndex = activeIndex
-                        .takeIf { it in startIndex..endIndex }
-                        ?: startIndex
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 72.dp)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant
-                                    .copy(alpha = 0.5f),
-                                RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val previewLine = lines.getOrNull(previewIndex)
-                        if (previewLine != null && previewLine.hasSyllables) {
-                            LyricGlowLine(
-                                line = previewLine,
-                                nextLineStartMs = lines
-                                    .getOrNull(previewIndex + 1)?.timeMs,
-                                currentPositionMs = currentPositionMs,
-                                offsetMs = offsetMs,
-                                // Mismo estilo que el Aural Short:
-                                // lo no cantado apenas visible y lo
-                                // cantado en onSurface con énfasis
-                                // de contraste con el fondo.
-                                sungColor =
-                                    MaterialTheme.colorScheme.onSurface,
-                                dimColor =
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                glowColor = lyricAccentColor
-                                    ?: MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Text(
-                                previewLine?.text ?: "",
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    val listState = rememberLazyListState(
-                        initialFirstVisibleItemIndex =
-                            (startIndex - 2).coerceAtLeast(0)
-                    )
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 280.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        itemsIndexed(lines) { index, line ->
-                            val selected = index in startIndex..endIndex
-                            Text(
-                                line.text,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selected) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                },
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        if (selected) {
-                                            MaterialTheme.colorScheme
-                                                .primaryContainer
-                                                .copy(alpha = 0.45f)
-                                        } else {
-                                            MaterialTheme.colorScheme.surface
-                                        },
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        if (!pickingEnd ||
-                                            index < startIndex
-                                        ) {
-                                            startIndex = index
-                                            endIndex = index
-                                            pickingEnd = true
-                                        } else {
-                                            endIndex = index
-                                            pickingEnd = false
-                                        }
-                                    }
-                                    .padding(
-                                        horizontal = 12.dp,
-                                        vertical = 8.dp
-                                    )
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (tooLong) {
-                            "El fragmento dura ${fragmentMs / 1000} s: " +
-                                "recórtalo a 60 s o menos."
-                        } else {
-                            "Fragmento de ${fragmentMs / 1000} s"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (tooLong) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                    Spacer(Modifier.height(12.dp))
+                    // Colores y lanzamiento de la generación, antes
+                    // del pie fijo: los botones de abajo los usan
+                    // y el contenido con scroll no puede definirlos.
                     val sungArgb = MaterialTheme.colorScheme.primary
                         .toArgb()
                     val dimArgb = MaterialTheme.colorScheme
@@ -424,147 +316,311 @@ internal fun LyricVideoSheet(
                                 ).show()
                             }
                         }
-                    Text(
-                        "Resolución",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Pie fijo con los botones, y arriba una zona
+                    // con scroll: en pantalla baja o estrecha el
+                    // aviso, la resolución y el resto suben por el
+                    // scroll, y «Guardar en galería» no se corta
+                    // nunca. La lista de líneas no tiene un alto
+                    // fijo grande: es una proporción del alto que
+                    // la hoja deja ver en este teléfono (32 %, con
+                    // 120 dp de suelo para marcar el fragmento y
+                    // 280 dp de tope para no tragarse la hoja).
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
                     ) {
-                        LyricVideoResolution.entries.forEach { option ->
-                            val selectedOption = option == resolution
-                            Text(
-                                option.label,
-                                style = MaterialTheme.typography
-                                    .bodyMedium,
-                                fontWeight = if (selectedOption) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                },
-                                color = if (selectedOption) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                },
-                                textAlign = TextAlign.Center,
+                        val listMaxHeight = (maxHeight * 0.32f)
+                            .coerceIn(120.dp, 280.dp)
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = maxHeight)
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .background(
-                                        if (selectedOption) {
-                                            MaterialTheme.colorScheme
-                                                .primaryContainer
-                                                .copy(alpha = 0.45f)
-                                        } else {
-                                            MaterialTheme.colorScheme
-                                                .surface
-                                        },
-                                        RoundedCornerShape(10.dp)
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(
+                                        rememberScrollState()
                                     )
-                                    .border(
-                                        1.dp,
-                                        if (selectedOption) {
-                                            MaterialTheme.colorScheme
-                                                .primary
-                                        } else {
-                                            MaterialTheme.colorScheme
-                                                .outlineVariant
-                                        },
-                                        RoundedCornerShape(10.dp)
+                            ) {
+                                if (genState is LyricVideoState.Error) {
+                                    Text(
+                                        (genState as LyricVideoState.Error).message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error
                                     )
-                                    .clickable {
-                                        resolution = option
-                                        scope.launch {
-                                            settingsStore
-                                                .setLyricVideoResolutionWidth(
-                                                    option.width
-                                                )
-                                        }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                Text(
+                                    "Toca la línea donde empieza el fragmento y " +
+                                        "luego donde termina (máximo 60 segundos).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                // Vista previa: la línea activa con su destello
+                                // mientras suena el fragmento.
+                                val previewIndex = activeIndex
+                                    .takeIf { it in startIndex..endIndex }
+                                    ?: startIndex
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 72.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                                .copy(alpha = 0.5f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val previewLine = lines.getOrNull(previewIndex)
+                                    if (previewLine != null && previewLine.hasSyllables) {
+                                        LyricGlowLine(
+                                            line = previewLine,
+                                            nextLineStartMs = lines
+                                                .getOrNull(previewIndex + 1)?.timeMs,
+                                            currentPositionMs = currentPositionMs,
+                                            offsetMs = offsetMs,
+                                            // Mismo estilo que el Aural Short:
+                                            // lo no cantado apenas visible y lo
+                                            // cantado en onSurface con énfasis
+                                            // de contraste con el fondo.
+                                            sungColor =
+                                                MaterialTheme.colorScheme.onSurface,
+                                            dimColor =
+                                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                            glowColor = lyricAccentColor
+                                                ?: MaterialTheme.colorScheme.primary
+                                        )
+                                    } else {
+                                        Text(
+                                            previewLine?.text ?: "",
+                                            textAlign = TextAlign.Center,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
-                                    .padding(vertical = 10.dp)
-                            )
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                val listState = rememberLazyListState(
+                                    initialFirstVisibleItemIndex =
+                                        (startIndex - 2).coerceAtLeast(0)
+                                )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = listMaxHeight),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    itemsIndexed(lines) { index, line ->
+                                        val selected = index in startIndex..endIndex
+                                        Text(
+                                            line.text,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = if (selected) {
+                                                FontWeight.Bold
+                                            } else {
+                                                FontWeight.Normal
+                                            },
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    if (selected) {
+                                                        MaterialTheme.colorScheme
+                                                            .primaryContainer
+                                                            .copy(alpha = 0.45f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surface
+                                                    },
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable {
+                                                    if (!pickingEnd ||
+                                                        index < startIndex
+                                                    ) {
+                                                        startIndex = index
+                                                        endIndex = index
+                                                        pickingEnd = true
+                                                    } else {
+                                                        endIndex = index
+                                                        pickingEnd = false
+                                                    }
+                                                }
+                                                .padding(
+                                                    horizontal = 12.dp,
+                                                    vertical = 8.dp
+                                                )
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    if (tooLong) {
+                                        "El fragmento dura ${fragmentMs / 1000} s: " +
+                                            "recórtalo a 60 s o menos."
+                                    } else {
+                                        "Fragmento de ${fragmentMs / 1000} s"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (tooLong) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "Resolución",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LyricVideoResolution.entries.forEach { option ->
+                                        val selectedOption = option == resolution
+                                        Text(
+                                            option.label,
+                                            style = MaterialTheme.typography
+                                                .bodyMedium,
+                                            fontWeight = if (selectedOption) {
+                                                FontWeight.Bold
+                                            } else {
+                                                FontWeight.Normal
+                                            },
+                                            color = if (selectedOption) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            },
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .background(
+                                                    if (selectedOption) {
+                                                        MaterialTheme.colorScheme
+                                                            .primaryContainer
+                                                            .copy(alpha = 0.45f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme
+                                                            .surface
+                                                    },
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (selectedOption) {
+                                                        MaterialTheme.colorScheme
+                                                            .primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme
+                                                            .outlineVariant
+                                                    },
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable {
+                                                    resolution = option
+                                                    scope.launch {
+                                                        settingsStore
+                                                            .setLyricVideoResolutionWidth(
+                                                                option.width
+                                                            )
+                                                    }
+                                                }
+                                                .padding(vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Tamaño estimado: ≈ " +
+                                        String.format(
+                                            "%.1f",
+                                            resolution.estimatedMb(fragmentMs)
+                                        ) +
+                                        " MB, con cierre de logo incluido. " +
+                                        "720 es la recomendada para WhatsApp; " +
+                                        "1080, para HD.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                // A 60 s el archivo crece con el bitrate REAL de
+                                // la resolución elegida (720 ≈ 20 MB, 1080 ≈
+                                // 29 MB, 540 ≈ 13 MB, cierre incluido): si pasa
+                                // de lo cómodo para estados/WhatsApp se avisa
+                                // con la salida, sin bloquear la creación.
+                                if (!tooLong &&
+                                    resolution.estimatedMb(fragmentMs) >
+                                    WHATSAPP_COMFORT_MB
+                                ) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "Ojo: con este tamaño WhatsApp puede no " +
+                                            "aceptarlo como video o estado, o " +
+                                            "comprimirlo fuerte. Para WhatsApp, " +
+                                            "baja la resolución o acorta el " +
+                                            "fragmento; como archivo va bien así.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onSeek(fragStartMs)
+                                        if (!isPlaying) onTogglePlay()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Vista previa") }
+                                Button(
+                                    onClick = { startGeneration(false) },
+                                    enabled = !tooLong && fragmentMs >= 1000L,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Crear Aural Short") }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >=
+                                        Build.VERSION_CODES.Q ||
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        // Genera igual que compartir, pero al
+                                        // terminar guarda el MP4 en la galería
+                                        // (Movies/Aural) en vez de compartirlo.
+                                        startGeneration(saveToGallery = true)
+                                    } else {
+                                        savePermissionLauncher.launch(
+                                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                        )
+                                    }
+                                },
+                                enabled = !tooLong && fragmentMs >= 1000L,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Guardar en galería") }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Tamaño estimado: ≈ " +
-                            String.format(
-                                "%.1f",
-                                resolution.estimatedMb(fragmentMs)
-                            ) +
-                            " MB, con cierre de logo incluido. " +
-                            "720 es la recomendada para WhatsApp; " +
-                            "1080, para HD.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    // A 60 s el archivo crece con el bitrate REAL de
-                    // la resolución elegida (720 ≈ 20 MB, 1080 ≈
-                    // 29 MB, 540 ≈ 13 MB, cierre incluido): si pasa
-                    // de lo cómodo para estados/WhatsApp se avisa
-                    // con la salida, sin bloquear la creación.
-                    if (!tooLong &&
-                        resolution.estimatedMb(fragmentMs) >
-                        WHATSAPP_COMFORT_MB
-                    ) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Ojo: con este tamaño WhatsApp puede no " +
-                                "aceptarlo como video o estado, o " +
-                                "comprimirlo fuerte. Si es para " +
-                                "WhatsApp, baja la resolución o " +
-                                "acorta el fragmento; para guardarlo " +
-                                "o compartirlo como archivo va bien " +
-                                "así.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                onSeek(fragStartMs)
-                                if (!isPlaying) onTogglePlay()
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Vista previa") }
-                        Button(
-                            onClick = { startGeneration(false) },
-                            enabled = !tooLong && fragmentMs >= 1000L,
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Crear Aural Short") }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >=
-                                Build.VERSION_CODES.Q ||
-                                ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                ) == PackageManager.PERMISSION_GRANTED
-                            ) {
-                                // Genera igual que compartir, pero al
-                                // terminar guarda el MP4 en la galería
-                                // (Movies/Aural) en vez de compartirlo.
-                                startGeneration(saveToGallery = true)
-                            } else {
-                                savePermissionLauncher.launch(
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                )
-                            }
-                        },
-                        enabled = !tooLong && fragmentMs >= 1000L,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Guardar en galería") }
                 }
             }
         }
