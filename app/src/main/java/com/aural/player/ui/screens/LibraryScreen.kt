@@ -239,6 +239,12 @@ fun LibraryScreen(
     val albumCovers by viewModel.albumCovers.collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
     val songs by viewModel.filteredSongsFlow.collectAsStateWithLifecycle()
+    // Orden de Canciones (1.5.2): solo la lista local de
+    // Canciones; Inicio, artistas, álbumes y online siguen
+    // con su orden de siempre.
+    val sortedSongs by viewModel.sortedSongsFlow.collectAsStateWithLifecycle()
+    val songsSort by viewModel.songsSort.collectAsStateWithLifecycle()
+    var showSongsSortSheet by remember { mutableStateOf(false) }
 
     // ---- Perfil: nombre y cumpleaños (saludo personalizado) ----
     val userName by viewModel.userName.collectAsStateWithLifecycle()
@@ -1194,13 +1200,32 @@ fun LibraryScreen(
                                     )
                                 }
                             }
-                        } else SongsTab(
-                            songs = songs,
+                        } else Column(Modifier.fillMaxSize()) {
+                            // Tiempo escuchado fresco al entrar:
+                            // «Más escuchadas» no ordena con los
+                            // datos de cuando se abrió la app.
+                            LaunchedEffect(Unit) {
+                                viewModel.refreshListenedSeconds()
+                            }
+                            SongsSortHeader(
+                                count = sortedSongs.size,
+                                sort = songsSort,
+                                onClick = {
+                                    viewModel.refreshListenedSeconds()
+                                    showSongsSortSheet = true
+                                }
+                            )
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.weight(1f)
+                            ) {
+                        SongsTab(
+                            songs = sortedSongs,
                             favorites = favorites,
                             currentId = currentSongId,
                             isPlaying = isPlaying,
                             onPlay = { song ->
-                                val list = songs
+                                // La cola sigue el orden visible.
+                                val list = sortedSongs
                                 onPlayList(list, list.indexOfFirst { it.id == song.id }, null)
                             },
                             onFavorite = viewModel::toggleFavorite,
@@ -1218,8 +1243,16 @@ fun LibraryScreen(
                                 selectionMode = true
                                 selectedIds.clear()
                                 selectedIds.add(song.id)
-                            }
+                            },
+                            showAlphabetBar =
+                                songsSort.criterion.alphabetical,
+                            alphabetByArtist = songsSort.criterion ==
+                                com.aural.player.data
+                                    .SongsSortCriterion.ARTIST,
+                            alphabetReversed = songsSort.reversed
                         )
+                            }
+                        }
 
                         "artists" -> if (searchOnline) {
                             val artistsUi = if (library.query.isBlank()) {
@@ -1863,6 +1896,27 @@ fun LibraryScreen(
         }
     }
     } // v1.0.7: cierra Box de la barra de acciones inferior
+
+    // ---- Hoja de orden de Canciones (1.5.2) ----
+    // Se queda abierta al elegir o invertir, para que la
+    // flecha del criterio activo se pueda tocar en el acto;
+    // se cierra deslizando o tocando fuera. La lista se
+    // reordena en vivo detrás y vuelve arriba, porque la
+    // posición vieja ya no significa nada.
+    if (showSongsSortSheet) {
+        SongsSortSheet(
+            sort = songsSort,
+            onSelect = { chosen ->
+                viewModel.setSongsSort(chosen)
+                if (sortedSongs.isNotEmpty()) {
+                    refreshScope.launch {
+                        songsListState.scrollToItem(0)
+                    }
+                }
+            },
+            onDismiss = { showSongsSortSheet = false }
+        )
+    }
 
     // ---- Diálogo para crear playlist ----
     renameTarget?.let { pl ->        RenamePlaylistDialog(
