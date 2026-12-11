@@ -52,11 +52,47 @@ object LrcLibClient {
             }
         }
 
+    /**
+     * Solo UNA fuente normal, sin el respaldo de la otra y sin
+     * la caché de Auto (selector de fuente de letra, 1.5.2):
+     * [source] es "LRCLIB" o "lyrics.ovh". Null si esa fuente
+     * no trajo letra; como en el resto del cliente, un fallo
+     * de red y un vacío llegan igual (null), así que quien
+     * llama distingue el sin-conexión antes de afirmar nada.
+     */
+    suspend fun searchOnly(
+        source: String,
+        artist: String, track: String, durationSec: Int? = null
+    ): Pair<String, String>? = withContext(Dispatchers.IO) {
+        try {
+            searchUncached(
+                artist, track, cleanArtist(artist), cleanTrack(track),
+                durationSec, only = source
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun searchUncached(
         origArtist: String, origTrack: String,
         cleanArtist: String, cleanTrack: String,
-        durationSec: Int?
+        durationSec: Int?,
+        // Selector de fuente: "LRCLIB", "lyrics.ovh" o null
+        // (Auto, el camino de siempre con su respaldo).
+        only: String? = null
     ): Pair<String, String>? {
+        val namesChangedEarly = origArtist != cleanArtist ||
+            origTrack != cleanTrack
+        if (only == "lyrics.ovh") {
+            fetchLyricsOvh(cleanArtist, cleanTrack)
+                ?.let { return it to "lyrics.ovh" }
+            if (namesChangedEarly) {
+                fetchLyricsOvh(origArtist, origTrack)
+                    ?.let { return it to "lyrics.ovh" }
+            }
+            return null
+        }
         // 1. Exacto con duración (LRCLIB tolera ±2 s)
         if (durationSec != null && durationSec > 0) {
             fetchExact(cleanArtist, cleanTrack, durationSec)?.let { return it to "LRCLIB" }
@@ -73,6 +109,8 @@ object LrcLibClient {
         if (namesChanged) {
             fetchSearch(origArtist, origTrack, durationSec)?.let { return it to "LRCLIB" }
         }
+        // Fuente única LRCLIB: sin el respaldo de texto plano.
+        if (only == "LRCLIB") return null
         // 5. Respaldo: texto plano, sin fingir sincronización
         fetchLyricsOvh(cleanArtist, cleanTrack)?.let { return it to "lyrics.ovh" }
         if (namesChanged) {
