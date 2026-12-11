@@ -59,6 +59,7 @@ class SettingsStore(private val context: Context) {
         val KEY_CUSTOM_COVERS = stringPreferencesKey("custom_covers_json")
         val KEY_FAVORITE_ORDER = stringPreferencesKey("favorite_order_json")
         val KEY_PLAYLIST_COVERS = stringPreferencesKey("playlist_covers_json")
+        val KEY_ALBUM_COVERS = stringPreferencesKey("album_covers_json")
         val KEY_PLAYLIST_COVER_URLS = stringPreferencesKey("playlist_cover_urls_json")
         val KEY_SHARE_WARNING_SEEN = booleanPreferencesKey("share_warning_seen")
         val KEY_PLAYLIST_PLAY_COUNTS = stringPreferencesKey("playlist_play_counts_json")
@@ -438,6 +439,59 @@ class SettingsStore(private val context: Context) {
         // Al quitar la portada, borrar también su archivo local (v1.2.0).
         if (coverUrl.isBlank()) {
             SongCoverStore.deleteCover(context, songId)
+        }
+    }
+
+    /**
+     * Foto propia de cada álbum (1.5.2): albumCoverKey
+     * (albumId + nombre, la identidad del agrupado) -> ruta local
+     * o enlace. Solo es la portada del álbum: no se incrusta en
+     * los archivos ni toca la portada de ninguna canción. Como
+     * las portadas de canción, una ruta local cuyo archivo ya no
+     * existe (reinstalación/respaldo) se ignora.
+     */
+    val albumCovers: Flow<Map<String, String>> =
+        context.dataStore.data.map { prefs ->
+            decodePlaylistCovers(prefs[KEY_ALBUM_COVERS])
+                .filterValues { it.isNotBlank() && isCoverValueUsable(it) }
+        }
+
+    /** Pone (o quita, con [coverUri] vacío) la foto de esas claves. */
+    suspend fun setAlbumCover(keys: Collection<String>, coverUri: String) {
+        if (keys.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current =
+                decodePlaylistCovers(prefs[KEY_ALBUM_COVERS]).toMutableMap()
+            for (key in keys) {
+                if (coverUri.isBlank()) current.remove(key)
+                else current[key] = coverUri
+            }
+            prefs[KEY_ALBUM_COVERS] = encodePlaylistCovers(current)
+        }
+        if (coverUri.isBlank()) {
+            keys.forEach { SongCoverStore.deleteAlbumCover(context, it) }
+        }
+    }
+
+    /**
+     * La foto sigue al álbum renombrado: mueve el valor de las
+     * claves viejas a las nuevas (el albumId de MediaStore puede
+     * cambiar al re-indexar, y un álbum puede quedar en más de un
+     * grupo si alguna canción solo se pudo renombrar en la app).
+     * Sin foto previa no hace nada.
+     */
+    suspend fun migrateAlbumCover(
+        oldKeys: Collection<String>, newKeys: Collection<String>
+    ) {
+        if (newKeys.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current =
+                decodePlaylistCovers(prefs[KEY_ALBUM_COVERS]).toMutableMap()
+            val value = oldKeys.firstNotNullOfOrNull { current[it] }
+                ?.takeIf { it.isNotBlank() } ?: return@edit
+            oldKeys.forEach { current.remove(it) }
+            newKeys.forEach { current[it] = value }
+            prefs[KEY_ALBUM_COVERS] = encodePlaylistCovers(current)
         }
     }
 
@@ -2363,6 +2417,10 @@ class SettingsStore(private val context: Context) {
         "custom_covers_json" to KEY_CUSTOM_COVERS,
         "favorite_order_json" to KEY_FAVORITE_ORDER,
         "playlist_covers_json" to KEY_PLAYLIST_COVERS,
+        // Foto de álbum: mismo patrón que la portada de canción
+        // (viaja el mapa; los archivos locales no van dentro del
+        // JSON y una ruta muerta se ignora al restaurar).
+        "album_covers_json" to KEY_ALBUM_COVERS,
         "playlist_play_counts_json" to KEY_PLAYLIST_PLAY_COUNTS,
         "custom_metadata_json" to KEY_CUSTOM_METADATA,
         "bpm_map_json" to KEY_BPM_MAP,
