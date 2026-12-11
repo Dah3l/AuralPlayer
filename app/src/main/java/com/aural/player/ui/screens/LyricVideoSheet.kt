@@ -57,7 +57,19 @@ import com.aural.player.data.LrcParser
 import com.aural.player.data.SettingsStore
 import kotlinx.coroutines.launch
 
-private const val MAX_FRAGMENT_MS = 30_000L
+// 1.5.2: hasta 60 s de fragmento (+ el cierre de logo). La
+// configuración de exportación NO cambia: mismas resoluciones,
+// 30 fps, bitrate real por resolución (540: 1,6 Mbps, 720:
+// 2,5 Mbps, 1080: 3,6 Mbps, +128 kbps de audio), MediaCodec +
+// un solo MediaMuxer. El render es fotograma a fotograma con un
+// solo bitmap reutilizado y el audio recortado se guarda ya
+// codificado en AAC (~1 MB a 60 s): un Short largo no carga el
+// video entero en RAM, solo tarda más.
+private const val MAX_FRAGMENT_MS = 60_000L
+
+/** Lo cómodo para WhatsApp como video (la cifra con la que ya se
+ *  eligieron los bitrates): pasarla solo avisa, no bloquea. */
+private const val WHATSAPP_COMFORT_MB = 16.0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,7 +105,7 @@ internal fun LyricVideoSheet(
         !audioUri.startsWith("aural-online:", ignoreCase = true)
 
     // Fragmento por defecto: línea actual y unas cuantas más
-    // (hasta ~15 s), sin pasar del tope de 30 s.
+    // (hasta ~15 s), sin pasar del tope de 60 s.
     var startIndex by remember(lines) {
         mutableStateOf(
             when {
@@ -226,7 +238,7 @@ internal fun LyricVideoSheet(
                     }
                     Text(
                         "Toca la línea donde empieza el fragmento y " +
-                            "luego donde termina (máximo 30 segundos).",
+                            "luego donde termina (máximo 60 segundos).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -339,7 +351,7 @@ internal fun LyricVideoSheet(
                     Text(
                         if (tooLong) {
                             "El fragmento dura ${fragmentMs / 1000} s: " +
-                                "recórtalo a 30 s o menos."
+                                "recórtalo a 60 s o menos."
                         } else {
                             "Fragmento de ${fragmentMs / 1000} s"
                         },
@@ -490,6 +502,28 @@ internal fun LyricVideoSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // A 60 s el archivo crece con el bitrate REAL de
+                    // la resolución elegida (720 ≈ 20 MB, 1080 ≈
+                    // 29 MB, 540 ≈ 13 MB, cierre incluido): si pasa
+                    // de lo cómodo para estados/WhatsApp se avisa
+                    // con la salida, sin bloquear la creación.
+                    if (!tooLong &&
+                        resolution.estimatedMb(fragmentMs) >
+                        WHATSAPP_COMFORT_MB
+                    ) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Ojo: con este tamaño WhatsApp puede no " +
+                                "aceptarlo como video o estado, o " +
+                                "comprimirlo fuerte. Si es para " +
+                                "WhatsApp, baja la resolución o " +
+                                "acorta el fragmento; para guardarlo " +
+                                "o compartirlo como archivo va bien " +
+                                "así.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
