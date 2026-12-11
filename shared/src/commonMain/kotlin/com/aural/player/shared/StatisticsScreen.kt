@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -567,26 +568,40 @@ private fun ActivityChart(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth()) {
-            Text(
-                if (monthly) {
-                    formatMonthKeyShort(data.first().dateKey)
-                } else {
-                    formatDateKey(data.first().dateKey)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (monthly) {
-                    formatMonthKeyShort(data.last().dateKey)
-                } else {
-                    formatDateKey(data.last().dateKey)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
+        if (monthly) {
+            // Solo el mes bajo cada barra (ene, feb…): el año ya lo
+            // dice el selector de la tarjeta y repetirlo apretaba
+            // las etiquetas. Una celda igual por barra, la misma
+            // que dibuja el Canvas, así no se cortan ni se solapan
+            // en ningún año; el año queda en el detalle al tocar.
+            Row(Modifier.fillMaxWidth()) {
+                data.forEach { entry ->
+                    Text(
+                        formatMonthKeyShort(entry.dateKey),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = scheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                Text(
+                    formatDateKey(data.first().dateKey),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    formatDateKey(data.last().dateKey),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -741,12 +756,12 @@ private fun formatMonthKey(key: String): String {
     }
 }
 
-/** "2026-12" -> "dic 2026" para los extremos de la gráfica. */
+/** "2026-12" -> "dic", sin año, para la etiqueta de cada barra. */
 private fun formatMonthKeyShort(key: String): String {
     val parts = key.split("-")
     val month = parts.getOrNull(1)?.toIntOrNull()
     return if (parts.size == 2 && month in 1..12) {
-        "${MONTH_NAMES[month!! - 1].take(3)} ${parts[0]}"
+        MONTH_NAMES[month!! - 1].take(3)
     } else {
         key
     }
