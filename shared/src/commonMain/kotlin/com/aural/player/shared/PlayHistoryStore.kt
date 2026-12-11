@@ -271,8 +271,7 @@ class PlayHistoryStore(private val directory: String) {
                 val day = dayEl as? JsonObject ?: return@mapValues dayEl
                 val songs = day.obj("songs") ?: return@mapValues dayEl
                 val removed = songs.filterKeys { idStr ->
-                    idStr.toLongOrNull()?.let { isNonSongHistoryId(it) }
-                        == true
+                    idStr.toLongOrNull()?.let { isNonSongHistoryId(it) } == true
                 }
                 if (removed.isEmpty()) return@mapValues dayEl
                 changed = true
