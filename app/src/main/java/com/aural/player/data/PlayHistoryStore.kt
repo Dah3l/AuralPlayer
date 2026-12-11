@@ -24,6 +24,7 @@ import com.aural.player.shared.ListeningStats
 import com.aural.player.shared.StatMetadata
 import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsPeriod
+import com.aural.player.shared.isRadioOrPodcastHistoryId
 import com.aural.player.shared.monthlyActivity
 import com.aural.player.shared.splitArtistNames
 import com.aural.player.shared.statNameKey
@@ -101,14 +102,95 @@ class PlayHistoryStore(private val context: Context) {
         }
     }
 
+    /**
+     * Quita radio/podcasts del historial de canciones (ids de su
+     * rango propio, ver [isRadioOrPodcastHistoryId]): sus claves de
+     * days[].songs y totals, y sus segundos de days[] y daily[]
+     * (suelo 0, restando solo el detalle que consta; si el detalle
+     * de un día ya se podó a los 90 días, su agregado se deja como
+     * está antes que inventar una resta). El registro nuevo ya los
+     * excluía desde la 1.5.0; esto limpia lo que entró en
+     * 1.3.0-1.4.1 y la migración v2 copió. El día NUNCA se borra
+     * aunque quede sin canciones: la racha cuenta todo lo
+     * escuchado (un día de solo radio sigue contando) y vive de la
+     * presencia del día en days. Las cubetas horarias no se tocan:
+     * nacieron en v2, con el registro ya separado, así que la hora
+     * pico ya era solo de canciones. Idempotente; true si cambió.
+     */
+    private fun removeNonSongs(root: JSONObject): Boolean {
+        var changed = false
+        val daily = root.optJSONObject("daily")
+        root.optJSONObject("days")?.let { days ->
+            val dayKeys = mutableListOf<String>()
+            days.keys().forEach { dayKeys.add(it) }
+            for (dateKey in dayKeys) {
+                val day = days.optJSONObject(dateKey) ?: continue
+                val songs = day.optJSONObject("songs") ?: continue
+                val idKeys = mutableListOf<String>()
+                songs.keys().forEach { idKeys.add(it) }
+                var removedSeconds = 0L
+                for (idStr in idKeys) {
+                    val id = idStr.toLongOrNull() ?: continue
+                    if (!isRadioOrPodcastHistoryId(id)) continue
+                    removedSeconds += songs.optJSONObject(idStr)
+                        ?.optLong("seconds") ?: 0L
+                    songs.remove(idStr)
+                    changed = true
+                }
+                if (removedSeconds != 0L) {
+                    day.put(
+                        "seconds",
+                        (day.optLong("seconds") - removedSeconds)
+                            .coerceAtLeast(0L)
+                    )
+                    daily?.optJSONObject(dateKey)?.let { agg ->
+                        agg.put(
+                            "seconds",
+                            (agg.optLong("seconds") - removedSeconds)
+                                .coerceAtLeast(0L)
+                        )
+                    }
+                }
+            }
+        }
+        root.optJSONObject("totals")?.let { totals ->
+            val idKeys = mutableListOf<String>()
+            totals.keys().forEach { idKeys.add(it) }
+            for (idStr in idKeys) {
+                val id = idStr.toLongOrNull() ?: continue
+                if (isRadioOrPodcastHistoryId(id)) {
+                    totals.remove(idStr)
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+
     private fun readRoot(): JSONObject {
         val f = file()
         if (!f.exists()) return JSONObject()
-        return try {
+        val root = try {
             JSONObject(f.readText())
         } catch (e: Exception) {
-            JSONObject()
+            return JSONObject()
         }
+        // Punto único de lectura: todo lector (Estadísticas,
+        // Inicio, Tu semana, recientes, compartir, racha) ve el
+        // historial ya sin radio/podcasts, y la limpieza se guarda
+        // una sola vez. Antes de ensureV2, así un archivo v1
+        // siembra daily/totals ya limpios, y un respaldo viejo
+        // restaurado se limpia en su primera lectura. La racha no
+        // se entera: los días se conservan.
+        if (removeNonSongs(root)) {
+            try {
+                f.writeText(root.toString())
+            } catch (e: Exception) {
+                // Si no se pudo guardar, esta lectura ya va limpia
+                // y la próxima lo reintenta.
+            }
+        }
+        return root
     }
 
     /** Borra el detalle canción×día con más de 90 días (agregados y totales quedan). */
@@ -225,7 +307,11 @@ class PlayHistoryStore(private val context: Context) {
         album: String = "",
         hour: Int? = null
     ) {
-        if (seconds <= 0) return
+        // Radio/podcasts nunca entran, aunque un llamador nuevo se
+        // olvide de separar por tipo en el origen (el ticker ya lo
+        // hace; esto es la red de seguridad). La racha se marca
+        // aparte, al comenzar a sonar, y sí los cuenta.
+        if (seconds <= 0 || isRadioOrPodcastHistoryId(songId)) return
         try {
             mutex.withLock {
                 val root = ensureV2(readRoot())
