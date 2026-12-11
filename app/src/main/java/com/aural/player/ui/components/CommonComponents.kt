@@ -67,6 +67,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.State
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Formatea milisegundos como "m:ss" o "h:mm:ss". */
 fun formatDuration(ms: Long): String {
@@ -506,7 +514,115 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Barra lateral A-Z para salto rápido alfabético (ocupa 70% de la altura).
+ * Estado de la entrada/salida de la barra A-Z (1.5.2).
+ * [progress] va de 0 (fuera) a 1 (puesta) y lo mueve un
+ * Animatable a ritmo de pantalla; quien lo lee en layout
+ * o en dibujo no recompone nada por fotograma. Nace ya en
+ * su sitio (1 si la sección abre con barra, 0 si no), así
+ * entrar a una sección con el orden A-Z guardado no hace
+ * ningún baile: solo se anima cuando [rememberAlphabetBarState]
+ * ve cambiar la visibilidad. [mounted] dice si la barra debe
+ * estar compuesta: se monta antes de entrar y se desmonta
+ * al terminar de salir.
+ */
+class AlphabetBarState internal constructor(initiallyVisible: Boolean) {
+    private val animatable = Animatable(if (initiallyVisible) 1f else 0f)
+    private val mountedState = mutableStateOf(initiallyVisible)
+
+    /** Progreso 0..1; leerlo en layout/dibujo, no en composición. */
+    val progress: State<Float> = animatable
+
+    /** ¿La barra va compuesta ahora mismo? (lectura de estado). */
+    val mounted: Boolean get() = mountedState.value
+
+    internal suspend fun syncTo(visible: Boolean) {
+        // Al entrar se monta primero, ya fuera de sitio y
+        // transparente, y desde ahí se anima: nunca aparece
+        // de golpe a mitad de camino.
+        if (visible) mountedState.value = true
+        val target = if (visible) 1f else 0f
+        val distance = abs(target - animatable.value)
+        if (distance > 0.001f) {
+            // Unos 300 ms el recorrido entero, y si el cambio
+            // llega a mitad de la animación contraria, el
+            // tiempo se acorta en proporción a lo que queda:
+            // se da la vuelta desde donde está, sin saltos ni
+            // de repente a cámara lenta.
+            animatable.animateTo(
+                targetValue = target,
+                animationSpec = tween(
+                    durationMillis = (300f * distance)
+                        .roundToInt()
+                        .coerceIn(80, 300),
+                    easing = FastOutSlowInEasing
+                )
+            )
+        } else if (animatable.value != target) {
+            animatable.snapTo(target)
+        }
+        // Solo se desmonta si la salida llegó al final: si el
+        // efecto se cancela a mitad (volvió a pedirse barra),
+        // esta línea no se alcanza y la barra sigue puesta.
+        if (!visible) mountedState.value = false
+    }
+}
+
+/** Estado de la barra A-Z atado a [visible]; ver [AlphabetBarState]. */
+@Composable
+fun rememberAlphabetBarState(visible: Boolean): AlphabetBarState {
+    // El estado nace con la visibilidad de la primera
+    // composición, sin animar; el efecto solo mueve algo
+    // cuando visible cambia de verdad.
+    val state = remember { AlphabetBarState(visible) }
+    LaunchedEffect(visible) { state.syncTo(visible) }
+    return state
+}
+
+/**
+ * Reserva a la derecha el sitio de la barra A-Z en proporción
+ * a [progress] (0 = nada, 1 = [maxInset] entero), para que la
+ * lista se corra suave mientras la barra entra o sale. El
+ * progreso se lee SOLO en layout: cada fotograma se remide lo
+ * visible con el ancho nuevo, sin recomponer ni una fila.
+ * Al hijo se le quita la reserva de su mínimo y de su máximo
+ * (viene de fillMaxSize, mínimo = máximo, y si solo se bajara
+ * el máximo el mínimo lo seguiría forzando al ancho entero)
+ * y hacia fuera se reporta el ancho completo, así el
+ * contenedor no se entera de nada.
+ */
+fun Modifier.animatedAlphabetEndInset(
+    progress: State<Float>,
+    maxInset: Dp = 32.dp
+): Modifier = layout { measurable, constraints ->
+    if (constraints.maxWidth == Constraints.Infinity) {
+        // Sin ancho acotado no hay sitio que reservar.
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    } else {
+        val insetPx = (maxInset.toPx() * progress.value.coerceIn(0f, 1f))
+            .roundToInt()
+            .coerceIn(0, constraints.maxWidth)
+        val childMaxWidth = constraints.maxWidth - insetPx
+        val childConstraints = constraints.copy(
+            minWidth = (constraints.minWidth - insetPx)
+                .coerceIn(0, childMaxWidth),
+            maxWidth = childMaxWidth
+        )
+        val placeable = measurable.measure(childConstraints)
+        val reportedWidth = (placeable.width + insetPx)
+            .coerceIn(constraints.minWidth, constraints.maxWidth)
+        layout(reportedWidth, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+}
+
+/**
+ * Barra lateral A-Z para salto rápido alfabético: aprovecha
+ * todo el alto útil del contenedor, desde arriba hasta
+ * [bottomInset] por abajo (el sitio del MiniPlayer).
  * Muestra un indicador grande con la letra actual mientras se arrastra.
  * [keys] son las claves de ordenamiento (una por elemento de la lista).
  * [onJumpToIndex] recibe el índice del primer elemento con la letra elegida.
@@ -520,7 +636,16 @@ fun AlphabetFastScroller(
     // se dibuja Z-A para que arrastrar hacia abajo siga la
     // lista; el salto ya era el primer índice de cada letra
     // en el orden visible, así que acierta en ambos sentidos.
-    reversed: Boolean = false
+    reversed: Boolean = false,
+    // Alto que la barra deja libre abajo: con MiniPlayer, su
+    // sitio entero para que la Z no quede tapada debajo; sin
+    // MiniPlayer el llamador pasa unos 8 dp y la barra estira
+    // hasta casi el fondo.
+    bottomInset: Dp = 100.dp,
+    // Progreso de entrada/salida de AlphabetBarState, si la
+    // sección anima la barra; null = barra puesta y quieta,
+    // como en las llamadas de siempre.
+    progress: State<Float>? = null
 ) {
     val letterMap = remember(keys) {
         val map = mutableMapOf<Char, Int>()
@@ -556,14 +681,66 @@ fun AlphabetFastScroller(
         onJumpToIndex(idx)
     }
 
-    Box(modifier = modifier) {
-        // ---- Barra de letras (derecha, 70% altura) ----
+    // Tamaño de letra según el alto real que quedó para la
+    // barra: en pantalla pequeña la celda por letra se achica
+    // y la letra también, en proporción, en vez de quedarse
+    // en 11sp fija y solaparse con sus vecinas. Se lee una
+    // sola vez al medir, no por fotograma. Nunca baja de 7sp
+    // (legible y tocable, porque la celda entera es el toque)
+    // ni sube de 11sp, el tamaño de siempre.
+    val density = LocalDensity.current
+    val letterFontSize = if (barHeightPx > 0) {
+        val cellPx = barHeightPx / letters.size.toFloat()
+        with(density) { (cellPx * 0.68f).toSp() }
+            .coerceIn(7.sp, 11.sp)
+    } else {
+        11.sp
+    }
+
+    // El hueco de arriba y de abajo vive en el Box exterior:
+    // si quedara en la columna, su altura medida incluiría
+    // ese hueco y el arrastre (Y / alto) caería en la letra
+    // equivocada, sobre todo abajo con el MiniPlayer.
+    Box(
+        modifier = modifier.padding(
+            top = 8.dp, bottom = bottomInset, end = 2.dp
+        )
+    ) {
+        // ---- Barra de letras (derecha, todo el alto útil) ----
+        // Antes era el 78% centrado: arriba sobraba aire y la
+        // Z caía bajo el MiniPlayer. Ahora va de arriba del
+        // contenedor (margen pequeño) a justo encima del
+        // MiniPlayer, con las 27 letras a peso igual: ninguna
+        // tapada ni recortada aunque la pantalla sea baja,
+        // solo se juntan más. Ancho fijo de 28 dp más 2 de
+        // margen, dentro de los 32 que reserva la lista.
         Column(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight(0.78f)
+                .align(Alignment.TopEnd)
+                .fillMaxHeight()
+                .width(28.dp)
+                .then(
+                    // Entrada/salida ligera pero que se nota: se
+                    // desliza desde la derecha a la vez que
+                    // aparece, al mismo ritmo con que la lista le
+                    // hace sitio. El progreso se lee aquí, en la
+                    // capa gráfica, así que ningún fotograma
+                    // recompone la barra ni sus letras; el toque
+                    // sigue a la barra porque la capa también
+                    // mueve su zona táctil.
+                    progress?.let { barProgress ->
+                        Modifier.graphicsLayer {
+                            val fraction = barProgress.value.coerceIn(0f, 1f)
+                            alpha = fraction
+                            translationX = (1f - fraction) * 24.dp.toPx()
+                        }
+                    } ?: Modifier
+                )
                 .onGloballyPositioned { barHeightPx = it.size.height }
-                .pointerInput(letterMap) {
+                // reversed también es clave: si no, al invertir el
+                // orden el gesto se quedaba con las letras viejas
+                // en la closure y arrastraba al revés de lo visto.
+                .pointerInput(letterMap, reversed) {
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             isDragging = true
@@ -586,27 +763,39 @@ fun AlphabetFastScroller(
                 .background(
                     MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
                     RoundedCornerShape(16.dp)
-                )
-                .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Sin relleno vertical dentro de la columna y con
+            // cada letra pesando lo mismo, el área de letras es
+            // exactamente la barra medida: la Y del arrastre
+            // entre 27 cae en la letra que se ve bajo el dedo,
+            // en A-Z y en Z-A, sin desfase en los extremos.
             letters.forEach { letter ->
                 val enabled = letter in letterMap
                 val isActive = letter == activeLetter
-                Text(
-                    text = if (letter == '#') "•" else letter.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                    color = when {
-                        isActive -> MaterialTheme.colorScheme.primary
-                        enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
-                    },
+                Box(
                     modifier = Modifier
-                        .clickable(enabled = enabled) { jumpTo(letter) }
-                        .padding(horizontal = 8.dp)
-                )
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clickable(enabled = enabled) { jumpTo(letter) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (letter == '#') "•" else letter.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = letterFontSize,
+                            lineHeight = letterFontSize * 1.2f
+                        ),
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                        color = when {
+                            isActive -> MaterialTheme.colorScheme.primary
+                            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                        },
+                        maxLines = 1
+                    )
+                }
             }
         }
 
