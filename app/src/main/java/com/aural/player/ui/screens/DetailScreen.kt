@@ -447,7 +447,10 @@ fun DetailScreen(
     /** Tocar una por resolver abre el aviso de descarga. */
     onUnavailableTap: (com.aural.player.data.UnavailableSong) -> Unit = {},
     /** En playlists importadas, tocar una en línea sin descargar avisa. */
-    promptMissingOnline: Boolean = false
+    promptMissingOnline: Boolean = false,
+    /** Foto propia del álbum (1.5.2): manda en la cabecera sobre la
+     *  portada de la primera canción, sin tocar ninguna canción. */
+    headerCoverOverride: String? = null
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
@@ -659,11 +662,13 @@ fun DetailScreen(
         val headerCustomCover =
             visibleSongs.firstOrNull()?.let { customCovers[it.id] }
         val headerCoverUri = when {
+            !headerCoverOverride.isNullOrBlank() -> headerCoverOverride
             playlistCoverId != null && playlistCovers[playlistCoverId] != null ->
                 playlistCovers[playlistCoverId]
             else -> headerCustomCover ?: coverUri
         }
         val headerCoverLargeUri = when {
+            !headerCoverOverride.isNullOrBlank() -> null
             playlistCoverId != null &&
                 playlistCovers[playlistCoverId] != null -> null
             headerCustomCover != null -> null
