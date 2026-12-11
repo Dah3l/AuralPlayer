@@ -132,6 +132,32 @@ fun isPlaceholderArtist(name: String): Boolean =
     name.isBlank() || statNameKey(name) in PLACEHOLDER_ARTIST_KEYS
 
 /**
+ * Marcadores de «sin álbum» que existen de verdad: en Android
+ * cleanMediaMetadata normaliza también el álbum de MediaStore
+ * (vacío, "<unknown>", "<unknown artist>") a "Artista
+ * misterioso", así que el álbum desconocido se llama igual que
+ * el artista desconocido; en PC el álbum sin tag queda vacío y
+ * solo al pintarlo en la biblioteca se dice "Álbum desconocido".
+ * Los crudos ("<unknown album>", "unknown album", "sin álbum")
+ * se quedan por si un historial viejo o un tag editado fuera los
+ * trae tal cual. Sin álbum real no hay álbum: nunca entra en el
+ * top de álbumes ni en el contador de álbumes del periodo (la
+ * canción sí cuenta en canciones, artistas y tiempo total, y
+ * en la biblioteca el álbum se sigue viendo para arreglarlo).
+ * «Unknown» y «Varios» no están: pueden ser álbumes reales.
+ */
+private val PLACEHOLDER_ALBUM_KEYS = setOf(
+    "artista misterioso", "álbum desconocido", "album desconocido",
+    "sin álbum", "sin album",
+    "<unknown>", "<unknown artist>", "<unknown album>",
+    "unknown album"
+)
+
+/** ¿Es [name] un marcador de sin-álbum y no un álbum real? */
+fun isPlaceholderAlbum(name: String): Boolean =
+    name.isBlank() || statNameKey(name) in PLACEHOLDER_ALBUM_KEYS
+
+/**
  * ¿Es [id] una emisora de radio o un episodio de podcast de
  * Android según su rango propio de ids? Radio:
  * -2_000_000_000 - (hash and 0x7fffffff); podcast lo mismo desde
@@ -639,7 +665,7 @@ class PlayHistoryStore(private val directory: String) {
                 val albumGroups = mutableMapOf<String, MutableList<StatEntry>>()
                 val albumDisplay = mutableMapOf<String, Pair<String, Long>>()
                 for (entry in entries) {
-                    if (entry.album.isBlank()) continue
+                    if (isPlaceholderAlbum(entry.album)) continue
                     val key = statNameKey(entry.album)
                     albumGroups.getOrPut(key) { mutableListOf() }.add(entry)
                     val best = albumDisplay[key]
