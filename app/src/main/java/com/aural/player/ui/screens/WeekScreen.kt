@@ -49,6 +49,19 @@ fun Top10Screen(
     val stats by viewModel.statistics.collectAsStateWithLifecycle()
     val period by viewModel.statsPeriod.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
+    val albumCovers by viewModel.albumCovers.collectAsStateWithLifecycle()
+
+    // Foto de una fila de álbumes (1.5.2): la foto propia del
+    // álbum si existe; si no, la portada de su canción más
+    // reproducida por tiempo en el periodo (topSongId ya es esa
+    // canción, con su portada personalizada si la tiene).
+    fun albumRowCoverUri(songId: Long?): String? {
+        val song = viewModel.statSong(songId)
+        val own = song?.let {
+            albumCovers[com.aural.player.data.albumCoverKey(it)]
+        }
+        return own ?: songId?.let { customCovers[it] } ?: song?.albumArtUri
+    }
     val accent = MaterialTheme.colorScheme.primary
 
     // Compartir/guardar actúan sobre la tabla visible en ese
@@ -90,7 +103,11 @@ fun Top10Screen(
                         val song = viewModel.statSong(songId)
                         loadCardCoverBitmap(
                             context,
-                            customCovers[songId] ?: song?.albumArtUri
+                            if (kind == StatsListKind.ALBUMS) {
+                                albumRowCoverUri(songId)
+                            } else {
+                                customCovers[songId] ?: song?.albumArtUri
+                            }
                         )
                     }
                 val bitmap = captureCard(context) {
@@ -152,6 +169,13 @@ fun Top10Screen(
                 val song = viewModel.statSong(songId)
                 CoverArt(
                     uri = songId?.let { customCovers[it] } ?: song?.albumArtUri,
+                    size = 44.dp,
+                    cornerRadius = 8.dp
+                )
+            },
+            albumCover = { songId ->
+                CoverArt(
+                    uri = albumRowCoverUri(songId),
                     size = 44.dp,
                     cornerRadius = 8.dp
                 )
