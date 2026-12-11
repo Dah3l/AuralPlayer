@@ -80,6 +80,10 @@ fun StatisticsScreen(
     onOpenArtist: (String) -> Unit = {},
     onOpenAlbum: (String) -> Unit = {},
     cover: @Composable (Long?) -> Unit = {},
+    /** Portada de la fila de ÁLBUMES (1.5.2): recibe la canción
+     *  más reproducida del álbum en el periodo; Android pone la
+     *  foto propia del álbum si la hay. Null = [cover], como en PC. */
+    albumCover: (@Composable (Long?) -> Unit)? = null,
     /**
      * Contenido bajo la lista (compartir/guardar en Android): recibe
      * la tabla que se está mostrando en ese momento.
@@ -240,7 +244,11 @@ fun StatisticsScreen(
                     StatList(
                         kind = listKind,
                         rows = currentRows,
-                        cover = cover,
+                        cover = if (listKind == StatsListKind.ALBUMS) {
+                            albumCover ?: cover
+                        } else {
+                            cover
+                        },
                         onKindChange = { listKind = it },
                         onClick = { row ->
                             when (listKind) {
