@@ -27,7 +27,10 @@ fun CoverPickerDialog(
     onSelect: (String) -> Unit,
     onPickFromGallery: () -> Unit,
     onRemove: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // Foto de álbum (1.5.2) reusa este mismo flujo con sus textos.
+    dialogTitle: String = "Cambiar portada",
+    titleFieldLabel: String = "Canción"
 ) {
     var searchTitle by remember { mutableStateOf(title) }
     var searchArtist by remember {
@@ -50,7 +53,7 @@ fun CoverPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cambiar portada") },
+        title = { Text(dialogTitle) },
         text = {
             Column(
                 modifier = Modifier
@@ -61,7 +64,7 @@ fun CoverPickerDialog(
                 OutlinedTextField(
                     value = searchTitle,
                     onValueChange = { searchTitle = it },
-                    label = { Text("Canción") },
+                    label = { Text(titleFieldLabel) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
