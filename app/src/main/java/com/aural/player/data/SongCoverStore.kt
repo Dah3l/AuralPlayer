@@ -88,6 +88,81 @@ object SongCoverStore {
         }
     }
 
+    // ---- Foto propia del álbum (1.5.2) ----
+    // Solo la portada DEL ÁLBUM, a nivel app: nunca se incrusta en
+    // los archivos ni se pone a sus canciones (cada canción
+    // conserva la suya). El archivo lleva un sufijo único por
+    // guardado: la URI cambia y Coil no puede servir la foto vieja
+    // desde su caché (invalidación sin tocar la caché global).
+
+    private fun albumCoverPrefix(key: String): String =
+        "album_" + key.hashCode().toUInt().toString(16) + "_"
+
+    private fun saveAlbumBitmap(
+        context: Context, key: String, bitmap: Bitmap
+    ): String? {
+        return try {
+            val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+            val prefix = albumCoverPrefix(key)
+            val out = File(dir, prefix + System.currentTimeMillis() + ".jpg")
+            FileOutputStream(out).use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+            }
+            // Fuera las fotos anteriores de este álbum.
+            dir.listFiles()?.forEach { file ->
+                if (file.name.startsWith(prefix) && file != out) file.delete()
+            }
+            Uri.fromFile(out).toString()
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo guardar foto de álbum: ${e.message}")
+            null
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /** Descarga la foto del álbum desde [url] y la guarda local. */
+    suspend fun saveAlbumFromUrl(
+        context: Context, key: String, url: String
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val bitmap = decodeDownscaledStream {
+                openCoverConnection(url)?.inputStream
+            } ?: return@withContext null
+            saveAlbumBitmap(context, key, bitmap)
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo descargar foto de álbum: ${e.message}")
+            null
+        }
+    }
+
+    /** Copia la foto del álbum elegida en la galería a la carpeta local. */
+    suspend fun saveAlbumFromContentUri(
+        context: Context, key: String, uri: Uri
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val bitmap = decodeDownscaledStream {
+                context.contentResolver.openInputStream(uri)
+            } ?: return@withContext null
+            saveAlbumBitmap(context, key, bitmap)
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo copiar foto de álbum: ${e.message}")
+            null
+        }
+    }
+
+    /** Borra el archivo local de la foto del álbum (best-effort). */
+    fun deleteAlbumCover(context: Context, key: String) {
+        try {
+            val prefix = albumCoverPrefix(key)
+            File(context.filesDir, DIR_NAME).listFiles()?.forEach { file ->
+                if (file.name.startsWith(prefix)) file.delete()
+            }
+        } catch (e: Exception) {
+            // Un archivo huérfano no rompe nada.
+        }
+    }
+
     /** Guarda la portada incrustada en el archivo como foto propia. */
     suspend fun saveFromEmbedded(
         context: Context,
