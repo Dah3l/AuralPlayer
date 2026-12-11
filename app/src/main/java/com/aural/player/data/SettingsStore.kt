@@ -124,6 +124,14 @@ class SettingsStore(private val context: Context) {
         // línea activa; botón AA).
         val KEY_LYRIC_FONT_SIZE =
             intPreferencesKey("lyric_font_size_sp")
+        // Fuente de letra elegida (1.5.2): "auto" o el id de
+        // un proveedor. Global, para todas las canciones.
+        val KEY_LYRIC_SOURCE =
+            stringPreferencesKey("lyric_source")
+        // Orden de Canciones (1.5.2): "criterio|normal|inv"
+        // en el formato de SongsSort.encode.
+        val KEY_SONGS_SORT =
+            stringPreferencesKey("songs_sort")
         // Vista de letra integrada en el Now Playing: se
         // recuerda si quedó abierta al salir de él.
         val KEY_NP_LYRICS_MODE =
@@ -2054,6 +2062,31 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Fuente de letra elegida (1.5.2): "auto" por defecto,
+     *  o el id de un proveedor concreto. Es global: se
+     *  mantiene al cambiar de canción y entre sesiones. */
+    val lyricSource: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_LYRIC_SOURCE]?.takeIf { it.isNotBlank() } ?: "auto"
+    }
+
+    suspend fun setLyricSource(sourceId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_SOURCE] = sourceId
+        }
+    }
+
+    /** Orden guardado de Canciones (1.5.2), codificado por
+     *  SongsSort; null = el A-Z de siempre. */
+    val songsSort: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SONGS_SORT]
+    }
+
+    suspend fun setSongsSort(encoded: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_SONGS_SORT] = encoded
+        }
+    }
+
     /** Letra integrada abierta en el Now Playing (recordado). */
     val npLyricsMode: Flow<Boolean> =
         context.dataStore.data.map { prefs ->
@@ -2425,6 +2458,8 @@ class SettingsStore(private val context: Context) {
         "custom_metadata_json" to KEY_CUSTOM_METADATA,
         "bpm_map_json" to KEY_BPM_MAP,
         "lyric_offset_map_json" to KEY_LYRIC_OFFSET_MAP,
+        "lyric_source" to KEY_LYRIC_SOURCE,
+        "songs_sort" to KEY_SONGS_SORT,
         "download_quality" to KEY_DOWNLOAD_QUALITY,
         "hidden_folders_json" to KEY_HIDDEN_FOLDERS,
         "included_folders_json" to KEY_INCLUDED_FOLDERS,
