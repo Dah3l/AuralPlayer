@@ -245,6 +245,21 @@ fun LibraryScreen(
     val sortedSongs by viewModel.sortedSongsFlow.collectAsStateWithLifecycle()
     val songsSort by viewModel.songsSort.collectAsStateWithLifecycle()
     var showSongsSortSheet by remember { mutableStateOf(false) }
+    // Orden de Artistas y Álbumes locales (1.5.2): la
+    // ordenación ya viene hecha del ViewModel en Default,
+    // aquí no se lee el historial ni se ordena nada. Online
+    // conserva su orden de siempre, sin selector.
+    val sortedArtists by viewModel.sortedArtistsFlow
+        .collectAsStateWithLifecycle()
+    val artistsSort by viewModel.artistsSort.collectAsStateWithLifecycle()
+    var showArtistsSortSheet by remember { mutableStateOf(false) }
+    val sortedAlbums by viewModel.sortedAlbumsFlow
+        .collectAsStateWithLifecycle()
+    val albumsSort by viewModel.albumsSort.collectAsStateWithLifecycle()
+    var showAlbumsSortSheet by remember { mutableStateOf(false) }
+    // Hueco inferior de la barra A-Z: con MiniPlayer se queda
+    // por encima de él; sin música baja casi hasta el borde.
+    val alphabetBottomInset = if (currentSongId != null) 100.dp else 8.dp
 
     // ---- Perfil: nombre y cumpleaños (saludo personalizado) ----
     val userName by viewModel.userName.collectAsStateWithLifecycle()
@@ -290,8 +305,6 @@ fun LibraryScreen(
             newsPending = true
         }
     }
-    val artists by viewModel.artistsFlow.collectAsStateWithLifecycle()
-    val albums by viewModel.albumsFlow.collectAsStateWithLifecycle()
     val folders by viewModel.foldersFlow.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val radioStations by viewModel.radioStations.collectAsStateWithLifecycle()
@@ -1277,15 +1290,43 @@ fun LibraryScreen(
                                     OnlineArtistsTab(
                                         artists = artistsUi,
                                         onOpen = onOpenOnlineCollection,
-                                        listState = onlineArtistsListState
+                                        listState = onlineArtistsListState,
+                                        bottomInset = alphabetBottomInset
                                     )
                                 }
                             }
-                        } else ArtistsTab(
-                            artists = artists,
-                            onOpen = { name -> onOpenArtist(name) },
-                            gridState = artistsGridState
-                        )
+                        } else Column(Modifier.fillMaxSize()) {
+                            // Tiempo escuchado fresco al entrar,
+                            // como en Canciones.
+                            LaunchedEffect(Unit) {
+                                viewModel.refreshListenedSeconds()
+                            }
+                            LibrarySortHeader(
+                                countText = if (sortedArtists.size == 1) {
+                                    "1 artista"
+                                } else {
+                                    "${sortedArtists.size} artistas"
+                                },
+                                criterionLabel = artistsSort.criterion.label,
+                                reversed = artistsSort.reversed,
+                                contentDescription = "Ordenar artistas",
+                                onClick = {
+                                    viewModel.refreshListenedSeconds()
+                                    showArtistsSortSheet = true
+                                }
+                            )
+                            Box(Modifier.weight(1f)) {
+                                ArtistsTab(
+                                    artists = sortedArtists,
+                                    onOpen = { name -> onOpenArtist(name) },
+                                    gridState = artistsGridState,
+                                    showAlphabetBar =
+                                        artistsSort.criterion.alphabetical,
+                                    alphabetReversed = artistsSort.reversed,
+                                    bottomInset = alphabetBottomInset
+                                )
+                            }
+                        }
 
                         "albums" -> if (searchOnline) {
                             val albumsUi = if (library.query.isBlank()) {
@@ -1310,18 +1351,50 @@ fun LibraryScreen(
                                     OnlineAlbumsTab(
                                         albums = albumsUi,
                                         onOpen = onOpenOnlineCollection,
-                                        listState = onlineAlbumsListState
+                                        listState = onlineAlbumsListState,
+                                        bottomInset = alphabetBottomInset
                                     )
                                 }
                             }
-                        } else AlbumsTab(
-                            albums = albums,
-                            onOpen = { title -> onOpenAlbum(title) },
-                            gridState = albumsGridState,
-                            customCovers = customCovers,
-                            albumCovers = albumCovers,
-                            onOpenAlbum = onOpenAlbumById
-                        )
+                        } else Column(Modifier.fillMaxSize()) {
+                            // Tiempo escuchado fresco al entrar,
+                            // como en Canciones.
+                            LaunchedEffect(Unit) {
+                                viewModel.refreshListenedSeconds()
+                            }
+                            LibrarySortHeader(
+                                countText = if (sortedAlbums.size == 1) {
+                                    "1 álbum"
+                                } else {
+                                    "${sortedAlbums.size} álbumes"
+                                },
+                                criterionLabel = albumsSort.criterion.label,
+                                reversed = albumsSort.reversed,
+                                contentDescription = "Ordenar álbumes",
+                                onClick = {
+                                    viewModel.refreshListenedSeconds()
+                                    showAlbumsSortSheet = true
+                                }
+                            )
+                            Box(Modifier.weight(1f)) {
+                                AlbumsTab(
+                                    albums = sortedAlbums,
+                                    onOpen = { title -> onOpenAlbum(title) },
+                                    gridState = albumsGridState,
+                                    customCovers = customCovers,
+                                    albumCovers = albumCovers,
+                                    onOpenAlbum = onOpenAlbumById,
+                                    showAlphabetBar =
+                                        albumsSort.criterion.alphabetical,
+                                    alphabetByArtist =
+                                        albumsSort.criterion ==
+                                            com.aural.player.data
+                                                .AlbumsSortCriterion.ARTIST,
+                                    alphabetReversed = albumsSort.reversed,
+                                    bottomInset = alphabetBottomInset
+                                )
+                            }
+                        }
 
                         "playlists" -> if (searchOnline) {
                             val playlistsUi = if (library.query.isBlank()) {
@@ -1915,6 +1988,39 @@ fun LibraryScreen(
                 }
             },
             onDismiss = { showSongsSortSheet = false }
+        )
+    }
+
+    // ---- Hojas de orden de Artistas y Álbumes (1.5.2) ----
+    // Mismo trato que Canciones: se quedan abiertas al elegir
+    // o invertir, la rejilla se reordena en vivo detrás y
+    // vuelve arriba.
+    if (showArtistsSortSheet) {
+        ArtistsSortSheet(
+            sort = artistsSort,
+            onSelect = { chosen ->
+                viewModel.setArtistsSort(chosen)
+                if (sortedArtists.isNotEmpty()) {
+                    refreshScope.launch {
+                        artistsGridState.scrollToItem(0)
+                    }
+                }
+            },
+            onDismiss = { showArtistsSortSheet = false }
+        )
+    }
+    if (showAlbumsSortSheet) {
+        AlbumsSortSheet(
+            sort = albumsSort,
+            onSelect = { chosen ->
+                viewModel.setAlbumsSort(chosen)
+                if (sortedAlbums.isNotEmpty()) {
+                    refreshScope.launch {
+                        albumsGridState.scrollToItem(0)
+                    }
+                }
+            },
+            onDismiss = { showAlbumsSortSheet = false }
         )
     }
 
