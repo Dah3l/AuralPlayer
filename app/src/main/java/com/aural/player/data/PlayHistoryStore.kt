@@ -435,6 +435,37 @@ class PlayHistoryStore(private val context: Context) {
         e.optLong("lastPlayedAt")
     )
 
+    /**
+     * Tiempo escuchado total por canción (totales v2, el
+     * mismo contador de Estadísticas «Todo el tiempo»):
+     * alimenta el orden «Más escuchadas» de Canciones
+     * (1.5.2). Lectura en IO; quien nunca sonó no aparece
+     * en el mapa y vale 0, sin desaparecer de la lista.
+     */
+    suspend fun getTotalSecondsBySong(): Map<Long, Long> {
+        return withContext(Dispatchers.IO) {
+            try {
+                mutex.withLock {
+                    val root = ensureV2(readRoot())
+                    val totals = root.optJSONObject("totals")
+                        ?: return@withLock emptyMap<Long, Long>()
+                    val out = mutableMapOf<Long, Long>()
+                    val keys = totals.keys()
+                    while (keys.hasNext()) {
+                        val idStr = keys.next()
+                        val id = idStr.toLongOrNull() ?: continue
+                        val e = totals.optJSONObject(idStr) ?: continue
+                        val seconds = e.optLong("seconds")
+                        if (seconds > 0) out[id] = seconds
+                    }
+                    out
+                }
+            } catch (e: Exception) {
+                emptyMap()
+            }
+        }
+    }
+
     /** Estadísticas del periodo, agregadas una sola vez al leer. */
     suspend fun getStatistics(
         period: StatsPeriod,
