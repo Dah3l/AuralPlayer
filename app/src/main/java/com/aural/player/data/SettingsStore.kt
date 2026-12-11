@@ -132,6 +132,14 @@ class SettingsStore(private val context: Context) {
         // en el formato de SongsSort.encode.
         val KEY_SONGS_SORT =
             stringPreferencesKey("songs_sort")
+        // Orden de Artistas (1.5.2): mismo formato, en el de
+        // ArtistsSort.encode. Clave propia: cada lista
+        // recuerda su orden sin pisar el de las demás.
+        val KEY_ARTISTS_SORT =
+            stringPreferencesKey("artists_sort")
+        // Orden de Álbumes (1.5.2): AlbumsSort.encode.
+        val KEY_ALBUMS_SORT =
+            stringPreferencesKey("albums_sort")
         // Vista de letra integrada en el Now Playing: se
         // recuerda si quedó abierta al salir de él.
         val KEY_NP_LYRICS_MODE =
@@ -2087,6 +2095,30 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Orden guardado de Artistas (1.5.2), codificado por
+     *  ArtistsSort; null = el A-Z de siempre. */
+    val artistsSort: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ARTISTS_SORT]
+    }
+
+    suspend fun setArtistsSort(encoded: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ARTISTS_SORT] = encoded
+        }
+    }
+
+    /** Orden guardado de Álbumes (1.5.2), codificado por
+     *  AlbumsSort; null = el A-Z de siempre. */
+    val albumsSort: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ALBUMS_SORT]
+    }
+
+    suspend fun setAlbumsSort(encoded: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ALBUMS_SORT] = encoded
+        }
+    }
+
     /** Letra integrada abierta en el Now Playing (recordado). */
     val npLyricsMode: Flow<Boolean> =
         context.dataStore.data.map { prefs ->
@@ -2460,6 +2492,8 @@ class SettingsStore(private val context: Context) {
         "lyric_offset_map_json" to KEY_LYRIC_OFFSET_MAP,
         "lyric_source" to KEY_LYRIC_SOURCE,
         "songs_sort" to KEY_SONGS_SORT,
+        "artists_sort" to KEY_ARTISTS_SORT,
+        "albums_sort" to KEY_ALBUMS_SORT,
         "download_quality" to KEY_DOWNLOAD_QUALITY,
         "hidden_folders_json" to KEY_HIDDEN_FOLDERS,
         "included_folders_json" to KEY_INCLUDED_FOLDERS,
