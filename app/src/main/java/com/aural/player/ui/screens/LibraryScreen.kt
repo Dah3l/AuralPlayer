@@ -183,6 +183,8 @@ fun LibraryScreen(
     viewModel: AuralViewModel,
     onPlayList: (songs: List<Song>, index: Int, playlistId: String?) -> Unit,
     onOpenAlbum: (albumTitle: String) -> Unit,
+    // Apertura con la identidad real del álbum local (1.5.2).
+    onOpenAlbumById: ((String, Long) -> Unit)? = null,
     onOpenFolder: (folder: com.aural.player.data.Folder) -> Unit = {},
     onOpenArtist: (artistName: String) -> Unit,
     onOpenPlaylist: (playlistId: String) -> Unit,
@@ -234,6 +236,7 @@ fun LibraryScreen(
     val isDjSessionActive by viewModel.playback.endlessDjActive.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
+    val albumCovers by viewModel.albumCovers.collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
     val songs by viewModel.filteredSongsFlow.collectAsStateWithLifecycle()
 
@@ -1282,7 +1285,9 @@ fun LibraryScreen(
                             albums = albums,
                             onOpen = { title -> onOpenAlbum(title) },
                             gridState = albumsGridState,
-                            customCovers = customCovers
+                            customCovers = customCovers,
+                            albumCovers = albumCovers,
+                            onOpenAlbum = onOpenAlbumById
                         )
 
                         "playlists" -> if (searchOnline) {
