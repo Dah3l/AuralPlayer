@@ -1705,7 +1705,8 @@ fun LibraryScreen(
                                             if (!tagsEmbedded) {
                                                 viewModel.applyYouTubeMetadataFallback(
                                                     mediaId, result.title, result.artist,
-                                                    result.thumbnailUrl
+                                                    result.thumbnailUrl,
+                                                    result.album ?: ""
                                                 )
                                             }
                                             android.widget.Toast.makeText(
