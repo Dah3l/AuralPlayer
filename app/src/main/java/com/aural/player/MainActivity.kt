@@ -66,6 +66,7 @@ import com.aural.player.ui.components.navBackSpec
 import com.aural.player.ui.components.navForwardSpec
 import com.aural.player.ui.components.navOverlayEnter
 import com.aural.player.ui.components.navOverlayExit
+import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.PeekingSkull
 import com.aural.player.ui.screens.DetailScreen
 import com.aural.player.ui.screens.FAVORITES_ID
@@ -1050,6 +1051,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
+                // La página consume los toques: ninguno llega a
+                // la pantalla de detrás durante el slide.
+                PageTouchScrim()
             when (s) {
                 Screen.Library -> LibraryScreen(
                     viewModel = viewModel,
@@ -2358,6 +2362,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
+        PageTouchScrim()
         com.aural.player.ui.screens.Top10Screen(
             onBack = { showTop10Screen = false },
             viewModel = viewModel,
@@ -2395,6 +2400,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
+            PageTouchScrim()
             com.aural.player.ui.screens.EqualizerScreen(
                 onBack = { showEqualizerScreen = false }
             )

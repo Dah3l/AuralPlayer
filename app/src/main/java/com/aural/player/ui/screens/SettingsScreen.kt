@@ -125,6 +125,7 @@ import com.aural.player.ui.components.navBackSpec
 import com.aural.player.ui.components.navForwardSpec
 import com.aural.player.ui.components.navOverlayEnter
 import com.aural.player.ui.components.navOverlayExit
+import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.ProfileFormDialog
@@ -377,6 +378,15 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     label = "ajustes-seccion"
                 ) { currentSection ->
+                // Página opaca que consume los toques: la raíz
+                // queda quieta debajo y ningún toque la alcanza
+                // durante el slide.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                PageTouchScrim()
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -549,6 +559,7 @@ fun SettingsScreen(
                     }
                 }
                 }
+                }
             }
             // ---- Temas como pantalla interna de Ajustes ----
             // Encima de todo Ajustes: al dar atrás se cierra y
@@ -567,12 +578,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    Box(Modifier.fillMaxSize()) {
+                    PageTouchScrim()
                     ThemesScreen(
                         currentTheme = currentTheme,
                         onSelect = { theme -> viewModel.setAppTheme(theme.name) },
                         onBack = { showThemesInternal = false },
                         gridState = themesGridState
                     )
+                    }
                 }
             }
         }
