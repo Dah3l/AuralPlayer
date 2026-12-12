@@ -141,6 +141,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Edit
 import com.aural.player.ui.components.CoverPickerDialog
+import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.EditMetadataDialog
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
@@ -2161,11 +2162,20 @@ private fun NowPlayingMenu(
     var showLyricsPicker by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showCoverPicker by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showEditMetadata by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Galería: la foto pasa por el mismo recorte cuadrado
+    // 1080 de las playlists antes de guardarse.
+    var pendingCropUri by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<String?>(null)
+    }
+    var pendingCropSongId by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Long?>(null)
+    }
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
-            song?.let { s -> viewModel.setCustomCoverFromGallery(s.id, it) }
+            pendingCropSongId = song?.id
+            pendingCropUri = it.toString()
         }
         showCoverPicker = false
     }
@@ -2722,6 +2732,24 @@ private fun NowPlayingMenu(
                 }
             },
             onDismiss = { showEditMetadata = false }
+        )
+    }
+
+    // Recorte de la foto de galería elegida para la canción.
+    val cropUri = pendingCropUri
+    val cropSongId = pendingCropSongId
+    if (cropUri != null && cropSongId != null) {
+        CropImageDialog(
+            imageUri = cropUri,
+            onDismiss = {
+                pendingCropUri = null
+                pendingCropSongId = null
+            },
+            onConfirm = { cropped ->
+                pendingCropUri = null
+                pendingCropSongId = null
+                viewModel.setCustomCoverFromBitmap(cropSongId, cropped)
+            }
         )
     }
 
