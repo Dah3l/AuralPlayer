@@ -1,28 +1,28 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "apk": {
-    "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.2/auralplayer.v1.5.2.apk",
-    "sha256": "89dc1fa5c191ffcaa1c25aa5fcba137245e3f0df2e5a69d7698af164e9c5256e",
-    "size": 22702854
+    "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.3/auralplayer.v1.5.3.apk",
+    "sha256": "3f4997a121fb5169404ebdd22ab69a9609d29f0c19780536b7588695b781dd3a",
+    "size": 22719845
   },
   "patches": [
     {
-      "fromVersion": "1.4.1",
-      "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.2/auralplayer.v1.4.1-to-v1.5.2.delta",
-      "sha256": "b2d8623e3c4b0539ba1bf19df57f171662f5a62c886c40030b458476fb95a481",
-      "size": 22451664
-    },
-    {
       "fromVersion": "1.5.0",
-      "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.2/auralplayer.v1.5.0-to-v1.5.2.delta",
-      "sha256": "774289ea821d4d2e37da6eefdbb5093c5b9c2564b1e835dc01f39e1b5b98ffdf",
-      "size": 21722888
+      "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.3/auralplayer.v1.5.0-to-v1.5.3.delta",
+      "sha256": "76dfeb15b04efa365432b3288a9f21aa4112ffb070f922287ddcb4bfbbc1f547",
+      "size": 21740002
     },
     {
       "fromVersion": "1.5.1",
-      "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.2/auralplayer.v1.5.1-to-v1.5.2.delta",
-      "sha256": "4db53c1e6b48a82cc24fa92dc9e3ec2a7454da8e005b195450168dedf55a7bb1",
-      "size": 21723011
+      "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.3/auralplayer.v1.5.1-to-v1.5.3.delta",
+      "sha256": "15e23a5e127b7dc476c00ca579a21ddec0ed25f0b6d87e92218734a903918b09",
+      "size": 21740002
+    },
+    {
+      "fromVersion": "1.5.2",
+      "url": "https://github.com/Dah3l/AuralPlayer/releases/download/v1.5.3/auralplayer.v1.5.2-to-v1.5.3.delta",
+      "sha256": "fe534dc1b3e78925b578e89c300a8866a07b7e6e6f7dfb46eec06e7b2f71f4df",
+      "size": 19819043
     }
   ]
 }
