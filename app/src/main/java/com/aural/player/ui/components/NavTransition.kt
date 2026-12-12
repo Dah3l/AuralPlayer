@@ -49,6 +49,9 @@ fun navForwardSpec(): ContentTransform = ContentTransform(
     initialContentExit = slideOutHorizontally(
         animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
     ) { 0 },
+    // La página que entra va ENCIMA de la de debajo, como el
+    // overlay de Ajustes/Estadísticas sobre la Biblioteca.
+    targetContentZIndex = 1f,
     sizeTransform = SizeTransform(clip = false)
 )
 
@@ -62,6 +65,15 @@ fun navBackSpec(): ContentTransform = ContentTransform(
     initialContentExit = slideOutHorizontally(
         animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
     ) { it },
+    // Clave para que la salida SE VEA (Dahel, 2026-12-11: en las
+    // pestañas no se notaba y en Ajustes/Estadísticas sí): en
+    // AnimatedContent el contenido entrante se dibuja encima por
+    // defecto, así que la Biblioteca quieta tapaba al instante la
+    // página que salía y el cambio se veía seco. Con zIndex
+    // negativo la anterior queda DEBAJO y la página sale encima
+    // hacia la derecha, destapándola, igual que el overlay de
+    // Ajustes/Estadísticas al cerrarse.
+    targetContentZIndex = -1f,
     sizeTransform = SizeTransform(clip = false)
 )
 

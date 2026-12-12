@@ -1069,7 +1069,21 @@ fun LibraryScreen(
                             if (pagerReady) {
                                 pagerTarget = safeSelectedTab
                                 try {
-                                    pagerState.animateScrollToPage(safeSelectedTab)
+                                    // Misma duración y curva que el
+                                    // slide de navegación (240 ms,
+                                    // FastOutSlowIn): al tocar una
+                                    // pill la pestaña que sale y la
+                                    // que entra se deslizan igual de
+                                    // elegantes que Ajustes o
+                                    // Estadísticas, en todas las
+                                    // pestañas por igual.
+                                    pagerState.animateScrollToPage(
+                                        safeSelectedTab,
+                                        animationSpec = tween(
+                                            240,
+                                            easing = FastOutSlowInEasing
+                                        )
+                                    )
                                 } finally {
                                     pagerTarget = null
                                 }
