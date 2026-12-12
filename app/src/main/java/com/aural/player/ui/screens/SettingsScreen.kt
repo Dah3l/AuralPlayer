@@ -16,6 +16,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -52,7 +53,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
@@ -119,6 +120,10 @@ import com.aural.player.data.LyricsSearch
 import com.aural.player.data.installedVersionName
 import com.aural.player.playback.EqualizerManager
 import com.aural.player.ui.components.AlarmDialog
+import com.aural.player.ui.components.navBackSpec
+import com.aural.player.ui.components.navForwardSpec
+import com.aural.player.ui.components.navOverlayEnter
+import com.aural.player.ui.components.navOverlayExit
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.ProfileFormDialog
@@ -189,6 +194,11 @@ fun SettingsScreen(
     // Temas como pantalla interna (desde Apariencia): atrás
     // cierra Temas y deja ver Apariencia, nunca Home.
     var showThemesInternal by remember { mutableStateOf(false) }
+    // Scroll propio por sección: al volver a la raíz (o a una
+    // sección) la lista queda donde estaba, como en Biblioteca.
+    val sectionScrollStates = remember {
+        mutableMapOf<SettingsSection?, ScrollState>()
+    }
     val themesGridState = rememberLazyGridState()
 
     // Respaldo: exportar (crear archivo) e importar (elegir archivo).
@@ -368,12 +378,29 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+                // Animación de navegación (como WhatsApp):
+                // entrar en una sección desliza desde la
+                // derecha; volver a la raíz, al revés.
+                AnimatedContent(
+                    targetState = section,
+                    transitionSpec = {
+                        if (targetState == null) navBackSpec()
+                        else navForwardSpec()
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    label = "ajustes-seccion"
+                ) { currentSection ->
                 Column(
                     Modifier
-                        .verticalScroll(rememberScrollState())
+                        .fillMaxSize()
+                        .verticalScroll(
+                            sectionScrollStates.getOrPut(currentSection) {
+                                ScrollState(0)
+                            }
+                        )
                         .padding(bottom = 100.dp)
                 ) {
-                    when (section) {
+                    when (currentSection) {
                         null -> {
                             // ---- Raíz: Perfil arriba + 6 secciones ----
                             ProfileCard(
@@ -534,11 +561,16 @@ fun SettingsScreen(
                         )
                     }
                 }
+                }
             }
             // ---- Temas como pantalla interna de Ajustes ----
             // Encima de todo Ajustes: al dar atrás se cierra y
             // queda Apariencia debajo, nunca Home ni la raíz.
-            if (showThemesInternal) {
+            AnimatedVisibility(
+                visible = showThemesInternal,
+                enter = navOverlayEnter,
+                exit = navOverlayExit
+            ) {
                 val currentTheme = try {
                     AppTheme.valueOf(themeName)
                 } catch (e: Exception) {

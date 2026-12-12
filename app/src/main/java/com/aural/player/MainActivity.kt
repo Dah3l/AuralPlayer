@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -61,6 +62,10 @@ import androidx.compose.ui.text.AnnotatedString
 import android.app.Application
 import com.aural.player.data.Song
 import com.aural.player.ui.components.MiniPlayer
+import com.aural.player.ui.components.navBackSpec
+import com.aural.player.ui.components.navForwardSpec
+import com.aural.player.ui.components.navOverlayEnter
+import com.aural.player.ui.components.navOverlayExit
 import com.aural.player.ui.components.PeekingSkull
 import com.aural.player.ui.screens.DetailScreen
 import com.aural.player.ui.screens.FAVORITES_ID
@@ -1024,7 +1029,28 @@ private fun AuralApp(viewModel: AuralViewModel,
                     ).show()
                 }
             }
-            when (val s = screen) {
+            // Animación de navegación (como WhatsApp): cada
+            // pantalla entra deslizando desde la derecha y al
+            // volver a la biblioteca sale hacia la derecha.
+            // contentKey por tipo: renombrar un álbum o cambiar
+            // de versión de emisora actualiza sin deslizar.
+            // Fondo opaco en cada destino para que la entrante
+            // no deje ver elementos de la saliente mezclados.
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = {
+                    if (targetState is Screen.Library) navBackSpec()
+                    else navForwardSpec()
+                },
+                contentKey = { it::class },
+                label = "navegacion"
+            ) { s ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+            when (s) {
                 Screen.Library -> LibraryScreen(
                     viewModel = viewModel,
                     onPlayList = { songs, index, playlistId ->
@@ -2163,6 +2189,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                     )
                 }
             }
+                }
+            }
 
             // Mini-reproductor flotante sobre la lista: sin barra debajo,
             // la lista se ve por detrás y por los lados, solo él flota.
@@ -2220,7 +2248,13 @@ private fun AuralApp(viewModel: AuralViewModel,
         )
     }
     // ---- v1.0.7: pantalla de Ajustes ----
-    if (showSettingsScreen) {
+    // Entra deslizando desde la derecha y sale hacia la
+    // derecha al volver, como el resto de la navegación.
+    AnimatedVisibility(
+        visible = showSettingsScreen,
+        enter = navOverlayEnter,
+        exit = navOverlayExit
+    ) {
         val islandOn by viewModel.islandEnabled.collectAsStateWithLifecycle()
         val islandLook by viewModel.islandAppearance.collectAsStateWithLifecycle()
         val cometOn by viewModel.cometEnabled.collectAsStateWithLifecycle()
@@ -2303,7 +2337,16 @@ private fun AuralApp(viewModel: AuralViewModel,
         )
     }
     // ---- Estadísticas (antes "Tu Top 10") ----
-    if (showTop10Screen) {
+    AnimatedVisibility(
+        visible = showTop10Screen,
+        enter = navOverlayEnter,
+        exit = navOverlayExit
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
         com.aural.player.ui.screens.Top10Screen(
             onBack = { showTop10Screen = false },
             viewModel = viewModel,
@@ -2327,13 +2370,24 @@ private fun AuralApp(viewModel: AuralViewModel,
                 screen = Screen.Album(title)
             }
         )
+        }
     }
     // ---- v1.0.7: pantalla propia del ecualizador ----
     // Va DESPUÉS de Ajustes para que al abrirlo desde Ajustes quede encima.
-    if (showEqualizerScreen) {
-        com.aural.player.ui.screens.EqualizerScreen(
-            onBack = { showEqualizerScreen = false }
-        )
+    AnimatedVisibility(
+        visible = showEqualizerScreen,
+        enter = navOverlayEnter,
+        exit = navOverlayExit
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            com.aural.player.ui.screens.EqualizerScreen(
+                onBack = { showEqualizerScreen = false }
+            )
+        }
     }
     // ---- Splash de bienvenida ----
     if (showSplash) {
