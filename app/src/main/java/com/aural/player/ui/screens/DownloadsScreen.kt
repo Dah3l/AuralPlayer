@@ -80,6 +80,9 @@ fun DownloadsScreen(
     // interrumpidos al abrir la app.
     LaunchedEffect(youTubeManager) { youTubeManager.refreshCollectionJobs() }
     var pendingDownload by remember { mutableStateOf<YTResult?>(null) }
+    var showRepairConfirm by remember { mutableStateOf(false) }
+    val repairProgress = viewModel?.downloadRepairProgress
+        ?.collectAsStateWithLifecycle()?.value
     var query by remember { mutableStateOf("") }
     val results by youTubeManager.results.collectAsState()
     val isSearching by youTubeManager.isSearching.collectAsState()
@@ -590,6 +593,30 @@ fun DownloadsScreen(
             // de más reciente a más antigua, con el mismo
             // tile de las búsquedas.
             if (downloadsTab == 2) {
+                if (completedDownloads.isNotEmpty() &&
+                    viewModel != null
+                ) {
+                    item(key = "repair-downloads") {
+                        // Reparación opt-in de descargas viejas:
+                        // solo al tocarla, con aviso de datos.
+                        OutlinedButton(
+                            onClick = { showRepairConfirm = true },
+                            enabled = repairProgress == null,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (repairProgress == null) {
+                                    "Reparar álbumes y portadas de " +
+                                        "descargas anteriores"
+                                } else {
+                                    "Reparando ${repairProgress.first} " +
+                                        "de ${repairProgress.second}…"
+                                }
+                            )
+                        }
+                    }
+                }
                 if (completedDownloads.isEmpty() && !isSearching) {
                     item {
                         DownloadsEmptyState(
@@ -806,7 +833,13 @@ fun DownloadsScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "${result.artist} · ${formatDuration(result.durationSec)}",
+                                listOfNotNull(
+                                    result.artist,
+                                    result.album?.takeIf {
+                                        it.isNotBlank()
+                                    },
+                                    formatDuration(result.durationSec)
+                                ).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -880,6 +913,34 @@ fun DownloadsScreen(
             }
         }
     }
+    if (showRepairConfirm && viewModel != null) {
+        AlertDialog(
+            onDismissRequest = { showRepairConfirm = false },
+            title = { Text("Reparar descargas anteriores") },
+            text = {
+                Text(
+                    "Aural buscará el álbum que falte y volverá " +
+                        "a bajar en alta las portadas chicas de " +
+                        "tus descargas. Solo se toca lo que falte, " +
+                        "sin reescribir los archivos, y si un " +
+                        "álbum no se sabe con certeza se deja " +
+                        "vacío. Consume datos: una búsqueda por " +
+                        "canción a reparar y su portada en alta."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRepairConfirm = false
+                    viewModel.repairDownloadedSongs(youTubeManager)
+                }) { Text("Reparar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showRepairConfirm = false }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
     pendingDownload?.let { result ->
         val generalQuality = viewModel?.downloadQuality
             ?.collectAsStateWithLifecycle()?.value ?: "data_saver"
@@ -893,11 +954,20 @@ fun DownloadsScreen(
                 pendingDownload = null
                 youTubeManager.download(
                     result, qualityOverride = quality
-                ) { fileName, mediaId, tagsEmbedded ->
+                ) { fileName, mediaId, tagsEmbedded, effectiveAlbum ->
                     if (fileName != null) {
                         youTubeManager.markDownloaded(result.videoId, fileName)
                     }
-                    onDownloadComplete(fileName, mediaId, result, tagsEmbedded)
+                    val effectiveResult = if (
+                        !effectiveAlbum.isNullOrBlank()
+                    ) {
+                        result.copy(album = effectiveAlbum)
+                    } else {
+                        result
+                    }
+                    onDownloadComplete(
+                        fileName, mediaId, effectiveResult, tagsEmbedded
+                    )
                 }
             }
         )
