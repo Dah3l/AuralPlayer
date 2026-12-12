@@ -115,6 +115,11 @@ class SettingsStore(private val context: Context) {
         // BPM por canción (songId -> BPM real): análisis en segundo plano.
         val KEY_BPM_MAP = stringPreferencesKey("bpm_map_json")
         val KEY_LYRIC_OFFSET_MAP = stringPreferencesKey("lyric_offset_map_json")
+        // Ajuste general de letra (reestructuración de Ajustes):
+        // ms por defecto, −5000..+5000, para las canciones sin
+        // ajuste propio; el ajuste por canción sigue mandando.
+        val KEY_LYRIC_OFFSET_DEFAULT =
+            intPreferencesKey("lyric_offset_default_ms")
         val KEY_LYRIC_GLOW_ENABLED =
             booleanPreferencesKey("lyric_glow_enabled")
         // Resolución elegida del video de letra (ancho en px).
@@ -128,6 +133,10 @@ class SettingsStore(private val context: Context) {
         // un proveedor. Global, para todas las canciones.
         val KEY_LYRIC_SOURCE =
             stringPreferencesKey("lyric_source")
+        // Traducción automática de letras (reestructuración
+        // de Ajustes): apagada por defecto.
+        val KEY_AUTO_TRANSLATE_LYRICS =
+            booleanPreferencesKey("lyric_auto_translate")
         // Orden de Canciones (1.5.2): "criterio|normal|inv"
         // en el formato de SongsSort.encode.
         val KEY_SONGS_SORT =
@@ -140,6 +149,15 @@ class SettingsStore(private val context: Context) {
         // Orden de Álbumes (1.5.2): AlbumsSort.encode.
         val KEY_ALBUMS_SORT =
             stringPreferencesKey("albums_sort")
+        // Orden POR DEFECTO de cada lista (reestructuración
+        // de Ajustes): solo se usa cuando la lista no tiene
+        // orden propio guardado; null = el de siempre (A-Z).
+        val KEY_DEFAULT_SONGS_SORT =
+            stringPreferencesKey("default_songs_sort")
+        val KEY_DEFAULT_ARTISTS_SORT =
+            stringPreferencesKey("default_artists_sort")
+        val KEY_DEFAULT_ALBUMS_SORT =
+            stringPreferencesKey("default_albums_sort")
         // Vista de letra integrada en el Now Playing: se
         // recuerda si quedó abierta al salir de él.
         val KEY_NP_LYRICS_MODE =
@@ -1999,6 +2017,20 @@ class SettingsStore(private val context: Context) {
         return obj.toString()
     }
 
+    /** Ajuste general de sincronía de la letra (ms,
+     *  −5000..+5000; 0 por defecto): aplica solo a las
+     *  canciones sin ajuste propio en [lyricOffsetMap]. */
+    val lyricOffsetDefaultMs: Flow<Int> =
+        context.dataStore.data.map { prefs ->
+            (prefs[KEY_LYRIC_OFFSET_DEFAULT] ?: 0).coerceIn(-5000, 5000)
+        }
+
+    suspend fun setLyricOffsetDefaultMs(offsetMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_OFFSET_DEFAULT] = offsetMs.coerceIn(-5000, 5000)
+        }
+    }
+
     /** Duración del fundido en segundos (1..12, 5 por defecto). */
     val crossfadeSeconds: Flow<Int> = context.dataStore.data.map { prefs ->
         (prefs[KEY_CROSSFADE_SECONDS] ?: 5).coerceIn(1, 12)
@@ -2083,6 +2115,21 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Traducción automática de letras al abrir una
+     *  (apagada por defecto): solo muestra la traducción
+     *  guardada o traduce con conexión; sin conexión y sin
+     *  traducción guardada, no hace nada y no inventa. */
+    val autoTranslateLyrics: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_AUTO_TRANSLATE_LYRICS] ?: false
+        }
+
+    suspend fun setAutoTranslateLyrics(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_AUTO_TRANSLATE_LYRICS] = enabled
+        }
+    }
+
     /** Orden guardado de Canciones (1.5.2), codificado por
      *  SongsSort; null = el A-Z de siempre. */
     val songsSort: Flow<String?> = context.dataStore.data.map { prefs ->
@@ -2116,6 +2163,43 @@ class SettingsStore(private val context: Context) {
     suspend fun setAlbumsSort(encoded: String) {
         context.dataStore.edit { prefs ->
             prefs[KEY_ALBUMS_SORT] = encoded
+        }
+    }
+
+    /** Orden por defecto de Canciones: null = el de
+     *  siempre (A a la Z). Solo se usa si no hay orden
+     *  propio guardado en [songsSort]. */
+    val defaultSongsSort: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_DEFAULT_SONGS_SORT]
+    }
+
+    suspend fun setDefaultSongsSort(encoded: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_SONGS_SORT] = encoded
+        }
+    }
+
+    /** Orden por defecto de Artistas (igual que arriba). */
+    val defaultArtistsSort: Flow<String?> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_DEFAULT_ARTISTS_SORT]
+        }
+
+    suspend fun setDefaultArtistsSort(encoded: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_ARTISTS_SORT] = encoded
+        }
+    }
+
+    /** Orden por defecto de Álbumes (igual que arriba). */
+    val defaultAlbumsSort: Flow<String?> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_DEFAULT_ALBUMS_SORT]
+        }
+
+    suspend fun setDefaultAlbumsSort(encoded: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_ALBUMS_SORT] = encoded
         }
     }
 
@@ -2494,6 +2578,9 @@ class SettingsStore(private val context: Context) {
         "songs_sort" to KEY_SONGS_SORT,
         "artists_sort" to KEY_ARTISTS_SORT,
         "albums_sort" to KEY_ALBUMS_SORT,
+        "default_songs_sort" to KEY_DEFAULT_SONGS_SORT,
+        "default_artists_sort" to KEY_DEFAULT_ARTISTS_SORT,
+        "default_albums_sort" to KEY_DEFAULT_ALBUMS_SORT,
         "download_quality" to KEY_DOWNLOAD_QUALITY,
         "hidden_folders_json" to KEY_HIDDEN_FOLDERS,
         "included_folders_json" to KEY_INCLUDED_FOLDERS,
@@ -2508,8 +2595,13 @@ class SettingsStore(private val context: Context) {
     private val backupBooleanKeys = listOf(
         "island_enabled" to KEY_ISLAND_ENABLED,
         "comet_enabled" to KEY_COMET_ENABLED,
+        "lyric_auto_translate" to KEY_AUTO_TRANSLATE_LYRICS,
         "profile_asked" to KEY_PROFILE_ASKED,
         "hide_folder_dialog_dismissed" to KEY_HIDE_FOLDER_DIALOG_DISMISSED
+    )
+
+    private val backupIntKeys = listOf(
+        "lyric_offset_default_ms" to KEY_LYRIC_OFFSET_DEFAULT
     )
 
     /**
@@ -2533,6 +2625,9 @@ class SettingsStore(private val context: Context) {
                 prefs[key]?.let { data.put(name, it) }
             }
             for ((name, key) in backupBooleanKeys) {
+                prefs[key]?.let { data.put(name, it) }
+            }
+            for ((name, key) in backupIntKeys) {
                 prefs[key]?.let { data.put(name, it) }
             }
             // Letras guardadas por la app: van dentro del JSON.
@@ -2680,6 +2775,9 @@ class SettingsStore(private val context: Context) {
                     }
                     for ((name, key) in backupBooleanKeys) {
                         if (prefsJson.has(name)) prefs[key] = prefsJson.getBoolean(name)
+                    }
+                    for ((name, key) in backupIntKeys) {
+                        if (prefsJson.has(name)) prefs[key] = prefsJson.getInt(name)
                     }
                 }
                 // Letras: escribir los archivos y regenerar las rutas del mapa
