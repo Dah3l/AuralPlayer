@@ -2349,20 +2349,34 @@ private fun NowPlayingMenu(
                     title = song.title,
                     artist = song.artist,
                     durationSec = (song.durationMs / 1000L).coerceAtLeast(0L),
-                    thumbnailUrl = song.albumArtUri
+                    thumbnailUrl = song.albumArtUri,
+                    thumbnailLargeUrl = song.albumArtLargeUri
+                        ?: song.albumArtUri,
+                    // El álbum que ya se sabe viaja con la
+                    // descarga: antes se perdía aquí mismo.
+                    album = song.album.takeIf { it.isNotBlank() }
                 )
                 youTubeManager.download(
                     result, qualityOverride = quality
-                ) { fileName, mediaId, tagsEmbedded ->
+                ) { fileName, mediaId, tagsEmbedded, effectiveAlbum ->
                     if (fileName != null) {
+                        val effectiveResult = if (
+                            !effectiveAlbum.isNullOrBlank()
+                        ) {
+                            result.copy(album = effectiveAlbum)
+                        } else {
+                            result
+                        }
                         viewModel.addDownloadToPlaylist(
-                            fileName, mediaId, result, tagsEmbedded
+                            fileName, mediaId, effectiveResult,
+                            tagsEmbedded
                         )
                         if (!tagsEmbedded) {
                             viewModel.applyYouTubeMetadataFallback(
                                 mediaId, result.title, result.artist,
                                 result.thumbnailLargeUrl
-                                    ?: result.thumbnailUrl
+                                    ?: result.thumbnailUrl,
+                                effectiveAlbum ?: result.album ?: ""
                             )
                         }
                         android.widget.Toast.makeText(
