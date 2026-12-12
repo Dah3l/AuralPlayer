@@ -706,7 +706,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         thumbnailUrl =
                                             prompt.song.albumArtUri,
                                         thumbnailLargeUrl =
-                                            prompt.song.albumArtLargeUri
+                                            prompt.song.albumArtLargeUri,
+                                        album = prompt.song.album
+                                            .takeIf { it.isNotBlank() }
                                     ),
                                     quality
                                 )
@@ -1570,7 +1572,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     artist = saved.artist,
                                     durationSec = saved.durationSec,
                                     thumbnailUrl = saved.coverUri(),
-                                    thumbnailLargeUrl = saved.thumbnailLargeUrl
+                                    thumbnailLargeUrl = saved.thumbnailLargeUrl,
+                                    album = saved.album
                                 )
                             } ?: emptyList()
                         }
@@ -1982,8 +1985,11 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                     mediaId, result.title, result.artist,
                                                     if (isAlbum) null
                                                     else result.thumbnailUrl,
-                                                    if (isAlbum) s.collection.title
-                                                    else ""
+                                                    if (isAlbum) {
+                                                        s.collection.title
+                                                    } else {
+                                                        result.album ?: ""
+                                                    }
                                                 )
                                             }
                                             if (isAlbum) {
@@ -2021,7 +2027,19 @@ private fun AuralApp(viewModel: AuralViewModel,
                             }
                         )
                     }
-                    menuTarget?.let { result ->
+                    menuTarget?.let { menuResult ->
+                        // Descargar una suelta desde dentro del
+                        // álbum hereda el título del álbum.
+                        val result = if (
+                            s.collection.kind ==
+                            com.aural.player.youtube
+                                .OnlineCollectionKind.ALBUM &&
+                            menuResult.album.isNullOrBlank()
+                        ) {
+                            menuResult.copy(album = s.collection.title)
+                        } else {
+                            menuResult
+                        }
                         OnlineSongMenuSheet(
                             result = result,
                             playlists = playlists,
