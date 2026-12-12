@@ -2294,16 +2294,32 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     // corre en Default y solo cuando cambia la lista, la
     // preferencia o el tiempo escuchado, nunca por
     // recomposición.
+    // Reestructuración de Ajustes: el orden propio de la
+    // lista manda siempre; si no hay, manda el orden por
+    // defecto de Ajustes; si tampoco hay, el de siempre (A-Z).
     val songsSort: StateFlow<com.aural.player.data.SongsSort> =
-        settings.songsSort
+        combine(settings.songsSort, settings.defaultSongsSort) { own, def ->
+            com.aural.player.data.SongsSort.decode(own ?: def)
+        }.stateIn(
+            viewModelScope, SharingStarted.Eagerly,
+            com.aural.player.data.SongsSort()
+        )
+
+    fun setSongsSort(sort: com.aural.player.data.SongsSort) {
+        viewModelScope.launch { settings.setSongsSort(sort.encode()) }
+    }
+
+    /** Orden por defecto de Canciones (Ajustes → Apariencia). */
+    val defaultSongsSort: StateFlow<com.aural.player.data.SongsSort> =
+        settings.defaultSongsSort
             .map { com.aural.player.data.SongsSort.decode(it) }
             .stateIn(
                 viewModelScope, SharingStarted.Eagerly,
                 com.aural.player.data.SongsSort()
             )
 
-    fun setSongsSort(sort: com.aural.player.data.SongsSort) {
-        viewModelScope.launch { settings.setSongsSort(sort.encode()) }
+    fun setDefaultSongsSort(sort: com.aural.player.data.SongsSort) {
+        viewModelScope.launch { settings.setDefaultSongsSort(sort.encode()) }
     }
 
     /** Tiempo escuchado total por canción (v2), refrescado
@@ -2353,27 +2369,53 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     // para que «Más escuchados» no lea datos de cuando se
     // abrió la app.
     val artistsSort: StateFlow<ArtistsSort> =
-        settings.artistsSort
+        combine(settings.artistsSort, settings.defaultArtistsSort) { own, def ->
+            ArtistsSort.decode(own ?: def)
+        }.stateIn(
+            viewModelScope, SharingStarted.Eagerly,
+            ArtistsSort()
+        )
+
+    fun setArtistsSort(sort: ArtistsSort) {
+        viewModelScope.launch { settings.setArtistsSort(sort.encode()) }
+    }
+
+    /** Orden por defecto de Artistas (Ajustes → Apariencia). */
+    val defaultArtistsSort: StateFlow<ArtistsSort> =
+        settings.defaultArtistsSort
             .map { ArtistsSort.decode(it) }
             .stateIn(
                 viewModelScope, SharingStarted.Eagerly,
                 ArtistsSort()
             )
 
-    fun setArtistsSort(sort: ArtistsSort) {
-        viewModelScope.launch { settings.setArtistsSort(sort.encode()) }
+    fun setDefaultArtistsSort(sort: ArtistsSort) {
+        viewModelScope.launch { settings.setDefaultArtistsSort(sort.encode()) }
     }
 
     val albumsSort: StateFlow<AlbumsSort> =
-        settings.albumsSort
+        combine(settings.albumsSort, settings.defaultAlbumsSort) { own, def ->
+            AlbumsSort.decode(own ?: def)
+        }.stateIn(
+            viewModelScope, SharingStarted.Eagerly,
+            AlbumsSort()
+        )
+
+    fun setAlbumsSort(sort: AlbumsSort) {
+        viewModelScope.launch { settings.setAlbumsSort(sort.encode()) }
+    }
+
+    /** Orden por defecto de Álbumes (Ajustes → Apariencia). */
+    val defaultAlbumsSort: StateFlow<AlbumsSort> =
+        settings.defaultAlbumsSort
             .map { AlbumsSort.decode(it) }
             .stateIn(
                 viewModelScope, SharingStarted.Eagerly,
                 AlbumsSort()
             )
 
-    fun setAlbumsSort(sort: AlbumsSort) {
-        viewModelScope.launch { settings.setAlbumsSort(sort.encode()) }
+    fun setDefaultAlbumsSort(sort: AlbumsSort) {
+        viewModelScope.launch { settings.setDefaultAlbumsSort(sort.encode()) }
     }
 
     /** Artistas visibles ya ordenados (el orden se aplica
@@ -2806,6 +2848,51 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLyricOffset(songId: Long, offsetMs: Int) {
         viewModelScope.launch { settings.setLyricOffset(songId, offsetMs) }
+    }
+
+    /** Ajuste general de sincronía de la letra (ms):
+     *  aplica a las canciones sin ajuste propio. */
+    val lyricOffsetDefaultMs: StateFlow<Int> =
+        settings.lyricOffsetDefaultMs.stateIn(
+            viewModelScope, SharingStarted.Eagerly, 0
+        )
+
+    fun setLyricOffsetDefaultMs(offsetMs: Int) {
+        viewModelScope.launch { settings.setLyricOffsetDefaultMs(offsetMs) }
+    }
+
+    /** Traducción automática de letras (apagada por
+     *  defecto): al abrir una letra, muestra la traducción
+     *  guardada o traduce con conexión. */
+    val autoTranslateLyrics: StateFlow<Boolean> =
+        settings.autoTranslateLyrics.stateIn(
+            viewModelScope, SharingStarted.Eagerly, false
+        )
+
+    fun setAutoTranslateLyrics(enabled: Boolean) {
+        viewModelScope.launch { settings.setAutoTranslateLyrics(enabled) }
+    }
+
+    /** Tamaño de la letra detallada (sp, línea activa). */
+    val lyricFontSizeSp: StateFlow<Int> =
+        settings.lyricFontSizeSp.stateIn(
+            viewModelScope, SharingStarted.Eagerly, 22
+        )
+
+    fun setLyricFontSizeSp(sizeSp: Int) {
+        viewModelScope.launch { settings.setLyricFontSizeSp(sizeSp) }
+    }
+
+    /** Resolución del video de letra (ancho: 540/720/1080). */
+    val lyricVideoResolutionWidth: StateFlow<Int> =
+        settings.lyricVideoResolutionWidth.stateIn(
+            viewModelScope, SharingStarted.Eagerly, 720
+        )
+
+    fun setLyricVideoResolutionWidth(width: Int) {
+        viewModelScope.launch {
+            settings.setLyricVideoResolutionWidth(width)
+        }
     }
 
     /** Aural Light de Dynamic Aural activado. */
