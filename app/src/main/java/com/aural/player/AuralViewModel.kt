@@ -3912,6 +3912,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         return !badTitle && !badArtist
     }
 
+    /** Posición en vivo del reproductor (sin esperar al ticker de 500 ms). */
+    fun currentPositionMs(): Long = playback.currentPositionMs()
+
     /**
      * Metadatos de una descarga de YouTube cuando NO se pudieron
      * incrustar en el archivo (p. ej. .webm, que jaudiotagger no
