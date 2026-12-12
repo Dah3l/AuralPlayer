@@ -135,8 +135,6 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import com.aural.player.data.tabLabel
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.aural.player.data.SettingsStore
@@ -3575,66 +3573,6 @@ private fun SelectionActionButton(
             softWrap = false
         )
     }
-}
-
-/**
- * v1.0.8: diálogo para reordenar las pestañas de la biblioteca.
- * Usa la misma librería de reorden (sh.calvin.reorderable) que las
- * favoritas y la cola de reproducción.
- */
-@Composable
-private fun TabCustomizerDialog(
-    currentOrder: List<String>,
-    onDismiss: () -> Unit,
-    onConfirm: (List<String>) -> Unit
-) {
-    var order by remember(currentOrder) { mutableStateOf(currentOrder) }
-    val listState = rememberLazyListState()
-    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-        order = order.toMutableList().apply { add(to.index, removeAt(from.index)) }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Orden de pestañas") },
-        text = {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(order, key = { it }) { key ->
-                    ReorderableItem(reorderableState, key = key) { isDragging ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = tabLabel(key),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                Icons.Rounded.DragHandle,
-                                contentDescription = "Arrastrar para reordenar",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .draggableHandle()
-                                    .size(28.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(order) }) { Text("Guardar") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        }
-    )
 }
 
 /**
