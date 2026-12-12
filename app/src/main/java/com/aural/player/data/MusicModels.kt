@@ -409,6 +409,41 @@ fun smallCoverUrl(url: String): String {
     return result
 }
 
+/**
+ * URL de portada SOLO para descargar y guardar (incrustada en
+ * el archivo y como foto local): 1024x1024 en Google/iTunes y
+ * maxresdefault (1280x720) en videos de YouTube, para que el
+ * Now Playing no enseñe una foto blanda. El streaming NO pasa
+ * por aquí: sigue con la grande de 512 de [upscaleCoverUrl] y
+ * las listas con la de ~240. Con el ahorro de datos activo en
+ * conexión medida se pide lo de hoy (512 / hqdefault / la de
+ * iTunes tal cual), sin gastar de más. Si la fuente es menor,
+ * el CDN sirve su máximo; maxresdefault puede no existir
+ * (404 con placeholder 120x90): quien descarga valida el
+ * tamaño real y cae a sddefault/hqdefault.
+ */
+fun downloadCoverUrl(url: String, dataSaverActive: Boolean): String {
+    if (dataSaverActive) return upscaleCoverUrl(url)
+    var result = url
+    if (result.contains("googleusercontent.com") ||
+        result.contains("ggpht.com")
+    ) {
+        result = Regex("=w\\d+-h\\d+").replace(result, "=w1024-h1024")
+        result = Regex("=s\\d+").replace(result, "=s1024")
+    }
+    if (result.contains("mzstatic.com")) {
+        // iTunes: .../600x600bb.jpg -> .../1024x1024bb.jpg
+        result = Regex("/\\d+x\\d+(bb)?(\\.jpe?g)")
+            .replace(result, "/1024x1024$1$2")
+    }
+    if (result.contains("i.ytimg.com")) {
+        result = Regex(
+            "/(default|mqdefault|hqdefault|sddefault)(\\.jpg)?(\\?.*)?$"
+        ).replace(result, "/maxresdefault.jpg")
+    }
+    return result
+}
+
 fun upscaleCoverUrl(url: String): String {
     var result = url
     if (result.contains("googleusercontent.com") ||
