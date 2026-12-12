@@ -23,7 +23,9 @@ import com.aural.player.data.RadioBrowserClient
 import com.aural.player.data.RadioStation
 import com.aural.player.data.Song
 import com.aural.player.data.SettingsStore
+import com.aural.player.data.DataSaverGate
 import com.aural.player.data.SongCoverStore
+import com.aural.player.data.downloadCoverUrl
 import com.aural.player.data.TagEditor
 import com.aural.player.data.TagWriteResult
 import com.aural.player.data.TopArtist
@@ -1479,7 +1481,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // descarga falla, se guarda el enlace como antes (sin perderla).
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
-            val local = SongCoverStore.saveFromUrl(app, songId, coverUrl)
+            // En alta para guardar (1024; con ahorro activo, hoy).
+            val local = SongCoverStore.saveFromUrl(
+                app, songId,
+                downloadCoverUrl(coverUrl, DataSaverGate.active(app))
+            )
             settings.setCustomCover(songId, local ?: coverUrl)
         }
     }
@@ -1490,6 +1496,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             val local = SongCoverStore.saveFromContentUri(app, songId, uri)
             settings.setCustomCover(songId, local ?: uri.toString())
+        }
+    }
+
+    /** Portada de galería recortada (1080 cuadrado, JPEG 95). */
+    fun setCustomCoverFromBitmap(songId: Long, bitmap: android.graphics.Bitmap) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val local = SongCoverStore.saveCroppedBitmap(app, songId, bitmap)
+            if (local != null) settings.setCustomCover(songId, local)
         }
     }
 
@@ -1519,7 +1534,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
-            val local = SongCoverStore.saveAlbumFromUrl(app, first, coverUrl)
+            val local = SongCoverStore.saveAlbumFromUrl(
+                app, first,
+                downloadCoverUrl(coverUrl, DataSaverGate.active(app))
+            )
             settings.setAlbumCover(keys, local ?: coverUrl)
         }
     }
@@ -1532,6 +1550,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             val local =
                 SongCoverStore.saveAlbumFromContentUri(app, first, uri)
             settings.setAlbumCover(keys, local ?: uri.toString())
+        }
+    }
+
+    /** Foto de álbum de galería recortada (1080, JPEG 95). */
+    fun setAlbumCoverFromBitmap(
+        keys: Collection<String>,
+        bitmap: android.graphics.Bitmap
+    ) {
+        val first = keys.firstOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val local = SongCoverStore.saveAlbumCroppedBitmap(
+                app, first, bitmap
+            )
+            if (local != null) settings.setAlbumCover(keys, local)
         }
     }
 
@@ -3461,8 +3494,26 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             settings.setCustomMetadata(songId, title, artist, album)
             if (!thumbnailUrl.isNullOrBlank()) {
                 val app = getApplication<Application>()
-                SongCoverStore.saveFromUrl(app, songId, thumbnailUrl)?.let { local ->
-                    settings.setCustomCover(songId, local)
+                // La foto buena ya quedó guardada al descargar
+                // (misma bajada que la incrustada) o la está
+                // guardando insertDownloadedSong: este respaldo
+                // con la miniatura chica NO la pisa. Solo actúa
+                // si no hay foto local ni personalizada, y aun
+                // así pide la alta y nunca degrada una mayor.
+                val existingFile = SongCoverStore.coverFile(app, songId)
+                val hasCover = (existingFile.exists() &&
+                    existingFile.length() > 0L) ||
+                    !settings.customCovers.first()[songId].isNullOrBlank()
+                if (!hasCover) {
+                    SongCoverStore.saveFromUrl(
+                        app, songId,
+                        downloadCoverUrl(
+                            thumbnailUrl, DataSaverGate.active(app)
+                        ),
+                        keepLargerExisting = true
+                    )?.let { local ->
+                        settings.setCustomCover(songId, local)
+                    }
                 }
             }
         }
@@ -3693,12 +3744,26 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             ?: "https://i.ytimg.com/vi/${result.videoId}/hqdefault.jpg"
         // La foto propia se guarda siempre: aunque la incrustación
         // falle, la canción no queda sin foto dentro de Aural.
+        // Normalmente ya está guardada: es la misma bajada que
+        // se incrustó en el archivo (en un álbum, la única
+        // bajada para todas), así que aquí no se re-descarga.
         if (coverForDownload.isNotBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
                 val app = getApplication<Application>()
-                val local = SongCoverStore.saveFromUrl(
-                    app, mediaId, coverForDownload
-                ) ?: run {
+                val alreadySaved = SongCoverStore.coverFile(app, mediaId)
+                val local = if (alreadySaved.exists() &&
+                    alreadySaved.length() > 0L
+                ) {
+                    android.net.Uri.fromFile(alreadySaved).toString()
+                } else {
+                    SongCoverStore.saveFromUrl(
+                        app, mediaId,
+                        downloadCoverUrl(
+                            coverForDownload, DataSaverGate.active(app)
+                        ),
+                        keepLargerExisting = true
+                    )
+                } ?: run {
                     // Respaldo: la foto incrustada en el archivo
                     // recién descargado, sin depender de la red.
                     val bytes = try {
