@@ -10,6 +10,8 @@ package com.aural.player.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -23,32 +25,88 @@ object SongCoverStore {
 
     private const val TAG = "SongCoverStore"
     private const val DIR_NAME = "song_covers"
-    private const val MAX_DIMENSION = 600
-    private const val JPEG_QUALITY = 85
+    // Topes únicos de portada guardada (descargada, incrustada
+    // y local comparten estos valores): lado mayor 1024 y
+    // JPEG 90; el recorte de galería (1080 cuadrado) guarda a
+    // 95. Antes eran 600/85 y la foto se veía blanda en el
+    // Now Playing aunque la fuente fuera grande.
+    const val MAX_DIMENSION = 1024
+    const val JPEG_QUALITY = 90
+    const val CROP_JPEG_QUALITY = 95
+    // Un JPEG original dentro del tope se guarda tal cual, sin
+    // recomprimir; por encima de este peso se recomprime.
+    private const val MAX_ORIGINAL_BYTES = 2 * 1024 * 1024
     private const val TIMEOUT_MS = 15_000
 
     fun coverFile(context: Context, songId: Long): File =
         File(File(context.filesDir, DIR_NAME), "$songId.jpg")
 
-    /** Descarga la portada de [url] y la guarda local. Devuelve la URI file:// o null si falla. */
-    suspend fun saveFromUrl(context: Context, songId: Long, url: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                val bitmap = decodeDownscaledStream {
-                    if (url.startsWith("file://")) {
-                        java.io.FileInputStream(
-                            java.io.File(url.removePrefix("file://"))
-                        )
-                    } else {
-                        openCoverConnection(url)?.inputStream
-                    }
-                } ?: return@withContext null
-                saveBitmap(context, songId, bitmap)
-            } catch (e: Exception) {
-                Log.w(TAG, "No se pudo descargar portada: ${e.message}")
-                null
-            }
+    /**
+     * Descarga la portada de [url] y la guarda local. Devuelve
+     * la URI file:// o null si falla. Con [keepLargerExisting]
+     * (guardados automáticos de una descarga) una foto menor
+     * nunca pisa una mayor ya guardada: el respaldo con la
+     * miniatura chica no degrada la buena. La elección manual
+     * del usuario no pasa ese flag y siempre manda.
+     */
+    suspend fun saveFromUrl(
+        context: Context,
+        songId: Long,
+        url: String,
+        keepLargerExisting: Boolean = false
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val bytes = if (url.startsWith("file://")) {
+                java.io.File(url.removePrefix("file://"))
+                    .takeIf { it.exists() }?.readBytes()
+            } else {
+                openCoverConnection(url)?.inputStream?.use {
+                    it.readBytes()
+                }
+            } ?: return@withContext null
+            saveBytesInternal(context, songId, bytes, keepLargerExisting)
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo descargar portada: ${e.message}")
+            null
         }
+    }
+
+    /**
+     * Guarda unos bytes de portada ya bajados como foto local
+     * de la canción, sin volver a la red: es la misma foto que
+     * se incrusta en el archivo descargado (una sola bajada).
+     */
+    suspend fun saveBytes(
+        context: Context,
+        songId: Long,
+        bytes: ByteArray,
+        keepLargerExisting: Boolean = false
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            saveBytesInternal(context, songId, bytes, keepLargerExisting)
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo guardar portada: ${e.message}")
+            null
+        }
+    }
+
+    /** Foto recortada en el editor de galería (1080 cuadrado). */
+    suspend fun saveCroppedBitmap(
+        context: Context,
+        songId: Long,
+        bitmap: Bitmap
+    ): String? = withContext(Dispatchers.IO) {
+        saveBitmap(context, songId, bitmap, CROP_JPEG_QUALITY)
+    }
+
+    /** Foto de álbum recortada en el editor de galería. */
+    suspend fun saveAlbumCroppedBitmap(
+        context: Context,
+        key: String,
+        bitmap: Bitmap
+    ): String? = withContext(Dispatchers.IO) {
+        saveAlbumBitmap(context, key, bitmap, CROP_JPEG_QUALITY)
+    }
 
     /** Conexión GET a una portada, o null si no responde 200. */
     private fun openCoverConnection(url: String): HttpURLConnection? {
@@ -99,14 +157,17 @@ object SongCoverStore {
         "album_" + key.hashCode().toUInt().toString(16) + "_"
 
     private fun saveAlbumBitmap(
-        context: Context, key: String, bitmap: Bitmap
+        context: Context,
+        key: String,
+        bitmap: Bitmap,
+        quality: Int = JPEG_QUALITY
     ): String? {
         return try {
             val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
             val prefix = albumCoverPrefix(key)
             val out = File(dir, prefix + System.currentTimeMillis() + ".jpg")
             FileOutputStream(out).use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
             }
             // Fuera las fotos anteriores de este álbum.
             dir.listFiles()?.forEach { file ->
@@ -126,8 +187,14 @@ object SongCoverStore {
         context: Context, key: String, url: String
     ): String? = withContext(Dispatchers.IO) {
         try {
+            val bytes = openCoverConnection(url)?.inputStream?.use {
+                it.readBytes()
+            } ?: return@withContext null
+            if (isOriginalJpegUsable(bytes)) {
+                return@withContext saveAlbumBytes(context, key, bytes)
+            }
             val bitmap = decodeDownscaledStream {
-                openCoverConnection(url)?.inputStream
+                java.io.ByteArrayInputStream(bytes)
             } ?: return@withContext null
             saveAlbumBitmap(context, key, bitmap)
         } catch (e: Exception) {
@@ -170,22 +237,156 @@ object SongCoverStore {
         bytes: ByteArray
     ): String? = withContext(Dispatchers.IO) {
         try {
-            val bitmap = decodeDownscaledStream {
-                java.io.ByteArrayInputStream(bytes)
-            } ?: return@withContext null
-            saveBitmap(context, songId, bitmap)
+            saveBytesInternal(context, songId, bytes, false)
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo guardar portada incrustada: ${e.message}")
             null
         }
     }
 
-    private fun saveBitmap(context: Context, songId: Long, bitmap: Bitmap): String? {
+    /**
+     * Bytes -> foto local: JPEG válido dentro del tope se
+     * escribe original, sin recomprimir; el resto se decodifica
+     * (con EXIF), se achica a [MAX_DIMENSION] y va a JPEG 90.
+     */
+    private fun saveBytesInternal(
+        context: Context,
+        songId: Long,
+        bytes: ByteArray,
+        keepLargerExisting: Boolean
+    ): String? {
+        if (bytes.isEmpty()) return null
+        val newLongest = imageLongestSide(bytes)
+        if (keepLargerExisting && newLongest > 0) {
+            val existing = coverFile(context, songId)
+            if (existing.exists() && existing.length() > 0L) {
+                val existingLongest = try {
+                    imageLongestSide(existing.readBytes())
+                } catch (e: Exception) {
+                    0
+                }
+                if (existingLongest > newLongest) {
+                    return Uri.fromFile(existing).toString()
+                }
+            }
+        }
+        if (isOriginalJpegUsable(bytes)) {
+            val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+            val out = File(dir, "$songId.jpg")
+            out.writeBytes(bytes)
+            return Uri.fromFile(out).toString()
+        }
+        val bitmap = decodeDownscaledStream {
+            java.io.ByteArrayInputStream(bytes)
+        } ?: return null
+        return saveBitmap(context, songId, bitmap)
+    }
+
+    private fun saveAlbumBytes(
+        context: Context, key: String, bytes: ByteArray
+    ): String? {
+        return try {
+            val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+            val prefix = albumCoverPrefix(key)
+            val out = File(dir, prefix + System.currentTimeMillis() + ".jpg")
+            out.writeBytes(bytes)
+            dir.listFiles()?.forEach { file ->
+                if (file.name.startsWith(prefix) && file != out) file.delete()
+            }
+            Uri.fromFile(out).toString()
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo guardar foto de álbum: ${e.message}")
+            null
+        }
+    }
+
+    /** Lado mayor real de la imagen, o 0 si no decodifica. */
+    fun imageLongestSide(bytes: ByteArray): Int {
+        val bounds = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return maxOf(bounds.outWidth, bounds.outHeight)
+    }
+
+    /**
+     * ¿Estos bytes son un JPEG válido que se puede guardar e
+     * incrustar tal cual? Dentro del tope de lado y peso, y
+     * sin rotación EXIF pendiente (esa se aplica al
+     * recomprimir; guardada tal cual se vería girada).
+     */
+    fun isOriginalJpegUsable(bytes: ByteArray): Boolean {
+        if (bytes.size < 3 || bytes.size > MAX_ORIGINAL_BYTES) return false
+        val isJpeg = bytes[0] == 0xFF.toByte() &&
+            bytes[1] == 0xD8.toByte() &&
+            bytes[2] == 0xFF.toByte()
+        if (!isJpeg) return false
+        val longest = imageLongestSide(bytes)
+        if (longest <= 0 || longest > MAX_DIMENSION) return false
+        return exifOrientation(bytes) ==
+            ExifInterface.ORIENTATION_NORMAL ||
+            exifOrientation(bytes) == ExifInterface.ORIENTATION_UNDEFINED
+    }
+
+    /** Orientación EXIF de unos bytes, o normal si no hay. */
+    fun exifOrientation(bytes: ByteArray): Int {
+        return try {
+            ExifInterface(java.io.ByteArrayInputStream(bytes))
+                .getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+        } catch (e: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+    }
+
+    /** Aplica la orientación EXIF (giros y espejos) al bitmap. */
+    fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 ->
+                matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL ->
+                matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 ->
+                matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 ->
+                matrix.postRotate(270f)
+            else -> return bitmap
+        }
+        return try {
+            val rotated = Bitmap.createBitmap(
+                bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+            )
+            if (rotated !== bitmap) bitmap.recycle()
+            rotated
+        } catch (e: Exception) {
+            bitmap
+        }
+    }
+
+    private fun saveBitmap(
+        context: Context,
+        songId: Long,
+        bitmap: Bitmap,
+        quality: Int = JPEG_QUALITY
+    ): String? {
         return try {
             val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
             val out = File(dir, "$songId.jpg")
             FileOutputStream(out).use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
             }
             Uri.fromFile(out).toString()
         } catch (e: Exception) {
@@ -215,8 +416,21 @@ object SongCoverStore {
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val decoded = openStream()?.use { BitmapFactory.decodeStream(it, null, opts) }
+            val raw = openStream()?.use { BitmapFactory.decodeStream(it, null, opts) }
                 ?: return null
+            // Foto de galería girada por EXIF: se endereza aquí,
+            // si no se guardaría de lado.
+            val orientation = try {
+                openStream()?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            } catch (e: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+            val decoded = applyExifOrientation(raw, orientation)
             val longest = maxOf(decoded.width, decoded.height)
             if (longest <= MAX_DIMENSION) return decoded
             val scale = MAX_DIMENSION.toFloat() / longest
