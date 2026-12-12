@@ -1826,6 +1826,8 @@ class SettingsStore(private val context: Context) {
                         thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
                             .takeIf { it.isNotBlank() },
                         localThumbnailPath = obj.optString("localThumbnailPath")
+                            .takeIf { it.isNotBlank() },
+                        album = obj.optString("album")
                             .takeIf { it.isNotBlank() }
                     )
                 )
@@ -1846,6 +1848,7 @@ class SettingsStore(private val context: Context) {
                 song.thumbnailUrl?.let { put("thumbnailUrl", it) }
                 song.thumbnailLargeUrl?.let { put("thumbnailLargeUrl", it) }
                 song.localThumbnailPath?.let { put("localThumbnailPath", it) }
+                song.album?.let { put("album", it) }
             })
         }
         return arr
