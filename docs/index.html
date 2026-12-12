@@ -108,12 +108,29 @@ footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--mut);fon
 .reveal.in{opacity:1;transform:none}
 @media(max-width:820px){.hero{grid-template-columns:1fr;padding-top:44px}nav{display:none}.head-cta{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+
+.proof{margin-top:14px;color:var(--mut);font-size:14px}.proof .star{color:#ffc53b;font-weight:800}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px}
+.shot img{width:100%;height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px}
+.shot h3{margin-bottom:6px}.shot p{color:var(--mut);font-size:15px}
+.review-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(145deg,#134e43,#0a2e28);display:grid;place-items:center;font-weight:800;color:var(--teal)}
+.who{display:flex;flex-direction:column}.who span{color:var(--mut);font-size:13px}
+.stars{color:#ffc53b;letter-spacing:2px;margin-bottom:8px}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:12px}
+.faq summary{font-weight:700;cursor:pointer;font-size:16px}
+.faq details p{color:var(--mut);margin-top:10px;font-size:15px}
+.contact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.contact-card{display:flex;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;color:var(--txt);transition:transform .25s,border-color .25s}
+.contact-card:hover{transform:translateY(-3px);border-color:#2c3c4c}
+.contact-card .ct{display:flex;flex-direction:column}.contact-card .ct span{color:var(--mut);font-size:14px;word-break:break-all}
 </style>
 </head>
 <body>
 <header><div class="wrap head-in">
 <a class="brand" href="#inicio"><span class="logo"><svg width="20" height="20" viewBox="0 0 108 108"><circle cx="34" cy="46" r="5" fill="#2ED3B7"/><rect x="46" y="38" width="6" height="32" rx="3" fill="#2ED3B7"/><rect x="58" y="30" width="6" height="48" rx="3" fill="#2ED3B7"/><rect x="70" y="40" width="6" height="28" rx="3" fill="#2ED3B7"/></svg></span>Aural<b>Player</b></a>
-<nav><a href="#funciones">Funciones</a><a href="#privacidad">Privacidad</a><a href="#novedades">Novedades</a><a href="#contacto">Contacto</a></nav>
+<nav><a href="#funciones">Funciones</a><a href="#se-ve">Cómo se ve</a><a href="#faq">FAQ</a><a href="#privacidad">Privacidad</a><a href="#novedades">Novedades</a><a href="#contacto">Contacto</a></nav>
 <a class="btn primary head-cta" href="https://test.apklis.cu/applications/com.aural.player">Descargar</a>
 </div></header>
 
@@ -127,7 +144,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--mut);fon
 <a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis</a>
 <a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub</a>
 </div>
-<p class="trust"><b>+500 descargas</b> · Android 8.0 o superior · Funciona hasta en una tostadora</p>
+<p class="proof"><span class="star">★ 5.0</span> en Apklis · <b>538</b> descargas · v1.5.3 · Actualizada el 12 de diciembre de 2026</p><p class="trust">Android 8.0 o superior · Funciona hasta en una tostadora</p>
 </div>
 <div class="phone" aria-label="Demostración de AuralPlayer">
 <div class="notch"></div>
@@ -162,6 +179,25 @@ footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--mut);fon
 
 <div class="card"><h3>Sesión DJ y PC</h3><p>Mezcla automática entre tus canciones locales, y la misma alma en tu computadora con la versión de escritorio.</p>
 <div class="mini"><div class="stat-row"><span>Mezcla DJ</span><b>Fundido + tempo</b></div><div class="stat-row"><span>Escritorio</span><b>Windows</b></div><div class="stat-row"><span>Isla flotante</span><b>Siempre a mano</b></div></div></div>
+<div class="card"><h3>Música en línea</h3><p>Busca canciones, artistas y álbumes y escúchalos al momento, mezclados con tu biblioteca en la misma cola.</p></div><div class="card"><h3>Tu mood actual</h3><p>El Inicio aprende de tu escucha y te arma listas a tu medida, con tus artistas favoritos y lo último que sonó.</p></div><div class="card"><h3>Ahorro de datos</h3><p>Pensada para conexiones flojas: un interruptor recorta el gasto al escuchar en línea y las búsquedas se guardan en el teléfono.</p></div><div class="card"><h3>Dynamic Aural</h3><p>Tu música flota en una isla siempre a la vista: pausa, cambia y marca favoritas sin abrir la app.</p></div><div class="card"><h3>El color de tu música</h3><p>El reproductor se tiñe con los colores reales de cada portada, canción a canción.</p></div><div class="card"><h3>Aural link</h3><p>Comparte cualquier canción con un solo enlace: quien lo abre la tiene lista para descargar.</p></div><div class="card"><h3>Actualizaciones ligeras</h3><p>Aural se actualiza dentro de la app bajando solo lo que cambió: un parche chico en vez de la APK completa.</p></div><div class="card"><h3>Comparte tus playlists</h3><p>Envía una playlist completa en un solo archivo, con su foto y sus canciones en línea: quien la abre la suma a su Aural.</p></div></div>
+</section>
+
+<section id="se-ve" class="reveal">
+<h2>Cómo se ve</h2>
+<p class="lead">Un vistazo a lo que hace diferente a AuralPlayer.</p>
+<div class="shots">
+<div class="shot"><img src="isla.png" alt="Dynamic Aural flotando sobre otra app" loading="lazy"><h3>La isla siempre contigo</h3><p>Dynamic Aural flota sobre todo, con tus controles a un toque.</p></div>
+<div class="shot"><img src="letras.png" alt="Letras en pantalla mientras suena la canción" loading="lazy"><h3>Letras en pantalla</h3><p>La letra te acompaña mientras suena la canción.</p></div>
+<div class="shot"><div class="mini" style="margin:0 0 14px"><div class="dots"><span class="dot" style="background:#2ED3B7"></span><span class="dot" style="background:#FF4D8D"></span><span class="dot" style="background:#4DA6FF"></span><span class="dot" style="background:#FF8C42"></span></div><p style="color:var(--mut);font-size:13px;margin-top:10px">18 temas para elegir</p></div><h3>18 temas</h3><p>Bosque, Sakura, Medianoche y más. La app cambia contigo.</p></div>
+</div>
+</section>
+
+<section class="reveal">
+<h2>Lo que dicen los usuarios</h2>
+<p class="lead">Reseñas reales de Apklis.</p>
+<div class="grid">
+<div class="card"><div class="review-head"><span class="avatar">MB</span><span class="who"><b>Marlon Batista</b><span>2 nov 2026</span></span></div><div class="stars">★★★★★</div><p>Gratuita, Descarga música, y encima sin ADS, joyita🙌🏻</p></div>
+<div class="card"><div class="review-head"><span class="avatar">DA</span><span class="who"><b>Daniel Acosta Vega</b><span>1 nov 2026</span></span></div><div class="stars">★★★★★</div><p>Durísimaaa, y permite descargas de YouTube, osea ¿puede mejorar?</p></div>
 </div>
 </section>
 
@@ -206,7 +242,33 @@ footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--mut);fon
 <p class="trust">¿Primera vez instalando un APK? <a href="novedades.html">Aquí te lo explicamos paso a paso</a>.</p>
 </section>
 
-<div class="human reveal" id="contacto">
+<section class="reveal" id="faq">
+<h2>Preguntas frecuentes</h2>
+<p class="lead">Lo que nos preguntan siempre.</p>
+<div class="faq">
+      <details><summary>¿Qué permisos pide AuralPlayer?</summary><p>Solo los necesarios: acceso a tu música para leer tu biblioteca, notificaciones para los controles de reproducción, y la superposición de pantalla solo si activas Dynamic Aural. Nada más.</p></details>
+      <details><summary>¿De dónde salen las canciones?</summary><p>De tu teléfono y de internet: AuralPlayer lee los archivos de audio que ya tienes y además busca música en línea para escucharla al momento o descargarla.</p></details>
+      <details><summary>¿Funciona sin conexión?</summary><p>Sí. Tu biblioteca y tus descargas suenan sin internet, y las letras que ya se bajaron se quedan en tu teléfono para verlas sin conexión. Solo necesitas conexión para la música en línea, las emisoras, los podcasts y las descargas nuevas.</p></details>
+      <details><summary>¿Es seguro instalar el APK fuera de la tienda?</summary><p>Sí. El APK oficial sale de nuestro GitHub o de Apklis, la tienda cubana. Android te pedirá permiso para instalar desde el navegador: es el aviso normal para apps fuera de Google Play. Además el código es abierto: cualquiera puede revisarlo en GitHub.</p></details>
+      <details><summary>¿La música en línea es gratis?</summary><p>Sí. Todo AuralPlayer es gratis, sin anuncios y sin cuentas: la música en línea, las emisoras y los podcasts vienen incluidos. Solo necesitas conexión para escuchar en línea; tu biblioteca y tus descargas suenan sin conexión.</p></details>
+      
+      
+      
+    </div>
+</section>
+
+<section class="reveal" id="contacto">
+<h2>Contacto</h2>
+<p class="lead">¿Dudas, ideas o soporte? Escríbenos por donde prefieras.</p>
+<div class="contact-grid">
+<a class="contact-card" href="https://wa.me/5359648522"><span class="ct"><b>WhatsApp</b><span>+53 59648522</span></span></a>
+<a class="contact-card" href="mailto:auralplayeroficial@gmail.com"><span class="ct"><b>Correo</b><span>auralplayeroficial@gmail.com</span></span></a>
+<a class="contact-card" href="https://instagram.com/auralplayer"><span class="ct"><b>Instagram</b><span>@auralplayer</span></span></a>
+<a class="contact-card" href="https://github.com/Dah3l/AuralPlayer"><span class="ct"><b>GitHub</b><span>Dah3l / AuralPlayer</span></span></a>
+</div>
+</section>
+
+<div class="human reveal">
 <div class="big">El sonido,<br><span>sin ruido.</span></div>
 <p>Aural lo hace un desarrollador independiente desde La Habana, de noche y a veces sin luz. Si te hace el día un poco mejor, compártelo con alguien que ame la música.</p>
 <div class="btns" style="justify-content:center">
@@ -218,7 +280,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--mut);fon
 </main>
 
 <footer><div class="wrap foot">
-<span>AuralPlayer — El sonido, sin ruido.</span>
+<span>Versión actual v1.5.3 · Actualizada el 12 de diciembre de 2026 · Hecho con cariño en Cuba 🇨🇺</span>
 <nav><a href="privacidad.html">Privacidad</a><a href="https://github.com/Dah3l/AuralPlayer">GitHub</a><a href="https://github.com/Dah3l/AuralPlayer/blob/main/CHANGELOG.md">Historial</a><a href="https://github.com/Dah3l/AuralPlayer/blob/main/LICENSE">Licencia</a></nav>
 </div></footer>
 
