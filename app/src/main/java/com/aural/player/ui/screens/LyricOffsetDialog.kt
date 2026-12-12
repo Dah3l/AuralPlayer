@@ -18,7 +18,11 @@ fun LyricOffsetDialog(
     onOffsetChange: (Int) -> Unit,
     onDismiss: () -> Unit,
     lyricGlowEnabled: Boolean = true,
-    onToggleLyricGlow: () -> Unit = {}
+    onToggleLyricGlow: () -> Unit = {},
+    // Nota extra bajo la explicación (p. ej. el ajuste
+    // general de Ajustes: a quién aplica). Sin ella, el
+    // diálogo es el de siempre, por canción.
+    note: String? = null
 ) {
     var value by remember { mutableFloatStateOf(offsetMs.toFloat()) }
 
@@ -38,6 +42,14 @@ fun LyricOffsetDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (note != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     if (value.roundToInt() == 0) "0 ms (desactivado)"
