@@ -15,7 +15,10 @@ data class CoverArtResult(
     val thumbnailUrl: String,    // URL miniatura
     val trackName: String,
     val artistName: String,
-    val collectionName: String
+    val collectionName: String,
+    /** Duración de la pista en iTunes (0 si no viene): afina
+     *  el rescate de álbum para no quedarse con otra versión. */
+    val trackTimeMillis: Long = 0L
 )
 
 object CoverArtClient {
@@ -77,7 +80,8 @@ object CoverArtClient {
                         thumbnailUrl = artwork100,
                         trackName = item.optString("trackName"),
                         artistName = item.optString("artistName"),
-                        collectionName = item.optString("collectionName")
+                        collectionName = item.optString("collectionName"),
+                        trackTimeMillis = item.optLong("trackTimeMillis")
                     )
                 )
             }
