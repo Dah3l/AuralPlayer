@@ -1184,9 +1184,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // se enseña aunque su sincronía sea menor que la de
         // otra guardada: elegir LRCLIB enseña la normal sin
         // destello forzado. Solo si no está guardada queda
-        // la mejor local de arriba como respaldo.
+        // la mejor local de arriba como respaldo. En Auto
+        // NO hay sobrescritura: manda la mejor guardada
+        // (palabra por palabra si está), haya entrado antes
+        // o después que la normal que ocupa lyrics_<id>.lrc.
         for ((id, state) in states) {
-            if (state.sourceId == pref &&
+            if (pref !=
+                com.aural.player.data.LyricsSearch.SOURCE_AUTO &&
+                state.sourceId == pref &&
                 state.status == LyricSourceState.Status.READY
             ) {
                 state.path?.let { shown[id] = it }
@@ -1307,7 +1312,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             ))
         // Si la preferida ya está guardada, su estado es
         // READY sin tocar la red (funciona sin conexión).
-        val prefLocalFile = locals.firstOrNull { it.sourceId == pref }
+        // En Auto no se publica ese estado: el archivo de
+        // Auto es un candidato más para la mejor local, no
+        // la fuente elegida (si no, una normal que entró
+        // primero tapaba el destello guardado después).
+        val prefLocalFile = if (pref ==
+            com.aural.player.data.LyricsSearch.SOURCE_AUTO
+        ) {
+            null
+        } else {
+            locals.firstOrNull { it.sourceId == pref }
+        }
         if (prefLocalFile != null) {
             setLyricSourceState(
                 songId,
@@ -1344,7 +1359,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     ): Boolean {
         val content = result.content.takeIf { it.isNotBlank() }
             ?: return false
-        val kind = lyricKindOf(content)
+        // Un destello aceptado es palabra por palabra aunque
+        // la clasificación estricta del contenido no lo dé:
+        // así promueve siempre sobre una normal guardada y
+        // nunca queda por debajo de una por línea en Auto.
+        val kind = if (result.wordSync) {
+            "palabra"
+        } else {
+            lyricKindOf(content)
+        }
         var saved = false
         val sourceId =
             com.aural.player.data.LyricsSearch
