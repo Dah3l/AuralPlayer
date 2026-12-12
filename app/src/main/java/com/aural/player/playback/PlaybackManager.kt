@@ -1405,7 +1405,7 @@ class PlaybackManager(private val context: Context) {
             queue = items,
             currentIndex = curIdx,
             shuffleEnabled = shuffle,
-            playbackSpeed = c.playbackSpeed,
+            playbackSpeed = c.playbackParameters.speed,
             repeatMode = when (c.repeatMode) {
                 Player.REPEAT_MODE_ONE -> RepeatMode.ONE
                 Player.REPEAT_MODE_ALL -> RepeatMode.ALL
