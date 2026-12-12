@@ -350,7 +350,11 @@ data class SavedOnlineSong(
     val thumbnailUrl: String? = null,
     val thumbnailLargeUrl: String? = null,
     /** Miniatura guardada en el teléfono (ruta local). */
-    val localThumbnailPath: String? = null
+    val localThumbnailPath: String? = null,
+    /** Álbum real de la canción cuando la fuente lo da: sin
+     *  guardarlo, descargar desde la playlist guardada (sin
+     *  conexión al detalle) perdía el álbum. */
+    val album: String? = null
 ) {
     fun coverUri(): String? =
         localThumbnailPath?.let { "file://$it" } ?: thumbnailUrl
