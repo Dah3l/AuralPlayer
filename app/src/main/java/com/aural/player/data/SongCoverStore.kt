@@ -56,15 +56,44 @@ object SongCoverStore {
         keepLargerExisting: Boolean = false
     ): String? = withContext(Dispatchers.IO) {
         try {
-            val bytes = if (url.startsWith("file://")) {
-                java.io.File(url.removePrefix("file://"))
+            if (url.startsWith("file://")) {
+                val bytes = java.io.File(url.removePrefix("file://"))
                     .takeIf { it.exists() }?.readBytes()
-            } else {
-                openCoverConnection(url)?.inputStream?.use {
-                    it.readBytes()
-                }
-            } ?: return@withContext null
-            saveBytesInternal(context, songId, bytes, keepLargerExisting)
+                    ?: return@withContext null
+                return@withContext saveBytesInternal(
+                    context, songId, bytes, keepLargerExisting
+                )
+            }
+            // ytimg en alta: maxresdefault puede no existir y
+            // responder el placeholder 120x90; se valida el
+            // tamaño real y se cae a sddefault/hqdefault, igual
+            // que al incrustar en la descarga. Nunca se guarda
+            // el placeholder como portada «en alta».
+            val attempts = mutableListOf(url)
+            if (url.contains("i.ytimg.com") &&
+                url.contains("maxresdefault")
+            ) {
+                attempts += url.replace("maxresdefault", "sddefault")
+                attempts += url.replace("maxresdefault", "hqdefault")
+            } else if (url.contains("i.ytimg.com") &&
+                url.contains("sddefault")
+            ) {
+                attempts += url.replace("sddefault", "hqdefault")
+            }
+            for (attempt in attempts) {
+                val bytes = openCoverConnection(attempt)
+                    ?.inputStream?.use { it.readBytes() }
+                    ?: continue
+                if (bytes.isEmpty()) continue
+                val isPlaceholder = attempt.contains("i.ytimg.com") &&
+                    !attempt.contains("hqdefault") &&
+                    imageLongestSide(bytes) <= 120
+                if (isPlaceholder) continue
+                return@withContext saveBytesInternal(
+                    context, songId, bytes, keepLargerExisting
+                )
+            }
+            null
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo descargar portada: ${e.message}")
             null
