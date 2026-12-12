@@ -334,6 +334,12 @@ fun NowPlayingScreen(
     val lyricVersionsState by viewModel.lyricVersions
         .collectAsStateWithLifecycle()
     val lyricOffsetMapState by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
+    // Ajuste general de letra (Ajustes → Letras): aplica
+    // cuando la canción no tiene ajuste propio.
+    val lyricOffsetDefaultMs by viewModel.lyricOffsetDefaultMs
+        .collectAsStateWithLifecycle()
+    val autoTranslateLyrics by viewModel.autoTranslateLyrics
+        .collectAsStateWithLifecycle()
     val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
@@ -936,7 +942,7 @@ fun NowPlayingScreen(
                             val synced = remember(lrcLines) {
                                 com.aural.player.data.LrcParser.isSynced(lrcLines)
                             }
-                            val lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: 0
+                            val lyricOffsetMs = song?.let { lyricOffsetMapState[it.id] } ?: lyricOffsetDefaultMs
                             val currentIdx = if (synced) {
                                 com.aural.player.data.LrcParser.currentIndexWithOffset(
                                     lrcLines, livePositionMs, lyricOffsetMs
@@ -1118,7 +1124,8 @@ fun NowPlayingScreen(
                                         )
                                     },
                                     lyricOffsetMs =
-                                        lyricOffsetMapState[song.id] ?: 0,
+                                        lyricOffsetMapState[song.id]
+                                            ?: lyricOffsetDefaultMs,
                                     onLyricOffsetChange = { ms ->
                                         viewModel.setLyricOffset(
                                             song.id, ms
@@ -1155,6 +1162,7 @@ fun NowPlayingScreen(
                                     translateRequest = translateRequest,
                                     tuneRequest = tuneRequest,
                                     fontSizeRequest = fontSizeRequest,
+                                    autoTranslate = autoTranslateLyrics,
                                     onWordSyncedChanged = {
                                         lyricWordSynced = it
                                         lastLyricWordSyncedSongId =
@@ -2237,6 +2245,10 @@ private fun NowPlayingMenu(
     var videoWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var videoFromMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val lyricOffsetMap by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
+    // Ajuste general de letra (Ajustes → Letras): aplica
+    // cuando la canción no tiene ajuste propio.
+    val lyricOffsetDefaultMs by viewModel.lyricOffsetDefaultMs
+        .collectAsStateWithLifecycle()
     // Si se abre Letras mientras genera, su efecto consume el
     // resultado; este se apaga para no compartir dos veces.
     androidx.compose.runtime.LaunchedEffect(lyricsOpen) {
@@ -2631,7 +2643,7 @@ private fun NowPlayingMenu(
 
     // Hoja del video de letra (mismo flujo que en Letras).
     if (showVideoSheet && song != null) {
-        val offsetMs = lyricOffsetMap[song.id] ?: 0
+        val offsetMs = lyricOffsetMap[song.id] ?: lyricOffsetDefaultMs
         LyricVideoSheet(
             title = effectiveSong?.title ?: song.title,
             artist = effectiveSong?.artist ?: song.artist,
