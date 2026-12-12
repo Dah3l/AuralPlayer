@@ -2258,7 +2258,50 @@ private fun AuralApp(viewModel: AuralViewModel,
             onLightColorChange = { viewModel.setAuralLightColor(it) },
             remindersEnabled = remindersOn,
             onToggleReminders = { viewModel.setRemindersEnabled(!remindersOn) },
-            viewModel = viewModel
+            viewModel = viewModel,
+            // Ajustes es el sitio canónico de Tema, Apoyar,
+            // Contacto y Buscar actualizaciones; el menú ⋮ se
+            // queda como está y sigue abriendo lo mismo. Al ir
+            // a una pantalla, Ajustes se cierra (vuelve a la
+            // biblioteca al salir, como desde el ⋮).
+            onOpenThemes = {
+                showSettingsScreen = false
+                screen = Screen.Themes
+            },
+            onOpenDonate = {
+                showSettingsScreen = false
+                screen = Screen.Donate
+            },
+            onOpenContact = {
+                showSettingsScreen = false
+                screen = Screen.Contact
+            },
+            // Misma comprobación manual que el menú ⋮: si hay
+            // versión, sale el diálogo de siempre; si no, aviso.
+            onCheckUpdate = {
+                updateScope.launch {
+                    settingsStore.setLastUpdateCheckMs(
+                        System.currentTimeMillis()
+                    )
+                    when (val result = checkForUpdate(updateContext)) {
+                        is UpdateCheckResult.Available ->
+                            updateInfo = result.info
+                        is UpdateCheckResult.UpToDate ->
+                            android.widget.Toast.makeText(
+                                updateContext,
+                                "Ya tienes la última versión de Aural.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        is UpdateCheckResult.Error ->
+                            android.widget.Toast.makeText(
+                                updateContext,
+                                "No se pudo comprobar la actualización. " +
+                                    "Revisa tu conexión e inténtalo de nuevo.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                    }
+                }
+            }
         )
     }
     // ---- Estadísticas (antes "Tu Top 10") ----
@@ -2291,7 +2334,11 @@ private fun AuralApp(viewModel: AuralViewModel,
     // Va DESPUÉS de Ajustes para que al abrirlo desde Ajustes quede encima.
     if (showEqualizerScreen) {
         com.aural.player.ui.screens.EqualizerScreen(
-            onBack = { showEqualizerScreen = false }
+            onBack = { showEqualizerScreen = false },
+            onOpenSettings = {
+                showEqualizerScreen = false
+                showSettingsScreen = true
+            }
         )
     }
     // ---- Splash de bienvenida ----
