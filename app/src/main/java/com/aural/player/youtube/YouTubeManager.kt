@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.aural.player.data.CoverArtClient
 import com.aural.player.data.DownloadNotifications
 import com.aural.player.data.SettingsStore
 import com.aural.player.data.SongCoverStore
@@ -50,7 +51,17 @@ data class YTResult(
     /** Miniatura grande para detalle/Now Playing. */
     val thumbnailLargeUrl: String? = null,
     /** Álbum real de la canción cuando la fuente lo da. */
-    val album: String? = null
+    val album: String? = null,
+    /** Canal que subió el video, tal cual (señal de oficial:
+     *  «- Topic» o el canal del artista). Se guarda ANTES de
+     *  limpiar título/artista, que es cuando se perdía. */
+    val channelName: String? = null,
+    /** Título crudo del video, antes de limpiarlo (señales
+     *  «official audio/video», lyrics, cover, remix...). */
+    val rawTitle: String? = null,
+    /** True si viene del catálogo de canciones (YouTube Music),
+     *  no de un video suelto de la búsqueda general. */
+    val isCatalogSong: Boolean = false
 )
 
 /** Tipo de colección online en la búsqueda unificada. */
@@ -230,46 +241,46 @@ class YouTubeManager(private val context: Context) {
         }
     }
 
+    @Volatile
+    private var downloadsSearchGeneration = 0
+
+    /**
+     * Búsqueda de la pestaña Descargas: la MISMA híbrida de
+     * Online (catálogo de YouTube Music primero, con su álbum;
+     * la búsqueda general de videos solo si el catálogo viene
+     * vacío). Antes era la general sin filtro y salían
+     * reuploads y lyric videos primero, sin álbum nunca.
+     * El orden por niveles de oficial lo pone
+     * [rankDownloadResults] dentro de la híbrida.
+     */
     fun search(query: String) {
-        if (query.isBlank() || _isSearching.value) return
+        val clean = query.trim()
+        if (clean.isBlank()) return
+        val generation = ++downloadsSearchGeneration
         _isSearching.value = true
         _results.value = emptyList()
         scope.launch {
             try {
                 val service: StreamingService = NewPipe.getService("YouTube")
-                val searchInfo: SearchInfo = SearchInfo.getInfo(
-                    service,
-                    service.searchQHFactory.fromQuery(query)
-                )
-                val items = searchInfo.relatedItems
-                    .filterIsInstance<StreamInfoItem>()
+                val items = runCatching {
+                    searchSongsHybrid(service, clean)
+                }.getOrDefault(emptyList())
+                    .distinctBy { it.videoId }
                     .take(20)
-                    .mapNotNull { item ->
-                        try {
-                            // Título y artista reales: el título del video
-                            // trae canal + artista + canción mezclados.
-                            val parsed = YoutubeTitleParser.parse(
-                                item.name ?: "Sin título",
-                                item.uploaderName ?: "Artista misterioso"
-                            )
-                            val thumbs = thumbnailVariants(item.thumbnails)
-                            YTResult(
-                                videoId = extractVideoId(item.url),
-                                title = parsed.title,
-                                artist = parsed.artist,
-                                durationSec = item.duration,
-                                thumbnailUrl = thumbs.small,
-                                thumbnailLargeUrl = thumbs.large
-                            )
-                        } catch (_: Exception) { null }
-                    }
                 withContext(Dispatchers.Main) {
+                    if (generation != downloadsSearchGeneration) {
+                        return@withContext
+                    }
                     _results.value = items
                     _isSearching.value = false
                 }
             } catch (e: Exception) {
                 android.util.Log.e("YouTubeManager", "Error buscando: ${e.message}")
-                withContext(Dispatchers.Main) { _isSearching.value = false }
+                withContext(Dispatchers.Main) {
+                    if (generation == downloadsSearchGeneration) {
+                        _isSearching.value = false
+                    }
+                }
             }
         }
     }
@@ -631,6 +642,9 @@ class YouTubeManager(private val context: Context) {
                     put("artist", song.artist)
                     put("durationSec", song.durationSec)
                     song.album?.let { put("album", it) }
+                    song.channelName?.let { put("channelName", it) }
+                    song.rawTitle?.let { put("rawTitle", it) }
+                    if (song.isCatalogSong) put("isCatalogSong", true)
                     song.thumbnailUrl?.let { put("thumbnailUrl", it) }
                     song.thumbnailLargeUrl?.let {
                         put("thumbnailLargeUrl", it)
@@ -842,6 +856,9 @@ class YouTubeManager(private val context: Context) {
                     put("artist", song.artist)
                     put("durationSec", song.durationSec)
                     song.album?.let { put("album", it) }
+                    song.channelName?.let { put("channelName", it) }
+                    song.rawTitle?.let { put("rawTitle", it) }
+                    if (song.isCatalogSong) put("isCatalogSong", true)
                     song.thumbnailUrl?.let { put("thumbnailUrl", it) }
                     song.thumbnailLargeUrl?.let {
                         put("thumbnailLargeUrl", it)
@@ -899,7 +916,12 @@ class YouTubeManager(private val context: Context) {
                         thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
                             .takeIf { it.isNotBlank() },
                         album = obj.optString("album")
-                            .takeIf { it.isNotBlank() }
+                            .takeIf { it.isNotBlank() },
+                        channelName = obj.optString("channelName")
+                            .takeIf { it.isNotBlank() },
+                        rawTitle = obj.optString("rawTitle")
+                            .takeIf { it.isNotBlank() },
+                        isCatalogSong = obj.optBoolean("isCatalogSong")
                     )
                 )
             }
@@ -991,10 +1013,18 @@ class YouTubeManager(private val context: Context) {
         thumbnails: List<org.schabi.newpipe.extractor.Image>
     ): String? = thumbnailVariants(thumbnails).large
 
-    private fun mapSongItem(item: StreamInfoItem): YTResult? = try {
+    private fun mapSongItem(
+        item: StreamInfoItem,
+        isCatalogSong: Boolean = false
+    ): YTResult? = try {
+        // Señales ANTES de limpiar: canal y título crudo son
+        // lo que distingue la oficial de la reupload, y el
+        // parser los borra del título/artista que se enseña.
+        val rawTitle = item.name ?: "Sin título"
+        val channel = item.uploaderName?.takeIf { it.isNotBlank() }
         val parsed = YoutubeTitleParser.parse(
-            item.name ?: "Sin título",
-            item.uploaderName ?: "Artista misterioso"
+            rawTitle,
+            channel ?: "Artista misterioso"
         )
         val thumbs = thumbnailVariants(item.thumbnails)
         YTResult(
@@ -1003,7 +1033,10 @@ class YouTubeManager(private val context: Context) {
             artist = parsed.artist,
             durationSec = item.duration,
             thumbnailUrl = thumbs.small,
-            thumbnailLargeUrl = thumbs.large
+            thumbnailLargeUrl = thumbs.large,
+            channelName = channel,
+            rawTitle = rawTitle,
+            isCatalogSong = isCatalogSong
         ).takeIf { it.videoId.isNotBlank() }
     } catch (_: Exception) { null }
 
@@ -1012,7 +1045,7 @@ class YouTubeManager(private val context: Context) {
             searchItems(service, query, "music_songs")
                 .filterIsInstance<StreamInfoItem>()
                 .take(20)
-                .mapNotNull { mapSongItem(it) }
+                .mapNotNull { mapSongItem(it, isCatalogSong = true) }
         }.getOrDefault(emptyList())
         if (musicSongs.isNotEmpty()) return musicSongs.distinctBy { it.videoId }
         // Respaldo sin VPN: el filtro music_songs puede volver
@@ -1139,9 +1172,84 @@ class YouTubeManager(private val context: Context) {
      *  de respaldo donde ya funciona. La UI no cambia. */
     private fun searchSongsHybrid(service: StreamingService, query: String): List<YTResult> {
         val inner = runCatching { InnerTubeSearch.searchSongs(query) }.getOrDefault(emptyList())
+        // Catálogo primero; la búsqueda general de videos solo
+        // entra si el catálogo viene vacío (sin VPN puede pasar).
         val merged = inner.ifEmpty { searchSongs(service, query) }
-        // Con álbum primero: esas descargan con metadata completa.
-        return merged.sortedByDescending { !it.album.isNullOrBlank() }
+        return rankDownloadResults(merged, query)
+    }
+
+    /** Normaliza para comparar señales: minúsculas, sin tildes. */
+    private fun normalizeSignal(value: String): String =
+        java.text.Normalizer.normalize(
+            value.lowercase().trim(),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
+
+    /**
+     * Orden por niveles de oficial, sin esconder nada (orden
+     * estable dentro de cada nivel):
+     * 1) canción de catálogo con álbum (descarga completa);
+     * 2) canal «- Topic», canal del propio artista o canción
+     *    de catálogo aún sin álbum (sigue siendo la oficial);
+     * 3) título con official audio/video (u oficial);
+     * 4) el resto tal cual vino.
+     * Lyrics/cover/remix/slowed y familia bajan un nivel, salvo
+     * que la búsqueda pida eso mismo. Nunca se borra un
+     * resultado: si todo es remix, todo sigue saliendo.
+     */
+    private fun rankDownloadResults(
+        results: List<YTResult>,
+        query: String
+    ): List<YTResult> {
+        if (results.size < 2) return results
+        val cleanQuery = normalizeSignal(query)
+        val demoteWords = listOf(
+            "lyrics", "lyric video", "letra", "cover", "remix",
+            "slowed", "sped up", "nightcore", "karaoke",
+            "instrumental"
+        ).filter { word -> !cleanQuery.contains(word) }
+        fun tierOf(result: YTResult): Int {
+            val channel = normalizeSignal(result.channelName ?: "")
+            val artist = normalizeSignal(result.artist)
+            val artistCompact = artist.replace(" ", "")
+            val channelCompact = channel.replace(" ", "")
+                .removeSuffix("-topic")
+            val isArtistChannel = channel.isNotBlank() && (
+                channel.endsWith("- topic") ||
+                    channel == artist ||
+                    channelCompact == artistCompact ||
+                    channelCompact == artistCompact + "vevo" ||
+                    channelCompact == artistCompact + "official"
+                )
+            val raw = normalizeSignal(
+                result.rawTitle ?: result.title
+            )
+            val isOfficialTitle = listOf(
+                "official audio", "official video",
+                "official music video", "audio oficial",
+                "video oficial"
+            ).any { raw.contains(it) }
+            val baseTier = when {
+                result.isCatalogSong &&
+                    !result.album.isNullOrBlank() -> 1
+                isArtistChannel || result.isCatalogSong -> 2
+                isOfficialTitle -> 3
+                else -> 4
+            }
+            // Por palabra entera: «Discover» no es un cover.
+            val demoted = demoteWords.any { word ->
+                Regex(
+                    "(^|[^a-z0-9])" + Regex.escape(word) +
+                        "([^a-z0-9]|$)"
+                ).containsMatchIn(raw)
+            }
+            return if (demoted) minOf(5, baseTier + 1) else baseTier
+        }
+        return results.withIndex()
+            .sortedWith(
+                compareBy({ tierOf(it.value) }, { it.index })
+            )
+            .map { it.value }
     }
 
     private fun searchAlbumsHybrid(
@@ -1180,12 +1288,38 @@ class YouTubeManager(private val context: Context) {
         collectionSongsCache[collectionCacheKey(result)]
 
     suspend fun fetchCollectionSongs(result: OnlineCollectionResult): List<YTResult> {
-        cachedCollectionSongs(result)?.let { return it }
-        val fetched = fetchCollectionSongsFresh(result)
+        cachedCollectionSongs(result)?.let {
+            return inheritCollectionAlbum(result, it)
+        }
+        val fetched = inheritCollectionAlbum(
+            result, fetchCollectionSongsFresh(result)
+        )
         if (fetched.isNotEmpty()) {
             collectionSongsCache[collectionCacheKey(result)] = fetched
         }
         return fetched
+    }
+
+    /**
+     * Dentro de un álbum, cada canción hereda el título de ese
+     * álbum si no trae el suyo: descargar una suelta desde el
+     * detalle ya no la deja sin álbum. Una playlist NO hereda
+     * (no es un álbum) y un artista tampoco.
+     */
+    private fun inheritCollectionAlbum(
+        result: OnlineCollectionResult,
+        songs: List<YTResult>
+    ): List<YTResult> {
+        if (result.kind != OnlineCollectionKind.ALBUM) return songs
+        val albumTitle = result.title.trim()
+        if (albumTitle.isBlank()) return songs
+        return songs.map { song ->
+            if (song.album.isNullOrBlank()) {
+                song.copy(album = albumTitle, isCatalogSong = true)
+            } else {
+                song
+            }
+        }
     }
 
     private suspend fun fetchCollectionSongsFresh(result: OnlineCollectionResult): List<YTResult> =
@@ -1312,6 +1446,12 @@ class YouTubeManager(private val context: Context) {
                                 r.thumbnailLargeUrl ?: JSONObject.NULL
                             )
                             put("album", r.album ?: JSONObject.NULL)
+                            put(
+                                "channelName",
+                                r.channelName ?: JSONObject.NULL
+                            )
+                            put("rawTitle", r.rawTitle ?: JSONObject.NULL)
+                            put("isCatalogSong", r.isCatalogSong)
                         })
                     }
                     array.put(JSONObject().apply {
@@ -1368,7 +1508,12 @@ class YouTubeManager(private val context: Context) {
                         thumbnailLargeUrl = s.optString("thumbnailLargeUrl")
                             .takeIf { it.isNotBlank() && it != "null" },
                         album = s.optString("album")
-                            .takeIf { it.isNotBlank() && it != "null" }
+                            .takeIf { it.isNotBlank() && it != "null" },
+                        channelName = s.optString("channelName")
+                            .takeIf { it.isNotBlank() && it != "null" },
+                        rawTitle = s.optString("rawTitle")
+                            .takeIf { it.isNotBlank() && it != "null" },
+                        isCatalogSong = s.optBoolean("isCatalogSong")
                     )
                 }
                 if (results.isEmpty()) continue
@@ -1624,24 +1769,38 @@ class YouTubeManager(private val context: Context) {
             downloadInternal(
                 result, albumName, albumCoverProvider, trackNumber,
                 job.quality
-            ) { fileName, mediaId, tagsEmbedded, _ ->
+            ) { fileName, mediaId, tagsEmbedded, effectiveAlbum, _ ->
                 if (synchronized(collectionJobsLock) {
                         collectionJobs[job.key] !== job
                     }
                 ) return@downloadInternal
                 job.activeVideoId = null
+                // El álbum rescatado vuelve a la biblioteca en
+                // memoria, no solo al archivo: sin esto la
+                // canción entraba con álbum vacío hasta rescan.
+                val effectiveResult = if (
+                    !effectiveAlbum.isNullOrBlank()
+                ) {
+                    result.copy(album = effectiveAlbum)
+                } else {
+                    result
+                }
                 if (fileName != null && mediaId > 0L) {
                     downloadedIds[result.videoId] = mediaId
                     job.doneIds += result.videoId
                     saveCollectionJobs()
-                    onSongComplete(result, fileName, mediaId, tagsEmbedded)
+                    onSongComplete(
+                        effectiveResult, fileName, mediaId, tagsEmbedded
+                    )
                     publishCollectionJob(job)
                     next()
                 } else {
                     // Fallo de red o cancelación: el trabajo NO
                     // desaparece ni sigue a la siguiente; queda
                     // interrumpido con Reanudar / Cancelar.
-                    onSongComplete(result, fileName, mediaId, tagsEmbedded)
+                    onSongComplete(
+                        effectiveResult, fileName, mediaId, tagsEmbedded
+                    )
                     interrupt()
                 }
             }
@@ -1703,6 +1862,135 @@ class YouTubeManager(private val context: Context) {
         return File(context.filesDir, "album_art/$hex/cover.jpg")
     }
 
+
+    /** Álbum rescatado con certeza y su portada, si la hay. */
+    data class AlbumRescue(
+        val album: String,
+        val coverUrl: String? = null
+    )
+
+    private fun isUsableAlbumName(album: String?): Boolean {
+        val clean = album?.trim().orEmpty()
+        if (clean.isBlank()) return false
+        val normalized = normalizeSignal(clean)
+        return normalized !in setOf(
+            "artista misterioso", "album desconocido",
+            "sin album", "<unknown>", "<unknown album>",
+            "unknown album"
+        )
+    }
+
+    /**
+     * Rescate escalonado del álbum, solo con señal fuerte
+     * (decisión de Dahel 2026-12-05: sin álbum conocido NO se
+     * inventa; vacío honesto antes que álbum equivocado):
+     * 1) el mismo video en el catálogo de canciones;
+     * 2) un álbum del catálogo que contiene ese videoId
+     *    (certeza alta: se comprueba pista a pista, máximo
+     *    4 álbumes para no gastar datos);
+     * 3) iTunes con título y artista exactos (y duración a
+     *    ±4 s cuando se conoce) y una sola colección posible
+     *    tras descartar single/compilado/directo si hay otra;
+     *    si quedan varias, no se elige: vacío. Un single es
+     *    dato real: su álbum es el single.
+     * Corre en IO (búsquedas de red); quien llama ya está en
+     * una corrutina de descarga o de reparación opt-in.
+     */
+    suspend fun rescueAlbum(result: YTResult): AlbumRescue? {
+        val artist = result.artist.trim()
+        val title = result.title.trim()
+        if (title.isBlank()) return null
+        val artistUsable = artist.isNotBlank() &&
+            normalizeSignal(artist) !in setOf(
+                "artista misterioso", "artista desconocido",
+                "<unknown>", "<unknown artist>"
+            )
+        // 1) Mismo video en catálogo.
+        if (artistUsable) {
+            val catalogMatch = runCatching {
+                InnerTubeSearch.searchSongs("$artist $title")
+                    .firstOrNull { it.videoId == result.videoId }
+            }.getOrNull()
+            if (catalogMatch != null &&
+                isUsableAlbumName(catalogMatch.album)
+            ) {
+                return AlbumRescue(
+                    album = catalogMatch.album!!.trim(),
+                    coverUrl = catalogMatch.thumbnailLargeUrl
+                        ?: catalogMatch.thumbnailUrl
+                )
+            }
+            // 2) Álbum del catálogo que contiene el video.
+            val albums = runCatching {
+                InnerTubeSearch.searchAlbums("$artist $title")
+            }.getOrDefault(emptyList()).take(4)
+            for (album in albums) {
+                if (!isUsableAlbumName(album.title)) continue
+                val songs = runCatching {
+                    fetchCollectionSongs(album)
+                }.getOrDefault(emptyList())
+                if (songs.any { it.videoId == result.videoId }) {
+                    return AlbumRescue(
+                        album = album.title.trim(),
+                        coverUrl = album.thumbnailLargeUrl
+                            ?: album.thumbnailUrl
+                    )
+                }
+            }
+        }
+        // 3) iTunes, mejor esfuerzo con señal fuerte.
+        if (!artistUsable) return null
+        val itunes = runCatching {
+            CoverArtClient.search(artist, title)
+        }.getOrDefault(emptyList())
+        if (itunes.isEmpty()) return null
+        val primaryArtist = normalizeSignal(
+            artist.split(",", "&").first()
+                .substringBefore(" feat").substringBefore(" ft.")
+                .trim()
+        )
+        val exact = itunes.filter { item ->
+            val titleOk = normalizeSignal(item.trackName) ==
+                normalizeSignal(title)
+            val itemArtist = normalizeSignal(item.artistName)
+            val artistOk = itemArtist == normalizeSignal(artist) ||
+                itemArtist == primaryArtist ||
+                itemArtist.startsWith(primaryArtist + " ")
+            val durationOk = result.durationSec <= 0L ||
+                item.trackTimeMillis <= 0L ||
+                kotlin.math.abs(
+                    item.trackTimeMillis - result.durationSec * 1000L
+                ) <= 4_000L
+            titleOk && artistOk && durationOk &&
+                isUsableAlbumName(item.collectionName)
+        }
+        if (exact.isEmpty()) return null
+        val collections = exact
+            .distinctBy { normalizeSignal(it.collectionName) }
+        val chosen = if (collections.size == 1) {
+            collections.first()
+        } else {
+            val filtered = collections.filter { item ->
+                val name = normalizeSignal(item.collectionName)
+                val isSingleOrEp = name.endsWith(" - single") ||
+                    name.endsWith(" - ep") ||
+                    name == normalizeSignal(title)
+                val isCompilation = listOf(
+                    "greatest hits", "compilation", "recopilatorio",
+                    "karaoke", "tribute", "en vivo"
+                ).any { name.contains(it) } ||
+                    name.endsWith(" live") ||
+                    name.contains(" (live")
+                !isSingleOrEp && !isCompilation
+            }
+            if (filtered.size == 1) filtered.first() else null
+        } ?: return null
+        return AlbumRescue(
+            album = chosen.collectionName.trim(),
+            coverUrl = chosen.artworkUrl.takeIf { it.isNotBlank() }
+        )
+    }
+
     /**
      * Descarga una canción. [qualityOverride] ("data_saver"/"quality")
      * vale solo para esta descarga; null = el ajuste general, que
@@ -1714,13 +2002,16 @@ class YouTubeManager(private val context: Context) {
         albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? = null,
         trackNumber: Int = 0,
         qualityOverride: String? = null,
-        onComplete: (fileName: String?, mediaId: Long, tagsEmbedded: Boolean) -> Unit
+        onComplete: (
+            fileName: String?, mediaId: Long,
+            tagsEmbedded: Boolean, effectiveAlbum: String?
+        ) -> Unit
     ) {
         downloadInternal(
             result, albumName, albumCoverProvider, trackNumber,
             qualityOverride
-        ) { fileName, mediaId, tagsEmbedded, _ ->
-            onComplete(fileName, mediaId, tagsEmbedded)
+        ) { fileName, mediaId, tagsEmbedded, effectiveAlbum, _ ->
+            onComplete(fileName, mediaId, tagsEmbedded, effectiveAlbum)
         }
     }
 
@@ -1732,11 +2023,12 @@ class YouTubeManager(private val context: Context) {
         qualityOverride: String? = null,
         onComplete: (
             fileName: String?, mediaId: Long,
-            tagsEmbedded: Boolean, cancelled: Boolean
+            tagsEmbedded: Boolean, effectiveAlbum: String?,
+            cancelled: Boolean
         ) -> Unit
     ) {
         if (_downloading.value.contains(result.videoId)) {
-            onComplete(null, -1L, false, false)
+            onComplete(null, -1L, false, null, false)
             return
         }
         // Álbum efectivo: el de la colección manda; si no, el real
@@ -1814,13 +2106,13 @@ class YouTubeManager(private val context: Context) {
                     // busca el álbum real por el id del video
                     // antes de guardar: sin álbum, MediaStore no
                     // crea el arte y la foto no se ve fuera.
+                    var rescuedCoverUrl: String? = null
                     if (effectiveAlbum.isNullOrBlank()) {
-                        effectiveAlbum = runCatching {
-                            InnerTubeSearch.searchSongs(
-                                "${result.artist} ${result.title}"
-                            ).firstOrNull { it.videoId == result.videoId }
-                                ?.album?.takeIf { it.isNotBlank() }
+                        val rescue = runCatching {
+                            rescueAlbum(result)
                         }.getOrNull()
+                        effectiveAlbum = rescue?.album
+                        rescuedCoverUrl = rescue?.coverUrl
                     }
                     val ext = if (audioStream.format == MediaFormat.M4A) "m4a" else "webm"
                     val fileName = sanitize("${result.artist} - ${result.title}.$ext")
@@ -1856,7 +2148,11 @@ class YouTubeManager(private val context: Context) {
                         // .webm no se puede etiquetar: queda con lo
                         // de MediaStore y el fallback de la app.
                         tagsEmbedded = if (ext == "m4a") {
-                            embedMetadata(mediaId, result, effectiveAlbum, albumCoverProvider?.invoke(), trackNumber)
+                            embedMetadata(
+                                mediaId, result, effectiveAlbum,
+                                albumCoverProvider?.invoke(), trackNumber,
+                                rescuedCoverUrl
+                            )
                         } else false
                     } else {
                         errorMsg = "No se pudo guardar el archivo"
@@ -1892,7 +2188,7 @@ class YouTubeManager(private val context: Context) {
                 } else {
                     DownloadNotifications.cancel(context, notificationId)
                 }
-                onComplete(savedFileName, savedMediaId, tagsEmbedded, cancelled)
+                onComplete(savedFileName, savedMediaId, tagsEmbedded, effectiveAlbum, cancelled)
             }
         }
     }
@@ -2102,7 +2398,8 @@ class YouTubeManager(private val context: Context) {
         result: YTResult,
         albumName: String? = null,
         albumCover: Pair<ByteArray, String>? = null,
-        trackNumber: Int = 0
+        trackNumber: Int = 0,
+        rescuedCoverUrl: String? = null
     ): Boolean {
         return try {
             val uri = android.content.ContentUris.withAppendedId(
@@ -2117,6 +2414,9 @@ class YouTubeManager(private val context: Context) {
             val saverActive = com.aural.player.data.DataSaverGate
                 .active(context)
             val candidates = listOfNotNull(
+                // Portada del álbum rescatado primero: la
+                // miniatura del video puede ser un fotograma.
+                rescuedCoverUrl,
                 result.thumbnailLargeUrl,
                 result.thumbnailUrl,
                 "https://i.ytimg.com/vi/${result.videoId}/hqdefault.jpg"
@@ -2983,8 +3283,21 @@ object InnerTubeSearch {
                     !Regex("^\\d+:\\d{2}(:\\d{2})?$").matches(it)
             }
             val artist = metaRuns.firstOrNull() ?: "Artista misterioso"
+            // Etiqueta de tipo tal cual vino («Song»/«Video»):
+            // es la señal de catálogo, y un video suelto no
+            // debe inventarse un álbum con el segundo run
+            // (canal, vistas...), solo vale el álbum enlazado.
+            val typeLabel = metaColumns.map { it.trim().lowercase() }
+                .firstOrNull { it in typeLabels }
+            val isVideoItem = typeLabel == "video"
             val album = albumRunText(item)
-                ?: metaRuns.getOrNull(1)?.takeIf { it.isNotBlank() }
+                ?: if (isVideoItem) {
+                    null
+                } else {
+                    metaRuns.getOrNull(1)?.takeIf { it.isNotBlank() }
+                }
+            val isCatalog = typeLabel == "song" ||
+                typeLabel == "canción" || album != null
             val thumbs = thumbnailVariants(item)
             YTResult(
                 videoId = videoId,
@@ -2993,7 +3306,9 @@ object InnerTubeSearch {
                 durationSec = parseDurationSec(metaColumns),
                 thumbnailUrl = thumbs.small,
                 thumbnailLargeUrl = thumbs.large,
-                album = album
+                album = album,
+                rawTitle = title,
+                isCatalogSong = isCatalog
             )
         }
 
