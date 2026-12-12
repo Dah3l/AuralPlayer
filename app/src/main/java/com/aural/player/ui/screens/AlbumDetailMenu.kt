@@ -44,6 +44,7 @@ import com.aural.player.AuralViewModel
 import com.aural.player.data.Song
 import com.aural.player.data.albumCoverKey
 import com.aural.player.ui.components.CoverPickerDialog
+import com.aural.player.ui.components.CropImageDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -139,11 +140,14 @@ fun AlbumDetailMenu(
         }
     }
 
+    // Galería: la foto pasa por el mismo recorte cuadrado
+    // 1080 de las playlists antes de guardarse.
+    var pendingCropUri by remember { mutableStateOf<String?>(null) }
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            viewModel.setAlbumCoverFromGallery(keys, uri)
+            pendingCropUri = uri.toString()
             showCover = false
         }
     }
@@ -268,6 +272,18 @@ fun AlbumDetailMenu(
                 }
             },
             confirmButton = {}
+        )
+    }
+
+    val cropUri = pendingCropUri
+    if (cropUri != null) {
+        CropImageDialog(
+            imageUri = cropUri,
+            onDismiss = { pendingCropUri = null },
+            onConfirm = { cropped ->
+                pendingCropUri = null
+                viewModel.setAlbumCoverFromBitmap(keys, cropped)
+            }
         )
     }
 
