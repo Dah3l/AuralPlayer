@@ -97,6 +97,10 @@ data class PlayerUiState(
     val currentIndex: Int = -1,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    /** Velocidad de reproducción actual (0.5..2, 1 = normal):
+     *  la lee el controlador; Ajustes la muestra y el menú del
+     *  Now Playing la cambia, con el mismo valor. */
+    val playbackSpeed: Float = 1f,
     val isReady: Boolean = false,
     /**
      * Índices de la cola vecinos de [currentIndex] para el carrusel de
@@ -1255,6 +1259,7 @@ class PlaybackManager(private val context: Context) {
 
     fun setPlaybackSpeed(speed: Float) {
         controller?.setPlaybackSpeed(speed)
+        publishState()
     }
 
     fun toggleShuffle() {
@@ -1400,6 +1405,7 @@ class PlaybackManager(private val context: Context) {
             queue = items,
             currentIndex = curIdx,
             shuffleEnabled = shuffle,
+            playbackSpeed = c.playbackSpeed,
             repeatMode = when (c.repeatMode) {
                 Player.REPEAT_MODE_ONE -> RepeatMode.ONE
                 Player.REPEAT_MODE_ALL -> RepeatMode.ALL
