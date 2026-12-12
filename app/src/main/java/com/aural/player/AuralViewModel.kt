@@ -418,7 +418,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     durationSec = result.durationSec,
                     thumbnailUrl = result.thumbnailUrl,
                     thumbnailLargeUrl = result.thumbnailLargeUrl,
-                    localThumbnailPath = if (ok) thumbFile.absolutePath else null
+                    localThumbnailPath = if (ok) thumbFile.absolutePath else null,
+                    album = result.album?.takeIf { it.isNotBlank() }
                 )
             }
             settings.updateSavedOnlinePlaylist(
@@ -2211,6 +2212,180 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+
+    /** Progreso de la reparación opt-in de descargas:
+     *  (hechas, total) o null si no está corriendo. */
+    private val _downloadRepairProgress =
+        MutableStateFlow<Pair<Int, Int>?>(null)
+    val downloadRepairProgress: StateFlow<Pair<Int, Int>?> =
+        _downloadRepairProgress.asStateFlow()
+
+    /**
+     * Reparación OPT-IN de lo ya descargado (solo al tocarla
+     * en Descargas → Completadas; nunca sola, gasta datos):
+     * por cada descarga registrada a la que le falte el álbum
+     * o tenga la portada local chica/ausente, rescata el álbum
+     * con la misma escalera de certeza de la descarga y vuelve
+     * a bajar la portada en alta a la copia local
+     * (downloadCoverUrl + SongCoverStore, tanda A). El álbum
+     * queda en los datos propios de Aural y en memoria; NO se
+     * re-incrusta en el archivo (reescribirlo sin permiso
+     * seguro no encaja limpio: queda preparado, no forzado).
+     * Sin señal fuerte, el álbum sigue vacío: no se inventa.
+     */
+    fun repairDownloadedSongs(
+        youTubeManager: com.aural.player.youtube.YouTubeManager
+    ) {
+        if (_downloadRepairProgress.value != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val app = getApplication<Application>()
+                val videoByMediaId = settings.playlistDownloads
+                    .first().values.flatMap { it.entries }
+                    .associate { it.value to it.key }
+                if (videoByMediaId.isEmpty()) {
+                    toastOnMain(app, "No hay descargas que reparar")
+                    return@launch
+                }
+                val customMeta = settings.customMetadata.first()
+                val covers = settings.customCovers.first()
+                fun effectiveAlbum(song: Song): String {
+                    val meta = customMeta[song.id]
+                    return meta?.third?.takeIf { it.isNotBlank() }
+                        ?: song.album
+                }
+                fun albumMissing(song: Song): Boolean {
+                    val album = effectiveAlbum(song).trim()
+                        .lowercase()
+                    return album.isBlank() || album in setOf(
+                        "artista misterioso", "álbum desconocido",
+                        "album desconocido", "sin álbum",
+                        "sin album", "<unknown>", "<unknown album>",
+                        "unknown album"
+                    )
+                }
+                fun coverNeedsRepair(song: Song): Boolean {
+                    val custom = covers[song.id]
+                    if (!custom.isNullOrBlank() &&
+                        (custom.startsWith("http://") ||
+                            custom.startsWith("https://"))
+                    ) {
+                        return true
+                    }
+                    val path = when {
+                        custom.isNullOrBlank() ->
+                            SongCoverStore.coverFile(app, song.id)
+                                .absolutePath
+                        custom.startsWith("file://") ->
+                            custom.removePrefix("file://")
+                        else -> custom
+                    }
+                    val file = java.io.File(path)
+                    if (!file.exists() || file.length() <= 0L) {
+                        return true
+                    }
+                    val bounds = android.graphics.BitmapFactory
+                        .Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory
+                        .decodeFile(path, bounds)
+                    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                    return maxDim in 1..899
+                }
+                val candidates = _library.value.songs
+                    .filter { it.id in videoByMediaId }
+                    .distinctBy { it.id }
+                    .filter { albumMissing(it) || coverNeedsRepair(it) }
+                if (candidates.isEmpty()) {
+                    toastOnMain(
+                        app,
+                        "Tus descargas ya tienen álbum y portada en alta"
+                    )
+                    return@launch
+                }
+                _downloadRepairProgress.value = 0 to candidates.size
+                var albumsFixed = 0
+                var coversFixed = 0
+                candidates.forEachIndexed { index, song ->
+                    val videoId = videoByMediaId[song.id]
+                        ?: return@forEachIndexed
+                    val meta = customMeta[song.id]
+                    val title = meta?.first?.takeIf { it.isNotBlank() }
+                        ?: song.title
+                    val artist = meta?.second?.takeIf { it.isNotBlank() }
+                        ?: song.artist
+                    val needsAlbum = albumMissing(song)
+                    val needsCover = coverNeedsRepair(song)
+                    val rescue = runCatching {
+                        youTubeManager.rescueAlbum(
+                            YTResult(
+                                videoId = videoId,
+                                title = title,
+                                artist = artist,
+                                durationSec = song.durationMs / 1000L,
+                                thumbnailUrl = song.albumArtUri,
+                                thumbnailLargeUrl = song.albumArtLargeUri
+                            )
+                        )
+                    }.getOrNull()
+                    if (needsAlbum && rescue != null) {
+                        settings.setCustomMetadata(
+                            song.id, title, artist, rescue.album
+                        )
+                        withContext(Dispatchers.Main) {
+                            refreshLibrarySong(
+                                song, song.id, title, artist,
+                                rescue.album
+                            )
+                        }
+                        albumsFixed++
+                    }
+                    if (needsCover) {
+                        // Si el álbum ya se sabía, la portada
+                        // rescatada solo vale si es de ESE álbum;
+                        // si no, la foto del video en alta.
+                        val rescueCover = rescue?.coverUrl?.takeIf {
+                            needsAlbum ||
+                                rescue.album.equals(
+                                    effectiveAlbum(song),
+                                    ignoreCase = true
+                                )
+                        }
+                        val source = rescueCover
+                            ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                        val saved = SongCoverStore.saveFromUrl(
+                            app, song.id,
+                            downloadCoverUrl(
+                                source, DataSaverGate.active(app)
+                            ),
+                            keepLargerExisting = true
+                        )
+                        if (saved != null) {
+                            settings.setCustomCover(song.id, saved)
+                            coversFixed++
+                        }
+                    }
+                    _downloadRepairProgress.value =
+                        (index + 1) to candidates.size
+                }
+                toastOnMain(
+                    app,
+                    "Reparación lista: $albumsFixed álbumes y " +
+                        "$coversFixed portadas"
+                )
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    throw e
+                }
+                toastOnMain(
+                    getApplication<Application>(),
+                    "No se pudo reparar: ${e.message?.take(80)}"
+                )
+            } finally {
+                _downloadRepairProgress.value = null
+            }
+        }
+    }
+
     /** ¿El arte de álbum de MediaStore carga bytes reales? */
     private fun hasLoadableAlbumArt(song: Song): Boolean {
         val uri = song.albumArtUri ?: return false
@@ -2663,7 +2838,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 incomingLarge != cached.albumArtLargeUri &&
                 (forceLargeCover || cached.albumArtLargeUri == null ||
                     cached.albumArtLargeUri == cached.albumArtUri)
-            if (!needsLargeUpdate) return cached
+            // Si esta vez sí viene el álbum y la cacheada no lo
+            // tenía, hay que registrar de nuevo: si no, descargar
+            // desde Now Playing perdía el álbum que ya se sabía.
+            val needsAlbumUpdate = !result.album.isNullOrBlank() &&
+                cached.album.isBlank()
+            if (!needsLargeUpdate && !needsAlbumUpdate) return cached
         }
         val song = settings.registerOnlineSong(
             videoId = result.videoId,
@@ -2697,21 +2877,35 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         results: List<YTResult>
     ): List<Song> {
         val entityLarge = collection.thumbnailLargeUrl
-        val inherit = !entityLarge.isNullOrBlank() &&
+        val isAlbum = collection.kind ==
+            com.aural.player.youtube.OnlineCollectionKind.ALBUM
+        val inherit = (!entityLarge.isNullOrBlank() &&
             collection.kind !=
-            com.aural.player.youtube.OnlineCollectionKind.ARTIST
+            com.aural.player.youtube.OnlineCollectionKind.ARTIST) ||
+            isAlbum
         if (!inherit) return registerOnlineSongs(results)
         val effective = results.map { result ->
-            val useEntity =
-                collection.kind ==
-                    com.aural.player.youtube.OnlineCollectionKind.ALBUM ||
+            val useEntity = !entityLarge.isNullOrBlank() && (
+                isAlbum ||
                     result.thumbnailLargeUrl == null ||
                     result.thumbnailLargeUrl == result.thumbnailUrl
+                )
+            var effectiveResult = result
             if (useEntity) {
-                result.copy(thumbnailLargeUrl = entityLarge)
-            } else {
-                result
+                effectiveResult = effectiveResult.copy(
+                    thumbnailLargeUrl = entityLarge
+                )
             }
+            // Dentro de un álbum, la canción hereda su título
+            // si no trae álbum propio (descarga suelta incluida).
+            if (isAlbum && effectiveResult.album.isNullOrBlank() &&
+                collection.title.isNotBlank()
+            ) {
+                effectiveResult = effectiveResult.copy(
+                    album = collection.title
+                )
+            }
+            effectiveResult
         }
         return registerOnlineSongs(effective, forceLargeCover = true)
     }
@@ -4277,7 +4471,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                     thumbnailUrl = thumb,
                                     thumbnailLargeUrl =
                                         com.aural.player.data
-                                            .upscaleCoverUrl(thumb)
+                                            .upscaleCoverUrl(thumb),
+                                    album = entry.album
+                                        .takeIf { it.isNotBlank() }
                                 )
                             )
                             songIds += song.id
@@ -4478,13 +4674,23 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (youTubeManager == null) return
         youTubeManager.download(
             result, qualityOverride = quality
-        ) { fileName, mediaId, tagsEmbedded ->
+        ) { fileName, mediaId, tagsEmbedded, effectiveAlbum ->
             if (fileName != null) {
-                addDownloadToPlaylist(fileName, mediaId, result, tagsEmbedded)
+                val effectiveResult = if (
+                    !effectiveAlbum.isNullOrBlank()
+                ) {
+                    result.copy(album = effectiveAlbum)
+                } else {
+                    result
+                }
+                addDownloadToPlaylist(
+                    fileName, mediaId, effectiveResult, tagsEmbedded
+                )
                 if (!tagsEmbedded) {
                     applyYouTubeMetadataFallback(
                         mediaId, result.title, result.artist,
-                        result.thumbnailUrl
+                        result.thumbnailUrl,
+                        effectiveAlbum ?: result.album ?: ""
                     )
                 }
                 toastOnMain(getApplication<Application>(), "Canción descargada")
@@ -4615,7 +4821,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 if (!tagsEmbedded) {
                     applyYouTubeMetadataFallback(
                         mediaId, result.title, result.artist,
-                        result.thumbnailUrl
+                        result.thumbnailUrl,
+                        result.album ?: ""
                     )
                 }
             }
@@ -4655,7 +4862,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     applyYouTubeMetadataFallback(
                         mediaId, result.title, result.artist,
                         if (isAlbum) null else result.thumbnailUrl,
-                        if (isAlbum) info.title else ""
+                        if (isAlbum) info.title else result.album ?: ""
                     )
                 }
                 if (isAlbum) {
