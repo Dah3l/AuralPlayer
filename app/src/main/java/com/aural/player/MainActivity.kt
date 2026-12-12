@@ -1198,7 +1198,18 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // remember: igual que Álbum (ver arriba).
                     val songs = remember(allSongs, s.name) {
                         allSongs.filter { song ->
-                            com.aural.player.shared
+                            // La rejilla de Artistas agrupa por el
+                            // tag exacto (groupByArtist), así que el
+                            // detalle tiene que aceptar ese mismo tag:
+                            // splitArtistNames quita paréntesis y
+                            // parte por comas/feat, y un artista como
+                            // «(Www.FlowHoT.NeT)» o «A, B» quedaba
+                            // vacío al entrar pese a contar 1 canción.
+                            // El participante suelto (favoritos del
+                            // Inicio) sigue entrando por el split.
+                            song.artist.equals(
+                                s.name, ignoreCase = true
+                            ) || com.aural.player.shared
                                 .splitArtistNames(song.artist)
                                 .any {
                                     it.equals(s.name, ignoreCase = true)

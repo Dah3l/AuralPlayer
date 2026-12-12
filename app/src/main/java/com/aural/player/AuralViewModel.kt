@@ -4920,8 +4920,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** ¿El artista tiene canciones locales visibles? */
     fun hasLocalArtist(name: String): Boolean =
         visibleSongs().any { song ->
-            com.aural.player.shared.splitArtistNames(song.artist)
-                .any { it.equals(name, ignoreCase = true) }
+            // Mismo criterio que el detalle de artista: el tag
+            // exacto de la rejilla o un participante del split.
+            song.artist.equals(name, ignoreCase = true) ||
+                com.aural.player.shared.splitArtistNames(song.artist)
+                    .any { it.equals(name, ignoreCase = true) }
         }
 
     /** Recarga las 10 canciones más escuchadas. */
