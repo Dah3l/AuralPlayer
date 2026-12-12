@@ -1073,6 +1073,7 @@ cuanto las veas.
   aplazada por Dahel ("otro momento"), solo a petición suya.
 
 ## Registro de trabajo
+- 2026-12-12 (Codi, segunda cuenta): preparación del release 1.5.2 (Dahel: «Prepará el código para el release che»; solo Android, PC aparcada; Dahel corre «Release firmada» él mismo como v1.5.2 tras su prueba final; build de esta preparación NO verificado todavía por Codi). versionCode 18→19 y versionName 1.5.1→1.5.2 en app/build.gradle.kts. CHANGELOG: encabezado «## v1.5.2 — 2026-12-12» sobre las viñetas ya escritas del alcance real. Web docs/index.html a v1.5.2 (softwareVersion, hero y pie con fecha 12 de diciembre de 2026; tarjetas de Descargas, Letras y Estadísticas con las novedades reales; contador intacto). Textos de lanzamiento en workspace/proactivity/1.5.2-release-texts.md (cuerpo GitHub «## Novedades» sin emojis, texto corto con emojis para Apklis/anuncio y descripción de Apklis). Archivos: app/build.gradle.kts, CHANGELOG.md, docs/index.html, AGENTS.md.
 
 | Fecha | Agente | Cambio | Archivos |
 |---|---|---|---|
