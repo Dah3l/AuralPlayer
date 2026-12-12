@@ -2850,17 +2850,6 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setLyricOffset(songId, offsetMs) }
     }
 
-    /** Ajuste general de sincronía de la letra (ms):
-     *  aplica a las canciones sin ajuste propio. */
-    val lyricOffsetDefaultMs: StateFlow<Int> =
-        settings.lyricOffsetDefaultMs.stateIn(
-            viewModelScope, SharingStarted.Eagerly, 0
-        )
-
-    fun setLyricOffsetDefaultMs(offsetMs: Int) {
-        viewModelScope.launch { settings.setLyricOffsetDefaultMs(offsetMs) }
-    }
-
     /** Traducción automática de letras (apagada por
      *  defecto): al abrir una letra, muestra la traducción
      *  guardada o traduce con conexión. */

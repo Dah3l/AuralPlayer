@@ -1,10 +1,13 @@
-// Pantalla de Ajustes (reestructurada 2026-12-11, luz verde de Dahel):
-// Perfil arriba del todo y 6 secciones — Sonido, Datos y descargas,
-// Letras, Apariencia, Biblioteca y datos, Acerca de Aural — con el
-// valor actual a la derecha de cada fila y los atajos de siempre
-// (menú ⋮, micrófono de letra, aA, lápiz de pestañas, menú del
-// Now Playing) intactos en su sitio. Los bloques que se despliegan
-// (fundido, Dynamic Aural) animan con fade corto, sin saltos.
+// Pantalla de Ajustes (reestructurada 2026-12-11, correcciones de Dahel
+// tras probarla: cada sección es su PROPIA PANTALLA dentro de Ajustes).
+// Raíz: Perfil arriba + 6 filas de sección (Sonido y reproducción,
+// Datos y descargas, Letras, Apariencia, Biblioteca y datos, Acerca de
+// Aural). Cada fila abre su pantalla; atrás (flecha o sistema) cae en
+// la lista raíz de Ajustes, nunca en Home. Temas se recicla como
+// pantalla interna: desde Apariencia, atrás cae en Apariencia/Ajustes.
+// Sin «Normalizar volumen» (solo en el Ecualizador), sin «Velocidad»
+// (solo en el menú del Now Playing) y sin ajuste general de letra
+// (solo el ajuste por canción ±5 s, que sigue mandando).
 package com.aural.player.ui.screens
 
 import android.content.Intent
@@ -18,6 +21,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,6 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -61,12 +67,12 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
@@ -78,12 +84,9 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
@@ -97,7 +100,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,6 +127,11 @@ import com.aural.player.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Las 6 secciones de Ajustes, cada una con su pantalla propia. */
+private enum class SettingsSection {
+    SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, ABOUT
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -154,7 +161,8 @@ fun SettingsScreen(
     viewModel: AuralViewModel,
     // Atajos a pantallas que también viven en el menú ⋮: el ⋮
     // se queda como está; desde aquí son el sitio canónico.
-    onOpenThemes: () -> Unit = {},
+    // Tema YA NO va por aquí: se recicla como pantalla interna
+    // (desde Apariencia, atrás cae en Apariencia/Ajustes).
     onOpenDonate: () -> Unit = {},
     onOpenContact: () -> Unit = {},
     onCheckUpdate: () -> Unit = {}
@@ -167,11 +175,7 @@ fun SettingsScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var showAlarmDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
-    var showDownloadQuality by remember { mutableStateOf(false) }
-    var showStreamingQuality by remember { mutableStateOf(false) }
-    var showSpeedDialog by remember { mutableStateOf(false) }
     var showFontSizeDialog by remember { mutableStateOf(false) }
-    var showOffsetDialog by remember { mutableStateOf(false) }
     var showLyricSourceSheet by remember { mutableStateOf(false) }
     var showShortResolutionDialog by remember { mutableStateOf(false) }
     var showTabOrderDialog by remember { mutableStateOf(false) }
@@ -179,6 +183,13 @@ fun SettingsScreen(
     var showArtistsDefaultSort by remember { mutableStateOf(false) }
     var showAlbumsDefaultSort by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    // Pila interna de Ajustes: null = lista raíz; si no, la
+    // sección abierta. Atrás cae siempre en la raíz, nunca en Home.
+    var section by remember { mutableStateOf<SettingsSection?>(null) }
+    // Temas como pantalla interna (desde Apariencia): atrás
+    // cierra Temas y deja ver Apariencia, nunca Home.
+    var showThemesInternal by remember { mutableStateOf(false) }
+    val themesGridState = rememberLazyGridState()
 
     // Respaldo: exportar (crear archivo) e importar (elegir archivo).
     val exportLauncher = rememberLauncherForActivityResult(
@@ -234,17 +245,10 @@ fun SettingsScreen(
     val profileName by viewModel.userName.collectAsStateWithLifecycle()
     val profileBirthday by viewModel.birthday.collectAsStateWithLifecycle()
     val djMixEnabled by viewModel.djMixEnabled.collectAsStateWithLifecycle()
-    val batterySaverPlayback by viewModel.batterySaverPlayback.collectAsStateWithLifecycle()
-    val bpmMap by viewModel.bpmMap.collectAsStateWithLifecycle()
     val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
-    val streamingQuality by viewModel.streamingQuality.collectAsStateWithLifecycle()
-    val streamingWifiOnly by viewModel.streamingWifiOnly.collectAsStateWithLifecycle()
-    val dataSaverEnabled by viewModel.dataSaverEnabled.collectAsStateWithLifecycle()
     // Funciones nuevas ya vistas (sin puntito).
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     // Letras: valores actuales para sus filas.
-    val lyricOffsetDefaultMs by viewModel.lyricOffsetDefaultMs
-        .collectAsStateWithLifecycle()
     val autoTranslateLyrics by viewModel.autoTranslateLyrics
         .collectAsStateWithLifecycle()
     val lyricFontSizeSp by viewModel.lyricFontSizeSp
@@ -262,19 +266,8 @@ fun SettingsScreen(
         .collectAsStateWithLifecycle()
     val defaultAlbumsSort by viewModel.defaultAlbumsSort
         .collectAsStateWithLifecycle()
-    // Velocidad: la del reproductor, la misma que el menú
-    // del Now Playing (atajo) cambia.
-    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
-    // Normalizar volumen: el estado vive en EqualizerManager
-    // (misma fuente que la pantalla del Ecualizador); aquí
-    // solo se lee y se cambia, sin duplicarlo.
-    val eqManager = remember { EqualizerManager }
-    var loudnessOn by remember { mutableStateOf(eqManager.loudnessEnabled) }
-    var loudnessGain by remember { mutableIntStateOf(eqManager.getLoudnessGainDb()) }
-    val eqPresetLabel = run {
-        val idx = eqManager.getCurrentPreset()
-        if (idx >= 0) eqManager.presets.getOrNull(idx) else null
-    }
+    // Biblioteca: carpetas incluidas (resumen en la raíz y en la sección).
+    val includedFolders by viewModel.includedFolders.collectAsStateWithLifecycle()
     val themeLabel = run {
         try {
             AppTheme.valueOf(themeName).displayName
@@ -292,16 +285,6 @@ fun SettingsScreen(
     val lyricSourceDetail = LyricsSearch.sourceOption(lyricSourcePref)?.let {
         if (it.wordSync) "Palabra por palabra" else "Normal"
     }
-    val profileSubtitle = run {
-        // Locales: las propiedades delegadas no admiten smart cast.
-        val name = profileName
-        val bday = profileBirthday
-        when {
-            name.isNullOrBlank() -> "Añade tu nombre y tu cumpleaños"
-            bday.isNullOrBlank() -> name
-            else -> "$name · ${formatMonthDay(bday)}"
-        }
-    }
     val alarmSubtitle = run {
         val a = alarmState
         when {
@@ -310,9 +293,38 @@ fun SettingsScreen(
             else -> "%d:%02d · Solo una vez".format(a.hour, a.minute)
         }
     }
+    val versionName = installedVersionName(context)
+    // Resúmenes de cada fila de la lista raíz.
+    val soundSubtitle = run {
+        val base = if (crossfadeEnabled) "Fundido $crossfadeSeconds s" else "Sin fundido"
+        if (djMixEnabled) "$base · DJ" else base
+    }
+    val dataSubtitle =
+        if (downloadQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps"
+    val librarySubtitle = if (includedFolders.isEmpty()) {
+        "Toda la biblioteca"
+    } else {
+        "${includedFolders.size} carpetas elegidas"
+    }
+    val sectionTitle = when (section) {
+        SettingsSection.SOUND -> "Sonido y reproducción"
+        SettingsSection.DATA -> "Datos y descargas"
+        SettingsSection.LYRICS -> "Letras"
+        SettingsSection.APPEARANCE -> "Apariencia"
+        SettingsSection.LIBRARY -> "Biblioteca y datos"
+        SettingsSection.ABOUT -> "Acerca de Aural"
+        null -> "Ajustes"
+    }
 
-    // El botón atrás del sistema vuelve a la pantalla anterior.
-    BackHandler(onBack = onBack)
+    // Atrás del sistema: primero cierra Temas, luego la
+    // sección (a la raíz de Ajustes) y solo al final sale.
+    BackHandler {
+        when {
+            showThemesInternal -> showThemesInternal = false
+            section != null -> section = null
+            else -> onBack()
+        }
+    }
     // Surface: da el fondo y el color de contenido para los textos
     // (sin Surface, LocalContentColor es negro y los títulos salían oscuros).
     Surface(
@@ -334,941 +346,219 @@ fun SettingsScreen(
                     }
             )
             Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.Rounded.ArrowBack, "Volver",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            Text(
-                text = "Ajustes",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 100.dp)) {
-            // ---- Perfil: arriba del todo, tarjeta propia ----
-            SettingsSection("Perfil", Icons.Rounded.Person)
-            ProfileCard(
-                name = profileName,
-                birthday = profileBirthday,
-                onClick = { showProfileDialog = true }
-            )
-            // ---- 1. Sonido ----
-            SettingsSection("Sonido", Icons.Rounded.MusicNote)
-            SettingsRow(
-                icon = Icons.Rounded.Tune,
-                title = "Ecualizador",
-                subtitle = if (eqPresetLabel != null) {
-                    "Preset: $eqPresetLabel"
-                } else {
-                    "5 bandas, presets y bajos"
-                },
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = onOpenEqualizer
-            )
-            SettingsRow(
-                icon = Icons.Rounded.MusicNote,
-                title = "Fundido entre canciones",
-                subtitle = "La siguiente entra mientras la anterior se apaga",
-                trailing = {
-                    Switch(checked = crossfadeEnabled, onCheckedChange = { onToggleCrossfade() })
-                },
-                onClick = onToggleCrossfade
-            )
-            // Bloque del fundido: aparece y se va con fade corto
-            // (250 ms) + desplegado, sin salto en la lista.
-            AnimatedVisibility(
-                visible = crossfadeEnabled,
-                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-            ) {
-                Column {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Duración del fundido",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                "$crossfadeSeconds s",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = crossfadeSeconds.toFloat(),
-                            onValueChange = { onCrossfadeSeconds(it.toInt()) },
-                            valueRange = 1f..12f,
-                            steps = 10
-                        )
-                    }
-                    SettingsRow(
-                        icon = Icons.Rounded.PlayArrow,
-                        title = "Fundido al saltar de canción",
-                        subtitle = "Apagado, el cambio es instantáneo",
-                        trailing = {
-                            Switch(
-                                checked = skipFadeEnabled,
-                                onCheckedChange = { onToggleSkipFade() }
-                            )
-                        },
-                        onClick = onToggleSkipFade
-                    )
-                    SettingsRow(
-                        icon = Icons.Rounded.MusicNote,
-                        title = "Fundido visual de la portada",
-                        subtitle = "La portada cambia con el mismo fundido",
-                        trailing = {
-                            Switch(
-                                checked = visualCrossfadeEnabled,
-                                onCheckedChange = { onToggleVisualCrossfade() }
-                            )
-                        },
-                        onClick = onToggleVisualCrossfade
-                    )
-                }
-            }
-            SettingsRow(
-                icon = Icons.Rounded.Speed,
-                title = "Velocidad de reproducción",
-                subtitle = speedLabel(playerState.playbackSpeed),
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showSpeedDialog = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Equalizer,
-                title = "Normalizar volumen",
-                subtitle = if (loudnessOn) {
-                    "Iguala el volumen · +$loudnessGain dB"
-                } else {
-                    "Iguala el volumen entre canciones"
-                },
-                trailing = {
-                    Switch(
-                        checked = loudnessOn,
-                        onCheckedChange = {
-                            loudnessOn = it
-                            eqManager.setLoudnessEnabled(it)
-                        }
-                    )
-                },
-                onClick = {
-                    loudnessOn = !loudnessOn
-                    eqManager.setLoudnessEnabled(loudnessOn)
-                }
-            )
-            AnimatedVisibility(
-                visible = loudnessOn,
-                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-            ) {
-                Column(
+                Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    IconButton(
+                        onClick = {
+                            if (section != null) section = null else onBack()
+                        }
                     ) {
-                        Text(
-                            "Ganancia",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            "+$loudnessGain dB",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                        Icon(
+                            Icons.Rounded.ArrowBack, "Volver",
+                            tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    Slider(
-                        value = loudnessGain.toFloat(),
-                        onValueChange = {
-                            loudnessGain = it.toInt()
-                            eqManager.setLoudnessGainDb(loudnessGain)
-                        },
-                        valueRange = 0f..10f,
-                        steps = 9
-                    )
-                }
-            }
-            SettingsRow(
-                icon = Icons.Rounded.QueueMusic,
-                title = "Mezcla DJ",
-                subtitle = "Iguala el tempo y cambia los bajos al pasar de canción",
-                trailing = {
-                    Switch(
-                        checked = djMixEnabled,
-                        onCheckedChange = { viewModel.setDjMixEnabled(!djMixEnabled) }
-                    )
-                },
-                onClick = { viewModel.setDjMixEnabled(!djMixEnabled) }
-            )
-            Text(
-                "La mezcla DJ funciona con tu música guardada; en línea se usa el fundido.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            AnimatedVisibility(
-                visible = djMixEnabled,
-                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
                     Text(
-                        "${bpmMap.size} canciones analizadas",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        "El tempo se analiza en segundo plano mientras escuchas; sin BPM, la canción mezcla con el fundido normal.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = sectionTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-            }
-            SettingsRow(
-                icon = Icons.Rounded.QueueMusic,
-                title = "Ahorro de batería en reproducción",
-                subtitle = "Experimental: decodificación en el chip de audio",
-                trailing = {
-                    Switch(
-                        checked = batterySaverPlayback,
-                        onCheckedChange = {
-                            viewModel.setBatterySaverPlayback(!batterySaverPlayback)
-                        }
-                    )
-                },
-                onClick = {
-                    viewModel.setBatterySaverPlayback(!batterySaverPlayback)
-                }
-            )
-            // ---- 2. Datos y descargas ----
-            SettingsSection("Datos y descargas", Icons.Rounded.CloudDownload)
-            SettingsRow(
-                icon = Icons.Rounded.Download,
-                title = "Calidad de descarga",
-                subtitle = if (downloadQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showDownloadQuality = !showDownloadQuality }
-            )
-            AnimatedVisibility(
-                visible = showDownloadQuality,
-                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-            ) {
                 Column(
                     Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 100.dp)
                 ) {
-                    DownloadQualityOption(
-                        title = "Ahorro de datos",
-                        subtitle = "48 Kbps · ~1 MB por canción de 3 min. Suenan bien y gastan poco.",
-                        selected = downloadQuality != "quality",
-                        onClick = { viewModel.setDownloadQuality("data_saver") }
-                    )
-                    DownloadQualityOption(
-                        title = "Calidad",
-                        subtitle = "128 Kbps · ~3 MB por canción de 3 min. Se escuchan mejor y gastan más datos.",
-                        selected = downloadQuality == "quality",
-                        onClick = { viewModel.setDownloadQuality("quality") }
-                    )
-                }
-            }
-            SettingsRow(
-                icon = Icons.Rounded.PlayArrow,
-                title = "Calidad de streaming",
-                subtitle = if (streamingQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showStreamingQuality = !showStreamingQuality }
-            )
-            AnimatedVisibility(
-                visible = showStreamingQuality,
-                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    DownloadQualityOption(
-                        title = "Ahorro de datos",
-                        subtitle = "48 Kbps · gasta menos datos al escuchar en línea.",
-                        selected = streamingQuality != "quality",
-                        onClick = { viewModel.setStreamingQuality("data_saver") }
-                    )
-                    DownloadQualityOption(
-                        title = "Calidad",
-                        subtitle = "128 Kbps · suena mejor y gasta más datos.",
-                        selected = streamingQuality == "quality",
-                        onClick = { viewModel.setStreamingQuality("quality") }
-                    )
-                }
-            }
-            SettingsRow(
-                icon = Icons.Rounded.PlayArrow,
-                title = "Streaming solo con Wi-Fi",
-                subtitle = "No reproduce en línea con datos móviles",
-                trailing = {
-                    Switch(
-                        checked = streamingWifiOnly,
-                        onCheckedChange = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
-                    )
-                },
-                onClick = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.PlayArrow,
-                title = "Ahorro de datos",
-                subtitle = "Gasta menos datos al reproducir en línea",
-                trailing = {
-                    Switch(
-                        checked = dataSaverEnabled,
-                        onCheckedChange = {
-                            viewModel.setDataSaverEnabled(!dataSaverEnabled)
-                        }
-                    )
-                },
-                onClick = { viewModel.setDataSaverEnabled(!dataSaverEnabled) }
-            )
-            Text(
-                text = "Cada descarga puede elegir su calidad al descargarla, sin tocar la general.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            Text(
-                text = "El streaming de YouTube puede variar según la región; con VPN la experiencia suele ser mejor.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            // ---- 3. Letras ----
-            SettingsSection("Letras", Icons.Rounded.Mic)
-            SettingsRow(
-                icon = Icons.Rounded.FlashOn,
-                title = "Destello en la letra",
-                subtitle = "La letra brilla palabra por palabra",
-                trailing = {
-                    Switch(
-                        checked = lyricGlowEnabled,
-                        onCheckedChange = { onToggleLyricGlow() }
-                    )
-                },
-                onClick = onToggleLyricGlow
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Tune,
-                title = "Ajuste general de letra",
-                subtitle = offsetLabel(lyricOffsetDefaultMs),
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showOffsetDialog = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.FormatSize,
-                title = "Tamaño de la letra",
-                subtitle = "$lyricFontSizeSp sp",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showFontSizeDialog = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Mic,
-                title = "Fuente de la letra",
-                subtitle = if (lyricSourceDetail != null) {
-                    "$lyricSourceLabel · $lyricSourceDetail"
-                } else {
-                    lyricSourceLabel
-                },
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showLyricSourceSheet = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Translate,
-                title = "Traducción automática",
-                subtitle = "Al abrir una letra, si hay traducción",
-                trailing = {
-                    Switch(
-                        checked = autoTranslateLyrics,
-                        onCheckedChange = {
-                            viewModel.setAutoTranslateLyrics(!autoTranslateLyrics)
-                        }
-                    )
-                },
-                onClick = {
-                    viewModel.setAutoTranslateLyrics(!autoTranslateLyrics)
-                }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Movie,
-                title = "Resolución de Aural Shorts",
-                subtitle = shortResolutionLabel(lyricVideoResolutionWidth),
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showShortResolutionDialog = true }
-            )
-            // ---- 4. Apariencia ----
-            SettingsSection("Apariencia", Icons.Rounded.Palette)
-            SettingsRow(
-                icon = Icons.Rounded.Brush,
-                title = "Tema",
-                subtitle = themeLabel,
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = onOpenThemes
-            )
-            SettingsRow(
-                icon = Icons.Rounded.PhoneAndroid,
-                title = "Dynamic Aural",
-                subtitle = "Píldora flotante con la música fuera de la app",
-                trailing = {
-                    Switch(checked = islandEnabled, onCheckedChange = { onToggleIsland() })
-                },
-                onClick = onToggleIsland
-            )
-            // Aspecto de Dynamic Aural: auto (según el tema) o classic (negra).
-            AnimatedVisibility(
-                visible = islandEnabled,
-                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-            ) {
-                Column {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Spacer(Modifier.width(40.dp))
-                            FilterChip(
-                                selected = islandAppearance == "auto",
-                                onClick = { onIslandAppearance("auto") },
-                                label = { Text("Automático") },
-                                leadingIcon = if (islandAppearance == "auto") {
-                                    {
-                                        Icon(
-                                            Icons.Rounded.Check, null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor =
-                                        MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor =
-                                        MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor =
-                                        MaterialTheme.colorScheme.onPrimary
-                                )
+                    when (section) {
+                        null -> {
+                            // ---- Raíz: Perfil arriba + 6 secciones ----
+                            ProfileCard(
+                                name = profileName,
+                                birthday = profileBirthday,
+                                onClick = { showProfileDialog = true }
                             )
-                            FilterChip(
-                                selected = islandAppearance == "classic",
-                                onClick = { onIslandAppearance("classic") },
-                                label = { Text("Clásico") },
-                                leadingIcon = if (islandAppearance == "classic") {
-                                    {
-                                        Icon(
-                                            Icons.Rounded.Check, null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor =
-                                        MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor =
-                                        MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor =
-                                        MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                        Text(
-                            text = if (islandAppearance == "auto")
-                                "Sigue los colores de tu tema en el fondo y los elementos."
-                            else
-                                "Fondo negro con los acentos en el color primario de tu tema.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 56.dp, top = 4.dp)
-                        )
-                    }
-                    // Aural Light: al mismo nivel que Dynamic Aural para que
-                    // el toggle quede alineado al final del tile.
-                    SettingsRow(
-                        icon = Icons.Rounded.FlashOn,
-                        title = "Aural Light",
-                        subtitle = "Luz que recorre el borde de la píldora",
-                        trailing = {
-                            Switch(checked = cometEnabled, onCheckedChange = { onToggleComet() })
-                        },
-                        onClick = onToggleComet
-                    )
-                    // Color de Aural Light: auto (primario del tema) o el
-                    // color de otro tema (p. ej. Sakura con Neon Prime).
-                    AnimatedVisibility(
-                        visible = cometEnabled,
-                        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
-                    ) {
-                        Column {
-                            Text(
-                                text = "Color de Aural Light",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 8.dp)
-                            )
-                            FlowRow(
-                                modifier = Modifier.padding(start = 56.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                FilterChip(
-                                    selected = auralLightColor == "auto",
-                                    onClick = { onLightColorChange("auto") },
-                                    label = { Text("Auto") },
-                                    leadingIcon = if (auralLightColor == "auto") {
-                                        {
-                                            Icon(
-                                                Icons.Rounded.Check, null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    } else null,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor =
-                                            MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor =
-                                            MaterialTheme.colorScheme.onPrimary,
-                                        selectedLeadingIconColor =
-                                            MaterialTheme.colorScheme.onPrimary
+                            SettingsRow(
+                                icon = Icons.Rounded.MusicNote,
+                                title = "Sonido y reproducción",
+                                subtitle = soundSubtitle,
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                )
-                                for ((_, hex) in AuralLightColors) {
-                                    AuralLightColorDot(
-                                        hex = hex,
-                                        selected = auralLightColor == hex,
-                                        onClick = { onLightColorChange(hex) }
+                                },
+                                onClick = { section = SettingsSection.SOUND }
+                            )
+                            SettingsRow(
+                                icon = Icons.Rounded.CloudDownload,
+                                title = "Datos y descargas",
+                                subtitle = dataSubtitle,
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                }
+                                },
+                                onClick = { section = SettingsSection.DATA }
+                            )
+                            SettingsRow(
+                                icon = Icons.Rounded.Mic,
+                                title = "Letras",
+                                subtitle = lyricSourceLabel,
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = { section = SettingsSection.LYRICS }
+                            )
+                            SettingsRow(
+                                icon = Icons.Rounded.Palette,
+                                title = "Apariencia",
+                                subtitle = themeLabel,
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = { section = SettingsSection.APPEARANCE }
+                            )
+                            SettingsRow(
+                                icon = Icons.Rounded.Folder,
+                                title = "Biblioteca y datos",
+                                subtitle = librarySubtitle,
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = { section = SettingsSection.LIBRARY }
+                            )
+                            SettingsRow(
+                                icon = Icons.Rounded.Info,
+                                title = "Acerca de Aural",
+                                subtitle = "Versión $versionName",
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = { section = SettingsSection.ABOUT }
+                            )
+                            Spacer(Modifier.height(24.dp))
+                        }
+                        SettingsSection.SOUND -> SoundSectionContent(
+                            onOpenEqualizer = onOpenEqualizer,
+                            crossfadeEnabled = crossfadeEnabled,
+                            onToggleCrossfade = onToggleCrossfade,
+                            crossfadeSeconds = crossfadeSeconds,
+                            onCrossfadeSeconds = onCrossfadeSeconds,
+                            skipFadeEnabled = skipFadeEnabled,
+                            onToggleSkipFade = onToggleSkipFade,
+                            visualCrossfadeEnabled = visualCrossfadeEnabled,
+                            onToggleVisualCrossfade = onToggleVisualCrossfade,
+                            viewModel = viewModel
+                        )
+                        SettingsSection.DATA -> DataSectionContent(
+                            viewModel = viewModel
+                        )
+                        SettingsSection.LYRICS -> LyricsSectionContent(
+                            lyricGlowEnabled = lyricGlowEnabled,
+                            onToggleLyricGlow = onToggleLyricGlow,
+                            autoTranslateLyrics = autoTranslateLyrics,
+                            lyricFontSizeSp = lyricFontSizeSp,
+                            lyricSourceLabel = lyricSourceLabel,
+                            lyricSourceDetail = lyricSourceDetail,
+                            lyricVideoResolutionWidth = lyricVideoResolutionWidth,
+                            viewModel = viewModel,
+                            onShowFontSizeDialog = { showFontSizeDialog = true },
+                            onShowLyricSourceSheet = { showLyricSourceSheet = true },
+                            onShowShortResolutionDialog = { showShortResolutionDialog = true }
+                        )
+                        SettingsSection.APPEARANCE -> AppearanceSectionContent(
+                            themeLabel = themeLabel,
+                            onOpenThemes = { showThemesInternal = true },
+                            islandEnabled = islandEnabled,
+                            onToggleIsland = onToggleIsland,
+                            islandAppearance = islandAppearance,
+                            onIslandAppearance = onIslandAppearance,
+                            cometEnabled = cometEnabled,
+                            onToggleComet = onToggleComet,
+                            auralLightColor = auralLightColor,
+                            onLightColorChange = onLightColorChange,
+                            defaultSongsSort = defaultSongsSort,
+                            defaultArtistsSort = defaultArtistsSort,
+                            defaultAlbumsSort = defaultAlbumsSort,
+                            onShowTabOrderDialog = { showTabOrderDialog = true },
+                            onShowSongsDefaultSort = { showSongsDefaultSort = true },
+                            onShowArtistsDefaultSort = { showArtistsDefaultSort = true },
+                            onShowAlbumsDefaultSort = { showAlbumsDefaultSort = true }
+                        )
+                        SettingsSection.LIBRARY -> LibrarySectionContent(
+                            viewModel = viewModel,
+                            includedFolders = includedFolders,
+                            seenFeatures = seenFeatures,
+                            remindersEnabled = remindersEnabled,
+                            onToggleReminders = onToggleReminders,
+                            alarmSubtitle = alarmSubtitle,
+                            onShowIncludedFolders = { showIncludedFolders = true },
+                            onShowHiddenFolders = { showHiddenFolders = true },
+                            onShowAlarmDialog = { showAlarmDialog = true },
+                            onExport = {
+                                viewModel.markFeatureSeen(FeatureKeys.BACKUP)
+                                val date = java.text.SimpleDateFormat(
+                                    "yyyy-MM-dd", java.util.Locale.US
+                                ).format(java.util.Date())
+                                exportLauncher.launch("aural-respaldo-$date.json")
+                            },
+                            onImport = {
+                                viewModel.markFeatureSeen(FeatureKeys.BACKUP)
+                                importLauncher.launch(arrayOf("application/json"))
                             }
-                        }
+                        )
+                        SettingsSection.ABOUT -> AboutSectionContent(
+                            versionName = versionName,
+                            onCheckUpdate = onCheckUpdate,
+                            onOpenDonate = onOpenDonate,
+                            onOpenContact = onOpenContact,
+                            onShowAboutDialog = { showAboutDialog = true },
+                            onShowLicenseDialog = { showLicenseDialog = true }
+                        )
                     }
                 }
             }
-            SettingsRow(
-                icon = Icons.Rounded.DragHandle,
-                title = "Orden de pestañas",
-                subtitle = "Arrastra para reordenar",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showTabOrderDialog = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Sort,
-                title = "Orden de Canciones",
-                subtitle = sortSubtitle(
-                    defaultSongsSort.criterion.label,
-                    defaultSongsSort.criterion.directionLabel(defaultSongsSort.reversed)
-                ),
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showSongsDefaultSort = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Sort,
-                title = "Orden de Artistas",
-                subtitle = sortSubtitle(
-                    defaultArtistsSort.criterion.label,
-                    defaultArtistsSort.criterion.directionLabel(defaultArtistsSort.reversed)
-                ),
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showArtistsDefaultSort = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Sort,
-                title = "Orden de Álbumes",
-                subtitle = sortSubtitle(
-                    defaultAlbumsSort.criterion.label,
-                    defaultAlbumsSort.criterion.directionLabel(defaultAlbumsSort.reversed)
-                ),
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showAlbumsDefaultSort = true }
-            )
-            Text(
-                text = "El orden de cada lista manda sobre este valor; si lo cambias en la lista, ese es el suyo.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-            // ---- 5. Biblioteca y datos ----
-            SettingsSection("Biblioteca y datos", Icons.Rounded.Folder)
-            val includedFolders by viewModel.includedFolders.collectAsStateWithLifecycle()
-            SettingsRow(
-                icon = Icons.Rounded.Folder,
-                title = "Solo estas carpetas",
-                subtitle = if (includedFolders.isEmpty()) {
-                    "Toda la biblioteca"
-                } else {
-                    "${includedFolders.size} carpetas en la biblioteca"
-                },
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showIncludedFolders = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Folder,
-                title = "Carpetas ocultas",
-                subtitle = "Muestra las carpetas que ocultaste",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showHiddenFolders = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Backup,
-                title = "Exportar respaldo",
-                subtitle = "Playlists, favoritos, metadatos y portadas en un archivo",
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (FeatureKeys.BACKUP !in seenFeatures) {
-                            FeatureDot()
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Icon(
-                            Icons.Rounded.ChevronRight, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                onClick = {
-                    viewModel.markFeatureSeen(FeatureKeys.BACKUP)
-                    val date = java.text.SimpleDateFormat(
-                        "yyyy-MM-dd", java.util.Locale.US
-                    ).format(java.util.Date())
-                    exportLauncher.launch("aural-respaldo-$date.json")
+            // ---- Temas como pantalla interna de Ajustes ----
+            // Encima de todo Ajustes: al dar atrás se cierra y
+            // queda Apariencia debajo, nunca Home ni la raíz.
+            if (showThemesInternal) {
+                val currentTheme = try {
+                    AppTheme.valueOf(themeName)
+                } catch (e: Exception) {
+                    AppTheme.BOSQUE
                 }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Restore,
-                title = "Importar respaldo",
-                subtitle = "Restaura tus datos desde un archivo guardado",
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (FeatureKeys.BACKUP !in seenFeatures) {
-                            FeatureDot()
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Icon(
-                            Icons.Rounded.ChevronRight, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                onClick = {
-                    viewModel.markFeatureSeen(FeatureKeys.BACKUP)
-                    importLauncher.launch(arrayOf("application/json"))
-                }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Notifications,
-                title = "Recordatorios",
-                subtitle = "Racha, cumpleaños y tu semana; máximo 1 al día",
-                trailing = {
-                    Switch(
-                        checked = remindersEnabled,
-                        onCheckedChange = { onToggleReminders() }
-                    )
-                },
-                onClick = onToggleReminders
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Alarm,
-                title = "Despertador",
-                subtitle = alarmSubtitle,
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (FeatureKeys.ALARM !in seenFeatures) {
-                            FeatureDot()
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Icon(
-                            Icons.Rounded.ChevronRight, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                onClick = {
-                    viewModel.markFeatureSeen(FeatureKeys.ALARM)
-                    showAlarmDialog = true
-                }
-            )
-            // ---- 6. Acerca de Aural ----
-            SettingsSection("Acerca de Aural", Icons.Rounded.Info)
-            SettingsRow(
-                icon = Icons.Rounded.Download,
-                title = "Buscar actualizaciones",
-                subtitle = "Versión ${installedVersionName(context)}",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = onCheckUpdate
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Favorite,
-                title = "Apoyar a Aural",
-                subtitle = "Apoya el proyecto",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = onOpenDonate
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Email,
-                title = "Contacto",
-                subtitle = "WhatsApp, correo e Instagram",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = onOpenContact
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Info,
-                title = "Acerca de AuralPlayer",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showAboutDialog = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Description,
-                title = "Licencia",
-                subtitle = "GPL-3.0",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showLicenseDialog = true }
-            )
-            SettingsRow(
-                icon = Icons.Rounded.Code,
-                title = "Repositorio en GitHub",
-                subtitle = "github.com/Dah3l/AuralPlayer",
-                trailing = {
-                    Icon(
-                        Icons.Rounded.ChevronRight, null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/Dah3l/AuralPlayer")
-                        )
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    ThemesScreen(
+                        currentTheme = currentTheme,
+                        onSelect = { theme -> viewModel.setAppTheme(theme.name) },
+                        onBack = { showThemesInternal = false },
+                        gridState = themesGridState
                     )
                 }
-            )
-                Spacer(Modifier.height(24.dp))
             }
         }
-    }
     }
 
-    // ---- Velocidad de reproducción (mismo diálogo que el
-    // menú del Now Playing: 0.5x–2x, 1x = Normal) ----
-    if (showSpeedDialog) {
-        AlertDialog(
-            onDismissRequest = { showSpeedDialog = false },
-            title = { Text("Velocidad de reproducción") },
-            text = {
-                Column {
-                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.playback.setPlaybackSpeed(speed)
-                                    showSpeedDialog = false
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = playerState.playbackSpeed == speed,
-                                onClick = {
-                                    viewModel.playback.setPlaybackSpeed(speed)
-                                    showSpeedDialog = false
-                                }
-                            )
-                            Text(
-                                speedLabel(speed),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (playerState.playbackSpeed == speed) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                },
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showSpeedDialog = false }) { Text("Cerrar") }
-            }
-        )
-    }
 
     // ---- Tamaño de la letra (mismo rango que el botón aA:
     // 16–32 sp, se guarda en vivo como el fundido) ----
@@ -1316,20 +606,6 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showFontSizeDialog = false }) { Text("Listo") }
             }
-        )
-    }
-
-    // ---- Ajuste general de letra: mismo diálogo que el de
-    // la canción, con la nota de a quién aplica ----
-    if (showOffsetDialog) {
-        LyricOffsetDialog(
-            offsetMs = lyricOffsetDefaultMs,
-            onOffsetChange = { viewModel.setLyricOffsetDefaultMs(it) },
-            onDismiss = { showOffsetDialog = false },
-            lyricGlowEnabled = lyricGlowEnabled,
-            onToggleLyricGlow = onToggleLyricGlow,
-            note = "Aplica a las canciones sin ajuste propio; " +
-                "el ajuste por canción sigue mandando."
         )
     }
 
@@ -1504,7 +780,7 @@ fun SettingsScreen(
         )
     }
 
-    // ---- Solo estas carpetas ----
+    // ---- Carpetas de música ----
     if (showIncludedFolders) {
         val allFolders by viewModel.allFoldersFlow.collectAsStateWithLifecycle()
         val included by viewModel.includedFolders.collectAsStateWithLifecycle()
@@ -1513,7 +789,7 @@ fun SettingsScreen(
         }
         AlertDialog(
             onDismissRequest = { showIncludedFolders = false },
-            title = { Text("Solo estas carpetas") },
+            title = { Text("Carpetas de música") },
             text = {
                 Column {
                     Text(
@@ -1655,13 +931,888 @@ fun SettingsScreen(
     }
 }
 
-/** Etiqueta de la velocidad: 1x es Normal, el resto su valor. */
-private fun speedLabel(speed: Float): String =
-    if (speed == 1f) "1x · Normal" else "${speed}x"
+/** 1. Sonido y reproducción. El fundido es el bloque primero y la
+ *  Mezcla DJ va justo debajo, como grupo relacionado: el fundido es
+ *  lo que suena al cambiar de canción y el DJ lo afina cuando la
+ *  música es local. Sin «Normalizar volumen» (solo en el Ecualizador,
+ *  misma fuente EqualizerManager) ni «Velocidad» (solo en el menú del
+ *  Now Playing, de sesión, no persistida). */
+@Composable
+private fun SoundSectionContent(
+    onOpenEqualizer: () -> Unit,
+    crossfadeEnabled: Boolean,
+    onToggleCrossfade: () -> Unit,
+    crossfadeSeconds: Int,
+    onCrossfadeSeconds: (Int) -> Unit,
+    skipFadeEnabled: Boolean,
+    onToggleSkipFade: () -> Unit,
+    visualCrossfadeEnabled: Boolean,
+    onToggleVisualCrossfade: () -> Unit,
+    viewModel: AuralViewModel
+) {
+    val djMixEnabled by viewModel.djMixEnabled.collectAsStateWithLifecycle()
+    val batterySaverPlayback by viewModel.batterySaverPlayback.collectAsStateWithLifecycle()
+    val bpmMap by viewModel.bpmMap.collectAsStateWithLifecycle()
+    val eqManager = remember { EqualizerManager }
+    val eqPresetLabel = run {
+        val idx = eqManager.getCurrentPreset()
+        if (idx >= 0) eqManager.presets.getOrNull(idx) else null
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Tune,
+        title = "Ecualizador",
+        subtitle = if (eqPresetLabel != null) {
+            "Preset: $eqPresetLabel"
+        } else {
+            "5 bandas, presets y bajos"
+        },
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onOpenEqualizer
+    )
+    SettingsRow(
+        icon = Icons.Rounded.MusicNote,
+        title = "Fundido entre canciones",
+        subtitle = "La siguiente entra mientras la anterior se apaga",
+        trailing = {
+            Switch(checked = crossfadeEnabled, onCheckedChange = { onToggleCrossfade() })
+        },
+        onClick = onToggleCrossfade
+    )
+    // Bloque del fundido: aparece y se va con fade corto
+    // (250 ms) + desplegado, sin salto en la lista.
+    AnimatedVisibility(
+        visible = crossfadeEnabled,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(16.dp)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Duración del fundido",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "$crossfadeSeconds s",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = crossfadeSeconds.toFloat(),
+                    onValueChange = { onCrossfadeSeconds(it.toInt()) },
+                    valueRange = 1f..12f,
+                    steps = 10
+                )
+            }
+            SettingsRow(
+                icon = Icons.Rounded.PlayArrow,
+                title = "Fundido al saltar de canción",
+                subtitle = "Apagado, el cambio es instantáneo",
+                trailing = {
+                    Switch(
+                        checked = skipFadeEnabled,
+                        onCheckedChange = { onToggleSkipFade() }
+                    )
+                },
+                onClick = onToggleSkipFade
+            )
+            SettingsRow(
+                icon = Icons.Rounded.MusicNote,
+                title = "Fundido visual de la portada",
+                subtitle = "La portada cambia con el mismo fundido",
+                trailing = {
+                    Switch(
+                        checked = visualCrossfadeEnabled,
+                        onCheckedChange = { onToggleVisualCrossfade() }
+                    )
+                },
+                onClick = onToggleVisualCrossfade
+            )
+        }
+    }
+    // Mezcla DJ: justo debajo del fundido, mismo grupo — el DJ
+    // solo afina el cambio cuando las dos canciones son locales.
+    SettingsRow(
+        icon = Icons.Rounded.QueueMusic,
+        title = "Mezcla DJ",
+        subtitle = "Iguala el tempo y cambia los bajos al pasar de canción",
+        trailing = {
+            Switch(
+                checked = djMixEnabled,
+                onCheckedChange = { viewModel.setDjMixEnabled(!djMixEnabled) }
+            )
+        },
+        onClick = { viewModel.setDjMixEnabled(!djMixEnabled) }
+    )
+    Text(
+        "La mezcla DJ funciona con tu música guardada; en línea se usa el fundido.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
+    AnimatedVisibility(
+        visible = djMixEnabled,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text(
+                "${bpmMap.size} canciones analizadas",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                "El tempo se analiza en segundo plano mientras escuchas; sin BPM, la canción mezcla con el fundido normal.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.QueueMusic,
+        title = "Ahorro de batería en reproducción",
+        subtitle = "Experimental: decodificación en el chip de audio",
+        trailing = {
+            Switch(
+                checked = batterySaverPlayback,
+                onCheckedChange = {
+                    viewModel.setBatterySaverPlayback(!batterySaverPlayback)
+                }
+            )
+        },
+        onClick = {
+            viewModel.setBatterySaverPlayback(!batterySaverPlayback)
+        }
+    )
+    Spacer(Modifier.height(24.dp))
+}
 
-/** Etiqueta del ajuste de letra: 0 = sin ajuste. */
-private fun offsetLabel(offsetMs: Int): String =
-    if (offsetMs == 0) "0 ms · sin ajuste" else "%+d ms".format(offsetMs)
+/** 2. Datos y descargas. La flecha de cada calidad apunta ABAJO
+ *  cuando sus opciones están desplegadas y ARRIBA cuando no, con
+ *  giro animado de 250 ms, igual en las dos. Las notas honestas
+ *  (calidad por descarga, aviso YouTube/VPN) van en tarjeta de
+ *  sección con letra legible, no al pie en chiquito. */
+@Composable
+private fun DataSectionContent(
+    viewModel: AuralViewModel
+) {
+    val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
+    val streamingQuality by viewModel.streamingQuality.collectAsStateWithLifecycle()
+    val streamingWifiOnly by viewModel.streamingWifiOnly.collectAsStateWithLifecycle()
+    val dataSaverEnabled by viewModel.dataSaverEnabled.collectAsStateWithLifecycle()
+    var showDownloadQuality by remember { mutableStateOf(false) }
+    var showStreamingQuality by remember { mutableStateOf(false) }
+    SettingsRow(
+        icon = Icons.Rounded.Download,
+        title = "Calidad de descarga",
+        subtitle = if (downloadQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps",
+        trailing = { DropdownChevron(expanded = showDownloadQuality) },
+        onClick = { showDownloadQuality = !showDownloadQuality }
+    )
+    AnimatedVisibility(
+        visible = showDownloadQuality,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            DownloadQualityOption(
+                title = "Ahorro de datos",
+                subtitle = "48 Kbps · ~1 MB por canción de 3 min. Suenan bien y gastan poco.",
+                selected = downloadQuality != "quality",
+                onClick = { viewModel.setDownloadQuality("data_saver") }
+            )
+            DownloadQualityOption(
+                title = "Calidad",
+                subtitle = "128 Kbps · ~3 MB por canción de 3 min. Se escuchan mejor y gastan más datos.",
+                selected = downloadQuality == "quality",
+                onClick = { viewModel.setDownloadQuality("quality") }
+            )
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.PlayArrow,
+        title = "Calidad de streaming",
+        subtitle = if (streamingQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps",
+        trailing = { DropdownChevron(expanded = showStreamingQuality) },
+        onClick = { showStreamingQuality = !showStreamingQuality }
+    )
+    AnimatedVisibility(
+        visible = showStreamingQuality,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            DownloadQualityOption(
+                title = "Ahorro de datos",
+                subtitle = "48 Kbps · gasta menos datos al escuchar en línea.",
+                selected = streamingQuality != "quality",
+                onClick = { viewModel.setStreamingQuality("data_saver") }
+            )
+            DownloadQualityOption(
+                title = "Calidad",
+                subtitle = "128 Kbps · suena mejor y gasta más datos.",
+                selected = streamingQuality == "quality",
+                onClick = { viewModel.setStreamingQuality("quality") }
+            )
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.PlayArrow,
+        title = "Streaming solo con Wi-Fi",
+        subtitle = "No reproduce en línea con datos móviles",
+        trailing = {
+            Switch(
+                checked = streamingWifiOnly,
+                onCheckedChange = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
+            )
+        },
+        onClick = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
+    )
+    SettingsRow(
+        icon = Icons.Rounded.PlayArrow,
+        title = "Ahorro de datos",
+        subtitle = "Gasta menos datos al reproducir en línea",
+        trailing = {
+            Switch(
+                checked = dataSaverEnabled,
+                onCheckedChange = {
+                    viewModel.setDataSaverEnabled(!dataSaverEnabled)
+                }
+            )
+        },
+        onClick = { viewModel.setDataSaverEnabled(!dataSaverEnabled) }
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(16.dp)
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = "Cada descarga puede elegir su calidad al descargarla, sin tocar la general.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "El streaming de YouTube puede variar según la región; con VPN la experiencia suele ser mejor.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+/** Flecha de desplegable: abajo cuando está abierto, arriba
+ *  cuando está cerrado, con giro animado de 250 ms. */
+@Composable
+private fun DropdownChevron(expanded: Boolean) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 0f else 180f,
+        animationSpec = tween(250),
+        label = "dropdown_arrow"
+    )
+    Icon(
+        Icons.Rounded.KeyboardArrowDown, null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.rotate(rotation)
+    )
+}
+
+/** 3. Letras. Sin «Ajuste general de letra»: no todas las letras
+ *  se adelantan o se retrasan igual. El ajuste por canción (±5 s,
+ *  en «Ajustar sincronía» y en la vista de letra) queda intacto y
+ *  sigue mandando. Destello, fuente, traducción automática, tamaño
+ *  y resolución de Shorts no se tocan. */
+@Composable
+private fun LyricsSectionContent(
+    lyricGlowEnabled: Boolean,
+    onToggleLyricGlow: () -> Unit,
+    autoTranslateLyrics: Boolean,
+    lyricFontSizeSp: Int,
+    lyricSourceLabel: String,
+    lyricSourceDetail: String?,
+    lyricVideoResolutionWidth: Int,
+    viewModel: AuralViewModel,
+    onShowFontSizeDialog: () -> Unit,
+    onShowLyricSourceSheet: () -> Unit,
+    onShowShortResolutionDialog: () -> Unit
+) {
+    SettingsRow(
+        icon = Icons.Rounded.FlashOn,
+        title = "Destello en la letra",
+        subtitle = "La letra brilla palabra por palabra",
+        trailing = {
+            Switch(
+                checked = lyricGlowEnabled,
+                onCheckedChange = { onToggleLyricGlow() }
+            )
+        },
+        onClick = onToggleLyricGlow
+    )
+    SettingsRow(
+        icon = Icons.Rounded.FormatSize,
+        title = "Tamaño de la letra",
+        subtitle = "$lyricFontSizeSp sp",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowFontSizeDialog
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Mic,
+        title = "Fuente de la letra",
+        subtitle = if (lyricSourceDetail != null) {
+            "$lyricSourceLabel · $lyricSourceDetail"
+        } else {
+            lyricSourceLabel
+        },
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowLyricSourceSheet
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Translate,
+        title = "Traducción automática",
+        subtitle = "Al abrir una letra, si hay traducción",
+        trailing = {
+            Switch(
+                checked = autoTranslateLyrics,
+                onCheckedChange = {
+                    viewModel.setAutoTranslateLyrics(!autoTranslateLyrics)
+                }
+            )
+        },
+        onClick = {
+            viewModel.setAutoTranslateLyrics(!autoTranslateLyrics)
+        }
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Movie,
+        title = "Resolución de Aural Shorts",
+        subtitle = shortResolutionLabel(lyricVideoResolutionWidth),
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowShortResolutionDialog
+    )
+    Spacer(Modifier.height(24.dp))
+}
+
+/** 4. Apariencia. Tema abre la pantalla de Temas reciclada como
+ *  interna (atrás → Apariencia). Dynamic Aural con el mismo patrón
+ *  de fila + desplegable animado 200–300 ms que el resto de Ajustes:
+ *  cada interruptor es su fila con icono, título y valor actual, y
+ *  las opciones se despliegan debajo. Sin cambiar su comportamiento. */
+@Composable
+private fun AppearanceSectionContent(
+    themeLabel: String,
+    onOpenThemes: () -> Unit,
+    islandEnabled: Boolean,
+    onToggleIsland: () -> Unit,
+    islandAppearance: String,
+    onIslandAppearance: (String) -> Unit,
+    cometEnabled: Boolean,
+    onToggleComet: () -> Unit,
+    auralLightColor: String,
+    onLightColorChange: (String) -> Unit,
+    defaultSongsSort: com.aural.player.data.SongsSort,
+    defaultArtistsSort: com.aural.player.data.ArtistsSort,
+    defaultAlbumsSort: com.aural.player.data.AlbumsSort,
+    onShowTabOrderDialog: () -> Unit,
+    onShowSongsDefaultSort: () -> Unit,
+    onShowArtistsDefaultSort: () -> Unit,
+    onShowAlbumsDefaultSort: () -> Unit
+) {
+    var showIslandAppearance by remember { mutableStateOf(false) }
+    var showLightColor by remember { mutableStateOf(false) }
+    val islandAppearanceLabel =
+        if (islandAppearance == "auto") "Automática" else "Clásica"
+    val islandAppearanceSubtitle =
+        if (islandAppearance == "auto") {
+            "Sigue los colores de tu tema"
+        } else {
+            "Fondo negro con los acentos de tu tema"
+        }
+    val lightColorName = if (auralLightColor == "auto") {
+        "Auto"
+    } else {
+        AuralLightColors.firstOrNull { it.second == auralLightColor }?.first
+            ?: "Personalizado"
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Brush,
+        title = "Tema",
+        subtitle = themeLabel,
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onOpenThemes
+    )
+    SettingsRow(
+        icon = Icons.Rounded.PhoneAndroid,
+        title = "Dynamic Aural",
+        subtitle = "Píldora flotante con la música fuera de la app",
+        trailing = {
+            Switch(checked = islandEnabled, onCheckedChange = { onToggleIsland() })
+        },
+        onClick = onToggleIsland
+    )
+    AnimatedVisibility(
+        visible = islandEnabled,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column {
+            SettingsRow(
+                icon = Icons.Rounded.Palette,
+                title = "Apariencia de la píldora",
+                subtitle = "$islandAppearanceLabel · $islandAppearanceSubtitle",
+                trailing = { DropdownChevron(expanded = showIslandAppearance) },
+                onClick = { showIslandAppearance = !showIslandAppearance }
+            )
+            AnimatedVisibility(
+                visible = showIslandAppearance,
+                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    DownloadQualityOption(
+                        title = "Automática",
+                        subtitle = "Sigue los colores de tu tema.",
+                        selected = islandAppearance == "auto",
+                        onClick = { onIslandAppearance("auto") }
+                    )
+                    DownloadQualityOption(
+                        title = "Clásica",
+                        subtitle = "Fondo negro con los acentos de tu tema.",
+                        selected = islandAppearance == "classic",
+                        onClick = { onIslandAppearance("classic") }
+                    )
+                }
+            }
+            SettingsRow(
+                icon = Icons.Rounded.FlashOn,
+                title = "Aural Light",
+                subtitle = "Luz que recorre el borde de la píldora",
+                trailing = {
+                    Switch(checked = cometEnabled, onCheckedChange = { onToggleComet() })
+                },
+                onClick = onToggleComet
+            )
+            AnimatedVisibility(
+                visible = cometEnabled,
+                enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+            ) {
+                Column {
+                    SettingsRow(
+                        icon = Icons.Rounded.Palette,
+                        title = "Color de Aural Light",
+                        subtitle = lightColorName,
+                        trailing = { DropdownChevron(expanded = showLightColor) },
+                        onClick = { showLightColor = !showLightColor }
+                    )
+                    AnimatedVisibility(
+                        visible = showLightColor,
+                        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+                    ) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            DownloadQualityOption(
+                                title = "Auto",
+                                subtitle = "El color primario de tu tema.",
+                                selected = auralLightColor == "auto",
+                                onClick = { onLightColorChange("auto") }
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                for ((_, hex) in AuralLightColors) {
+                                    AuralLightColorDot(
+                                        hex = hex,
+                                        selected = auralLightColor == hex,
+                                        onClick = { onLightColorChange(hex) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.DragHandle,
+        title = "Orden de pestañas",
+        subtitle = "Arrastra para reordenar",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowTabOrderDialog
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Sort,
+        title = "Orden de Canciones",
+        subtitle = sortSubtitle(
+            defaultSongsSort.criterion.label,
+            defaultSongsSort.criterion.directionLabel(defaultSongsSort.reversed)
+        ),
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowSongsDefaultSort
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Sort,
+        title = "Orden de Artistas",
+        subtitle = sortSubtitle(
+            defaultArtistsSort.criterion.label,
+            defaultArtistsSort.criterion.directionLabel(defaultArtistsSort.reversed)
+        ),
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowArtistsDefaultSort
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Sort,
+        title = "Orden de Álbumes",
+        subtitle = sortSubtitle(
+            defaultAlbumsSort.criterion.label,
+            defaultAlbumsSort.criterion.directionLabel(defaultAlbumsSort.reversed)
+        ),
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowAlbumsDefaultSort
+    )
+    Text(
+        text = "El orden de cada lista manda sobre este valor; si lo cambias en la lista, ese es el suyo.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+    )
+    Spacer(Modifier.height(24.dp))
+}
+
+/** 5. Biblioteca y datos. «Solo estas carpetas» pasa a llamarse
+ *  «Carpetas de música»: el título ya dice qué hace. El resto igual
+ *  (Carpetas ocultas, Exportar/Importar respaldo, Recordatorios,
+ *  Despertador). */
+@Composable
+private fun LibrarySectionContent(
+    viewModel: AuralViewModel,
+    includedFolders: Set<String>,
+    seenFeatures: Set<String>,
+    remindersEnabled: Boolean,
+    onToggleReminders: () -> Unit,
+    alarmSubtitle: String,
+    onShowIncludedFolders: () -> Unit,
+    onShowHiddenFolders: () -> Unit,
+    onShowAlarmDialog: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit
+) {
+    SettingsRow(
+        icon = Icons.Rounded.Folder,
+        title = "Carpetas de música",
+        subtitle = if (includedFolders.isEmpty()) {
+            "Elige de qué carpetas lee Aural tu música"
+        } else {
+            "${includedFolders.size} carpetas elegidas"
+        },
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowIncludedFolders
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Folder,
+        title = "Carpetas ocultas",
+        subtitle = "Muestra las carpetas que ocultaste",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowHiddenFolders
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Backup,
+        title = "Exportar respaldo",
+        subtitle = "Playlists, favoritos, metadatos y portadas en un archivo",
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (FeatureKeys.BACKUP !in seenFeatures) {
+                    FeatureDot()
+                    Spacer(Modifier.width(8.dp))
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        onClick = onExport
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Restore,
+        title = "Importar respaldo",
+        subtitle = "Restaura tus datos desde un archivo guardado",
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (FeatureKeys.BACKUP !in seenFeatures) {
+                    FeatureDot()
+                    Spacer(Modifier.width(8.dp))
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        onClick = onImport
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Notifications,
+        title = "Recordatorios",
+        subtitle = "Racha, cumpleaños y tu semana; máximo 1 al día",
+        trailing = {
+            Switch(
+                checked = remindersEnabled,
+                onCheckedChange = { onToggleReminders() }
+            )
+        },
+        onClick = onToggleReminders
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Alarm,
+        title = "Despertador",
+        subtitle = alarmSubtitle,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (FeatureKeys.ALARM !in seenFeatures) {
+                    FeatureDot()
+                    Spacer(Modifier.width(8.dp))
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        onClick = {
+            viewModel.markFeatureSeen(FeatureKeys.ALARM)
+            onShowAlarmDialog()
+        }
+    )
+    Spacer(Modifier.height(24.dp))
+}
+
+/** 6. Acerca de Aural: como está, sin cambios. */
+@Composable
+private fun AboutSectionContent(
+    versionName: String,
+    onCheckUpdate: () -> Unit,
+    onOpenDonate: () -> Unit,
+    onOpenContact: () -> Unit,
+    onShowAboutDialog: () -> Unit,
+    onShowLicenseDialog: () -> Unit
+) {
+    val context = LocalContext.current
+    SettingsRow(
+        icon = Icons.Rounded.Download,
+        title = "Buscar actualizaciones",
+        subtitle = "Versión $versionName",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onCheckUpdate
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Favorite,
+        title = "Apoyar a Aural",
+        subtitle = "Apoya el proyecto",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onOpenDonate
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Email,
+        title = "Contacto",
+        subtitle = "WhatsApp, correo e Instagram",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onOpenContact
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Info,
+        title = "Acerca de AuralPlayer",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowAboutDialog
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Description,
+        title = "Licencia",
+        subtitle = "GPL-3.0",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onShowLicenseDialog
+    )
+    SettingsRow(
+        icon = Icons.Rounded.Code,
+        title = "Repositorio en GitHub",
+        subtitle = "github.com/Dah3l/AuralPlayer",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = {
+            context.startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/Dah3l/AuralPlayer")
+                )
+            )
+        }
+    )
+    Spacer(Modifier.height(24.dp))
+}
 
 /** Etiqueta de la resolución del Short: 720 es la de WhatsApp. */
 private fun shortResolutionLabel(width: Int): String = when (width) {
@@ -1771,29 +1922,6 @@ private fun DownloadQualityOption(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-@Composable
-private fun SettingsSection(title: String, icon: ImageVector? = null) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp)
-    ) {
-        if (icon != null) {
-            Icon(
-                icon, contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 

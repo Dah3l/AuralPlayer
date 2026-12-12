@@ -2259,15 +2259,13 @@ private fun AuralApp(viewModel: AuralViewModel,
             remindersEnabled = remindersOn,
             onToggleReminders = { viewModel.setRemindersEnabled(!remindersOn) },
             viewModel = viewModel,
-            // Ajustes es el sitio canónico de Tema, Apoyar,
-            // Contacto y Buscar actualizaciones; el menú ⋮ se
-            // queda como está y sigue abriendo lo mismo. Al ir
-            // a una pantalla, Ajustes se cierra (vuelve a la
-            // biblioteca al salir, como desde el ⋮).
-            onOpenThemes = {
-                showSettingsScreen = false
-                screen = Screen.Themes
-            },
+            // Ajustes es el sitio canónico de Apoyar, Contacto
+            // y Buscar actualizaciones; el menú ⋮ se queda como
+            // está y sigue abriendo lo mismo. Tema ya no sale de
+            // Ajustes: es pantalla interna (Apariencia → Temas,
+            // atrás cae en Apariencia). Al ir a Apoyar o Contacto,
+            // Ajustes se cierra (vuelve a la biblioteca al salir,
+            // como desde el ⋮).
             onOpenDonate = {
                 showSettingsScreen = false
                 screen = Screen.Donate
@@ -2334,11 +2332,7 @@ private fun AuralApp(viewModel: AuralViewModel,
     // Va DESPUÉS de Ajustes para que al abrirlo desde Ajustes quede encima.
     if (showEqualizerScreen) {
         com.aural.player.ui.screens.EqualizerScreen(
-            onBack = { showEqualizerScreen = false },
-            onOpenSettings = {
-                showEqualizerScreen = false
-                showSettingsScreen = true
-            }
+            onBack = { showEqualizerScreen = false }
         )
     }
     // ---- Splash de bienvenida ----

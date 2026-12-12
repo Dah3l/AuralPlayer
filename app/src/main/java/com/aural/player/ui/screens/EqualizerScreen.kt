@@ -52,10 +52,7 @@ import com.aural.player.playback.EqualizerManager
  */
 @Composable
 fun EqualizerScreen(
-    onBack: () -> Unit,
-    // Enlace de vuelta a Ajustes → Sonido, donde
-    // Normalizar volumen también vive como ajuste propio.
-    onOpenSettings: (() -> Unit)? = null
+    onBack: () -> Unit
 ) {
     val manager = remember { EqualizerManager }
     var enabled by remember { mutableStateOf(manager.enabled) }
@@ -359,17 +356,6 @@ fun EqualizerScreen(
                         valueRange = 0f..10f,
                         steps = 9
                     )
-                }
-            }
-
-            // Normalizar volumen también vive en Ajustes →
-            // Sonido, con su mismo interruptor y ganancia.
-            if (onOpenSettings != null) {
-                androidx.compose.material3.TextButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("También en Ajustes → Sonido")
                 }
             }
 

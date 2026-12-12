@@ -115,11 +115,6 @@ class SettingsStore(private val context: Context) {
         // BPM por canción (songId -> BPM real): análisis en segundo plano.
         val KEY_BPM_MAP = stringPreferencesKey("bpm_map_json")
         val KEY_LYRIC_OFFSET_MAP = stringPreferencesKey("lyric_offset_map_json")
-        // Ajuste general de letra (reestructuración de Ajustes):
-        // ms por defecto, −5000..+5000, para las canciones sin
-        // ajuste propio; el ajuste por canción sigue mandando.
-        val KEY_LYRIC_OFFSET_DEFAULT =
-            intPreferencesKey("lyric_offset_default_ms")
         val KEY_LYRIC_GLOW_ENABLED =
             booleanPreferencesKey("lyric_glow_enabled")
         // Resolución elegida del video de letra (ancho en px).
@@ -2017,20 +2012,6 @@ class SettingsStore(private val context: Context) {
         return obj.toString()
     }
 
-    /** Ajuste general de sincronía de la letra (ms,
-     *  −5000..+5000; 0 por defecto): aplica solo a las
-     *  canciones sin ajuste propio en [lyricOffsetMap]. */
-    val lyricOffsetDefaultMs: Flow<Int> =
-        context.dataStore.data.map { prefs ->
-            (prefs[KEY_LYRIC_OFFSET_DEFAULT] ?: 0).coerceIn(-5000, 5000)
-        }
-
-    suspend fun setLyricOffsetDefaultMs(offsetMs: Int) {
-        context.dataStore.edit { prefs ->
-            prefs[KEY_LYRIC_OFFSET_DEFAULT] = offsetMs.coerceIn(-5000, 5000)
-        }
-    }
-
     /** Duración del fundido en segundos (1..12, 5 por defecto). */
     val crossfadeSeconds: Flow<Int> = context.dataStore.data.map { prefs ->
         (prefs[KEY_CROSSFADE_SECONDS] ?: 5).coerceIn(1, 12)
@@ -2600,10 +2581,6 @@ class SettingsStore(private val context: Context) {
         "hide_folder_dialog_dismissed" to KEY_HIDE_FOLDER_DIALOG_DISMISSED
     )
 
-    private val backupIntKeys = listOf(
-        "lyric_offset_default_ms" to KEY_LYRIC_OFFSET_DEFAULT
-    )
-
     /**
      * Exporta el respaldo como JSON: versión, fecha, valores de las
      * claves y el contenido de los archivos .lrc guardados por la app
@@ -2625,9 +2602,6 @@ class SettingsStore(private val context: Context) {
                 prefs[key]?.let { data.put(name, it) }
             }
             for ((name, key) in backupBooleanKeys) {
-                prefs[key]?.let { data.put(name, it) }
-            }
-            for ((name, key) in backupIntKeys) {
                 prefs[key]?.let { data.put(name, it) }
             }
             // Letras guardadas por la app: van dentro del JSON.
@@ -2775,9 +2749,6 @@ class SettingsStore(private val context: Context) {
                     }
                     for ((name, key) in backupBooleanKeys) {
                         if (prefsJson.has(name)) prefs[key] = prefsJson.getBoolean(name)
-                    }
-                    for ((name, key) in backupIntKeys) {
-                        if (prefsJson.has(name)) prefs[key] = prefsJson.getInt(name)
                     }
                 }
                 // Letras: escribir los archivos y regenerar las rutas del mapa
