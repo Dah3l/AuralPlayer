@@ -114,6 +114,10 @@ fun LyricsScreen(
     translateRequest: Int = 0,
     tuneRequest: Int = 0,
     fontSizeRequest: Int = 0,
+    // Traducción automática (Ajustes → Letras, apagada por
+    // defecto): al abrir la letra, muestra la traducción
+    // guardada o traduce con conexión, sin ruido si no hay.
+    autoTranslate: Boolean = false,
     // (puede traducir, traducción visible, traduciendo,
     // puede ajustar sincronía)
     onActionsChanged: (Boolean, Boolean, Boolean, Boolean) -> Unit =
@@ -258,7 +262,23 @@ fun LyricsScreen(
         }
     }
 
-    fun startTranslation() {
+    // Traducción automática (Ajustes → Letras): con la
+    // traducción ya guardada, se muestra sola al abrir la
+    // letra; si no hay guardada y hay conexión, se traduce
+    // una sola vez por canción, en silencio si falla o si
+    // resulta estar en español. El botón manual sigue igual.
+    var autoTranslateAttempted by remember(title, artist) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(autoTranslate, translatedLines, detectedLang) {
+        if (autoTranslate && translatedLines != null &&
+            detectedLang != "es"
+        ) {
+            showTranslation = true
+        }
+    }
+
+    fun startTranslation(auto: Boolean = false) {
         if (translating || lines.isEmpty()) return
         translateError = null
         translateInfo = null
@@ -274,8 +294,13 @@ fun LyricsScreen(
                         detectedLang =
                             result.translation.detectedLanguage
                         if (result.translation.detectedLanguage == "es") {
-                            translateInfo =
-                                "La letra ya está en español."
+                            // En automático no se avisa: la letra
+                            // ya está en español, no hay nada que
+                            // mostrar y el aviso sería ruido.
+                            if (!auto) {
+                                translateInfo =
+                                    "La letra ya está en español."
+                            }
                         } else {
                             translatedLines = result.translation.lines
                             translatedFor = translationSongKey + "|" +
@@ -284,11 +309,17 @@ fun LyricsScreen(
                         }
                     }
                     is LyricsTranslationResult.Failure -> {
-                        translateError = when (result.error) {
-                            LyricsTranslationError.NO_CONNECTION ->
-                                "Sin conexión para traducir"
-                            LyricsTranslationError.FAILED ->
-                                "No se pudo traducir. Inténtalo de nuevo."
+                        // En automático el fallo es silencioso:
+                        // sin conexión no hay traducción que
+                        // mostrar; el botón manual sigue ahí con
+                        // su aviso honesto de siempre.
+                        if (!auto) {
+                            translateError = when (result.error) {
+                                LyricsTranslationError.NO_CONNECTION ->
+                                    "Sin conexión para traducir"
+                                LyricsTranslationError.FAILED ->
+                                    "No se pudo traducir. Inténtalo de nuevo."
+                            }
                         }
                     }
                 }
@@ -296,6 +327,27 @@ fun LyricsScreen(
                 translating = false
             }
         }
+    }
+
+    // Si no hay traducción guardada y hay conexión, la
+    // automática traduce una sola vez por canción al abrir
+    // la letra (el efecto de arriba muestra la guardada).
+    LaunchedEffect(autoTranslate, lines) {
+        if (!autoTranslate || lines.isEmpty() || autoTranslateAttempted) {
+            return@LaunchedEffect
+        }
+        if (translatedLines != null || detectedLang == "es") {
+            return@LaunchedEffect
+        }
+        autoTranslateAttempted = true
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return@LaunchedEffect
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            ?: return@LaunchedEffect
+        val online = caps.hasCapability(
+            android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
+        )
+        if (online) startTranslation(auto = true)
     }
 
     // Actualizar la línea activa según la posición (tiempo real).
