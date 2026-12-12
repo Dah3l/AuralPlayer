@@ -128,6 +128,13 @@ class SettingsStore(private val context: Context) {
         // un proveedor. Global, para todas las canciones.
         val KEY_LYRIC_SOURCE =
             stringPreferencesKey("lyric_source")
+        // Intentos de búsqueda de letra que ya dieron vacío o
+        // timeout (1.5.3): songId -> ámbitos ("auto", "word" o
+        // el id de una fuente). Guardado en disco para no
+        // re-buscar solo cada vez que se abre la app; solo una
+        // búsqueda manual lo reintenta.
+        val KEY_LYRIC_SEARCH_STATE =
+            stringPreferencesKey("lyric_search_state_json")
         // Traducción automática de letras (reestructuración
         // de Ajustes): apagada por defecto.
         val KEY_AUTO_TRANSLATE_LYRICS =
@@ -851,11 +858,16 @@ class SettingsStore(private val context: Context) {
     }
 
     /**
-     * Migra la identidad social de una canción online recién
+     * Migra la identidad de una canción online recién
      * descargada a su id local: la favorita pasa del id
-     * negativo al local en la misma posición del orden, y las
+     * negativo al local en la misma posición del orden, las
      * playlists que contenían el id online quedan con el
-     * local, sin duplicar si ya estaba.
+     * local sin duplicar, y la letra guardada, su ajuste de
+     * sincronía y el estado de búsqueda viajan con ella
+     * (1.5.3: antes la letra quedaba huérfana bajo el id
+     * online y la descargada la buscaba de nuevo). Si el id
+     * local ya tenía letra o ajuste propios, mandan los
+     * suyos; el estado de búsqueda se une.
      */
     suspend fun migrateSongIdentity(fromId: Long, toId: Long) {
         if (fromId == toId) return
@@ -869,6 +881,30 @@ class SettingsStore(private val context: Context) {
             }
             prefs[KEY_FAVORITES] = JSONArray(favs.toList()).toString()
             prefs[KEY_FAVORITE_ORDER] = JSONArray(order).toString()
+            val lrc = decodeLrcMap(prefs[KEY_LRC_MAP]).toMutableMap()
+            val fromLrc = lrc.remove(fromId)
+            if (fromLrc != null && toId !in lrc) lrc[toId] = fromLrc
+            prefs[KEY_LRC_MAP] = JSONObject(
+                lrc.mapKeys { it.key.toString() } as Map<String, String>
+            ).toString()
+            val offsets = decodeLyricOffsetMap(
+                prefs[KEY_LYRIC_OFFSET_MAP]
+            ).toMutableMap()
+            val fromOffset = offsets.remove(fromId)
+            if (fromOffset != null && toId !in offsets) {
+                offsets[toId] = fromOffset
+            }
+            prefs[KEY_LYRIC_OFFSET_MAP] = encodeLyricOffsetMap(offsets)
+            val searchStates = decodeLyricSearchStates(
+                prefs[KEY_LYRIC_SEARCH_STATE]
+            ).toMutableMap()
+            val fromStates = searchStates.remove(fromId)
+            if (!fromStates.isNullOrEmpty()) {
+                searchStates[toId] =
+                    (searchStates[toId].orEmpty() + fromStates)
+            }
+            prefs[KEY_LYRIC_SEARCH_STATE] =
+                encodeLyricSearchStates(searchStates)
         }
         mutatePlaylists { list ->
             list.map { pl ->
@@ -2099,6 +2135,76 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /**
+     * Ámbitos de búsqueda de letra que ya dieron vacío o
+     * timeout por canción (1.5.3): "auto" = búsqueda completa
+     * sin letra, "word" = ninguna fuente trajo palabra por
+     * palabra, o el id de una fuente concreta que no trajo
+     * nada. Con el ámbito guardado, la búsqueda automática no
+     * se repite; solo la manual reintenta.
+     */
+    val lyricSearchStates: Flow<Map<Long, Set<String>>> =
+        context.dataStore.data.map { prefs ->
+            decodeLyricSearchStates(prefs[KEY_LYRIC_SEARCH_STATE])
+        }
+
+    suspend fun markLyricSearchMiss(songId: Long, scope: String) {
+        context.dataStore.edit { prefs ->
+            val states = decodeLyricSearchStates(
+                prefs[KEY_LYRIC_SEARCH_STATE]
+            ).toMutableMap()
+            states[songId] = states[songId].orEmpty() + scope
+            prefs[KEY_LYRIC_SEARCH_STATE] =
+                encodeLyricSearchStates(states)
+        }
+    }
+
+    suspend fun clearLyricSearchMiss(songId: Long, scope: String) {
+        context.dataStore.edit { prefs ->
+            val states = decodeLyricSearchStates(
+                prefs[KEY_LYRIC_SEARCH_STATE]
+            ).toMutableMap()
+            val current = states[songId] ?: return@edit
+            val next = current - scope
+            if (next.isEmpty()) states.remove(songId)
+            else states[songId] = next
+            prefs[KEY_LYRIC_SEARCH_STATE] =
+                encodeLyricSearchStates(states)
+        }
+    }
+
+    private fun decodeLyricSearchStates(
+        json: String?
+    ): Map<Long, Set<String>> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            buildMap {
+                obj.keys().forEach { k ->
+                    val id = k.toLongOrNull() ?: return@forEach
+                    val arr = obj.optJSONArray(k) ?: return@forEach
+                    val scopes = buildSet {
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).takeIf { it.isNotBlank() }
+                                ?.let { add(it) }
+                        }
+                    }
+                    if (scopes.isNotEmpty()) put(id, scopes)
+                }
+            }
+        } catch (e: Exception) { emptyMap() }
+    }
+
+    private fun encodeLyricSearchStates(
+        map: Map<Long, Set<String>>
+    ): String {
+        val obj = JSONObject()
+        for ((k, v) in map) {
+            if (v.isNotEmpty()) obj.put(k.toString(), JSONArray(v.toList()))
+        }
+        return obj.toString()
+    }
+
     /** Traducción automática de letras al abrir una
      *  (apagada por defecto): solo muestra la traducción
      *  guardada o traduce con conexión; sin conexión y sin
@@ -2307,6 +2413,12 @@ class SettingsStore(private val context: Context) {
             val bpm = decodeBpmMap(prefs[KEY_BPM_MAP]).toMutableMap()
             songIds.forEach { bpm.remove(it) }
             prefs[KEY_BPM_MAP] = encodeBpmMap(bpm)
+            val searchStates = decodeLyricSearchStates(
+                prefs[KEY_LYRIC_SEARCH_STATE]
+            ).toMutableMap()
+            songIds.forEach { searchStates.remove(it) }
+            prefs[KEY_LYRIC_SEARCH_STATE] =
+                encodeLyricSearchStates(searchStates)
         }
         // Al quitar las portadas, borrar también sus archivos locales
         // (igual que setCustomCover con "" lo hacía por canción).
@@ -2559,6 +2671,7 @@ class SettingsStore(private val context: Context) {
         "bpm_map_json" to KEY_BPM_MAP,
         "lyric_offset_map_json" to KEY_LYRIC_OFFSET_MAP,
         "lyric_source" to KEY_LYRIC_SOURCE,
+        "lyric_search_state_json" to KEY_LYRIC_SEARCH_STATE,
         "songs_sort" to KEY_SONGS_SORT,
         "artists_sort" to KEY_ARTISTS_SORT,
         "albums_sort" to KEY_ALBUMS_SORT,
@@ -2608,6 +2721,9 @@ class SettingsStore(private val context: Context) {
                 prefs[key]?.let { data.put(name, it) }
             }
             // Letras guardadas por la app: van dentro del JSON.
+            // La de Auto con la clave del id y cada fuente con
+            // "id:fuente" (1.5.3: todas las fuentes guardadas
+            // viajan, ninguna se pierde al restaurar).
             val lyrics = JSONObject()
             val filesDirPath = context.filesDir.absolutePath
             decodeLrcMap(prefs[KEY_LRC_MAP]).forEach { (id, path) ->
@@ -2620,6 +2736,21 @@ class SettingsStore(private val context: Context) {
                     }
                 }
             }
+            val sourceLyricsDir = File(context.filesDir, "lyrics-sources")
+            sourceLyricsDir.listFiles()?.forEach { file ->
+                val match = SOURCE_LYRIC_FILE_REGEX
+                    .matchEntire(file.name) ?: return@forEach
+                try {
+                    if (file.isFile && file.length() > 0) {
+                        lyrics.put(
+                            "${match.groupValues[1]}:${match.groupValues[2]}",
+                            file.readText()
+                        )
+                    }
+                } catch (e: Exception) {
+                    // Esa fuente no entra en el respaldo
+                }
+            }
             // Índice v2: solo las canciones referenciadas por algún dato.
             val referenced = mutableSetOf<Long>()
             prefs[KEY_PLAYLISTS]?.let { decodePlaylists(it).forEach { pl -> referenced.addAll(pl.songIds) } }
@@ -2628,6 +2759,12 @@ class SettingsStore(private val context: Context) {
             prefs[KEY_CUSTOM_COVERS]?.let { referenced.addAll(decodeCovers(it).keys) }
             prefs[KEY_CUSTOM_METADATA]?.let { referenced.addAll(decodeMetadata(it).keys) }
             prefs[KEY_LRC_MAP]?.let { referenced.addAll(decodeLrcMap(it).keys) }
+            // Canciones que solo tienen letra de una fuente
+            // también necesitan su índice para remapear.
+            lyrics.keys().forEach { key ->
+                key.substringBefore(':').toLongOrNull()
+                    ?.let { referenced.add(it) }
+            }
             AlarmConfig.fromJson(prefs[KEY_ALARM])?.let { referenced.addAll(it.songIds) }
             referenced.addAll(parseHistoryIds(historyRawJson))
             val byId = songs.associateBy { it.id }
@@ -2743,6 +2880,8 @@ class SettingsStore(private val context: Context) {
                                     encodeBpmMap(remapKeyedMap(decodeBpmMap(raw), remap))
                                 "lyric_offset_map_json" ->
                                     encodeLyricOffsetMap(remapKeyedMap(decodeLyricOffsetMap(raw), remap))
+                                "lyric_search_state_json" ->
+                                    encodeLyricSearchStates(remapKeyedMap(decodeLyricSearchStates(raw), remap))
                                 // El mapa de letras se reescribe abajo con rutas nuevas.
                                 "lrc_map_json" -> raw
                                 "alarm_json" -> remapAlarm(raw, remap)
@@ -2767,6 +2906,11 @@ class SettingsStore(private val context: Context) {
                         ).toString()
                     }
                 }
+                // Letras por fuente del respaldo (1.5.3): cada
+                // "id:fuente" vuelve a su archivo, con el id
+                // remapeado en v2. Respaldos viejos no traen
+                // estas claves y no pasa nada.
+                writeSourceLyricsFiles(lyricsJson, remap)
                 val historyJson = if (version == 2 && remap != null) {
                     remapHistory(root.optJSONObject("history"), remap)
                 } else {
@@ -2803,6 +2947,37 @@ class SettingsStore(private val context: Context) {
             config.copy(songIds = mapped)
         }
         return fixed.toJson()
+    }
+
+    /** Nombre de archivo de letra de una fuente concreta. */
+    private val SOURCE_LYRIC_FILE_REGEX =
+        Regex("""lyrics_(-?\d+)_([a-z]+)\.lrc""")
+
+    /** Restaura las letras por fuente ("id:fuente") del respaldo. */
+    private fun writeSourceLyricsFiles(
+        lyricsJson: JSONObject?,
+        remap: Map<Long, Long>?
+    ) {
+        if (lyricsJson == null) return
+        val dir = File(context.filesDir, "lyrics-sources")
+        lyricsJson.keys().forEach { key ->
+            val parts = key.split(":", limit = 2)
+            if (parts.size != 2) return@forEach
+            val oldId = parts[0].toLongOrNull() ?: return@forEach
+            val sourceId = parts[1]
+            if (!sourceId.matches(Regex("[a-z]+"))) return@forEach
+            val newId = remap?.get(oldId)
+                ?: if (remap == null) oldId else return@forEach
+            val content = lyricsJson.optString(key)
+            if (content.isBlank()) return@forEach
+            try {
+                dir.mkdirs()
+                File(dir, "lyrics_${newId}_$sourceId.lrc")
+                    .writeText(content)
+            } catch (e: Exception) {
+                // Esa fuente no se restauró; la de Auto manda
+            }
+        }
     }
 
     /**

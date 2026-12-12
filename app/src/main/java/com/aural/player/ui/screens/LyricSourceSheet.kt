@@ -173,8 +173,9 @@ internal fun LyricSourceSheet(
             modifier = Modifier.padding(start = 24.dp, end = 24.dp)
         )
         Text(
-            "Para todas las canciones. Con una fuente concreta " +
-                "la letra se busca solo ahí, sin respaldo de otra.",
+            "Para todas las canciones. La fuente elegida se " +
+                "busca primero; lo ya guardado de las demás se " +
+                "queda en el teléfono y se muestra si es mejor.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(
@@ -183,7 +184,8 @@ internal fun LyricSourceSheet(
         )
         LyricSourceRow(
             label = "Auto",
-            detail = "Recomendada: la mejor que responda, como siempre",
+            detail = "Recomendada: primero lo guardado en el " +
+                "teléfono, palabra por palabra si está",
             selected = LyricsSearch.sourceOption(pref) == null,
             onClick = { onSelect(LyricsSearch.SOURCE_AUTO) }
         )
@@ -289,11 +291,12 @@ internal fun LyricSourceKindNote(pref: String, state: LyricSourceState?) {
 }
 
 /**
- * Lo que se ve en el espacio de la letra cuando no hay letra
- * que mostrar: en Auto, el «Buscando» de siempre; con una
- * fuente concreta, su estado honesto con salida a Auto, a
- * otra fuente o a reintentar. Nunca letra de otra fuente
- * por debajo.
+ * Lo que se ve en el espacio de la letra cuando no hay
+ * ninguna letra guardada que mostrar (si la hay, de la
+ * fuente que sea, se muestra ella y esto ni aparece): en
+ * Auto, el «Buscando» de siempre; con una fuente concreta,
+ * su estado honesto con salida a Auto, a otra fuente o a
+ * reintentar a mano.
  */
 @Composable
 internal fun LyricSourceEmptyState(
@@ -349,17 +352,19 @@ internal fun LyricSourceEmptyState(
         Spacer(Modifier.height(8.dp))
         Text(
             if (status == LyricSourceState.Status.OFFLINE) {
-                "La fuente elegida es ${option.label} y esta " +
-                    "canción no está guardada de ahí. Con " +
-                    "conexión se busca sola, o vuelve a Auto."
+                "Esta canción no tiene letra guardada en el " +
+                    "teléfono. Con conexión, Reintentar la busca " +
+                    "empezando por ${option.label}."
             } else if (option.wordSync) {
-                "${option.label} no trajo la letra palabra por " +
+                "Ninguna fuente trajo la letra palabra por " +
                     "palabra de esta canción; también puede ser " +
-                    "que su servidor no haya respondido."
+                    "que un servidor no haya respondido. No se " +
+                    "vuelve a buscar sola: Reintentar lo hace a mano."
             } else {
-                "${option.label} no trajo la letra de esta " +
-                    "canción; también puede ser que su servidor " +
-                    "no haya respondido."
+                "Ninguna fuente trajo la letra de esta " +
+                    "canción; también puede ser que un servidor " +
+                    "no haya respondido. No se vuelve a buscar " +
+                    "sola: Reintentar lo hace a mano."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

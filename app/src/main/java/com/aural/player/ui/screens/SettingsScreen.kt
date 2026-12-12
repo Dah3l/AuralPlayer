@@ -647,10 +647,11 @@ fun SettingsScreen(
         LyricSourceSheet(
             pref = lyricSourcePref,
             onSelect = { sourceId ->
-                // Sin canción en contexto: solo se guarda la
-                // preferencia global; la letra que suena la
-                // aplica al cambiar de canción o al rebuscar.
-                viewModel.setLyricSource(sourceId, null)
+                // Como el micrófono: se guarda la preferencia
+                // y se aplica ya a la canción que suena.
+                viewModel.setLyricSource(
+                    sourceId, null, applyToCurrent = true
+                )
                 showLyricSourceSheet = false
             },
             onDismiss = { showLyricSourceSheet = false }

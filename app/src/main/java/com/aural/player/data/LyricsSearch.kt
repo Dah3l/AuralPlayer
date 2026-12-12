@@ -43,9 +43,17 @@ object LyricsSearch {
     fun sourceOption(id: String): LyricSourceOption? =
         sourceOptions.firstOrNull { it.id == id }
 
+    /** Id de la fuente que firma una letra en su cabecera,
+     *  para guardarla también en el archivo de su fuente. */
+    fun sourceIdForLabel(label: String): String? =
+        sourceOptions.firstOrNull {
+            it.label.equals(label, ignoreCase = true)
+        }?.id
+
     /**
-     * SOLO la fuente elegida, sin carrera ni respaldo por
-     * debajo (selector de fuente, 1.5.2). Los proveedores
+     * SOLO una fuente, sin carrera: es el primer paso cuando
+     * es la preferida (1.5.3) y la búsqueda explícita del
+     * micrófono. Los proveedores
      * palabra por palabra solo devuelven word-sync de verdad
      * (su validación ya rechaza la letra por línea), así que
      * un null suyo es «no trajo palabra por palabra», nunca
@@ -125,20 +133,60 @@ object LyricsSearch {
 
     private const val RACE_TIMEOUT_MS = 7_000L
 
+    /**
+     * Búsqueda completa. La fuente preferida (el ajuste
+     * general, 1.5.3) solo dicta quién se busca PRIMERO:
+     * si es palabra por palabra y trae, gana ella sin gastar
+     * en las demás; si no trae, sigue la carrera del resto.
+     * Si la preferida es normal y trae su letra, se guarda
+     * igual (onFound) y aun así se intenta la palabra por
+     * palabra en el mismo intento, porque Auto prioriza el
+     * destello. Cada letra obtenida pasa por onFound para
+     * que quede guardada en el archivo de su fuente, gane o
+     * no la mostrada.
+     */
     suspend fun search(
         artist: String,
         track: String,
         album: String? = null,
-        durationSec: Int? = null
+        durationSec: Int? = null,
+        preferredSourceId: String? = null,
+        // Con una letra por línea ya guardada, si la palabra
+        // por palabra no llega no se re-pregunta a las
+        // normales: sería gastar datos en lo mismo.
+        allowNormalFallback: Boolean = true,
+        onFound: suspend (LyricsResult) -> Unit = {}
     ): LyricsResult? = withContext(Dispatchers.IO) {
-        raceWordSync(artist, track, album, durationSec)?.let { data ->
-            return@withContext LyricsResult(
+        val preferred = preferredSourceId?.let { sourceOption(it) }
+        var normalFound: LyricsResult? = null
+        if (preferred != null) {
+            val first = searchSource(
+                preferred.id, artist, track, album, durationSec
+            )
+            if (first != null) {
+                onFound(first)
+                if (first.wordSync) return@withContext first
+                normalFound = first
+            }
+        }
+        raceWordSync(
+            artist, track, album, durationSec,
+            excludeSourceId = preferred?.id
+        )?.let { data ->
+            val result = LyricsResult(
                 content = EnhancedLrcWriter.write(data.lines, data.source),
                 source = data.source,
                 wordSync = true
             )
+            onFound(result)
+            return@withContext result
         }
-        // Respaldo de siempre: LRCLIB sincronizada o plana.
+        if (normalFound != null) return@withContext normalFound
+        if (!allowNormalFallback) return@withContext null
+        // Respaldo de siempre: LRCLIB sincronizada o plana
+        // (si la preferida ya era LRCLIB y vino vacía, no se
+        // le pregunta dos veces en el mismo intento).
+        if (preferred?.id == "lrclib") return@withContext null
         val fallback = LrcLibClient.searchLyricsWithSource(
             artist, track, durationSec
         ) ?: return@withContext null
@@ -150,7 +198,9 @@ object LyricsSearch {
         } else {
             "[source:$source]\n$cleaned"
         }
-        LyricsResult(withSource, source, wordSync = false)
+        val result = LyricsResult(withSource, source, wordSync = false)
+        onFound(result)
+        result
     }
 
     /**
@@ -163,14 +213,32 @@ object LyricsSearch {
         artist: String,
         track: String,
         album: String? = null,
-        durationSec: Int? = null
+        durationSec: Int? = null,
+        preferredSourceId: String? = null,
+        onFound: suspend (LyricsResult) -> Unit = {}
     ): LyricsResult? = withContext(Dispatchers.IO) {
-        raceWordSync(artist, track, album, durationSec)?.let { data ->
-            LyricsResult(
+        val preferred = preferredSourceId?.let { sourceOption(it) }
+            ?.takeIf { it.wordSync }
+        if (preferred != null) {
+            val first = searchSource(
+                preferred.id, artist, track, album, durationSec
+            )
+            if (first != null) {
+                onFound(first)
+                return@withContext first
+            }
+        }
+        raceWordSync(
+            artist, track, album, durationSec,
+            excludeSourceId = preferred?.id
+        )?.let { data ->
+            val result = LyricsResult(
                 content = EnhancedLrcWriter.write(data.lines, data.source),
                 source = data.source,
                 wordSync = true
             )
+            onFound(result)
+            result
         }
     }
 
@@ -178,7 +246,8 @@ object LyricsSearch {
         artist: String,
         track: String,
         album: String?,
-        durationSec: Int?
+        durationSec: Int?,
+        excludeSourceId: String? = null
     ): WordLyricsData? {
         // Alcance desacoplado a propósito: el HTTP bloqueante no
         // responde a la cancelación, y un coroutineScope esperaría
@@ -186,14 +255,28 @@ object LyricsSearch {
         // cancela y se devuelve el ganador sin esperar; los sockets
         // mueren solos por su timeout de 4 s.
         val raceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val providers: List<() -> WordLyricsData?> = listOf(
-            { BetterLyricsClient.fetch(artist, track, album, durationSec) },
-            { BiniLyricsClient.fetch(artist, track, album, durationSec) },
-            { LyricsPlusClient.fetch(artist, track, album, durationSec) },
-            { UnisonClient.fetch(artist, track, album, durationSec) },
-            { LrcRedClient.fetch(artist, track, album, durationSec) }
-        )
-        val jobs = providers.map { fetch ->
+        // La preferida ya se buscó primero: en la carrera no
+        // se le pregunta otra vez en el mismo intento.
+        val providers: List<Pair<String, () -> WordLyricsData?>> =
+            listOf<Pair<String, () -> WordLyricsData?>>(
+                "betterlyrics" to {
+                    BetterLyricsClient.fetch(artist, track, album, durationSec)
+                },
+                "binilyrics" to {
+                    BiniLyricsClient.fetch(artist, track, album, durationSec)
+                },
+                "lyricsplus" to {
+                    LyricsPlusClient.fetch(artist, track, album, durationSec)
+                },
+                "unison" to {
+                    UnisonClient.fetch(artist, track, album, durationSec)
+                },
+                "lrcred" to {
+                    LrcRedClient.fetch(artist, track, album, durationSec)
+                }
+            ).filter { it.first != excludeSourceId }
+        if (providers.isEmpty()) return null
+        val jobs = providers.map { (_, fetch) ->
             raceScope.async {
                 try {
                     fetch()

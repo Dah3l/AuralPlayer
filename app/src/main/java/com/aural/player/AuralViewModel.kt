@@ -95,9 +95,9 @@ data class LibraryUiState(
 }
 
 /** Estado de la letra de UNA fuente concreta para una
- *  canción (selector de fuente, 1.5.2). Vive aparte de la
- *  letra de Auto: elegir una fuente nunca pisa ni borra la
- *  guardada, y volver a Auto la restaura al instante. */
+ *  canción. Cada fuente guarda su archivo en disco (1.5.3):
+ *  elegir otra nunca pisa ni borra lo guardado, y lo que se
+ *  muestra es siempre la mejor letra del teléfono. */
 data class LyricSourceState(
     val sourceId: String,
     val status: Status,
@@ -320,7 +320,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Al completarse una descarga, la favorita y las
      * playlists pasan del id online al local: la canción
-     * queda con una sola identidad.
+     * queda con una sola identidad. Las letras guardadas
+     * (Auto y cada fuente), su ajuste y el estado de
+     * búsqueda viajan con ella (1.5.3): la descargada no
+     * vuelve a buscar lo que ya tenía.
      */
     private suspend fun migrateDownloadedIdentity(
         videoId: String,
@@ -331,10 +334,67 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             ?: onlineSongs.value.values
                 .firstOrNull { it.videoId == videoId }?.id
             ?: return
+        migrateLyricFiles(onlineId, mediaId)
         settings.migrateSongIdentity(onlineId, mediaId)
+        // Si la asociación migrada apuntaba al archivo del id
+        // online y ya existe el del id local, se reapunta.
+        val migratedPath = settings.lrcMap.first()[mediaId]
+        val localAuto = autoLyricFile(mediaId)
+        if (migratedPath == autoLyricFile(onlineId).absolutePath &&
+            localAuto.isFile && localAuto.length() > 0
+        ) {
+            settings.setLrcForSong(mediaId, localAuto.absolutePath)
+        }
+        _bestLocalLyrics.value = _bestLocalLyrics.value - onlineId
+        _lyricSourceStates.value =
+            _lyricSourceStates.value - onlineId
+        scanLocalLyrics(mediaId, settings.lyricSource.first())
+        bumpLyricVersion(mediaId)
         // El historial de escucha también pasa a la identidad local:
         // la canción descargada no duplica sus estadísticas.
         playHistory.migrateIdentity(onlineId, mediaId)
+    }
+
+    /**
+     * Copia los archivos de letra del id online al local
+     * (Auto y cada fuente). Si el local ya tiene el suyo,
+     * solo se pisa cuando el online es mejor sincronía:
+     * nunca se degrada una palabra por palabra guardada.
+     * Los archivos del id online se quedan donde están.
+     */
+    private suspend fun migrateLyricFiles(fromId: Long, toId: Long) {
+        if (fromId == toId) return
+        withContext(Dispatchers.IO) {
+            fun copyIfBetter(from: File, to: File) {
+                try {
+                    if (!from.isFile || from.length() == 0L) return
+                    val fromContent = from.readText()
+                    if (fromContent.isBlank()) return
+                    val toKind = if (to.isFile && to.length() > 0) {
+                        lyricKindOf(to.readText())
+                    } else {
+                        null
+                    }
+                    if (lyricKindRank(lyricKindOf(fromContent)) >=
+                        lyricKindRank(toKind)
+                    ) {
+                        to.parentFile?.mkdirs()
+                        to.writeText(fromContent)
+                    }
+                } catch (e: Exception) {
+                    // Sin copia: la asociación migrada sigue
+                    // apuntando al archivo online, que existe.
+                }
+            }
+            copyIfBetter(autoLyricFile(fromId), autoLyricFile(toId))
+            for (option in
+                com.aural.player.data.LyricsSearch.sourceOptions) {
+                copyIfBetter(
+                    sourceLyricFile(fromId, option.id),
+                    sourceLyricFile(toId, option.id)
+                )
+            }
+        }
     }
 
     private fun artKey(value: String): String {
@@ -1068,19 +1128,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             (songId to ((_lyricVersions.value[songId] ?: 0) + 1))
     }
 
-    /** Intentos de actualización a palabra por palabra en esta
-     * sesión: una canción sin word-sync no se re-busca en
-     * cada apertura del Now Playing. */
-    private val wordSyncUpgradeAttempts = mutableSetOf<Long>()
+    /** Búsquedas de letra en curso: una canción no se busca
+     *  dos veces a la vez al reabrir el Now Playing. */
+    private val lyricSearchInFlight = mutableSetOf<Long>()
 
-    // ---- Selector de fuente de letra (1.5.2) ----
-    // Preferencia global guardada ("auto" por defecto) y
-    // estado por canción de la fuente concreta. La letra de
-    // cada fuente se cachea en su propio archivo
-    // (lyrics-sources/lyrics_<id>_<fuente>.lrc): la caché de
-    // Auto (lyrics_<id>.lrc + lrcMap) y un .lrc local elegido
-    // por el usuario no se tocan nunca al elegir, fallar o
-    // venir vacía una fuente.
+    // ---- Letras guardadas por fuente (1.5.3) ----
+    // Regla de Dahel: cada letra descargada se guarda en
+    // disco bajo su fuente (lyrics-sources/lyrics_<id>_<fuente>.lrc)
+    // además de la de Auto (lyrics_<id>.lrc + lrcMap), y
+    // ninguna se pierde al cambiar la fuente. El ajuste
+    // general solo dicta de qué fuente se busca primero.
+    // Auto prioriza la palabra por palabra que ya esté en el
+    // teléfono, de la fuente que sea, sin buscar online.
     val lyricSourcePref: StateFlow<String> = settings.lyricSource
         .stateIn(viewModelScope, SharingStarted.Eagerly, "auto")
 
@@ -1089,32 +1148,44 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val lyricSourceStates: StateFlow<Map<Long, LyricSourceState>> =
         _lyricSourceStates.asStateFlow()
 
+    /** La mejor letra local conocida por canción (palabra por
+     *  palabra manda; a igualdad, la fuente preferida y luego
+     *  la de Auto). Se descubre escaneando el disco al abrir
+     *  la canción: lo guardado de cualquier fuente se muestra
+     *  sin conexión y sin re-buscar. */
+    private val _bestLocalLyrics =
+        MutableStateFlow<Map<Long, LyricSourceState>>(emptyMap())
+
     /**
-     * La letra que se MUESTRA: en Auto, lrcMap exacto como
-     * siempre; con una fuente concreta, solo su archivo
-     * cuando está listo (sin respaldo por debajo). La línea
-     * del Now Playing, la vista integrada, el micrófono, la
-     * tarjeta y Aural Shorts leen de aquí, así todo enseña
-     * la misma letra.
+     * La letra que se MUESTRA: siempre la mejor guardada en
+     * el teléfono. Cambiar la fuente nunca deja sin letra
+     * teniendo una guardada ni degrada una palabra por
+     * palabra a una por línea: la preferida solo manda a
+     * igualdad de sincronía y en el orden de búsqueda. La
+     * línea del Now Playing, la vista integrada, el
+     * micrófono, la tarjeta y Aural Shorts leen de aquí.
      */
     val displayedLrcMap: StateFlow<Map<Long, String>> = combine(
-        lrcMap, lyricSourcePref, _lyricSourceStates
-    ) { auto, pref, states ->
-        if (com.aural.player.data.LyricsSearch
-                .sourceOption(pref) == null
-        ) {
-            auto
-        } else {
-            states.mapNotNull { (id, state) ->
-                if (state.sourceId == pref &&
-                    state.status == LyricSourceState.Status.READY
-                ) {
-                    state.path?.let { id to it }
-                } else {
-                    null
-                }
-            }.toMap()
+        lrcMap, lyricSourcePref, _lyricSourceStates, _bestLocalLyrics
+    ) { auto, pref, states, bestLocal ->
+        val shown = auto.toMutableMap()
+        for ((id, best) in bestLocal) {
+            if (best.status == LyricSourceState.Status.READY) {
+                best.path?.let { shown[id] = it }
+            }
         }
+        // La fuente preferida, si ya está guardada y no es
+        // peor que la mejor local, es la que se enseña.
+        for ((id, state) in states) {
+            if (state.sourceId == pref &&
+                state.status == LyricSourceState.Status.READY &&
+                lyricKindRank(state.kind) >=
+                lyricKindRank(bestLocal[id]?.kind)
+            ) {
+                state.path?.let { shown[id] = it }
+            }
+        }
+        shown
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private fun setLyricSourceState(songId: Long, state: LyricSourceState) {
@@ -1122,173 +1193,410 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _lyricSourceStates.value + (songId to state)
     }
 
-    /**
-     * Elige la fuente de letra (global, guardada). Auto
-     * restaura al instante lo de Auto; una concreta se busca
-     * ya para la canción que suena, solo en esa fuente.
-     */
-    fun setLyricSource(sourceId: String, current: Song?) {
-        viewModelScope.launch {
-            settings.setLyricSource(sourceId)
-            if (current == null) return@launch
-            if (com.aural.player.data.LyricsSearch
-                    .sourceOption(sourceId) == null
-            ) {
-                // Auto: también dispara lo de siempre (buscar
-                // si no había, actualizar a palabra por
-                // palabra si la guardada es por línea).
-                ensureLyricsAuto(current)
-            } else {
-                // Elección explícita: se reintenta aunque en
-                // esta sesión hubiera venido vacía.
-                requestLyricSource(current, sourceId, force = true)
-            }
-        }
+    /** Rango de sincronía: palabra por palabra > línea > plana. */
+    private fun lyricKindRank(kind: String?): Int = when (kind) {
+        "palabra" -> 2
+        "linea" -> 1
+        "plana" -> 0
+        else -> -1
     }
 
-    /** Reintenta la fuente concreta de esta canción. */
-    fun retryLyricSource(song: Song) {
-        val pref = lyricSourcePref.value
-        if (com.aural.player.data.LyricsSearch
-                .sourceOption(pref) != null
-        ) {
-            viewModelScope.launch {
-                requestLyricSource(song, pref, force = true)
-            }
-        }
-    }
-
-    /**
-     * Letra de una fuente concreta para [song]: primero su
-     * caché propia en disco (funciona sin conexión); si no
-     * está y no hay red, estado sin-conexión sin afirmar que
-     * la fuente no la tiene; si hay red y no trae nada,
-     * vacío honesto (los clientes no distinguen vacío de un
-     * fallo del servidor, y la vista lo dice así). El vacío
-     * no se cachea en disco: otro día puede estar.
-     */
-    private suspend fun requestLyricSource(
-        song: Song,
-        sourceId: String,
-        force: Boolean = false
-    ) {
-        if (!hasSearchableMetadata(song.title, song.artist)) {
-            setLyricSourceState(
-                song.id,
-                LyricSourceState(sourceId, LyricSourceState.Status.EMPTY)
-            )
-            return
-        }
-        val current = _lyricSourceStates.value[song.id]
-        if (!force && current?.sourceId == sourceId &&
-            current.status != LyricSourceState.Status.OFFLINE
-        ) {
-            return
-        }
-        if (current?.sourceId == sourceId &&
-            current.status == LyricSourceState.Status.LOADING
-        ) {
-            return
-        }
-        val file = File(
-            File(getApplication<Application>().filesDir, "lyrics-sources"),
-            "lyrics_${song.id}_$sourceId.lrc"
-        )
-        val cached = withContext(Dispatchers.IO) {
-            try {
-                file.takeIf { it.isFile && it.length() > 0 }
-                    ?.readText()?.takeIf { it.isNotBlank() }
-            } catch (e: Exception) {
-                null
-            }
-        }
-        if (cached != null) {
-            setLyricSourceState(
-                song.id,
-                LyricSourceState(
-                    sourceId, LyricSourceState.Status.READY,
-                    file.absolutePath, lyricKindOf(cached)
-                )
-            )
-            bumpLyricVersion(song.id)
-            return
-        }
-        if (!hasInternet()) {
-            setLyricSourceState(
-                song.id,
-                LyricSourceState(sourceId, LyricSourceState.Status.OFFLINE)
-            )
-            return
-        }
-        setLyricSourceState(
-            song.id,
-            LyricSourceState(sourceId, LyricSourceState.Status.LOADING)
-        )
-        val result = try {
-            com.aural.player.data.LyricsSearch.searchSource(
-                sourceId, song.artist, song.title, song.album,
-                song.durationMs.takeIf { it > 0 }
-                    ?.let { (it / 1000).toInt() }
-            )
-        } catch (e: Exception) {
-            null
-        }
-        // Si mientras buscaba el usuario cambió de fuente, el
-        // resultado viejo no pisa el estado nuevo (su archivo
-        // sí queda cacheado para cuando vuelva a ella).
-        val stillWanted =
-            _lyricSourceStates.value[song.id]?.sourceId == sourceId
-        val content = result?.content?.takeIf { it.isNotBlank() }
-        if (content == null) {
-            if (stillWanted) {
-                setLyricSourceState(
-                    song.id,
-                    LyricSourceState(
-                        sourceId,
-                        if (hasInternet()) {
-                            LyricSourceState.Status.EMPTY
-                        } else {
-                            LyricSourceState.Status.OFFLINE
-                        }
-                    )
-                )
-            }
-            return
-        }
-        val saved = withContext(Dispatchers.IO) {
-            try {
-                file.parentFile?.mkdirs()
-                file.writeText(content)
-                true
-            } catch (e: Exception) {
-                false
-            }
-        }
-        if (!stillWanted) return
-        if (saved) {
-            setLyricSourceState(
-                song.id,
-                LyricSourceState(
-                    sourceId, LyricSourceState.Status.READY,
-                    file.absolutePath, lyricKindOf(content)
-                )
-            )
-            bumpLyricVersion(song.id)
-        } else {
-            setLyricSourceState(
-                song.id,
-                LyricSourceState(sourceId, LyricSourceState.Status.EMPTY)
-            )
-        }
-    }
-
-    /** Qué sincronía trae de verdad un .lrc ya guardado. */
     private fun lyricKindOf(content: String): String {
         val lines = com.aural.player.data.LrcParser.parse(content)
         return when {
             com.aural.player.data.LrcParser.isWordSynced(lines) -> "palabra"
             com.aural.player.data.LrcParser.isSynced(lines) -> "linea"
             else -> "plana"
+        }
+    }
+
+    private fun autoLyricFile(songId: Long): File = File(
+        getApplication<Application>().filesDir,
+        "lyrics_$songId.lrc"
+    )
+
+    private fun sourceLyricFile(songId: Long, sourceId: String): File =
+        File(
+            File(getApplication<Application>().filesDir, "lyrics-sources"),
+            "lyrics_${songId}_$sourceId.lrc"
+        )
+
+    /** Una letra guardada en disco, con su fuente y sincronía. */
+    private data class LocalLyric(
+        val sourceId: String,
+        val file: File,
+        val kind: String
+    )
+
+    /**
+     * Escanea las letras guardadas de una canción (Auto y
+     * cada fuente) y publica la mejor local y el estado de
+     * la fuente preferida. Un .lrc local elegido por el
+     * usuario manda él: no se escanea por encima ni se
+     * busca nada. Devuelve la mejor local, o null si no hay
+     * ninguna guardada (o si manda el .lrc del usuario).
+     */
+    private suspend fun scanLocalLyrics(
+        songId: Long,
+        pref: String
+    ): LocalLyric? {
+        // La lectura real de disco, no el valor inicial del
+        // StateFlow: en frío lrcMap arranca vacío y decidir
+        // con eso hacía creer que no había letra guardada.
+        val autoPath = settings.lrcMap.first()[songId]
+        val autoFile = autoLyricFile(songId)
+        if (autoPath != null && autoPath != autoFile.absolutePath) {
+            _bestLocalLyrics.value = _bestLocalLyrics.value - songId
+            return null
+        }
+        val locals = withContext(Dispatchers.IO) {
+            val found = mutableListOf<LocalLyric>()
+            fun add(sourceId: String, file: File) {
+                try {
+                    if (file.isFile && file.length() > 0) {
+                        val content = file.readText()
+                        if (content.isNotBlank()) {
+                            found += LocalLyric(
+                                sourceId, file, lyricKindOf(content)
+                            )
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Archivo ilegible: como si no estuviera
+                }
+            }
+            add(
+                com.aural.player.data.LyricsSearch.SOURCE_AUTO,
+                autoFile
+            )
+            for (option in
+                com.aural.player.data.LyricsSearch.sourceOptions) {
+                add(option.id, sourceLyricFile(songId, option.id))
+            }
+            found
+        }
+        if (locals.isEmpty()) {
+            _bestLocalLyrics.value = _bestLocalLyrics.value - songId
+            return null
+        }
+        // Mejor sincronía; a igualdad, la preferida, luego
+        // Auto, luego el orden de la carrera.
+        val order = com.aural.player.data.LyricsSearch.sourceOptions
+            .map { it.id }
+        val best = locals.maxWithOrNull(
+            compareBy<LocalLyric> { lyricKindRank(it.kind) }
+                .thenBy { if (it.sourceId == pref) 1 else 0 }
+                .thenBy {
+                    if (it.sourceId ==
+                        com.aural.player.data.LyricsSearch.SOURCE_AUTO
+                    ) 1 else 0
+                }
+                .thenBy { -order.indexOf(it.sourceId) }
+        ) ?: return null
+        _bestLocalLyrics.value = _bestLocalLyrics.value + (songId to
+            LyricSourceState(
+                best.sourceId, LyricSourceState.Status.READY,
+                best.file.absolutePath, best.kind
+            ))
+        // Si la preferida ya está guardada, su estado es
+        // READY sin tocar la red (funciona sin conexión).
+        val prefLocalFile = locals.firstOrNull { it.sourceId == pref }
+        if (prefLocalFile != null) {
+            setLyricSourceState(
+                songId,
+                LyricSourceState(
+                    pref, LyricSourceState.Status.READY,
+                    prefLocalFile.file.absolutePath, prefLocalFile.kind
+                )
+            )
+        } else if (_lyricSourceStates.value[songId]?.let {
+                it.sourceId == pref &&
+                    it.status == LyricSourceState.Status.READY
+            } == true
+        ) {
+            // Estado READY viejo sin archivo detrás: fuera,
+            // para que no tape la mejor local con una ruta muerta.
+            _lyricSourceStates.value =
+                _lyricSourceStates.value - songId
+        }
+        return best
+    }
+
+    /**
+     * Guarda una letra obtenida en el archivo de su fuente
+     * (todas las fuentes quedan en disco) y la promueve a la
+     * de Auto solo si no degrada la que ya había: una palabra
+     * por palabra guardada nunca se pisa con una por línea
+     * o plana, venga de donde venga. Un .lrc del usuario no
+     * se toca. Devuelve true si quedó guardada en algún sitio.
+     */
+    private suspend fun saveFetchedLyric(
+        songId: Long,
+        result: com.aural.player.data.LyricsResult,
+        promoteToAuto: Boolean = true
+    ): Boolean {
+        val content = result.content.takeIf { it.isNotBlank() }
+            ?: return false
+        val kind = lyricKindOf(content)
+        var saved = false
+        val sourceId =
+            com.aural.player.data.LyricsSearch
+                .sourceIdForLabel(result.source)
+        if (sourceId != null) {
+            val file = sourceLyricFile(songId, sourceId)
+            saved = withContext(Dispatchers.IO) {
+                try {
+                    file.parentFile?.mkdirs()
+                    file.writeText(content)
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            } || saved
+            if (saved) {
+                settings.clearLyricSearchMiss(songId, sourceId)
+                if (lyricSourcePref.value == sourceId) {
+                    setLyricSourceState(
+                        songId,
+                        LyricSourceState(
+                            sourceId, LyricSourceState.Status.READY,
+                            file.absolutePath, kind
+                        )
+                    )
+                }
+            }
+        }
+        if (promoteToAuto) {
+            val autoPath = settings.lrcMap.first()[songId]
+            val autoFile = autoLyricFile(songId)
+            val userLocal = autoPath != null &&
+                autoPath != autoFile.absolutePath
+            if (!userLocal) {
+                val existingKind = withContext(Dispatchers.IO) {
+                    try {
+                        if (autoFile.isFile && autoFile.length() > 0) {
+                            lyricKindOf(autoFile.readText())
+                        } else {
+                            null
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (lyricKindRank(kind) >=
+                    lyricKindRank(existingKind)
+                ) {
+                    val written = withContext(Dispatchers.IO) {
+                        try {
+                            autoFile.writeText(content)
+                            true
+                        } catch (e: Exception) {
+                            false
+                        }
+                    }
+                    if (written) {
+                        settings.setLrcForSong(
+                            songId, autoFile.absolutePath
+                        )
+                        saved = true
+                    }
+                }
+            }
+        }
+        if (saved) {
+            if (result.wordSync) {
+                settings.clearLyricSearchMiss(songId, "word")
+            }
+            settings.clearLyricSearchMiss(songId, "auto")
+            scanLocalLyrics(songId, lyricSourcePref.value)
+            bumpLyricVersion(songId)
+        }
+        return saved
+    }
+
+    /**
+     * Elige la fuente de letra (global, guardada). Solo dicta
+     * de qué fuente se busca primero: lo guardado de las
+     * demás sigue en disco y se sigue mostrando si es mejor.
+     * Elegirla es una búsqueda manual para la canción que
+     * suena, también desde Ajustes ([applyToCurrent]).
+     */
+    fun setLyricSource(
+        sourceId: String,
+        current: Song?,
+        applyToCurrent: Boolean = false
+    ) {
+        viewModelScope.launch {
+            settings.setLyricSource(sourceId)
+            val song = current ?: if (applyToCurrent) {
+                playerState.value.currentSong
+            } else {
+                null
+            } ?: return@launch
+            ensureLyricsInternal(song, manual = true)
+        }
+    }
+
+    /** Reintenta a mano la búsqueda de esta canción. */
+    fun retryLyricSource(song: Song) {
+        viewModelScope.launch {
+            ensureLyricsInternal(song, manual = true)
+        }
+    }
+
+    /**
+     * Letra automática al abrir el Now Playing. Primero lo
+     * local: si hay palabra por palabra guardada, de la
+     * fuente que sea, se muestra sin buscar online. Solo si
+     * no hay ninguna local se busca, empezando por la fuente
+     * preferida. Si las fuentes ya dieron vacío o timeout,
+     * ese estado está guardado en disco y no se re-busca
+     * solo: únicamente una búsqueda manual ([manual]:
+     * micrófono, Ajustes, Reintentar) lo reintenta. Sin
+     * conexión no se gasta dato ni se marca ningún intento.
+     */
+    fun ensureLyrics(song: Song) {
+        viewModelScope.launch {
+            ensureLyricsInternal(song, manual = false)
+        }
+    }
+
+    private suspend fun ensureLyricsInternal(
+        song: Song,
+        manual: Boolean
+    ) {
+        if (!hasSearchableMetadata(song.title, song.artist)) return
+        if (!lyricSearchInFlight.add(song.id)) return
+        try {
+            // Preferencia y mapa reales de disco, no los
+            // valores iniciales: en frío una fuente guardada
+            // o una letra guardada no deben pasar por ausentes.
+            val pref = settings.lyricSource.first()
+            val prefOption =
+                com.aural.player.data.LyricsSearch.sourceOption(pref)
+            val autoPath = settings.lrcMap.first()[song.id]
+            if (autoPath != null &&
+                autoPath != autoLyricFile(song.id).absolutePath
+            ) {
+                // .lrc elegido por el usuario: intocable.
+                return
+            }
+            val best = scanLocalLyrics(song.id, pref)
+            val bestRank = lyricKindRank(best?.kind)
+            val prefLocal = best != null && prefOption != null &&
+                _lyricSourceStates.value[song.id]?.let {
+                    it.sourceId == pref &&
+                        it.status == LyricSourceState.Status.READY
+                } == true
+            // Palabra por palabra ya en el teléfono: en
+            // automático no se busca nada. A mano, solo se
+            // busca si la preferida aún no está guardada.
+            if (bestRank >= 2 && (!manual || prefOption == null ||
+                    prefLocal)
+            ) {
+                return
+            }
+            if (!hasInternet()) {
+                if (prefOption != null && !prefLocal) {
+                    setLyricSourceState(
+                        song.id,
+                        LyricSourceState(
+                            pref, LyricSourceState.Status.OFFLINE
+                        )
+                    )
+                }
+                return
+            }
+            val misses = settings.lyricSearchStates.first()[song.id]
+                .orEmpty()
+            if (!manual) {
+                // Timeout/vacío ya guardado: no re-buscar solo.
+                if (best == null && "auto" in misses) return
+                if (best != null && "word" in misses) return
+                if (prefOption != null && pref in misses &&
+                    bestRank >= 2
+                ) {
+                    return
+                }
+            }
+            if (prefOption != null && !prefLocal) {
+                setLyricSourceState(
+                    song.id,
+                    LyricSourceState(
+                        pref, LyricSourceState.Status.LOADING
+                    )
+                )
+            }
+            val durationSec = song.durationMs.takeIf { it > 0 }
+                ?.let { (it / 1000).toInt() }
+            // Con letra local por línea/plana solo falta la
+            // palabra por palabra; sin ninguna local, la
+            // búsqueda completa. La preferida va primero y
+            // cada letra obtenida queda guardada en su fuente.
+            // La preferida con vacío/timeout ya guardado no
+            // se re-pregunta en automático; se sigue con las
+            // demás una vez y queda marcado el conjunto.
+            val firstSourceId = prefOption?.id?.takeIf {
+                manual || it !in misses
+            }
+            val result = if (best == null || bestRank < 1 ||
+                (prefOption != null && !prefLocal)
+            ) {
+                com.aural.player.data.LyricsSearch.search(
+                    song.artist, song.title, song.album, durationSec,
+                    preferredSourceId = firstSourceId,
+                    allowNormalFallback = bestRank < 1,
+                    onFound = { saveFetchedLyric(song.id, it) }
+                )
+            } else {
+                com.aural.player.data.LyricsSearch.searchWordSync(
+                    song.artist, song.title, song.album, durationSec,
+                    preferredSourceId = firstSourceId,
+                    onFound = { saveFetchedLyric(song.id, it) }
+                )
+            }
+            if (result == null) {
+                // Vacío o timeout con conexión: se guarda el
+                // estado y no se vuelve a buscar solo.
+                if (best == null) {
+                    settings.markLyricSearchMiss(song.id, "auto")
+                }
+                settings.markLyricSearchMiss(song.id, "word")
+                if (prefOption != null && !prefLocal) {
+                    settings.markLyricSearchMiss(song.id, pref)
+                    setLyricSourceState(
+                        song.id,
+                        LyricSourceState(
+                            pref,
+                            if (hasInternet()) {
+                                LyricSourceState.Status.EMPTY
+                            } else {
+                                LyricSourceState.Status.OFFLINE
+                            }
+                        )
+                    )
+                }
+            } else {
+                if (prefOption != null && !prefLocal &&
+                    com.aural.player.data.LyricsSearch
+                        .sourceIdForLabel(result.source) != pref
+                ) {
+                    // La preferida se buscó primero y no trajo:
+                    // queda marcado, pero la letra de la otra
+                    // fuente ya está guardada y mostrada.
+                    settings.markLyricSearchMiss(song.id, pref)
+                    setLyricSourceState(
+                        song.id,
+                        LyricSourceState(
+                            pref, LyricSourceState.Status.EMPTY
+                        )
+                    )
+                }
+                scanLocalLyrics(song.id, pref)
+                bumpLyricVersion(song.id)
+            }
+        } finally {
+            lyricSearchInFlight.remove(song.id)
         }
     }
 
@@ -3574,6 +3882,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     fun setLrcForSong(songId: Long, lrcPath: String) {
         viewModelScope.launch {
             settings.setLrcForSong(songId, lrcPath)
+            // Un .lrc elegido a mano manda él: la mejor local
+            // de las fuentes no lo tapa en pantalla.
+            if (lrcPath != autoLyricFile(songId).absolutePath) {
+                _bestLocalLyrics.value =
+                    _bestLocalLyrics.value - songId
+            }
             bumpLyricVersion(songId)
         }
     }
@@ -3581,6 +3895,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     fun removeLrcForSong(songId: Long) {
         viewModelScope.launch {
             settings.removeLrcForSong(songId)
+            _bestLocalLyrics.value = _bestLocalLyrics.value - songId
+            _lyricSourceStates.value =
+                _lyricSourceStates.value - songId
             bumpLyricVersion(songId)
         }
     }
@@ -3594,82 +3911,6 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val badArtist = artist.isBlank() || artist == "Artista misterioso" || artist == "Artista desconocido"
         return !badTitle && !badArtist
     }
-
-    /**
-     * Letra automática al abrir el Now Playing (como en PC): si no hay
-     * una guardada y los metadatos sirven, se busca en línea y se guarda.
-     * No se busca al reproducir en segundo plano. La UI se entera sola:
-     * guardar actualiza lrcMap y el NP recarga la línea.
-     *
-     * Si ya hay letra guardada por la app pero es por línea (LRCLIB de
-     * antes de la función), se dispara de nuevo la búsqueda con el
-     * método nuevo (solo la carrera word-sync) para actualizarla a
-     * palabra por palabra en vivo; solo se sustituye si llega
-     * word-sync, nunca se degrada la existente. Un .lrc local elegido
-     * por el usuario no se toca, y cada canción se intenta una vez
-     * por sesión.
-     */
-    fun ensureLyrics(song: Song) {
-        viewModelScope.launch {
-            // La preferencia real de disco, no el valor
-            // inicial del StateFlow: en frío una fuente
-            // concreta guardada no debe disparar Auto ni un
-            // instante (datos y letra que no se pidió).
-            val pref = settings.lyricSource.first()
-            if (com.aural.player.data.LyricsSearch
-                    .sourceOption(pref) != null
-            ) {
-                requestLyricSource(song, pref)
-            } else {
-                ensureLyricsAuto(song)
-            }
-        }
-    }
-
-    /** El Auto de siempre, intacto (ver el comentario de
-     *  arriba): búsqueda si no hay letra y actualización a
-     *  palabra por palabra de la guardada por línea. */
-    private fun ensureLyricsAuto(song: Song) {
-        if (!hasSearchableMetadata(song.title, song.artist)) return
-        val existingPath = lrcMap.value[song.id]
-        if (existingPath == null) {
-            viewModelScope.launch {
-                searchAndSaveLyrics(
-                    song.id, song.title, song.artist,
-                    song.durationMs, song.album
-                )
-            }
-            return
-        }
-        val appFile = File(
-            getApplication<Application>().filesDir,
-            "lyrics_${song.id}.lrc"
-        )
-        if (existingPath != appFile.absolutePath) return
-        if (!wordSyncUpgradeAttempts.add(song.id)) return
-        viewModelScope.launch {
-            val alreadyWordSynced = withContext(Dispatchers.IO) {
-                try {
-                    com.aural.player.data.LrcParser.isWordSynced(
-                        com.aural.player.data.LrcParser.parse(
-                            appFile.readText()
-                        )
-                    )
-                } catch (e: Exception) {
-                    false
-                }
-            }
-            if (alreadyWordSynced) return@launch
-            searchAndSaveLyrics(
-                song.id, song.title, song.artist,
-                song.durationMs, song.album,
-                wordSyncOnly = true
-            )
-        }
-    }
-
-    /** Posición en vivo del reproductor (sin esperar al ticker de 500 ms). */
-    fun currentPositionMs(): Long = playback.currentPositionMs()
 
     /**
      * Metadatos de una descarga de YouTube cuando NO se pudieron
@@ -3726,59 +3967,72 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Busca la letra en línea y la guarda asociada a la canción:
-     * primero la carrera word-sync (BetterLyrics/BiniLyrics/
-     * LyricsPlus/Unison), si no LRCLIB por línea y letra plana.
-     * La duración y el álbum afinan el match. La fuente ganadora
-     * queda en la cabecera del .lrc. Devuelve true si se guardó.
+     * Búsqueda MANUAL de letra (selector del Now Playing):
+     * reintenta aunque el vacío/timeout esté guardado, con
+     * la fuente preferida primero. Cada letra obtenida queda
+     * guardada en el archivo de su fuente y en la de Auto
+     * solo si no degrada la que ya había: una palabra por
+     * palabra guardada nunca se pisa con una por línea.
+     * Devuelve true si se guardó algo.
      */
     suspend fun searchAndSaveLyrics(
         songId: Long, track: String, artist: String,
         durationMs: Long? = null, album: String? = null,
-        // Actualización automática: solo palabra por palabra;
-        // si no llega, la letra guardada queda como está.
         wordSyncOnly: Boolean = false
     ): Boolean {
         return try {
-            val file = java.io.File(
-                getApplication<android.app.Application>().filesDir,
-                "lyrics_$songId.lrc"
-            )
-            // Sello del archivo al empezar: si mientras busca el
-            // usuario elige otro .lrc o re-busca a mano, la
-            // actualización automática no pisa su elección.
-            val stampBefore = if (wordSyncOnly) {
-                file.lastModified() to file.length()
-            } else {
-                null
+            if (!hasInternet()) return false
+            val pref = settings.lyricSource.first()
+            val prefOption =
+                com.aural.player.data.LyricsSearch.sourceOption(pref)
+            val durationSec = durationMs?.takeIf { it > 0 }
+                ?.let { (it / 1000).toInt() }
+            var savedAny = false
+            val onFound: suspend (
+                com.aural.player.data.LyricsResult
+            ) -> Unit = { found ->
+                if (saveFetchedLyric(songId, found)) {
+                    savedAny = true
+                }
             }
-            val durationSec = durationMs?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
             val result = if (wordSyncOnly) {
                 com.aural.player.data.LyricsSearch.searchWordSync(
-                    artist, track, album, durationSec
+                    artist, track, album, durationSec,
+                    preferredSourceId = prefOption?.id,
+                    onFound = onFound
                 )
             } else {
                 com.aural.player.data.LyricsSearch.search(
-                    artist, track, album, durationSec
+                    artist, track, album, durationSec,
+                    preferredSourceId = prefOption?.id,
+                    onFound = onFound
                 )
             }
-            if (wordSyncOnly && result?.wordSync != true) return false
-            val lrcContent = result?.content?.takeIf { it.isNotBlank() }
-                ?: return false
-            if (stampBefore != null &&
-                (lrcMap.value[songId] != file.absolutePath ||
-                    (file.lastModified() to file.length()) != stampBefore)
-            ) {
+            if (result == null) {
+                settings.markLyricSearchMiss(songId, "auto")
+                settings.markLyricSearchMiss(songId, "word")
+                if (prefOption != null) {
+                    settings.markLyricSearchMiss(songId, pref)
+                }
                 return false
             }
-            // Guardar el .lrc en almacenamiento interno (hilo IO: antes
-            // se escribía en el hilo principal).
-            withContext(Dispatchers.IO) { file.writeText(lrcContent) }
-            settings.setLrcForSong(songId, file.absolutePath)
-            bumpLyricVersion(songId)
-            true
+            if (!result.wordSync) {
+                // Las palabra por palabra se buscaron en este
+                // intento y no trajeron: queda guardado.
+                settings.markLyricSearchMiss(songId, "word")
+            }
+            if (prefOption != null &&
+                com.aural.player.data.LyricsSearch
+                    .sourceIdForLabel(result.source) != pref
+            ) {
+                settings.markLyricSearchMiss(songId, pref)
+            }
+            savedAny
         } catch (e: Exception) {
-            android.util.Log.e("AuralViewModel", "Error guardando letra: ${e.message}")
+            android.util.Log.e(
+                "AuralViewModel",
+                "Error guardando letra: ${e.message}"
+            )
             false
         }
     }
