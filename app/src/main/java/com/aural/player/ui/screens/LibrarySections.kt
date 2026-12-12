@@ -1434,16 +1434,25 @@ internal fun OnlineSongMenuSheet(
                 onDismiss()
                 youTubeManager?.download(
                     result, qualityOverride = quality
-                ) { fileName, mediaId, tagsEmbedded ->
+                ) { fileName, mediaId, tagsEmbedded, effectiveAlbum ->
                     if (fileName != null) {
-                        onDownloaded?.invoke(result, mediaId)
+                        val effectiveResult = if (
+                            !effectiveAlbum.isNullOrBlank()
+                        ) {
+                            result.copy(album = effectiveAlbum)
+                        } else {
+                            result
+                        }
+                        onDownloaded?.invoke(effectiveResult, mediaId)
                         viewModel.addDownloadToPlaylist(
-                            fileName, mediaId, result, tagsEmbedded
+                            fileName, mediaId, effectiveResult,
+                            tagsEmbedded
                         )
                         if (!tagsEmbedded) {
                             viewModel.applyYouTubeMetadataFallback(
                                 mediaId, result.title, result.artist,
-                                result.thumbnailUrl
+                                result.thumbnailUrl,
+                                effectiveAlbum ?: result.album ?: ""
                             )
                         }
                         android.widget.Toast.makeText(
