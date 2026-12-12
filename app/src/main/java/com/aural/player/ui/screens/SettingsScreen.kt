@@ -2,7 +2,8 @@
 // tras probarla: cada sección es su PROPIA PANTALLA dentro de Ajustes).
 // Raíz: Perfil arriba + 6 filas de sección (Sonido y reproducción,
 // Datos y descargas, Letras, Apariencia, Biblioteca y datos, Acerca de
-// Aural). Cada fila abre su pantalla; atrás (flecha o sistema) cae en
+// Aural), cada una con subtítulo-resumen de lo que va dentro (no el
+// valor actual de una opción). Cada fila abre su pantalla; atrás (flecha o sistema) cae en
 // la lista raíz de Ajustes, nunca en Home. Temas se recicla como
 // pantalla interna: desde Apariencia, atrás cae en Apariencia/Ajustes.
 // Sin «Normalizar volumen» (solo en el Ecualizador), sin «Velocidad»
@@ -254,8 +255,6 @@ fun SettingsScreen(
     // Subtítulo del perfil según los datos guardados.
     val profileName by viewModel.userName.collectAsStateWithLifecycle()
     val profileBirthday by viewModel.birthday.collectAsStateWithLifecycle()
-    val djMixEnabled by viewModel.djMixEnabled.collectAsStateWithLifecycle()
-    val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
     // Funciones nuevas ya vistas (sin puntito).
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     // Letras: valores actuales para sus filas.
@@ -276,7 +275,7 @@ fun SettingsScreen(
         .collectAsStateWithLifecycle()
     val defaultAlbumsSort by viewModel.defaultAlbumsSort
         .collectAsStateWithLifecycle()
-    // Biblioteca: carpetas incluidas (resumen en la raíz y en la sección).
+    // Biblioteca: carpetas incluidas (para su sección).
     val includedFolders by viewModel.includedFolders.collectAsStateWithLifecycle()
     val themeLabel = run {
         try {
@@ -304,18 +303,6 @@ fun SettingsScreen(
         }
     }
     val versionName = installedVersionName(context)
-    // Resúmenes de cada fila de la lista raíz.
-    val soundSubtitle = run {
-        val base = if (crossfadeEnabled) "Fundido $crossfadeSeconds s" else "Sin fundido"
-        if (djMixEnabled) "$base · DJ" else base
-    }
-    val dataSubtitle =
-        if (downloadQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps"
-    val librarySubtitle = if (includedFolders.isEmpty()) {
-        "Toda la biblioteca"
-    } else {
-        "${includedFolders.size} carpetas elegidas"
-    }
     val sectionTitle = when (section) {
         SettingsSection.SOUND -> "Sonido y reproducción"
         SettingsSection.DATA -> "Datos y descargas"
@@ -411,7 +398,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 icon = Icons.Rounded.MusicNote,
                                 title = "Sonido y reproducción",
-                                subtitle = soundSubtitle,
+                                subtitle = "Fundido entre canciones, Mezcla DJ, Ecualizador",
                                 trailing = {
                                     Icon(
                                         Icons.Rounded.ChevronRight, null,
@@ -423,7 +410,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 icon = Icons.Rounded.CloudDownload,
                                 title = "Datos y descargas",
-                                subtitle = dataSubtitle,
+                                subtitle = "Calidad de descarga y streaming, Ahorro de datos",
                                 trailing = {
                                     Icon(
                                         Icons.Rounded.ChevronRight, null,
@@ -435,7 +422,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 icon = Icons.Rounded.Mic,
                                 title = "Letras",
-                                subtitle = lyricSourceLabel,
+                                subtitle = "Destello, Fuente, Traducción automática",
                                 trailing = {
                                     Icon(
                                         Icons.Rounded.ChevronRight, null,
@@ -447,7 +434,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 icon = Icons.Rounded.Palette,
                                 title = "Apariencia",
-                                subtitle = themeLabel,
+                                subtitle = "Tema, Dynamic Aural, Orden de pestañas",
                                 trailing = {
                                     Icon(
                                         Icons.Rounded.ChevronRight, null,
@@ -459,7 +446,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 icon = Icons.Rounded.Folder,
                                 title = "Biblioteca y datos",
-                                subtitle = librarySubtitle,
+                                subtitle = "Carpetas de música, Respaldo, Despertador",
                                 trailing = {
                                     Icon(
                                         Icons.Rounded.ChevronRight, null,
@@ -471,7 +458,7 @@ fun SettingsScreen(
                             SettingsRow(
                                 icon = Icons.Rounded.Info,
                                 title = "Acerca de Aural",
-                                subtitle = "Versión $versionName",
+                                subtitle = "Actualizaciones, Apoyar a Aural, Contacto",
                                 trailing = {
                                     Icon(
                                         Icons.Rounded.ChevronRight, null,
