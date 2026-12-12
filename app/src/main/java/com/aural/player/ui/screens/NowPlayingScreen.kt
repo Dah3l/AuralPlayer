@@ -1085,7 +1085,9 @@ fun NowPlayingScreen(
                         }
                         LyricSourceKindNote(
                             pref = lyricSourcePref,
-                            state = lyricSourceStates[song.id]
+                            state = lyricSourceStates[song.id],
+                            hasShownLyric =
+                                lrcMapState[song.id] != null
                         )
                         val integratedLrcPath = lrcMapState[song.id]
                         if (integratedLrcPath != null) {

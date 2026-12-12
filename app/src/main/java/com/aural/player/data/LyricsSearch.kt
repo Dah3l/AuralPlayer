@@ -51,9 +51,10 @@ object LyricsSearch {
         }?.id
 
     /**
-     * SOLO una fuente, sin carrera: es el primer paso cuando
-     * es la preferida (1.5.3) y la búsqueda explícita del
-     * micrófono. Los proveedores
+     * SOLO una fuente, sin carrera: la búsqueda cuando el
+     * usuario elige esa fuente concreta (micrófono o
+     * Ajustes) y no tiene la canción guardada. Los
+     * proveedores
      * palabra por palabra solo devuelven word-sync de verdad
      * (su validación ya rechaza la letra por línea), así que
      * un null suyo es «no trajo palabra por palabra», nunca
@@ -134,16 +135,15 @@ object LyricsSearch {
     private const val RACE_TIMEOUT_MS = 7_000L
 
     /**
-     * Búsqueda completa. La fuente preferida (el ajuste
-     * general, 1.5.3) solo dicta quién se busca PRIMERO:
-     * si es palabra por palabra y trae, gana ella sin gastar
-     * en las demás; si no trae, sigue la carrera del resto.
-     * Si la preferida es normal y trae su letra, se guarda
-     * igual (onFound) y aun así se intenta la palabra por
-     * palabra en el mismo intento, porque Auto prioriza el
-     * destello. Cada letra obtenida pasa por onFound para
-     * que quede guardada en el archivo de su fuente, gane o
-     * no la mostrada.
+     * Búsqueda completa de Auto: destello primero (la
+     * carrera palabra por palabra) y LRCLIB solo como
+     * fallback si no hay destello; si el destello aparece,
+     * LRCLIB no se descarga. Solo baja si el usuario manda
+     * a buscar en LRCLIB ([searchSource]). Cada letra
+     * obtenida pasa por onFound para que quede guardada en
+     * el archivo de su fuente. [preferredSourceId] queda
+     * para una búsqueda que pida empezar por una fuente
+     * concreta; Auto no lo usa.
      */
     suspend fun search(
         artist: String,

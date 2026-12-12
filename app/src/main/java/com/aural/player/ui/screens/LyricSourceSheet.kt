@@ -173,9 +173,10 @@ internal fun LyricSourceSheet(
             modifier = Modifier.padding(start = 24.dp, end = 24.dp)
         )
         Text(
-            "Para todas las canciones. La fuente elegida se " +
-                "busca primero; lo ya guardado de las demás se " +
-                "queda en el teléfono y se muestra si es mejor.",
+            "Para todas las canciones. La fuente elegida es " +
+                "la letra que se muestra: cada una que se busca " +
+                "y se encuentra queda guardada en el teléfono, " +
+                "y puedes cambiar entre ellas sin conexión.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(
@@ -184,8 +185,9 @@ internal fun LyricSourceSheet(
         )
         LyricSourceRow(
             label = "Auto",
-            detail = "Recomendada: primero lo guardado en el " +
-                "teléfono, palabra por palabra si está",
+            detail = "Recomendada: la palabra por palabra " +
+                "guardada si está; sin letra, destello primero " +
+                "y LRCLIB solo si no hay destello",
             selected = LyricsSearch.sourceOption(pref) == null,
             onClick = { onSelect(LyricsSearch.SOURCE_AUTO) }
         )
@@ -262,19 +264,36 @@ private fun LyricSourceRow(
 }
 
 /**
- * Aviso bajo la cabecera cuando lo que trajo la fuente no es
- * lo que su tipo promete (solo por línea o sin sincronía):
- * se dice en claro, sin prometer el destello.
+ * Aviso bajo la cabecera: si la fuente elegida no tiene
+ * esta canción guardada (buscando, vacía o sin conexión)
+ * pero se está mostrando otra guardada, se dice en claro;
+ * y si lo que trajo la fuente no es lo que su tipo promete
+ * (solo por línea o sin sincronía), también, sin prometer
+ * el destello. Sin letra que mostrar manda el estado
+ * vacío, y este aviso no se duplica ([hasShownLyric]).
  */
 @Composable
-internal fun LyricSourceKindNote(pref: String, state: LyricSourceState?) {
+internal fun LyricSourceKindNote(
+    pref: String,
+    state: LyricSourceState?,
+    hasShownLyric: Boolean = false
+) {
     val option = LyricsSearch.sourceOption(pref) ?: return
-    if (state == null || state.sourceId != pref ||
-        state.status != LyricSourceState.Status.READY
-    ) {
-        return
-    }
+    if (state == null || state.sourceId != pref) return
     val note = when {
+        state.status == LyricSourceState.Status.LOADING &&
+            hasShownLyric ->
+            "Buscando en ${option.label}… mientras, se " +
+                "muestra la letra guardada."
+        state.status == LyricSourceState.Status.EMPTY &&
+            hasShownLyric ->
+            "${option.label} no tiene letra para esta " +
+                "canción; se muestra la guardada."
+        state.status == LyricSourceState.Status.OFFLINE &&
+            hasShownLyric ->
+            "Sin conexión para buscar en ${option.label}; " +
+                "se muestra la letra guardada."
+        state.status != LyricSourceState.Status.READY -> null
         state.kind == "plana" ->
             "${option.label} trajo esta letra sin sincronía."
         option.wordSync && state.kind == "linea" ->

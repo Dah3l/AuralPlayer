@@ -38,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.data.LrcLine
 import com.aural.player.data.LrcParser
@@ -138,6 +140,17 @@ internal fun LyricVideoSheet(
         resolution = LyricVideoResolution.fromWidth(
             storedResolutionWidth
         )
+    }
+    // Tamaño de la letra del Short (% sobre el de siempre),
+    // recordado entre usos; la vista previa lo enseña en el
+    // acto y el video se genera con él en cualquier
+    // resolución.
+    val storedFontPercent by settingsStore
+        .lyricVideoFontPercent
+        .collectAsStateWithLifecycle(initialValue = 100)
+    var fontPercent by remember { mutableStateOf(100) }
+    LaunchedEffect(storedFontPercent) {
+        fontPercent = storedFontPercent
     }
 
     val fragStartMs = fragmentStartMs(lines, startIndex, offsetMs)
@@ -292,6 +305,8 @@ internal fun LyricVideoSheet(
                                     backgroundArgb = backgroundArgb,
                                     paletteArgb = paletteArgb,
                                     resolution = resolution,
+                                    lyricFontScale =
+                                        fontPercent / 100f,
                                     saveToGallery = saveToGallery,
                                     shareText = shareText
                                 )
@@ -392,16 +407,90 @@ internal fun LyricVideoSheet(
                                             dimColor =
                                                 MaterialTheme.colorScheme.onSurfaceVariant,
                                             glowColor = lyricAccentColor
-                                                ?: MaterialTheme.colorScheme.primary
+                                                ?: MaterialTheme.colorScheme.primary,
+                                            // La vista previa enseña
+                                            // el tamaño elegido: el
+                                            // de siempre (22) por el
+                                            // % del deslizador.
+                                            fontSizeSp = 22f *
+                                                fontPercent / 100f
                                         )
                                     } else {
                                         Text(
                                             previewLine?.text ?: "",
                                             textAlign = TextAlign.Center,
                                             fontWeight = FontWeight.Bold,
+                                            fontSize = (22f *
+                                                fontPercent / 100f).sp,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                // Tamaño de la letra, pegado a la
+                                // vista previa para ver el cambio
+                                // al moverlo. Va en la zona con
+                                // scroll: en pantalla chica sube
+                                // con el resto y el pie fijo con
+                                // los botones no se corta.
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Tamaño de la letra",
+                                        style = MaterialTheme
+                                            .typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "$fontPercent %",
+                                        style = MaterialTheme
+                                            .typography.bodyMedium,
+                                        color = MaterialTheme
+                                            .colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Slider(
+                                    value = fontPercent.toFloat(),
+                                    onValueChange = {
+                                        fontPercent = it.toInt()
+                                    },
+                                    onValueChangeFinished = {
+                                        scope.launch {
+                                            settingsStore
+                                                .setLyricVideoFontPercent(
+                                                    fontPercent
+                                                )
+                                        }
+                                    },
+                                    valueRange = 70f..140f,
+                                    steps = 13,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        "Pequeña",
+                                        style = MaterialTheme
+                                            .typography.bodySmall,
+                                        color = MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "Grande",
+                                        style = MaterialTheme
+                                            .typography.bodySmall,
+                                        color = MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                    )
                                 }
                                 Spacer(Modifier.height(12.dp))
                                 val listState = rememberLazyListState(

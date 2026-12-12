@@ -17,10 +17,16 @@ data class LrcLine(
     val units: List<LrcUnit> = emptyList(),
     val endMs: Long? = null
 ) {
-    /** La línea trae tiempos por palabra/sílaba utilizables. */
+    /**
+     * La línea trae tiempos por palabra/sílaba utilizables.
+     * Un verso de UNA sola palabra trae una sola unidad y
+     * también se ilumina con el destello (antes se exigían
+     * dos unidades y esos versos quedaban sin animación).
+     * Que la letra entera sea palabra por palabra lo decide
+     * [LrcParser.isWordSynced], con su criterio más estricto.
+     */
     val hasSyllables: Boolean
-        get() = units.size >= 2 &&
-            units.map { it.startMs }.toSet().size >= 2
+        get() = units.isNotEmpty()
 }
 
 object LrcParser {
@@ -165,7 +171,17 @@ object LrcParser {
     fun isSynced(lines: List<LrcLine>): Boolean =
         lines.map { it.timeMs }.toSet().size >= 2
 
-    /** ¿Alguna línea trae tiempos por palabra/sílaba? */
+    /**
+     * ¿La letra es palabra por palabra de verdad? Criterio
+     * estricto para la canción entera: al menos tres versos
+     * con dos o más unidades en tiempos distintos. Así una
+     * letra por línea disfrazada con una unidad por verso no
+     * pasa por destello, aunque un verso suelto de una
+     * palabra sí se ilumine dentro de una letra que lo es.
+     */
     fun isWordSynced(lines: List<LrcLine>): Boolean =
-        lines.count { it.hasSyllables } >= 3
+        lines.count { line ->
+            line.units.size >= 2 &&
+                line.units.map { it.startMs }.toSet().size >= 2
+        } >= 3
 }

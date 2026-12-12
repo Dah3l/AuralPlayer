@@ -80,6 +80,11 @@ internal class LyricVideoRequest(
     val paletteArgb: List<Int> = listOf(primaryArgb),
     val resolution: LyricVideoResolution =
         LyricVideoResolution.HD720,
+    // Tamaño de la letra elegido en la hoja (1 = el de
+    // siempre; 0,7-1,4). Escala el verso activo con
+    // destello y las vecinas en las tres resoluciones; el
+    // título, el artista y el logo no cambian.
+    val lyricFontScale: Float = 1f,
     // true: al terminar se guarda en la galería en vez de abrir
     // la hoja de compartir (para sacar el archivo y analizarlo).
     val saveToGallery: Boolean = false,
@@ -1477,9 +1482,11 @@ private class LyricFrameRenderer(
         textSize = 34f * scale
         textAlign = Paint.Align.CENTER
     }
+    private val fontScale = request.lyricFontScale
+        .coerceIn(0.7f, 1.4f)
     private val neighborPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(android.graphics.Color.WHITE, 0.55f)
-        textSize = 40f * scale
+        textSize = 40f * scale * fontScale
     }
     private val logoTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(android.graphics.Color.WHITE, 0.85f)
@@ -1498,7 +1505,7 @@ private class LyricFrameRenderer(
         textSize = 40f * scale
         textAlign = Paint.Align.CENTER
     }
-    private val glowFontPx = 56f * scale
+    private val glowFontPx = 56f * scale * fontScale
     private val textWidth = (624f * scale).toInt()
 
     fun release() {
@@ -1785,7 +1792,7 @@ private class LyricFrameRenderer(
         } else {
             neighborLayout(active).height.toFloat()
         }
-        val gap = 34f * scale
+        val gap = 34f * scale * fontScale
         var blockHeight = activeHeight
         if (prev >= 0) blockHeight += neighborLayout(prev).height + gap
         if (next1 >= 0) blockHeight += neighborLayout(next1).height + gap

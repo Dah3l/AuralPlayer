@@ -120,6 +120,11 @@ class SettingsStore(private val context: Context) {
         // Resolución elegida del video de letra (ancho en px).
         val KEY_LYRIC_VIDEO_RESOLUTION =
             intPreferencesKey("lyric_video_resolution")
+        // Tamaño de la letra del Aural Short (% sobre el de
+        // siempre, 70-140; se regula en la hoja con vista
+        // previa y se recuerda entre usos).
+        val KEY_LYRIC_VIDEO_FONT_PERCENT =
+            intPreferencesKey("lyric_video_font_percent")
         // Tamaño de la letra en la vista detallada (sp de la
         // línea activa; botón AA).
         val KEY_LYRIC_FONT_SIZE =
@@ -2107,6 +2112,20 @@ class SettingsStore(private val context: Context) {
     suspend fun setLyricVideoResolutionWidth(width: Int) {
         context.dataStore.edit { prefs ->
             prefs[KEY_LYRIC_VIDEO_RESOLUTION] = width
+        }
+    }
+
+    /** Tamaño de la letra del Aural Short, en % (70-140). */
+    val lyricVideoFontPercent: Flow<Int> =
+        context.dataStore.data.map { prefs ->
+            (prefs[KEY_LYRIC_VIDEO_FONT_PERCENT] ?: 100)
+                .coerceIn(70, 140)
+        }
+
+    suspend fun setLyricVideoFontPercent(percent: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_VIDEO_FONT_PERCENT] =
+                percent.coerceIn(70, 140)
         }
     }
 
