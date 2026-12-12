@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.aural.player.data.DownloadNotifications
 import com.aural.player.data.SettingsStore
+import com.aural.player.data.SongCoverStore
+import com.aural.player.data.downloadCoverUrl
 import com.aural.player.data.TagEditor
 import com.aural.player.data.TagWriteResult
 import com.aural.player.shared.YoutubeTitleParser
@@ -1531,7 +1533,15 @@ class YouTubeManager(private val context: Context) {
                                 local.readBytes() to "image/jpeg"
                             }.getOrNull()
                         } else {
-                            downloadThumbnail(job.coverUrl)?.also { (bytes, _) ->
+                            // Una sola bajada para todo el álbum, en
+                            // alta (1024) salvo ahorro de datos activo.
+                            downloadThumbnail(
+                                downloadCoverUrl(
+                                    job.coverUrl,
+                                    com.aural.player.data.DataSaverGate
+                                        .active(context)
+                                )
+                            )?.also { (bytes, _) ->
                                 runCatching {
                                     local.parentFile?.mkdirs()
                                     local.writeBytes(bytes)
@@ -2098,15 +2108,36 @@ class YouTubeManager(private val context: Context) {
             val uri = android.content.ContentUris.withAppendedId(
                 android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId
             ).toString()
-            // En un álbum manda su portada; fuera de álbum, la foto
-            // del video con respaldo: grande, miniatura y, si todo
-            // falla, la portada derivada del id del video.
-            val coverArt = albumCover
-                ?: coverBytesFor(result.thumbnailLargeUrl)
-                ?: coverBytesFor(result.thumbnailUrl)
-                ?: coverBytesFor(
-                    "https://i.ytimg.com/vi/${result.videoId}/hqdefault.jpg"
+            // En un álbum manda su portada (bajada una vez para
+            // todas); fuera de álbum, la foto pedida en alta
+            // solo para descargar (1024 / maxresdefault; con el
+            // ahorro de datos activo, lo de hoy: 512/hqdefault),
+            // con respaldo grande -> miniatura -> derivada del
+            // id del video. El streaming no se toca.
+            val saverActive = com.aural.player.data.DataSaverGate
+                .active(context)
+            val candidates = listOfNotNull(
+                result.thumbnailLargeUrl,
+                result.thumbnailUrl,
+                "https://i.ytimg.com/vi/${result.videoId}/hqdefault.jpg"
+            ).map { downloadCoverUrl(it, saverActive) }.distinct()
+            var coverArt = albumCover
+            if (coverArt == null) {
+                for (candidate in candidates) {
+                    coverArt = coverBytesFor(candidate)
+                    if (coverArt != null) break
+                }
+            }
+            // La misma foto bajada queda como foto local de la
+            // canción, sin re-descargarla al insertarla en la
+            // biblioteca; y aunque los tags fallen, la buena ya
+            // está guardada (ningún respaldo chico la pisa).
+            if (coverArt != null) {
+                SongCoverStore.saveBytes(
+                    context, mediaId, coverArt.first,
+                    keepLargerExisting = true
                 )
+            }
             TagEditor.writeTags(
                 context, uri, result.title, result.artist, albumName ?: "", coverArt,
                 trackNumber
@@ -2147,8 +2178,41 @@ class YouTubeManager(private val context: Context) {
         }
     }
 
-    /** Baja la miniatura del video (para incrustarla como portada). */
+    /**
+     * Baja la portada (para incrustarla y guardarla local).
+     * En ytimg se valida el tamaño real: maxresdefault puede
+     * no existir y responder 404 con un placeholder 120x90
+     * (o servirlo con 200 en videos viejos); en ese caso se
+     * cae a sddefault (640x480) y luego a hqdefault (480x360),
+     * lo de hoy. Nunca se guarda el placeholder.
+     */
     private fun downloadThumbnail(url: String): Pair<ByteArray, String>? {
+        val attempts = mutableListOf(url)
+        if (url.contains("i.ytimg.com") &&
+            url.contains("maxresdefault")
+        ) {
+            attempts += url.replace("maxresdefault", "sddefault")
+            attempts += url.replace("maxresdefault", "hqdefault")
+        } else if (url.contains("i.ytimg.com") &&
+            url.contains("sddefault")
+        ) {
+            attempts += url.replace("sddefault", "hqdefault")
+        }
+        for (attempt in attempts) {
+            val fetched = fetchCoverBytes(attempt) ?: continue
+            val (bytes, contentType) = fetched
+            val isPlaceholder = attempt.contains("i.ytimg.com") &&
+                !attempt.contains("hqdefault") &&
+                SongCoverStore.imageLongestSide(bytes) <= 120
+            if (isPlaceholder) continue
+            return processCoverBytes(bytes, contentType)
+        }
+        return null
+    }
+
+    private fun fetchCoverBytes(
+        url: String
+    ): Pair<ByteArray, String?>? {
         return try {
             val conn = URL(url).openConnection() as java.net.HttpURLConnection
             conn.connectTimeout = 15_000
@@ -2156,8 +2220,7 @@ class YouTubeManager(private val context: Context) {
             conn.setRequestProperty("User-Agent", "AuralPlayer/1.0")
             if (conn.responseCode != 200) return null
             val bytes = conn.inputStream.use { it.readBytes() }
-            if (bytes.isEmpty()) return null
-            processCoverBytes(bytes, conn.contentType)
+            if (bytes.isEmpty()) null else bytes to conn.contentType
         } catch (e: Exception) {
             android.util.Log.w("YouTubeManager", "No se pudo bajar la miniatura: ${e.message}")
             null
@@ -2165,8 +2228,10 @@ class YouTubeManager(private val context: Context) {
     }
 
     /**
-     * Calidad responsable: máximo 640 px por lado y JPEG 85 — la
-     * portada vive dentro del archivo, no como original pesado.
+     * Tope de guardado compartido con SongCoverStore: lado
+     * mayor 1024 y JPEG 90. Si la fuente ya es un JPEG válido
+     * dentro del tope, se incrusta el original sin
+     * recomprimir (antes todo se recomprimía a 640/85).
      */
     private fun processCoverBytes(
         bytes: ByteArray,
@@ -2174,10 +2239,18 @@ class YouTubeManager(private val context: Context) {
     ): Pair<ByteArray, String>? {
         return try {
             if (bytes.isEmpty()) return null
-            val bitmap = android.graphics.BitmapFactory
+            if (SongCoverStore.isOriginalJpegUsable(bytes)) {
+                return bytes to "image/jpeg"
+            }
+            val raw = android.graphics.BitmapFactory
                 .decodeByteArray(bytes, 0, bytes.size)
+            val bitmap = raw?.let {
+                SongCoverStore.applyExifOrientation(
+                    it, SongCoverStore.exifOrientation(bytes)
+                )
+            }
             if (bitmap != null) {
-                val maxSide = 640
+                val maxSide = SongCoverStore.MAX_DIMENSION
                 val scale = minOf(
                     1f,
                     maxSide.toFloat() / maxOf(bitmap.width, bitmap.height)
@@ -2194,7 +2267,8 @@ class YouTubeManager(private val context: Context) {
                 }
                 val out = java.io.ByteArrayOutputStream()
                 scaled.compress(
-                    android.graphics.Bitmap.CompressFormat.JPEG, 85, out
+                    android.graphics.Bitmap.CompressFormat.JPEG,
+                    SongCoverStore.JPEG_QUALITY, out
                 )
                 out.toByteArray() to "image/jpeg"
             } else {
