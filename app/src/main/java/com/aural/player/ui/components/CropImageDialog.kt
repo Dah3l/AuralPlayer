@@ -1,4 +1,5 @@
-// Editor de recorte 1:1 para portadas de playlist: grid de tercios y
+// Editor de recorte 1:1 para portadas (playlist, canción y
+// álbum): grid de tercios y
 // preview editable (arrastrar para mover, pellizcar para acercar).
 // Lo que se ve en el cuadro es lo que se guarda, cuadrado 1080x1080.
 package com.aural.player.ui.components
@@ -73,9 +74,23 @@ private fun decodeSampledBitmap(context: Context, uriString: String): Bitmap? {
         var sample = 1
         while ((bounds.outWidth / sample) > 2048 || (bounds.outHeight / sample) > 2048) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        context.contentResolver.openInputStream(uri)?.use {
+        val raw = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
+        } ?: return null
+        // Foto de galería girada por EXIF: sin esto el recorte
+        // saldría de lado aunque la galería la enseñe bien.
+        val orientation = try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                android.media.ExifInterface(stream).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+        } catch (e: Exception) {
+            android.media.ExifInterface.ORIENTATION_NORMAL
         }
+        com.aural.player.data.SongCoverStore
+            .applyExifOrientation(raw, orientation)
     } catch (e: Exception) {
         null
     }
@@ -126,7 +141,11 @@ internal suspend fun saveCroppedCover(
         }.joinToString("")
         val out = File(dir, "$safeId.jpg")
         FileOutputStream(out).use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+            bitmap.compress(
+                Bitmap.CompressFormat.JPEG,
+                com.aural.player.data.SongCoverStore.CROP_JPEG_QUALITY,
+                stream
+            )
         }
         Uri.fromFile(out).toString()
     } catch (e: Exception) {
