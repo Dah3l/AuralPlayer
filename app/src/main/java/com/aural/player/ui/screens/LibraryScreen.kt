@@ -393,8 +393,17 @@ fun LibraryScreen(
             item.offset >= layout.viewportStartOffset &&
             item.offset + item.size <= layout.viewportEndOffset
         if (!fullyVisible) pillsListState.animateScrollToItem(safeSelectedTab)
-        // Al entrar al Inicio, sus secciones se actualizan.
-        if (tabOrder.getOrNull(safeSelectedTab) == "home") {
+    }
+
+    // Al entrar al Inicio, sus secciones se actualizan, pero
+    // DESPUÉS de que el slide se asienta: esos refrescos recorren
+    // la biblioteca y el historial en el hilo principal y, si
+    // corrían durante la animación, Inicio entraba laggy y las
+    // demás pestañas no. Los datos ya pintados se quedan mientras
+    // tanto; el refresco llega un instante después.
+    LaunchedEffect(pagerState.settledPage, tabOrder) {
+        if (tabOrder.getOrNull(pagerState.settledPage) == "home") {
+            kotlinx.coroutines.delay(320)
             viewModel.refreshTopArtists()
             viewModel.refreshRecentSongs()
             viewModel.refreshWeekStats()
@@ -1074,6 +1083,12 @@ fun LibraryScreen(
                 }
                 HorizontalPager(
                     state = pagerState,
+                    // La pestaña vecina queda compuesta antes del
+                    // slide: cambiar de pestaña no paga la primera
+                    // composición de la entrante en el primer frame
+                    // (Inicio, con sus tarjetas y portadas, era la
+                    // que más lo notaba).
+                    beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     // v1.0.8: las páginas se resuelven por clave, no por índice fijo.
@@ -1104,9 +1119,18 @@ fun LibraryScreen(
                                         ?.let(onOpenOnlineCollection)
                                 }
                             },
-                            onlineCoversById = viewModel.onlineSongs
-                                .collectAsStateWithLifecycle().value
-                                .mapValues { it.value.thumbnailUrl },
+                            onlineCoversById = run {
+                                // Mapa recordado: sin esto, cada
+                                // recomposición creaba un mapa nuevo
+                                // y HomeTab se recomponía entero.
+                                val onlineSongsMap by viewModel.onlineSongs
+                                    .collectAsStateWithLifecycle()
+                                remember(onlineSongsMap) {
+                                    onlineSongsMap.mapValues {
+                                        it.value.thumbnailUrl
+                                    }
+                                }
+                            },
                             songs = songs,
                             customCovers = customCovers,
                             recentSongs = recentSongs,

@@ -3,11 +3,14 @@
 // en una sección, inverso al volver). Una sola definición para
 // que cada pantalla entre igual: la entrante se desliza desde
 // la derecha a ancho completo y la saliente se desplaza solo
-// un cuarto (parallax) desvaneciéndose, sin fade de la entrante
-// para que los elementos no se vean mezclados. 280 ms con
-// FastOutSlowIn: rápida y elegante. El desplazamiento va por
-// offset (fase de layout), así que no recompone la pantalla
-// entrante por frame ni en teléfonos flojos.
+// un cuarto (parallax), sin fade de ninguna de las dos: un
+// fade de pantalla completa obliga a redibujar la saliente
+// entera en una capa fuera de pantalla cada frame, y eso se
+// notaba laggy saliendo de Inicio (la pestaña más pesada) y
+// cada vez menos hacia la última. 240 ms con FastOutSlowIn:
+// rápida y elegante. El desplazamiento va por offset (fase
+// de layout), así que no recompone la pantalla entrante por
+// frame ni en teléfonos flojos.
 package com.aural.player.ui.components
 
 import androidx.compose.animation.ContentTransform
@@ -16,11 +19,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 
-private const val NAV_MS = 280
+private const val NAV_MS = 240
 
 // ContentTransform se construye directo: el infix `using` solo existe
 // dentro de AnimatedContentTransitionScope y estas funciones son
@@ -33,7 +35,7 @@ fun navForwardSpec(): ContentTransform = ContentTransform(
     ) { it },
     initialContentExit = slideOutHorizontally(
         animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
-    ) { -it / 4 } + fadeOut(tween(NAV_MS)),
+    ) { -it / 4 },
     sizeTransform = SizeTransform(clip = false)
 )
 
@@ -44,7 +46,7 @@ fun navBackSpec(): ContentTransform = ContentTransform(
     ) { -it / 4 },
     initialContentExit = slideOutHorizontally(
         animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
-    ) { it } + fadeOut(tween(NAV_MS)),
+    ) { it },
     sizeTransform = SizeTransform(clip = false)
 )
 
