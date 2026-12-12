@@ -19,29 +19,34 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 
 private const val NAV_MS = 280
 
+// ContentTransform se construye directo: el infix `using` solo existe
+// dentro de AnimatedContentTransitionScope y estas funciones son
+// top-level (build #2007 rojo por eso).
+
 /** Adelante: entra desde la derecha, sale con parallax a la izquierda. */
-fun navForwardSpec(): ContentTransform =
-    slideInHorizontally(
+fun navForwardSpec(): ContentTransform = ContentTransform(
+    targetContentEnter = slideInHorizontally(
         animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
-    ) { it } togetherWith
-        (slideOutHorizontally(
-            animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
-        ) { -it / 4 } + fadeOut(tween(NAV_MS))) using
-        SizeTransform(clip = false)
+    ) { it },
+    initialContentExit = slideOutHorizontally(
+        animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
+    ) { -it / 4 } + fadeOut(tween(NAV_MS)),
+    sizeTransform = SizeTransform(clip = false)
+)
 
 /** Atrás: la anterior vuelve desde la izquierda, la actual sale a la derecha. */
-fun navBackSpec(): ContentTransform =
-    slideInHorizontally(
+fun navBackSpec(): ContentTransform = ContentTransform(
+    targetContentEnter = slideInHorizontally(
         animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
-    ) { -it / 4 } togetherWith
-        (slideOutHorizontally(
-            animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
-        ) { it } + fadeOut(tween(NAV_MS))) using
-        SizeTransform(clip = false)
+    ) { -it / 4 },
+    initialContentExit = slideOutHorizontally(
+        animationSpec = tween(NAV_MS, easing = FastOutSlowInEasing)
+    ) { it } + fadeOut(tween(NAV_MS)),
+    sizeTransform = SizeTransform(clip = false)
+)
 
 /** Entrada de pantalla completa sobre otra (Ajustes, Ecualizador…). */
 val navOverlayEnter: EnterTransition = slideInHorizontally(
