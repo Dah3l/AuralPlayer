@@ -142,6 +142,22 @@ class PlaybackManager(private val context: Context) {
         _message.value = text
     }
 
+    /**
+     * Radio/Jam: si un track online no se puede reproducir en este
+     * teléfono, se salta en silencio a la siguiente sin modal ni
+     * aviso, y el controlador Jam se reincorpora en la siguiente.
+     */
+    @Volatile
+    private var jamSilentSkip = false
+
+    private val _jamFailedVideoId = MutableStateFlow<String?>(null)
+    val jamFailedVideoId: StateFlow<String?> = _jamFailedVideoId.asStateFlow()
+
+    fun setJamSilentSkip(active: Boolean) {
+        jamSilentSkip = active
+        if (!active) _jamFailedVideoId.value = null
+    }
+
     /** Guarda cola y posición para retomar tras actualizar la app. */
     fun savePlaybackForUpdate() {
         val c = controller ?: return
@@ -746,6 +762,24 @@ class PlaybackManager(private val context: Context) {
             } else C.INDEX_UNSET
             // Motivo simple del fallo para el modal: sin detalle
             // de clientes, solo la causa probable y la salida.
+            if (jamSilentSkip) {
+                // Radio/Jam: salto en silencio, sin modal ni aviso;
+                // el controlador se reincorpora en la siguiente y
+                // nunca se queda pegado en la que falló.
+                _jamFailedVideoId.value = videoId
+                if (nextIdx == C.INDEX_UNSET ||
+                    nextIdx in failedOnlineIndices
+                ) {
+                    c.pause()
+                    publishState()
+                    return
+                }
+                c.seekTo(nextIdx, 0L)
+                c.prepare()
+                c.playWhenReady = true
+                publishState()
+                return
+            }
             _diagnosticReport.value =
                 "No se pudo reproducir en línea.\n" +
                     "La conexión o la región pueden estar bloqueando " +
@@ -905,6 +939,7 @@ class PlaybackManager(private val context: Context) {
     ) {
         val c = controller ?: return
         if (songs.isEmpty()) return
+        setJamSilentSkip(false)
         // Cola nueva = intención nueva: se apaga la sesión DJ infinita
         // y se cancela la parada programada.
         setEndlessDj(false)
@@ -922,6 +957,62 @@ class PlaybackManager(private val context: Context) {
         val startSong = songs[startIndex.coerceIn(0, items.size - 1)]
         c.playWhenReady = true
         armMp2Watchdog(startSong)
+        publishState()
+    }
+
+    /**
+     * Cola de Radio/Jam: orden fijo del servidor (sin aleatorio ni
+     * repetir), posición y play/pausa exactos del sync. El fundido
+     * no interviene: la sincronía manda.
+     */
+    fun jamPlayQueue(
+        songs: List<Song>,
+        startIndex: Int = 0,
+        startPositionMs: Long = 0L,
+        playing: Boolean = true
+    ) {
+        val c = controller ?: return
+        if (songs.isEmpty()) return
+        setJamSilentSkip(true)
+        setEndlessDj(false)
+        _stopMode.value = null
+        failedOnlineIndices.clear()
+        registerKnownSongs(songs)
+        val items = songs.map { it.toMediaItem() }
+        c.setMediaItems(
+            items,
+            startIndex.coerceIn(0, items.size - 1),
+            startPositionMs.coerceAtLeast(0L)
+        )
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.prepare()
+        c.playWhenReady = playing
+        publishState()
+    }
+
+    /** Play/pausa directo (sync de Radio/Jam). */
+    fun setPlaying(playing: Boolean) {
+        val c = controller ?: return
+        c.playWhenReady = playing
+        publishState()
+    }
+
+    /**
+     * Sustituye lo que viene después de la canción actual sin
+     * reiniciarla (cola de la sala actualizada).
+     */
+    fun replaceUpcomingSongs(songs: List<Song>) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        registerKnownSongs(songs)
+        val from = c.currentMediaItemIndex + 1
+        if (from < c.mediaItemCount) {
+            c.removeMediaItems(from, c.mediaItemCount)
+        }
+        if (songs.isNotEmpty()) {
+            c.addMediaItems(from, songs.map { it.toMediaItem() })
+        }
         publishState()
     }
 
