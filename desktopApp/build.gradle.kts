@@ -187,6 +187,7 @@ kotlin {
                 // ya no usan librería (SystemDates con java.time).
                 implementation("io.ktor:ktor-client-core:3.6.1")
                 implementation("io.ktor:ktor-client-cio:3.6.1")
+                implementation("io.ktor:ktor-client-websockets:3.6.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
                 implementation("uk.co.caprica:vlcj:4.12.1")
                 implementation("net.jthink:jaudiotagger:3.0.1")
