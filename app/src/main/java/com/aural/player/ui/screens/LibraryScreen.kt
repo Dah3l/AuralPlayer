@@ -51,7 +51,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1593,7 +1593,16 @@ fun LibraryScreen(
                             )
                             }
                         }
-                    "radio" -> if (searchOnline) {
+                    "radio" -> Column(Modifier.fillMaxSize()) {
+                        // CUBA e INTERNACIONAL fijas arriba, siempre
+                        // visibles como las playlists fijas; debajo,
+                        // Radio Browser tal cual.
+                        AuralStationsHeader(
+                            viewModel = viewModel,
+                            onOpenRadioJam = onOpenRadioJam
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (searchOnline) {
                             val showingSuggestions = library.query.isBlank()
                             RadioSearchTab(
                                 stations = if (showingSuggestions) {
@@ -1639,6 +1648,8 @@ fun LibraryScreen(
                             listState = radioListState,
                             onOpenDetail = onOpenRadioStation
                         )
+                        }
+                    }
                     "podcasts" -> if (searchOnline) {
                             val showingSuggestions = library.query.isBlank()
                             PodcastSearchTab(
@@ -1801,6 +1812,17 @@ fun LibraryScreen(
                         )
                     }
                 }
+            // Jam fijo junto a los tres puntitos, siempre visible;
+            // el indicador de descargas, cuando aparece, va a su
+            // izquierda sin solaparse. Icono de dos personas en
+            // teal, distinto al de descarga.
+            IconButton(onClick = onOpenRadioJam) {
+                Icon(
+                    Icons.Rounded.Groups,
+                    contentDescription = "Salas Jam",
+                    tint = Color(0xFF2ED3B7)
+                )
+            }
             IconButton(onClick = { showGeneralMenu = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Menú")
             }
@@ -1862,11 +1884,6 @@ fun LibraryScreen(
                         viewModel.markFeatureSeen(FeatureKeys.TOP10)
                         onOpenTop10()
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Radio Aural") },
-                    leadingIcon = { Icon(Icons.Rounded.Radio, null, Modifier.size(22.dp)) },
-                    onClick = { showGeneralMenu = false; onOpenRadioJam() }
                 )
                 DropdownMenuItem(
                     text = { Text("Ajustes") },
@@ -3687,6 +3704,113 @@ private fun PermissionRequiredState(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Estaciones fijas de Radio Aural (CUBA e INTERNACIONAL) arriba
+ * de la pestaña Emisoras, siempre visibles como las playlists
+ * fijas de Descargas/Favoritas. Debajo sigue Radio Browser tal
+ * cual. Sin servidor configurado se ven igual, diciendo claro
+ * que aún no están disponibles.
+ */
+@Composable
+private fun AuralStationsHeader(
+    viewModel: AuralViewModel,
+    onOpenRadioJam: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val jamState by viewModel.radioJam.state.collectAsStateWithLifecycle()
+    val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val configured = com.aural.player.shared.radioJamConfigured()
+    LaunchedEffect(Unit) {
+        viewModel.radioJam.refreshStations()
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = "Radio Aural",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf("CUBA", "INTERNACIONAL").forEachIndexed { index, code ->
+                if (index > 0) Spacer(Modifier.width(10.dp))
+                val station = jamState.stations
+                    .firstOrNull { it.code.equals(code, ignoreCase = true) }
+                Column(
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(scheme.primaryContainer.copy(alpha = 0.55f))
+                        .border(
+                            width = 1.dp,
+                            color = scheme.primary.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        .clickable {
+                            if (configured) {
+                                viewModel.radioJam.joinRoom(
+                                    code, userName ?: ""
+                                )
+                            }
+                            onOpenRadioJam()
+                        }
+                        .padding(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onPrimaryContainer,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            Modifier.clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF2ED3B7))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "EN VIVO",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF06302A)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when {
+                            !configured ->
+                                "Servidor no configurado todavía"
+                            station == null ->
+                                "Toca para escuchar en directo"
+                            else -> buildString {
+                                append("${station.listeners} oyentes ahora")
+                                if (station.stationMode == "admin") {
+                                    append(" · DJ en vivo")
+                                }
+                                station.nowPlayingTitle?.let { title ->
+                                    append("\n♪ $title")
+                                    station.nowPlayingArtist
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { append(" — $it") }
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
