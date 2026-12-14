@@ -8,6 +8,12 @@ import io.ktor.client.HttpClient
 /** Cliente HTTP de la plataforma, con timeouts de 5 s y User-Agent de Aural. */
 expect fun createHttpClient(): HttpClient
 
+/**
+ * Cliente para Radio/Jam: WebSocket de larga vida, SIN el timeout
+ * de petición de 5 s del cliente normal (mataría el socket).
+ */
+expect fun createRadioHttpClient(): HttpClient
+
 /** Archivos locales (lectura/escritura simple, rutas con "/"). */
 expect object LocalFiles {
     fun exists(path: String): Boolean
