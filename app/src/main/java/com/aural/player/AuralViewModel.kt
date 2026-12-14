@@ -3089,6 +3089,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setLyricGlowEnabled(enabled) }
     }
 
+    /** Destello aproximado sobre letra por línea (1.6.0,
+     *  encendido por defecto; el mismo ajuste vive en
+     *  Ajustes → Letras y en «Ajuste de letra»). Solo
+     *  rellena sin palabra por palabra real guardada. */
+    val lyricApproxGlowEnabled: StateFlow<Boolean> =
+        settings.lyricApproxGlowEnabled.stateIn(
+            viewModelScope, SharingStarted.Eagerly, true
+        )
+
+    fun setLyricApproxGlowEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setLyricApproxGlowEnabled(enabled)
+        }
+    }
+
     /** Mezcla DJ activada (implica fundido; el fundido solo sigue
      *  siendo la opción sencilla). */
     val djMixEnabled: StateFlow<Boolean> = settings.djMixEnabled.stateIn(

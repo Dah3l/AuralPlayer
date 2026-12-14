@@ -143,7 +143,7 @@ private fun NowPlayingContent(
             else content.lines().filter { it.isNotBlank() }.map { LrcLine(0L, it.trim()) }
         }
     }
-    // Offset de sincronía guardado por canción (±5 s): solo se
+    // Offset de sincronía guardado por canción (±10 s): solo se
     // ajusta desde la letra a pantalla completa, como en Android.
     var lyricOffsetMs by remember(song.filePath) {
         mutableStateOf(actions.lyricOffsetMs(song))

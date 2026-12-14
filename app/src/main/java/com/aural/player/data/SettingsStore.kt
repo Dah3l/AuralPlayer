@@ -117,6 +117,11 @@ class SettingsStore(private val context: Context) {
         val KEY_LYRIC_OFFSET_MAP = stringPreferencesKey("lyric_offset_map_json")
         val KEY_LYRIC_GLOW_ENABLED =
             booleanPreferencesKey("lyric_glow_enabled")
+        // Destello aproximado sobre letra por línea (1.6.0):
+        // estimación palabra por palabra cuando no hay
+        // sincronía real. Encendido por defecto (Dahel).
+        val KEY_LYRIC_APPROX_GLOW_ENABLED =
+            booleanPreferencesKey("lyric_approx_glow_enabled")
         // Resolución elegida del video de letra (ancho en px).
         val KEY_LYRIC_VIDEO_RESOLUTION =
             intPreferencesKey("lyric_video_resolution")
@@ -2023,14 +2028,14 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Ajuste de sincronía de la letra por canción (songId -> ms,
-     *  −5000..+5000; + adelanta la letra). Solo entran las ajustadas;
+     *  −10000..+10000; + adelanta la letra). Solo entran las ajustadas;
      *  0 = sin ajuste y no se guarda entrada. */
     val lyricOffsetMap: Flow<Map<Long, Int>> = context.dataStore.data.map { prefs ->
         decodeLyricOffsetMap(prefs[KEY_LYRIC_OFFSET_MAP])
     }
 
     suspend fun setLyricOffset(songId: Long, offsetMs: Int) {
-        val clamped = offsetMs.coerceIn(-5000, 5000)
+        val clamped = offsetMs.coerceIn(-10000, 10000)
         context.dataStore.edit { prefs ->
             val current = decodeLyricOffsetMap(prefs[KEY_LYRIC_OFFSET_MAP]).toMutableMap()
             if (clamped == 0) current.remove(songId) else current[songId] = clamped
@@ -2044,7 +2049,7 @@ class SettingsStore(private val context: Context) {
             val obj = JSONObject(json)
             buildMap {
                 obj.keys().forEach { k ->
-                    k.toLongOrNull()?.let { put(it, obj.optInt(k).coerceIn(-5000, 5000)) }
+                    k.toLongOrNull()?.let { put(it, obj.optInt(k).coerceIn(-10000, 10000)) }
                 }
             }
         } catch (e: Exception) { emptyMap() }
@@ -2100,6 +2105,21 @@ class SettingsStore(private val context: Context) {
     suspend fun setLyricGlowEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_LYRIC_GLOW_ENABLED] = enabled
+        }
+    }
+
+    /** Destello aproximado sobre letra por línea (1.6.0):
+     *  encendido por defecto. Solo rellena cuando no hay
+     *  palabra por palabra real guardada; se marca como
+     *  aproximación, nunca como sincronía real. */
+    val lyricApproxGlowEnabled: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_LYRIC_APPROX_GLOW_ENABLED] ?: true
+        }
+
+    suspend fun setLyricApproxGlowEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_LYRIC_APPROX_GLOW_ENABLED] = enabled
         }
     }
 
@@ -2712,6 +2732,8 @@ class SettingsStore(private val context: Context) {
         "island_enabled" to KEY_ISLAND_ENABLED,
         "comet_enabled" to KEY_COMET_ENABLED,
         "lyric_auto_translate" to KEY_AUTO_TRANSLATE_LYRICS,
+        "lyric_approx_glow_enabled" to
+            KEY_LYRIC_APPROX_GLOW_ENABLED,
         "profile_asked" to KEY_PROFILE_ASKED,
         "hide_folder_dialog_dismissed" to KEY_HIDE_FOLDER_DIALOG_DISMISSED
     )

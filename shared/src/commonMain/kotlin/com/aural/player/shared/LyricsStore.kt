@@ -27,7 +27,7 @@ class LyricsStore(private val directory: String) {
 
     fun has(songId: Long): Boolean = LocalFiles.exists(pathFor(songId))
 
-    // ---- Offset de sincronía por canción (±5000 ms) ----
+    // ---- Offset de sincronía por canción (±10000 ms) ----
     // Un JSON pequeño id -> ms junto a las letras; 0 = sin ajuste
     // (la entrada se borra para no guardar ceros).
 
@@ -48,12 +48,12 @@ class LyricsStore(private val directory: String) {
     }
 
     fun offsetMs(songId: Long): Int =
-        loadOffsets()[songId.toString()]?.coerceIn(-5000, 5000) ?: 0
+        loadOffsets()[songId.toString()]?.coerceIn(-10000, 10000) ?: 0
 
     fun saveOffsetMs(songId: Long, offsetMs: Int) {
         try {
             val map = loadOffsets()
-            val clamped = offsetMs.coerceIn(-5000, 5000)
+            val clamped = offsetMs.coerceIn(-10000, 10000)
             if (clamped == 0) map.remove(songId.toString())
             else map[songId.toString()] = clamped
             LocalFiles.mkdirs("$directory/lyrics")

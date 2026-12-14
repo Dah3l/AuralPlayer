@@ -70,7 +70,13 @@ import com.aural.player.data.LyricsSearch
  * reentrar ni en la canción siguiente.
  */
 @Composable
-internal fun LyricSourceMicHint(onDismiss: () -> Unit) {
+internal fun LyricSourceMicHint(
+    onDismiss: () -> Unit,
+    title: String = "El micrófono cambia la fuente",
+    body: String = "Tócalo para elegir de dónde viene la " +
+        "letra. Iluminado es palabra por " +
+        "palabra; atenuado, normal."
+) {
     val density = LocalDensity.current
     val provider = remember(density) {
         val marginPx = with(density) { 8.dp.roundToPx() }
@@ -125,16 +131,14 @@ internal fun LyricSourceMicHint(onDismiss: () -> Unit) {
             ) {
                 Column {
                     Text(
-                        "El micrófono cambia la fuente",
+                        title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Tócalo para elegir de dónde viene la " +
-                            "letra. Iluminado es palabra por " +
-                            "palabra; atenuado, normal.",
+                        body,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
@@ -161,7 +165,10 @@ internal fun LyricSourceMicHint(onDismiss: () -> Unit) {
 internal fun LyricSourceSheet(
     pref: String,
     onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // Destello aproximado en pantalla (1.6.0): una línea
+    // corta arriba lo dice claro, sin texto largo.
+    approxGlowActive: Boolean = false
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -183,6 +190,17 @@ internal fun LyricSourceSheet(
                 start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp
             )
         )
+        if (approxGlowActive) {
+            Text(
+                "~ Aproximación sobre letra por línea",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(
+                    start = 24.dp, end = 24.dp, bottom = 12.dp
+                )
+            )
+        }
         LyricSourceRow(
             label = "Auto",
             detail = "Recomendada: la palabra por palabra " +

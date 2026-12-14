@@ -8,7 +8,7 @@
 // pantalla interna: desde Apariencia, atrás cae en Apariencia/Ajustes.
 // Sin «Normalizar volumen» (solo en el Ecualizador), sin «Velocidad»
 // (solo en el menú del Now Playing) y sin ajuste general de letra
-// (solo el ajuste por canción ±5 s, que sigue mandando).
+// (solo el ajuste por canción ±10 s, que sigue mandando).
 package com.aural.player.ui.screens
 
 import android.content.Intent
@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
@@ -261,6 +262,8 @@ fun SettingsScreen(
     // Letras: valores actuales para sus filas.
     val autoTranslateLyrics by viewModel.autoTranslateLyrics
         .collectAsStateWithLifecycle()
+    val lyricApproxGlowEnabled by viewModel
+        .lyricApproxGlowEnabled.collectAsStateWithLifecycle()
     val lyricFontSizeSp by viewModel.lyricFontSizeSp
         .collectAsStateWithLifecycle()
     val lyricSourcePref by viewModel.lyricSourcePref
@@ -497,6 +500,8 @@ fun SettingsScreen(
                         SettingsSection.LYRICS -> LyricsSectionContent(
                             lyricGlowEnabled = lyricGlowEnabled,
                             onToggleLyricGlow = onToggleLyricGlow,
+                            lyricApproxGlowEnabled =
+                                lyricApproxGlowEnabled,
                             autoTranslateLyrics = autoTranslateLyrics,
                             lyricFontSizeSp = lyricFontSizeSp,
                             lyricSourceLabel = lyricSourceLabel,
@@ -1319,7 +1324,7 @@ private fun DropdownChevron(expanded: Boolean) {
 }
 
 /** 3. Letras. Sin «Ajuste general de letra»: no todas las letras
- *  se adelantan o se retrasan igual. El ajuste por canción (±5 s,
+ *  se adelantan o se retrasan igual. El ajuste por canción (±10 s,
  *  en «Ajustar sincronía» y en la vista de letra) queda intacto y
  *  sigue mandando. Destello, fuente, traducción automática, tamaño
  *  y resolución de Shorts no se tocan. */
@@ -1327,6 +1332,7 @@ private fun DropdownChevron(expanded: Boolean) {
 private fun LyricsSectionContent(
     lyricGlowEnabled: Boolean,
     onToggleLyricGlow: () -> Unit,
+    lyricApproxGlowEnabled: Boolean,
     autoTranslateLyrics: Boolean,
     lyricFontSizeSp: Int,
     lyricSourceLabel: String,
@@ -1348,6 +1354,27 @@ private fun LyricsSectionContent(
             )
         },
         onClick = onToggleLyricGlow
+    )
+    SettingsRow(
+        icon = Icons.Rounded.GraphicEq,
+        title = "Destello aproximado",
+        subtitle = "Estima el destello sobre la letra por " +
+            "línea si no hay palabra por palabra real",
+        trailing = {
+            Switch(
+                checked = lyricApproxGlowEnabled,
+                onCheckedChange = {
+                    viewModel.setLyricApproxGlowEnabled(
+                        !lyricApproxGlowEnabled
+                    )
+                }
+            )
+        },
+        onClick = {
+            viewModel.setLyricApproxGlowEnabled(
+                !lyricApproxGlowEnabled
+            )
+        }
     )
     SettingsRow(
         icon = Icons.Rounded.FormatSize,

@@ -2,6 +2,8 @@
 // palabra/sílaba en formato enhanced LRC: <mm:ss.mmm>unidad).
 package com.aural.player.data
 
+import com.aural.player.shared.LyricInterpolation
+
 /** Unidad con tiempo propio dentro de una línea (palabra o sílaba). */
 data class LrcUnit(
     val text: String,
@@ -184,4 +186,49 @@ object LrcParser {
             line.units.size >= 2 &&
                 line.units.map { it.startMs }.toSet().size >= 2
         } >= 3
+
+    /**
+     * Destello aproximado (1.6.0): reparte el tiempo de cada
+     * verso por línea entre sus palabras (ver
+     * [LyricInterpolation] en shared) para pintar el destello
+     * cuando no hay palabra por palabra real. Es estimación,
+     * nunca sincronía real: quien lo usa lo marca como
+     * aproximado y solo lo aplica si [isWordSynced] es falso
+     * y la letra sí está sincronizada por línea. Los versos
+     * que ya traen unidades reales se quedan como están, y
+     * texto y tiempos de verso no cambian (la traducción y
+     * el toque para saltar siguen alineados).
+     */
+    fun interpolatedLines(lines: List<LrcLine>): List<LrcLine> =
+        lines.mapIndexed { index, line ->
+            if (line.units.isNotEmpty()) {
+                line
+            } else {
+                val words = LyricInterpolation.words(
+                    lineText = line.text,
+                    lineStartMs = line.timeMs,
+                    nextLineStartMs = lines
+                        .getOrNull(index + 1)?.timeMs
+                )
+                if (words.isEmpty()) {
+                    line
+                } else {
+                    line.copy(
+                        units = words.map { word ->
+                            LrcUnit(
+                                text = word.text,
+                                startMs = word.startMs,
+                                endMs = word.endMs,
+                                spaceAfter = word.spaceAfter
+                            )
+                        },
+                        // Cierra el verso donde termina el
+                        // reparto: en un hueco instrumental el
+                        // destello no se estira hasta el verso
+                        // siguiente.
+                        endMs = words.last().endMs
+                    )
+                }
+            }
+        }
 }

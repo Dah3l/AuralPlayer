@@ -58,6 +58,10 @@ object FeatureKeys {
     // ve una vez al entrar en la letra, sin depender del
     // primer arranque de la app.
     const val LYRIC_SOURCE_MIC = "lyric_source_mic"
+    // Burbuja de primera vez del destello aproximado
+    // (1.6.0): se ve una vez, la primera vez que la
+    // aproximación se muestra en la letra.
+    const val LYRIC_APPROX_GLOW = "lyric_approx_glow"
 }
 
 /** Puntito del color del tema con un pulso suave. Nunca se congela. */

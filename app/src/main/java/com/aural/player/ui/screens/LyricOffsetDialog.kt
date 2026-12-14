@@ -19,6 +19,11 @@ fun LyricOffsetDialog(
     onDismiss: () -> Unit,
     lyricGlowEnabled: Boolean = true,
     onToggleLyricGlow: () -> Unit = {},
+    // Destello aproximado sobre letra por línea (1.6.0,
+    // encendido por defecto): el mismo interruptor que en
+    // Ajustes → Letras, sin salir de la letra.
+    lyricApproxGlowEnabled: Boolean = true,
+    onToggleLyricApproxGlow: () -> Unit = {},
     // Nota extra bajo la explicación (p. ej. el ajuste
     // general de Ajustes: a quién aplica). Sin ella, el
     // diálogo es el de siempre, por canción.
@@ -27,7 +32,7 @@ fun LyricOffsetDialog(
     var value by remember { mutableFloatStateOf(offsetMs.toFloat()) }
 
     fun apply(ms: Int) {
-        val clamped = ms.coerceIn(-5000, 5000)
+        val clamped = ms.coerceIn(-10000, 10000)
         value = clamped.toFloat()
         onOffsetChange(clamped)
     }
@@ -62,7 +67,7 @@ fun LyricOffsetDialog(
                 Slider(
                     value = value,
                     onValueChange = { apply(it.roundToInt()) },
-                    valueRange = -5000f..5000f
+                    valueRange = -10000f..10000f
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -121,6 +126,34 @@ fun LyricOffsetDialog(
                     Switch(
                         checked = lyricGlowEnabled,
                         onCheckedChange = { onToggleLyricGlow() }
+                    )
+                }
+                // Aproximación sobre letra por línea: estimación
+                // palabra por palabra cuando no hay sincronía
+                // real guardada; nunca se presenta como real.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Destello aproximado",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "Estima el destello sobre la letra " +
+                                "por línea si no hay palabra " +
+                                "por palabra real",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = lyricApproxGlowEnabled,
+                        onCheckedChange = {
+                            onToggleLyricApproxGlow()
+                        }
                     )
                 }
             }

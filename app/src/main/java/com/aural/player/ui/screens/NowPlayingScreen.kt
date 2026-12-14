@@ -320,6 +320,13 @@ fun NowPlayingScreen(
         mutableStateOf(lastLyricWordSyncedSongId ==
             state.currentSong?.id && lastLyricWordSynced)
     }
+    // Destello aproximado en pantalla (1.6.0): lo reporta
+    // LyricsScreen; la tilde junto al micrófono atenuado
+    // lo señala sin presentarlo como sincronía real.
+    var lyricApproxGlow by remember {
+        mutableStateOf(lastLyricApproxGlowSongId ==
+            state.currentSong?.id && lastLyricApproxGlow)
+    }
     var translateRequest by remember { mutableIntStateOf(0) }
     var tuneRequest by remember { mutableIntStateOf(0) }
     var fontSizeRequest by remember { mutableIntStateOf(0) }
@@ -338,6 +345,8 @@ fun NowPlayingScreen(
     val autoTranslateLyrics by viewModel.autoTranslateLyrics
         .collectAsStateWithLifecycle()
     val lyricGlowOn by viewModel.lyricGlowEnabled.collectAsStateWithLifecycle()
+    val lyricApproxGlowOn by viewModel.lyricApproxGlowEnabled
+        .collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     // Burbuja de primera vez del micrófono de fuentes
@@ -368,6 +377,31 @@ fun NowPlayingScreen(
         kotlinx.coroutines.delay(650)
         showMicHint = true
         viewModel.markFeatureSeen(FeatureKeys.LYRIC_SOURCE_MIC)
+    }
+    // Burbuja de primera vez del destello aproximado
+    // (1.6.0): una sola vez, cuando la aproximación se
+    // muestra por primera vez con la letra ya asentada, y
+    // nunca a la vez que la del micrófono (esa manda; esta
+    // espera a la próxima entrada si aquella no se vio).
+    val approxHintSeen =
+        FeatureKeys.LYRIC_APPROX_GLOW in seenFeatures
+    var showApproxHint by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        showLyrics, lyricsAnimating, lyricsRestored,
+        approxHintSeen, micHintSeen, lyricApproxGlow
+    ) {
+        if (!showLyrics || !lyricApproxGlow) {
+            showApproxHint = false
+            return@LaunchedEffect
+        }
+        if (!lyricsRestored || lyricsAnimating ||
+            approxHintSeen || !micHintSeen || showApproxHint
+        ) {
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(650)
+        showApproxHint = true
+        viewModel.markFeatureSeen(FeatureKeys.LYRIC_APPROX_GLOW)
     }
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
     val bpmMap by viewModel.bpmMap.collectAsStateWithLifecycle()
@@ -796,6 +830,9 @@ fun NowPlayingScreen(
                 if (lastLyricWordSyncedSongId != song?.id) {
                     lyricWordSynced = false
                 }
+                if (lastLyricApproxGlowSongId != song?.id) {
+                    lyricApproxGlow = false
+                }
                 val s = song ?: return@LaunchedEffect
                 viewModel.ensureLyrics(s)
             }
@@ -945,7 +982,30 @@ fun NowPlayingScreen(
                                     lrcLines, livePositionMs, lyricOffsetMs
                                 )
                             } else -1
-                            val currentLrcLine = lrcLines.getOrNull(currentIdx)
+                            // Destello aproximado también en
+                            // la línea de portada: sin palabra
+                            // por palabra real guardada, el
+                            // verso reparte su tiempo entre
+                            // sus palabras (estimación).
+                            val approxCoverLine =
+                                lyricApproxGlowOn && lyricGlowOn &&
+                                    synced &&
+                                    !com.aural.player.data
+                                        .LrcParser
+                                        .isWordSynced(lrcLines)
+                            val displayLrcLines = remember(
+                                lrcLines, approxCoverLine
+                            ) {
+                                if (approxCoverLine) {
+                                    com.aural.player.data
+                                        .LrcParser
+                                        .interpolatedLines(lrcLines)
+                                } else {
+                                    lrcLines
+                                }
+                            }
+                            val currentLrcLine =
+                                displayLrcLines.getOrNull(currentIdx)
                             val currentLine = if (synced) {
                                 currentLrcLine?.text ?: ""
                             } else {
@@ -1136,6 +1196,14 @@ fun NowPlayingScreen(
                                             !lyricGlowOn
                                         )
                                     },
+                                    lyricApproxGlowEnabled =
+                                        lyricApproxGlowOn,
+                                    onToggleLyricApproxGlow = {
+                                        viewModel
+                                            .setLyricApproxGlowEnabled(
+                                                !lyricApproxGlowOn
+                                            )
+                                    },
                                     audioUri = song.uri,
                                     isOnlineStream = isOnlineStream,
                                     durationMs = song.durationMs,
@@ -1167,6 +1235,12 @@ fun NowPlayingScreen(
                                         lastLyricWordSyncedSongId =
                                             song.id
                                         lastLyricWordSynced = it
+                                    },
+                                    onApproxGlowChanged = {
+                                        lyricApproxGlow = it
+                                        lastLyricApproxGlowSongId =
+                                            song.id
+                                        lastLyricApproxGlow = it
                                     },
                                     // Oculta pre-montada: sin
                                     // ticker, auto-scroll ni
@@ -1446,6 +1520,9 @@ fun NowPlayingScreen(
                                                 when {
                                                     micLit ->
                                                         "Fuente de la letra, palabra por palabra"
+                                                    hasShownLyric &&
+                                                        lyricApproxGlow ->
+                                                        "Fuente de la letra, destello aproximado sobre letra por línea"
                                                     hasShownLyric ->
                                                         "Fuente de la letra, normal"
                                                     else ->
@@ -1465,6 +1542,31 @@ fun NowPlayingScreen(
                                                 .size(24.dp)
                                         )
                                     }
+                                    // Tilde en otro tono junto
+                                    // al micrófono atenuado:
+                                    // destello aproximado, no
+                                    // sincronía real (1.6.0).
+                                    if (hasShownLyric &&
+                                        lyricApproxGlow &&
+                                        !micLit
+                                    ) {
+                                        Text(
+                                            "~",
+                                            fontSize = 15.sp,
+                                            fontWeight =
+                                                FontWeight.Bold,
+                                            color = MaterialTheme
+                                                .colorScheme.tertiary,
+                                            modifier = Modifier
+                                                .align(
+                                                    Alignment.TopEnd
+                                                )
+                                                .padding(
+                                                    top = 2.dp,
+                                                    end = 7.dp
+                                                )
+                                        )
+                                    }
                                     if (showMicHint &&
                                         showLyrics &&
                                         !lyricsAnimating
@@ -1473,6 +1575,26 @@ fun NowPlayingScreen(
                                             onDismiss = {
                                                 showMicHint = false
                                             }
+                                        )
+                                    }
+                                    if (showApproxHint &&
+                                        showLyrics &&
+                                        !lyricsAnimating &&
+                                        lyricApproxGlow
+                                    ) {
+                                        LyricSourceMicHint(
+                                            onDismiss = {
+                                                showApproxHint =
+                                                    false
+                                            },
+                                            title = "Destello " +
+                                                "aproximado",
+                                            body = "Destello " +
+                                                "aproximado: se " +
+                                                "estima sobre la " +
+                                                "letra por línea. " +
+                                                "La tilde junto al " +
+                                                "micrófono lo marca."
                                         )
                                     }
                                 }
@@ -1957,6 +2079,8 @@ fun NowPlayingScreen(
     // transición portada<->letra no se toca.
     if (showLyricSourceSheet) {
         LyricSourceSheet(
+            approxGlowActive = lyricApproxGlow &&
+                !lyricWordSynced,
             pref = lyricSourcePref,
             onSelect = { sourceId ->
                 showLyricSourceSheet = false
@@ -3971,6 +4095,8 @@ private var lastLyricActions: Triple<Boolean, Boolean, Boolean>? =
     null
 private var lastLyricWordSyncedSongId: Long? = null
 private var lastLyricWordSynced: Boolean = false
+private var lastLyricApproxGlowSongId: Long? = null
+private var lastLyricApproxGlow: Boolean = false
 
 /** Compartir (junto al corazón) + favorito: la misma pareja
  *  en modo portada y en la cabecera del modo letra. */

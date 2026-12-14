@@ -116,7 +116,7 @@ interface PlayerActions {
     suspend fun loadLyrics(song: Song): String?
     suspend fun searchAndSaveLyrics(song: Song, track: String, artist: String): Boolean
     fun pickLrcFile(song: Song): Boolean
-    /** Offset de sincronía de letra guardado para la canción (ms, ±5000). */
+    /** Offset de sincronía de letra guardado para la canción (ms, ±10000). */
     fun lyricOffsetMs(song: Song): Int = 0
     fun setLyricOffsetMs(song: Song, offsetMs: Int) {}
 

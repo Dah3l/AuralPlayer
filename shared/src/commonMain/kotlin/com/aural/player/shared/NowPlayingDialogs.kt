@@ -615,7 +615,7 @@ private fun ShareRow(
 
 /**
  * Diálogo «Ajustar sincronía», igual que en Android: adelanta o
- * atrasa la letra sincronizada (±5 s), aplicado en vivo y guardado
+ * atrasa la letra sincronizada (±10 s), aplicado en vivo y guardado
  * por canción. Solo se abre desde la letra a pantalla completa.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -628,7 +628,7 @@ fun LyricOffsetDialog(
     var value by remember { mutableStateOf(offsetMs.toFloat()) }
 
     fun apply(ms: Int) {
-        val clamped = ms.coerceIn(-5000, 5000)
+        val clamped = ms.coerceIn(-10000, 10000)
         value = clamped.toFloat()
         onOffsetChange(clamped)
     }
@@ -656,7 +656,7 @@ fun LyricOffsetDialog(
                 Slider(
                     value = value,
                     onValueChange = { apply(it.roundToInt()) },
-                    valueRange = -5000f..5000f
+                    valueRange = -10000f..10000f
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

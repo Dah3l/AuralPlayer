@@ -89,6 +89,11 @@ fun LyricsScreen(
     onLyricOffsetChange: (Int) -> Unit = {},
     lyricGlowEnabled: Boolean = true,
     onToggleLyricGlow: () -> Unit = {},
+    // Destello aproximado sobre letra por línea (1.6.0,
+    // encendido por defecto): solo rellena cuando no hay
+    // palabra por palabra real guardada.
+    lyricApproxGlowEnabled: Boolean = true,
+    onToggleLyricApproxGlow: () -> Unit = {},
     // Para el Aural Short (fase 3): audio de la canción actual.
     audioUri: String? = null,
     isOnlineStream: Boolean = false,
@@ -126,6 +131,11 @@ fun LyricsScreen(
     // Playing pone el micrófono indicador junto a los iconos
     // de la letra. Solo indicador, sin acción.
     onWordSyncedChanged: (Boolean) -> Unit = {},
+    // Destello aproximado en pantalla (1.6.0): el Now
+    // Playing pone la tilde junto al micrófono atenuado y
+    // la burbuja de primera vez. Nunca ilumina el
+    // micrófono: no es sincronía real.
+    onApproxGlowChanged: (Boolean) -> Unit = {},
     // Destello congelado mientras dura la transición
     // portada<->letra del Now Playing (fluidez).
     glowFrozen: Boolean = false,
@@ -363,8 +373,26 @@ fun LyricsScreen(
     // La línea que se muestra es siempre la original; la
     // traducción va como sub-línea pequeña debajo de cada
     // verso (y el destello sigue sobre la original).
-    val displayLines = lines
     val synced = remember(lines) { LrcParser.isSynced(lines) }
+    // Destello aproximado (1.6.0): con el interruptor
+    // encendido, letra sincronizada por línea y sin palabra
+    // por palabra real guardada, cada verso reparte su
+    // tiempo entre sus palabras. Si la real existe manda
+    // ella y la interpolación ni se calcula. El Aural Short
+    // sigue leyendo las líneas originales (solo real).
+    val realWordSynced = remember(lines) {
+        LrcParser.isWordSynced(lines)
+    }
+    val approxGlowActive = lyricApproxGlowEnabled &&
+        lyricGlowEnabled && synced && !realWordSynced &&
+        lines.isNotEmpty()
+    val displayLines = remember(lines, approxGlowActive) {
+        if (approxGlowActive) {
+            LrcParser.interpolatedLines(lines)
+        } else {
+            lines
+        }
+    }
     fun onTranslateClick() {
         onTranslateInteracted()
         if (translatedLines != null) showTranslation = !showTranslation
@@ -426,6 +454,12 @@ fun LyricsScreen(
     )
     LaunchedEffect(lines) {
         latestOnWordSyncedChanged(LrcParser.isWordSynced(lines))
+    }
+    val latestOnApproxGlowChanged by rememberUpdatedState(
+        onApproxGlowChanged
+    )
+    LaunchedEffect(approxGlowActive) {
+        latestOnApproxGlowChanged(approxGlowActive)
     }
     // Auto-scroll cuando cambia la línea activa. El primer
     // posicionamiento al montar es instantáneo: animarlo a
@@ -1019,7 +1053,9 @@ fun LyricsScreen(
             onOffsetChange = onLyricOffsetChange,
             onDismiss = { showOffsetDialog = false },
             lyricGlowEnabled = lyricGlowEnabled,
-            onToggleLyricGlow = onToggleLyricGlow
+            onToggleLyricGlow = onToggleLyricGlow,
+            lyricApproxGlowEnabled = lyricApproxGlowEnabled,
+            onToggleLyricApproxGlow = onToggleLyricApproxGlow
         )
     }
 
