@@ -175,6 +175,7 @@ fun RadioJamAndroidScreen(
             )
         },
         playbackSupported = true,
+        showStations = false,
         pendingJoinCode = pendingCode,
         onConsumePendingJoin = { viewModel.clearPendingJamCode() }
     )
