@@ -73,6 +73,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="aural" android:host="song" />
             </intent-filter>
+            <!-- Radio/Jam: invitación a una sala, aural://jam?code=XXXX -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="aural" android:host="jam" />
+            </intent-filter>
+            <!-- Invitación web de sala: GET /join/<código> redirige aquí -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="auralplayer" android:host="join" />
+            </intent-filter>
             <!-- Playlists .m3u: tocar el archivo ofrece Aural y lo importa -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
