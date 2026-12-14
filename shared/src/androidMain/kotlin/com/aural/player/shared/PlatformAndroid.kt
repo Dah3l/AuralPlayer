@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import java.io.File
@@ -14,6 +15,14 @@ actual fun createHttpClient(): HttpClient = HttpClient(OkHttp) {
         connectTimeoutMillis = 5000
         requestTimeoutMillis = 5000
         socketTimeoutMillis = 5000
+    }
+    defaultRequest { header(HttpHeaders.UserAgent, "AuralPlayer/1.0") }
+}
+
+actual fun createRadioHttpClient(): HttpClient = HttpClient(OkHttp) {
+    install(WebSockets)
+    install(HttpTimeout) {
+        connectTimeoutMillis = 10000
     }
     defaultRequest { header(HttpHeaders.UserAgent, "AuralPlayer/1.0") }
 }
