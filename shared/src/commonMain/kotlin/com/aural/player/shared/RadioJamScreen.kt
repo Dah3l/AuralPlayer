@@ -71,6 +71,12 @@ fun RadioJamScreen(
     onShareInvite: (String) -> Unit = {},
     onCopy: (String) -> Unit = {},
     playbackSupported: Boolean = true,
+    /**
+     * En Android las estaciones viven fijas en Emisoras y esta
+     * pantalla es solo Jam (crear/unirse); en PC, sin pestaña
+     * Emisoras, se muestran aquí.
+     */
+    showStations: Boolean = true,
     pendingJoinCode: String? = null,
     onConsumePendingJoin: () -> Unit = {}
 ) {
@@ -144,13 +150,17 @@ fun RadioJamScreen(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "Radio Aural",
+                        if (showStations) "Radio Aural" else "Salas Jam",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = scheme.onBackground
                     )
                     Text(
-                        "Estaciones en vivo y salas Jam con tu gente",
+                        if (showStations) {
+                            "Estaciones en vivo y salas Jam con tu gente"
+                        } else {
+                            "Crea una sala o únete con un código"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant
                     )
@@ -271,7 +281,9 @@ fun RadioJamScreen(
                     }
                 }
 
-                // Estaciones permanentes con oyentes en vivo.
+                // Estaciones permanentes con oyentes en vivo
+                // (en Android viven fijas en Emisoras).
+                if (showStations) {
                 item(key = "stations-title") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -372,6 +384,7 @@ fun RadioJamScreen(
                     }
                 }
 
+                }
                 // Crear sala privada.
                 item(key = "create") {
                     JamCard {
