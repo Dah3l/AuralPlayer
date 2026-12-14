@@ -106,7 +106,30 @@ private sealed interface Drill {
 }
 
 /** Pantalla superpuesta abierta desde el menú ⋮. */
-private enum class Overlay { THEMES, TOP10, DONATE, CONTACT, SETTINGS }
+private enum class Overlay { THEMES, TOP10, DONATE, CONTACT, SETTINGS, RADIO_JAM }
+
+/**
+ * Puente Jam de PC: la PC aún no reproduce online por videoId
+ * (su motor es de archivos/descargas), así que es honesto:
+ * canPlayOnline false, la sala y el chat funcionan y la pantalla
+ * avisa de que el audio en vivo hoy es del teléfono.
+ */
+private object DesktopJamBridge : JamPlaybackBridge {
+    override val canPlayOnline: Boolean = false
+    override suspend fun playTracks(
+        tracks: List<JamTrack>,
+        startIndex: Int,
+        positionMs: Long,
+        playing: Boolean
+    ) = Unit
+    override suspend fun replaceUpcoming(tracks: List<JamTrack>) = Unit
+    override fun setPlaying(playing: Boolean) = Unit
+    override fun seekTo(positionMs: Long) = Unit
+    override fun currentVideoId(): String? = null
+    override fun currentPositionMs(): Long = 0L
+    override fun isPlaying(): Boolean = false
+    override fun isBuffering(): Boolean = false
+}
 
 private data class AlbumGroup(
     val key: String,
@@ -154,6 +177,7 @@ fun App(
         var showDeleteSelection by remember { mutableStateOf(false) }
         var top50 by remember { mutableStateOf<List<TopSong>?>(null) }
         var homeStats by remember { mutableStateOf<HomeStats?>(null) }
+        val radioJam = remember { RadioJamController(DesktopJamBridge) }
 
         val selectionMode = selectedSongs.isNotEmpty()
         val focusRequester = remember { FocusRequester() }
@@ -519,6 +543,10 @@ fun App(
                                     onClick = { showGeneralMenu = false; overlay = Overlay.TOP10 }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Radio Aural", color = scheme.onSurface) },
+                                    onClick = { showGeneralMenu = false; overlay = Overlay.RADIO_JAM }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Ajustes", color = scheme.onSurface) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.SETTINGS }
                                 )
@@ -661,6 +689,32 @@ fun App(
                                     cornerRadius = 8.dp
                                 )
                             }
+                        )
+                        Overlay.RADIO_JAM -> RadioJamScreen(
+                            controller = radioJam,
+                            initialName = "",
+                            onBack = { overlay = null },
+                            searchTracks = { query ->
+                                actions.searchYouTube(query).map { result ->
+                                    JamTrack(
+                                        id = result.videoId,
+                                        title = result.title,
+                                        artist = result.uploader,
+                                        coverUrl = result.thumbnailUrl,
+                                        durationMs = result.durationSec * 1000L,
+                                        source = "youtube"
+                                    )
+                                }
+                            },
+                            onShareInvite = { code ->
+                                actions.copyText(
+                                    "Entra a mi sala Jam en AuralPlayer. " +
+                                        "Código: $code · aural://jam?code=$code"
+                                )
+                                showNotice("Invitación copiada")
+                            },
+                            onCopy = { actions.copyText(it) },
+                            playbackSupported = false
                         )
                         Overlay.DONATE -> DonateScreen(
                             onBack = { overlay = null },
