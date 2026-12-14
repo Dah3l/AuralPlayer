@@ -47,6 +47,7 @@ kotlin {
                 implementation(compose.ui)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
                 implementation("io.ktor:ktor-client-core:3.6.1")
+                implementation("io.ktor:ktor-client-websockets:3.6.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             }
         }
