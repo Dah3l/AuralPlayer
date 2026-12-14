@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
         handleAudioSearchIntent(intent)
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
+        handleJamLinkIntent(intent)
         handleM3uViewIntent(intent)
         handleAudioFileIntent(intent)
         youTubeManager = com.aural.player.youtube.YouTubeManager(this)
@@ -220,6 +221,7 @@ class MainActivity : ComponentActivity() {
         handleAudioSearchIntent(intent)
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)
+        handleJamLinkIntent(intent)
         handleM3uViewIntent(intent)
         handleAudioFileIntent(intent)
         handleDownloadIntent(intent)
@@ -288,6 +290,19 @@ class MainActivity : ComponentActivity() {
             .indexOf("downloads").takeIf { it >= 0 } ?: 4
         pendingIslandHome = true
         viewModel.requestYouTubeSearch(query)
+    }
+
+    /**
+     * Invitación Jam (aural://jam?code=XXXX): abre Radio Aural y
+     * la pantalla entra a la sala con el nombre del perfil.
+     */
+    private fun handleJamLinkIntent(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        val code = com.aural.player.AuralLink.parseJamCode(intent.data)
+            ?: return
+        // Sin pendingIslandHome: ese efecto cierra overlays y
+        // pelearía con la apertura de Radio Aural.
+        viewModel.requestJamJoin(code)
     }
 
     /**
@@ -518,6 +533,13 @@ private fun AuralApp(viewModel: AuralViewModel,
     var showSettingsScreen by remember { mutableStateOf(false) }
     // v1.1.0: pantalla "Tu Top 10" (overlay a pantalla completa).
     var showTop10Screen by remember { mutableStateOf(false) }
+    // Radio Aural + salas Jam (overlay como Estadísticas).
+    var showRadioJamScreen by remember { mutableStateOf(false) }
+    val pendingJamCode by viewModel.pendingJamCode
+        .collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(pendingJamCode) {
+        if (pendingJamCode != null) showRadioJamScreen = true
+    }
     // v1.0.7: la isla pide ir al Home: Biblioteca visible y sin overlays
     // (ni Now Playing, ni Ajustes, ni Ecualizador) para que la pestaña
     // pedida se abra directamente donde toca.
@@ -528,6 +550,7 @@ private fun AuralApp(viewModel: AuralViewModel,
             showEqualizerScreen = false
             showSettingsScreen = false
             showTop10Screen = false
+            showRadioJamScreen = false
             onConsumeIslandHome()
         }
     }
@@ -1084,6 +1107,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onOpenContact = { screen = Screen.Contact },
                     onOpenSettings = { showSettingsScreen = true },
                     onOpenTop10 = { showTop10Screen = true },
+                    onOpenRadioJam = { showRadioJamScreen = true },
                     onStartDjSession = {
                         if (viewModel.startDjSession()) showNowPlaying = true
                     },
@@ -2404,6 +2428,25 @@ private fun AuralApp(viewModel: AuralViewModel,
                 screen = Screen.Album(title)
             }
         )
+        }
+    }
+    // ---- Radio Aural + salas Jam ----
+    AnimatedVisibility(
+        visible = showRadioJamScreen,
+        enter = navOverlayEnter,
+        exit = navOverlayExit
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            PageTouchScrim()
+            com.aural.player.radio.RadioJamAndroidScreen(
+                viewModel = viewModel,
+                youTubeManager = youTubeManager,
+                onBack = { showRadioJamScreen = false }
+            )
         }
     }
     // ---- v1.0.7: pantalla propia del ecualizador ----

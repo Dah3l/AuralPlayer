@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -199,6 +200,7 @@ fun LibraryScreen(
     onOpenContact: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenTop10: () -> Unit = {},
+    onOpenRadioJam: () -> Unit = {},
     onStartDjSession: () -> Unit = {},
     onStopDjSession: () -> Unit = {},
     // Pantalla de permisos: re-pedir el diálogo o abrir Ajustes.
@@ -1860,6 +1862,11 @@ fun LibraryScreen(
                         viewModel.markFeatureSeen(FeatureKeys.TOP10)
                         onOpenTop10()
                     }
+                )
+                DropdownMenuItem(
+                    text = { Text("Radio Aural") },
+                    leadingIcon = { Icon(Icons.Rounded.Radio, null, Modifier.size(22.dp)) },
+                    onClick = { showGeneralMenu = false; onOpenRadioJam() }
                 )
                 DropdownMenuItem(
                     text = { Text("Ajustes") },

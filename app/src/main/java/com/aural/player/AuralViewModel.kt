@@ -1060,6 +1060,29 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.Eagerly, null
     )
 
+    /**
+     * Cliente Radio Aural + Jam: vive en el ViewModel para que la
+     * radio siga en directo (y deshaga pausa/salto) aunque salgas
+     * de la pantalla al MiniPlayer o al Now Playing.
+     */
+    val radioJam: com.aural.player.shared.RadioJamController by lazy {
+        com.aural.player.shared.RadioJamController(
+            com.aural.player.radio.AndroidJamBridge(this)
+        )
+    }
+
+    /** Código Jam que llegó por enlace aural://jam?code=XXXX. */
+    private val _pendingJamCode = MutableStateFlow<String?>(null)
+    val pendingJamCode: StateFlow<String?> = _pendingJamCode.asStateFlow()
+
+    fun requestJamJoin(code: String) {
+        _pendingJamCode.value = code.trim().uppercase()
+    }
+
+    fun clearPendingJamCode() {
+        _pendingJamCode.value = null
+    }
+
     /** Si ya se mostró la tarjeta de bienvenida del perfil. */
     val profileAsked: StateFlow<Boolean> = settings.profileAsked.stateIn(
         viewModelScope, SharingStarted.Eagerly, false
