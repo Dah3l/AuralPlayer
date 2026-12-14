@@ -57,6 +57,47 @@ object AuralLink {
     fun shareText(song: Song, meta: Triple<String, String, String>? = null): String =
         shareText(effectiveTitle(song, meta), effectiveArtist(song, meta))
 
+    /** Host del enlace de invitación a una sala Jam. */
+    const val JAM_HOST = "jam"
+
+    /** Enlace directo a una sala Jam: aural://jam?code=XXXX. */
+    fun buildJamDeepLink(code: String): String =
+        "$SCHEME://$JAM_HOST?code=${Uri.encode(code.trim().uppercase())}"
+
+    /**
+     * Texto para invitar a una sala Jam: código + enlace. Con el
+     * servidor configurado va el enlace web GET /join/<código>,
+     * que redirige a auralplayer://join/<código>; sin servidor,
+     * el enlace directo aural://jam. Sin dominio inventado.
+     */
+    fun jamShareText(code: String, httpBase: String? = null): String {
+        val clean = code.trim().uppercase()
+        val link = if (httpBase != null) {
+            "$httpBase/join/$clean"
+        } else {
+            buildJamDeepLink(clean)
+        }
+        return "🎧 Entra a mi sala Jam en AuralPlayer. " +
+            "Código: $clean · $link"
+    }
+
+    /** Lee un enlace Jam entrante y devuelve el código, o null. */
+    fun parseJamCode(uri: Uri?): String? {
+        if (uri == null) return null
+        // auralplayer://join/<código> (destino de GET /join/<código>)
+        if (uri.scheme == "auralplayer" && uri.host == "join") {
+            return uri.pathSegments.firstOrNull()
+                ?.trim()
+                ?.uppercase()
+                ?.ifBlank { null }
+        }
+        if (uri.scheme != SCHEME || uri.host != JAM_HOST) return null
+        return uri.getQueryParameter("code")
+            ?.trim()
+            ?.uppercase()
+            ?.ifBlank { null }
+    }
+
     /**
      * Lee un link entrante (aural:// o el https de la página) y devuelve
      * la búsqueda para YouTube ("título artista"), o null si no es un Aural link.
