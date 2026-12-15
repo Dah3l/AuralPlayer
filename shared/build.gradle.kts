@@ -49,6 +49,13 @@ kotlin {
                 implementation("io.ktor:ktor-client-core:3.6.1")
                 implementation("io.ktor:ktor-client-websockets:3.6.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                // Arrastrar para reordenar la cola Jam, la
+                // misma librería y versión que la cola normal
+                // en app (Compose Multiplatform: Android +
+                // Desktop/JVM). En desktopApp va duplicada
+                // directa: el empaquetado de escritorio no
+                // arrastra las transitivas de shared.
+                implementation("sh.calvin.reorderable:reorderable:3.1.0")
             }
         }
         named("androidMain") {

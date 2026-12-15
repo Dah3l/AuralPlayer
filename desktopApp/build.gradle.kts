@@ -189,6 +189,9 @@ kotlin {
                 implementation("io.ktor:ktor-client-cio:3.6.1")
                 implementation("io.ktor:ktor-client-websockets:3.6.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                // Cola Jam arrastrable (shared la declara; aquí
+                // directa por lo mismo que Ktor arriba).
+                implementation("sh.calvin.reorderable:reorderable:3.1.0")
                 implementation("uk.co.caprica:vlcj:4.12.1")
                 implementation("net.jthink:jaudiotagger:3.0.1")
                 // Búsqueda y descarga de YouTube (igual que en el móvil).

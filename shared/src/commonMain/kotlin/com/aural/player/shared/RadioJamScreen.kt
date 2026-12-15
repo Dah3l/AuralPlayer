@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +81,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private enum class JamSearchMode { ADD_QUEUE, STATION_ADD }
 
@@ -485,6 +489,9 @@ private fun ColumnScope.JamRadioView(
             JamRoomTab.QUEUE -> jamQueueTab(
                 state, scheme, controller,
                 stationView = true,
+                displayQueue = state.playback.queue,
+                queueKeys = emptyList(),
+                reorderState = null,
                 onSearchMode = onSearchMode
             )
             JamRoomTab.CHAT -> jamChatTab(
@@ -596,8 +603,103 @@ private fun ColumnScope.JamRoomView(
         roomTab = roomTab,
         onRoomTab = onRoomTab
     )
+    // Cola arrastrable (solo quien manda ve el asa): espejo
+    // local como la cola de reproducción normal. Durante el
+    // arrastre solo se pinta el espejo; updateQueue sale UNA
+    // vez al soltar, por la puerta de acciones de sala.
+    val queueListState = rememberLazyListState()
+    var queueDisplay by remember {
+        mutableStateOf(state.playback.queue)
+    }
+    // Índices absolutos de la LazyColumn: delante de la cola
+    // van los avisos de estado (0-2, según configured /
+    // playbackSupported, fijos en la sesión) y la cabecera
+    // «Siguiente en la cola». onMove los descuenta y cualquier
+    // destino fuera de la cola se ignora (no se cruza la
+    // cabecera).
+    val queueItemOffset =
+        (if (!configured) 1 else 0) +
+            (if (!playbackSupported) 1 else 0) + 1
+    val queueReorderState = rememberReorderableLazyListState(
+        queueListState,
+        scrollThresholdPadding = PaddingValues(bottom = 24.dp)
+    ) { from, to ->
+        val fromQueue = from.index - queueItemOffset
+        val toQueue = to.index - queueItemOffset
+        if (fromQueue in queueDisplay.indices &&
+            toQueue in queueDisplay.indices &&
+            fromQueue != toQueue
+        ) {
+            queueDisplay = queueDisplay.toMutableList()
+                .apply { add(toQueue, removeAt(fromQueue)) }
+        }
+    }
+    // Resincronizar el espejo cuando la cola cambia por fuera
+    // de un arrastre (eco del servidor, X, tocar para poner
+    // ahora, añadir…).
+    LaunchedEffect(state.playback.queue) {
+        if (!queueReorderState.isAnyItemDragging &&
+            state.playback.queue != queueDisplay
+        ) {
+            queueDisplay = state.playback.queue
+        }
+    }
+    // Al soltar: un solo updateQueue si el orden cambió. Si
+    // la cola del servidor cambió durante el arrastre (otro
+    // que manda editó a la vez), manda la suya y el espejo se
+    // resincroniza: no se resucita ni se pisa su edición.
+    var queueDragStart by remember {
+        mutableStateOf<List<JamTrack>?>(null)
+    }
+    LaunchedEffect(queueReorderState.isAnyItemDragging) {
+        if (queueReorderState.isAnyItemDragging) {
+            queueDragStart = state.playback.queue
+        } else {
+            val start = queueDragStart
+            queueDragStart = null
+            if (start != null) {
+                when {
+                    state.playback.queue != start ->
+                        queueDisplay = state.playback.queue
+                    queueDisplay != start ->
+                        controller.updateQueue(queueDisplay)
+                }
+            }
+        }
+    }
+    // Llaves estables por aparición (la misma canción puede
+    // estar dos veces): se derivan emparejando la lista
+    // anterior con la nueva por id, en orden, como la cola
+    // normal. Sin esto, la llave llevaría el índice y el
+    // arrastre se rompería al mover.
+    val queueKeyMemory = remember {
+        object {
+            var tracks: List<JamTrack> = emptyList()
+            var keys: List<Long> = emptyList()
+            var seed: Long = 1L
+        }
+    }
+    val queueKeys: List<Long> = remember(queueDisplay) {
+        val poolById =
+            mutableMapOf<String, MutableList<Long>>()
+        queueKeyMemory.tracks.forEachIndexed { i, track ->
+            poolById.getOrPut(track.id) { mutableListOf() }
+                .add(queueKeyMemory.keys.getOrElse(i) { 0L })
+        }
+        val newKeys = queueDisplay.map { track ->
+            val pool = poolById[track.id]
+            if (pool.isNullOrEmpty()) {
+                queueKeyMemory.seed++
+            } else {
+                pool.removeAt(0)
+            }
+        }
+        queueKeyMemory.tracks = queueDisplay
+        queueKeyMemory.keys = newKeys
+        newKeys
+    }
     LazyColumn(
-        state = rememberLazyListState(),
+        state = queueListState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(
             horizontal = 16.dp, vertical = 12.dp
@@ -612,6 +714,9 @@ private fun ColumnScope.JamRoomView(
             JamRoomTab.QUEUE -> jamQueueTab(
                 state, scheme, controller,
                 stationView = false,
+                displayQueue = queueDisplay,
+                queueKeys = queueKeys,
+                reorderState = queueReorderState,
                 onSearchMode = onSearchMode
             )
             JamRoomTab.CHAT -> jamChatTab(
@@ -1257,16 +1362,31 @@ private fun LazyListScope.jamLobbyItems(
  * pestaña); en Jam se añade/gestiona según modo y rol.
  * Añadir vive aquí y solo aquí: vacío centrado con un botón
  * primario, o + circular junto al título si ya hay cola.
+ *
+ * Fila (mismo lenguaje Jam/Radio): miniatura, título hasta
+ * 2 líneas, artista·duración y «por X» en su línea solo en
+ * Jam. SIN números de posición. Quien manda en Jam tiene
+ * además asa de arrastre (=) y X a la derecha: arrastrar
+ * reordena el espejo local y updateQueue sale al soltar
+ * (ver JamRoomView); la X quita al instante en local y
+ * manda updateQueue por la puerta. Oyente y radio: sin asa
+ * ni X. Tocar la fila la pone ahora solo quien manda; el
+ * asa y la X consumen su propio gesto y no la ponen.
  */
 private fun LazyListScope.jamQueueTab(
     state: RadioJamState,
     scheme: ColorScheme,
     controller: RadioJamController,
     stationView: Boolean,
+    displayQueue: List<JamTrack>,
+    queueKeys: List<Long>,
+    reorderState: ReorderableLazyListState?,
     onSearchMode: (JamSearchMode) -> Unit
 ) {
-    val queue = state.playback.queue
+    val queue = displayQueue
     val canAdd = !stationView && state.canAddToQueue
+    val canManage = !stationView && state.canControl &&
+        reorderState != null
     item(key = "queue-head") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -1351,85 +1471,55 @@ private fun LazyListScope.jamQueueTab(
     }
     itemsIndexed(
         queue,
-        key = { index, track -> "queue-$index-${track.id}" }
-    ) { index, track ->
-        JamTrackRow(
-            track = track,
-            index = index,
-            // Tocar una canción de la cola la pone ahora,
-            // solo quien manda (sustituye al botón de nota
-            // musical). Las flechas y la papelera de la
-            // derecha siguen siendo suyas: su toque no pone
-            // la canción. En radio la cola es de solo lectura.
-            onClick = if (!stationView && state.canControl) {
-                { controller.playTrackNow(track) }
-            } else {
-                null
-            },
-            showSuggestedBy = !stationView,
-            trailing = {
-                if (!stationView && state.canControl) {
-                    val canUp = index > 0
-                    val canDown = index < queue.lastIndex
-                    IconButton(
-                        enabled = canUp,
-                        onClick = {
-                            val next = queue.toMutableList()
-                            val item = next.removeAt(index)
-                            next.add(index - 1, item)
-                            controller.updateQueue(next)
-                        }
-                    ) {
-                        Icon(
-                            AuralIcons.ArrowUp, "Subir",
-                            tint = if (canUp) {
-                                scheme.onSurfaceVariant
-                            } else {
-                                scheme.onSurfaceVariant
-                                    .copy(alpha = 0.3f)
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        enabled = canDown,
-                        onClick = {
-                            val next = queue.toMutableList()
-                            val item = next.removeAt(index)
-                            next.add(index + 1, item)
-                            controller.updateQueue(next)
-                        }
-                    ) {
-                        Icon(
-                            AuralIcons.ArrowDown, "Bajar",
-                            tint = if (canDown) {
-                                scheme.onSurfaceVariant
-                            } else {
-                                scheme.onSurfaceVariant
-                                    .copy(alpha = 0.3f)
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            controller.updateQueue(
-                                queue.filterIndexed { i, _ ->
-                                    i != index
-                                }
-                            )
-                        }
-                    ) {
-                        Icon(
-                            AuralIcons.Trash,
-                            "Quitar de la cola",
-                            tint = scheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+        key = { index, track ->
+            if (reorderState != null) {
+                // Misma llave que ReorderableItem, como la
+                // cola normal: la librería empareja por ella.
+                queueKeys.getOrElse(index) {
+                    -(index + 1).toLong()
                 }
+            } else {
+                "queue-$index-${track.id}"
             }
-        )
+        }
+    ) { index, track ->
+        if (canManage && reorderState != null) {
+            ReorderableItem(
+                reorderState,
+                key = queueKeys.getOrElse(index) {
+                    -(index + 1).toLong()
+                }
+            ) { isDragging ->
+                JamTrackRow(
+                    track = track,
+                    onClick = {
+                        controller.playTrackNow(track)
+                    },
+                    showSuggestedBy = true,
+                    titleMaxLines = 2,
+                    isDragging = isDragging,
+                    dragHandleModifier =
+                        Modifier.draggableHandle(),
+                    onRemove = {
+                        controller.updateQueue(
+                            queue.filterIndexed { i, _ ->
+                                i != index
+                            }
+                        )
+                    }
+                )
+            }
+        } else {
+            JamTrackRow(
+                track = track,
+                // Sin mando (oyente) o en radio: solo lectura,
+                // sin toque que ponga ahora, sin asa ni X.
+                // «por X» sí en Jam.
+                onClick = null,
+                showSuggestedBy = !stationView,
+                titleMaxLines = 2
+            )
+        }
     }
 }
 
@@ -2992,6 +3082,12 @@ private fun JamTrackRow(
     // sobre la portada.
     selected: Boolean = false,
     titleMaxLines: Int = 1,
+    // Cola Jam de quien manda: asa de arrastre (=) y X a la
+    // derecha. El modifier del asa nace dentro de
+    // ReorderableItem (su scope) y baja ya creado.
+    isDragging: Boolean = false,
+    dragHandleModifier: Modifier? = null,
+    onRemove: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -2999,12 +3095,20 @@ private fun JamTrackRow(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (selected) {
-                    scheme.primaryContainer.copy(alpha = 0.45f)
-                } else {
-                    Color.Transparent
+                when {
+                    isDragging ->
+                        scheme.surfaceContainerHigh
+                    selected ->
+                        scheme.primaryContainer
+                            .copy(alpha = 0.45f)
+                    else -> Color.Transparent
                 }
             )
+            .graphicsLayer {
+                val scale = if (isDragging) 1.02f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .then(
                 if (onClick != null) {
                     Modifier.clickable { onClick() }
@@ -3077,13 +3181,38 @@ private fun JamTrackRow(
                             "por $by",
                             style = MaterialTheme.typography
                                 .bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 2
+                            color = scheme.onSurfaceVariant
                         )
                     }
             }
         }
         trailing()
+        if (dragHandleModifier != null) {
+            Box(
+                dragHandleModifier.size(40.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    AuralIcons.DragHandle,
+                    "Arrastrar para reordenar",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        if (onRemove != null) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    AuralIcons.Close,
+                    "Quitar de la cola",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 

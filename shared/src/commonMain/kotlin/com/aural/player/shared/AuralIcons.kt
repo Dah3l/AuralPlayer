@@ -834,6 +834,23 @@ object AuralIcons {
         }
     }.build()
 
+    /** Asa de arrastre (=) para reordenar la cola Jam. */
+    val DragHandle: ImageVector =
+        ImageVector.Builder("DragHandle", 24.dp, 24.dp, 24f, 24f)
+            .apply {
+                path(
+                    fill = SolidColor(Color.Transparent),
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 2f,
+                    strokeLineCap = StrokeCap.Round
+                ) {
+                    moveTo(6f, 9.5f)
+                    lineTo(18f, 9.5f)
+                    moveTo(6f, 14.5f)
+                    lineTo(18f, 14.5f)
+                }
+            }.build()
+
     /** Corona (modo solo anfitrión). */
     val Crown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
         path(
