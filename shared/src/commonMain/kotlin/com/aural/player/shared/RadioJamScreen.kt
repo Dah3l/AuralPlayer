@@ -7,7 +7,6 @@
 // (GPL-3.0) sin copiar código, textos ni assets.
 package com.aural.player.shared
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,8 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -706,13 +705,13 @@ fun RadioJamScreen(
                             ) {
                                 Column(
                                     Modifier.fillMaxWidth(0.85f)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(16.dp))
                                         .background(
                                             if (mine) {
                                                 scheme.primaryContainer
                                             } else {
-                                                scheme.surfaceVariant
-                                                    .copy(alpha = 0.55f)
+                                                scheme
+                                                    .surfaceContainerLow
                                             }
                                         )
                                         .clickable { replyTo = message }
@@ -1166,28 +1165,24 @@ private fun JamHeader(
     onLeave: (() -> Unit)?
 ) {
     val scheme = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(104.dp)) {
-            drawRect(
-                Brush.horizontalGradient(
-                    listOf(
-                        scheme.primary.copy(alpha = 0.30f),
-                        scheme.tertiary.copy(alpha = 0.22f),
-                        scheme.background
-                    )
+    // Mesh contenido en su caja: mismo fondo ambiental del Now
+    // Playing (NowPlayingAmbientBackground, con su velo del tema
+    // para que el texto se lea), recortado a la cabecera para que
+    // no se salga de su zona ni invada el contenido.
+    Box(
+        Modifier.fillMaxWidth().height(104.dp)
+            .clip(
+                RoundedCornerShape(
+                    bottomStart = 16.dp, bottomEnd = 16.dp
                 )
             )
-            drawCircle(
-                color = JamTeal.copy(alpha = 0.18f),
-                radius = size.height * 0.85f,
-                center = Offset(size.width * 0.88f, size.height * 0.1f)
-            )
-            drawCircle(
-                color = scheme.tertiary.copy(alpha = 0.16f),
-                radius = size.height * 0.6f,
-                center = Offset(size.width * 0.65f, size.height * 1.05f)
-            )
-        }
+    ) {
+        NowPlayingAmbientBackground(
+            palette = listOf(
+                scheme.primary, scheme.tertiary, scheme.primary
+            ),
+            modifier = Modifier.fillMaxSize()
+        )
         Row(
             Modifier.fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 10.dp),
@@ -1218,7 +1213,9 @@ private fun JamHeader(
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    // onSurface, no la variante atenuada: sobre el
+                    // mesh el subtítulo tiene que leerse bien.
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1255,16 +1252,18 @@ private fun JamStationCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
+        // Molde de tarjeta de la app (Inicio/Estadísticas):
+        // radio 16, surfaceContainerLow, borde outlineVariant.
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.primaryContainer.copy(alpha = 0.45f))
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerLow)
             .border(
                 width = 1.dp,
-                color = JamTeal.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(20.dp)
+                color = scheme.outlineVariant,
+                shape = RoundedCornerShape(16.dp)
             )
             .clickable(enabled = enabled) { onJoin() }
-            .padding(14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CoverArt(
@@ -1279,7 +1278,7 @@ private fun JamStationCard(
                     station.name.ifBlank { station.code },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = scheme.onPrimaryContainer,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -1406,25 +1405,81 @@ private fun JamNowPlaying(
                         onSeek((value * duration).toLong())
                     }
                 },
-                enabled = duration > 0L
+                enabled = duration > 0L,
+                // Mismo slider del Now Playing: colores, pulgar y
+                // pista idénticos a los de la app.
+                colors = SliderDefaults.colors(
+                    thumbColor = scheme.primary,
+                    activeTrackColor = scheme.primary,
+                    inactiveTrackColor = scheme.surfaceVariant
+                ),
+                thumb = {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .shadow(
+                                elevation = 6.dp,
+                                shape = CircleShape,
+                                spotColor = scheme.primary
+                                    .copy(alpha = 0.5f)
+                            )
+                            .background(
+                                scheme.primary, shape = CircleShape
+                            )
+                    )
+                },
+                track = { sliderState ->
+                    val fraction =
+                        if (sliderState.valueRange.endInclusive > 0) {
+                            (sliderState.value -
+                                sliderState.valueRange.start) /
+                                (sliderState.valueRange.endInclusive -
+                                    sliderState.valueRange.start)
+                        } else {
+                            0f
+                        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .background(
+                                scheme.surfaceVariant,
+                                shape = RoundedCornerShape(4.dp)
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(
+                                    scheme.primary,
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                        )
+                    }
+                }
             )
         } else {
-            // Oyente: barra de progreso propia en teal, nunca un
-            // Slider deshabilitado en gris.
+            // Oyente: la misma pista del slider del Now Playing
+            // sin pulgar, nunca un Slider deshabilitado en gris.
             val fraction = if (duration > 0L) {
                 (expectedMs.toFloat() / duration).coerceIn(0f, 1f)
             } else {
                 0f
             }
             Box(
-                Modifier.fillMaxWidth().height(6.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(scheme.surfaceVariant)
+                Modifier.fillMaxWidth().height(8.dp)
+                    .background(
+                        scheme.surfaceVariant,
+                        shape = RoundedCornerShape(4.dp)
+                    )
             ) {
                 Box(
                     Modifier.fillMaxWidth(fraction).fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(JamTeal)
+                        .background(
+                            scheme.primary,
+                            shape = RoundedCornerShape(4.dp)
+                        )
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -1512,13 +1567,13 @@ private fun JamPersonChip(person: JamParticipant, isSelf: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.clip(RoundedCornerShape(999.dp))
-            .background(scheme.surfaceVariant.copy(alpha = 0.55f))
+            .background(scheme.surfaceContainerLow)
             .border(
                 width = 1.dp,
                 color = if (isSelf) {
-                    JamTeal.copy(alpha = 0.6f)
+                    scheme.primary
                 } else {
-                    scheme.outline.copy(alpha = 0.3f)
+                    scheme.outlineVariant
                 },
                 shape = RoundedCornerShape(999.dp)
             )
@@ -1632,14 +1687,15 @@ private fun JamSearchDialog(
 @Composable
 private fun JamCard(content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    // Molde de tarjeta de la app (Inicio/Estadísticas).
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surfaceVariant.copy(alpha = 0.45f))
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerLow)
             .border(
                 width = 1.dp,
-                color = scheme.outline.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(20.dp)
+                color = scheme.outlineVariant,
+                shape = RoundedCornerShape(16.dp)
             )
             .padding(16.dp)
     ) {
@@ -1671,35 +1727,37 @@ private fun JamChoice(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    // Mismo chip de periodo de Estadísticas: píldora, seleccionado
+    // en primary/onPrimary, resto surfaceContainerLow.
     val scheme = MaterialTheme.colorScheme
     Box(
-        modifier.clip(RoundedCornerShape(14.dp))
+        modifier.clip(RoundedCornerShape(50))
             .background(
-                if (selected) scheme.primaryContainer
-                else scheme.surfaceVariant.copy(alpha = 0.5f)
-            )
-            .border(
-                width = 1.dp,
-                color = if (selected) {
+                if (selected) {
                     scheme.primary
                 } else {
-                    scheme.outline.copy(alpha = 0.4f)
-                },
-                shape = RoundedCornerShape(14.dp)
+                    scheme.surfaceContainerLow
+                }
             )
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (selected) {
+                FontWeight.Bold
+            } else {
+                FontWeight.Normal
+            },
             color = if (selected) {
-                scheme.onPrimaryContainer
+                scheme.onPrimary
             } else {
                 scheme.onSurfaceVariant
-            }
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1712,10 +1770,10 @@ private fun JamTrackRow(
     trailing: @Composable () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
+    // Fila como las de la biblioteca: radio 12, sin fondo propio.
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceVariant.copy(alpha = 0.4f))
+            .clip(RoundedCornerShape(12.dp))
             .then(
                 if (onClick != null) {
                     Modifier.clickable { onClick() }
@@ -1723,7 +1781,7 @@ private fun JamTrackRow(
                     Modifier
                 }
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (index != null) {
@@ -1738,7 +1796,7 @@ private fun JamTrackRow(
         CoverArt(
             bitmap = rememberUrlImage(track.coverUrl),
             modifier = Modifier.size(48.dp),
-            cornerRadius = 10.dp
+            cornerRadius = 8.dp
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {

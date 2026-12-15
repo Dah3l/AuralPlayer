@@ -3754,15 +3754,15 @@ private fun AuralStationsHeader(
             val inThisStation =
                 jamState.room?.code.equals(code, ignoreCase = true)
             Row(
+                // Molde de tarjeta de la app: radio 16,
+                // surfaceContainerLow, borde outlineVariant.
                 Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        scheme.primaryContainer.copy(alpha = 0.45f)
-                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(scheme.surfaceContainerLow)
                     .border(
                         width = 1.dp,
-                        color = Color(0xFF2ED3B7).copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(20.dp)
+                        color = scheme.outlineVariant,
+                        shape = RoundedCornerShape(16.dp)
                     )
                     .clickable {
                         if (configured && !inThisStation) {
@@ -3772,7 +3772,7 @@ private fun AuralStationsHeader(
                         }
                         onOpenRadioJam()
                     }
-                    .padding(14.dp),
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CoverArt(
@@ -3787,7 +3787,7 @@ private fun AuralStationsHeader(
                             text = code,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = scheme.onPrimaryContainer,
+                            color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
