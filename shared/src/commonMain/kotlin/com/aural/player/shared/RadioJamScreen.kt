@@ -115,9 +115,18 @@ fun RadioJamScreen(
 
     LaunchedEffect(Unit) {
         controller.refreshStations()
+        var tickSec = 0
         while (true) {
             delay(1000L)
             nowMs = SystemDates.nowEpochMillis()
+            tickSec++
+            // Estaciones al día mientras se ven: oyentes y lo
+            // que suena no quedan viejos en las tarjetas.
+            if (tickSec % 20 == 0 && showStations &&
+                !controller.state.value.inRoom
+            ) {
+                controller.refreshStations()
+            }
         }
     }
     LaunchedEffect(pendingJoinCode) {
@@ -185,6 +194,42 @@ fun RadioJamScreen(
                 null
             }
         )
+
+        // Reproductor FIJO arriba dentro de la sala: cabecera +
+        // ahora suena no se pierden al hacer scroll; solo la
+        // parte de abajo (diagnóstico, invitar, participantes,
+        // pestañas y lista) se mueve en su LazyColumn.
+        if (state.inRoom) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                JamNowPlaying(
+                    state = state,
+                    // nowMs se lee aquí: la barra avanza cada
+                    // segundo con la posición esperada normalizada.
+                    expectedMs = if (nowMs > 0L) {
+                        controller.currentExpectedPositionMs()
+                    } else {
+                        0L
+                    },
+                    onPlayPause = {
+                        controller.hostPlayPause(
+                            !state.playback.isPlaying
+                        )
+                    },
+                    onSkipNext = { controller.hostSkipNext() },
+                    onPlayNow = {
+                        searchMode = JamSearchMode.PLAY_NOW
+                    },
+                    onPlayQueue = { controller.playQueueNow() },
+                    onAddSong = {
+                        searchMode = JamSearchMode.ADD_QUEUE
+                    },
+                    onSeek = { controller.hostSeek(it) }
+                )
+            }
+        }
 
         val listState = rememberLazyListState()
         LazyColumn(
@@ -453,29 +498,6 @@ fun RadioJamScreen(
                     }
                 }
             } else {
-                // Ahora suena, fijo arriba de la sala.
-                item(key = "now-playing") {
-                    JamNowPlaying(
-                        state = state,
-                        expectedMs =
-                            controller.currentExpectedPositionMs(),
-                        onPlayPause = {
-                            controller.hostPlayPause(
-                                !state.playback.isPlaying
-                            )
-                        },
-                        onSkipNext = { controller.hostSkipNext() },
-                        onPlayNow = {
-                            searchMode = JamSearchMode.PLAY_NOW
-                        },
-                        onPlayQueue = { controller.playQueueNow() },
-                        onAddSong = {
-                            searchMode = JamSearchMode.ADD_QUEUE
-                        },
-                        onSeek = { controller.hostSeek(it) }
-                    )
-                }
-
                 // Diagnóstico temporal (2026-12-15): estado real
                 // del reproductor contra el servidor, para saber
                 // exactamente dónde queda si no suena. Discreto,
@@ -1414,15 +1436,33 @@ private fun JamStationCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            station.nowPlayingTitle?.let { title ->
+            val nowTitle = station.nowPlayingTitle
+                ?.takeIf { it.isNotBlank() }
+            if (nowTitle != null) {
                 Text(
-                    "♪ $title" + (station.nowPlayingArtist
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { " — $it" } ?: ""),
+                    "♪ $nowTitle",
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = scheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+                station.nowPlayingArtist
+                    ?.takeIf { it.isNotBlank() }?.let { artist ->
+                        Text(
+                            artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+            } else {
+                Text(
+                    "En directo ahora",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
@@ -1675,39 +1715,57 @@ private fun JamNowPlaying(
             )
         }
         if (state.canControl) {
+            // Controles del Now Playing resumidos: iconos sin
+            // texto, play/pausa central destacado en círculo
+            // primary, siguiente y poner canción a los lados.
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onPlayPause) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onAddSong) {
+                    Icon(
+                        AuralIcons.Plus, "Añadir a la cola",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onPlayPause,
+                    modifier = Modifier.size(64.dp)
+                        .background(scheme.primary, CircleShape)
+                ) {
                     Icon(
                         if (state.playback.isPlaying) {
                             AuralIcons.Pause
                         } else {
                             AuralIcons.Play
                         },
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (state.playback.isPlaying) {
+                        contentDescription = if (
+                            state.playback.isPlaying
+                        ) {
                             "Pausar"
                         } else {
                             "Reproducir"
-                        }
+                        },
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = onSkipNext) {
+                IconButton(onClick = onSkipNext) {
                     Icon(
-                        AuralIcons.SkipNext, null,
-                        Modifier.size(20.dp)
+                        AuralIcons.SkipNext, "Siguiente",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(34.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Siguiente")
                 }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = onPlayNow) {
-                    Text("Poner canción")
+                IconButton(onClick = onPlayNow) {
+                    Icon(
+                        AuralIcons.MusicNote, "Poner canción ahora",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
             }
         } else if (state.room?.isStation == true) {
