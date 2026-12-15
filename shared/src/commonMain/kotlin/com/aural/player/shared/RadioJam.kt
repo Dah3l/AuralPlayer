@@ -135,7 +135,13 @@ data class JamPlayback(
     /** Cuenta atrás del servidor al cambiar de canción: la
      *  pista nace en 0 y empieza a sonar en este instante
      *  (reloj del servidor). 0 = sin cuenta atrás. */
-    val startsAtMs: Long = 0L
+    val startsAtMs: Long = 0L,
+    /** Instante local (epoch ms) en que [positionMs] era la
+     *  posición real, ya normalizada al recibir el evento.
+     *  La esperada avanza desde aquí con el reloj local, sin
+     *  volver a sumar el tiempo desde anclas viejas del
+     *  servidor (doble conteo: barra llena y arranque en 0). */
+    val anchorLocalMs: Long = 0L
 )
 
 enum class JamConnection { IDLE, CONNECTING, CONNECTED, RECONNECTING, UNCONFIGURED, ERROR }
@@ -507,46 +513,63 @@ class RadioJamController(
             return
         }
         displayName = name.trim().ifBlank { "Invitado" }
-        intent = Intent.Join(cleanCode)
-        connect()
+        // Ya en esa misma sala/estación: nada que reconectar.
+        val current = intent
+        if (wantConnected.value && current is Intent.Join &&
+            current.code == cleanCode
+        ) {
+            return
+        }
+        switchTo(Intent.Join(cleanCode))
     }
 
     fun createRoom(roomName: String, mode: String, name: String) {
         displayName = name.trim().ifBlank { "Invitado" }
-        intent = Intent.Create(
-            roomName.trim().ifBlank { "Sala de $displayName" },
-            if (mode == "host_only") "host_only" else "collaborative"
+        switchTo(
+            Intent.Create(
+                roomName.trim().ifBlank { "Sala de $displayName" },
+                if (mode == "host_only") "host_only" else "collaborative"
+            )
         )
-        connect()
     }
 
     /**
-     * Sale de la sala: libera los controles al instante.
-     *
-     * Primero se invalida la sesión (generación nueva +
-     * wantConnected false) para que ningún mensaje en curso ni
-     * reconexión en vuelo resucite la sala; después se pausa lo
-     * local, se limpia el aviso y se cierra el socket directo,
-     * sin depender del job de conexión cancelado.
+     * Cambia de sala/estación con sesión activa: el socket viejo
+     * está atado por ?room= a la sala anterior, así que mandar
+     * la intención por él dejaba la sesión de Cuba al pulsar
+     * INTERNACIONAL (y igual con Jam). Se cierra el socket
+     * anterior, se limpia todo el estado de la sala y se
+     * reconecta con la intención nueva. Sirve estación→estación,
+     * estación→sala, sala→estación y sala→sala.
      */
-    fun leaveRoom() {
+    private fun switchTo(newIntent: Intent) {
+        val hadSession = wantConnected.value ||
+            session.value != null || connectionJob?.isActive == true
+        if (hadSession) {
+            teardownSession()
+        }
+        intent = newIntent
+        connect()
+    }
+
+    /** Cierra la sesión actual y limpia el estado de la sala. */
+    private fun teardownSession() {
         sessionGeneration.value++
         wantConnected.value = false
         val current = session.value
         session.value = null
-        intent = null
-        adminKey = null
         playbackJob?.cancel()
         playbackJob = null
         playGeneration++
         loadingVideoId = null
+        loadingNoticeSentFor = null
         pendingBroadcastKey = null
         failedHandledKey = null
+        prefetchedKey = null
+        lastRevision = -1L
         tickJob?.cancel()
         pingJob?.cancel()
         connectionJob?.cancel()
-        // Pausar lo local y liberar el modo Jam al instante: la
-        // radio no sigue sonando tras salir ni manda ya el sync.
         bridge.setPlaying(false)
         bridge.setJamActive(false)
         if (current != null) {
@@ -559,15 +582,9 @@ class RadioJamController(
                 runCatching { current.close() }
             }
         }
-        lastRevision = -1L
-        prefetchedKey = null
         update {
             it.copy(
-                connection = if (radioJamConfigured()) {
-                    JamConnection.IDLE
-                } else {
-                    JamConnection.UNCONFIGURED
-                },
+                connection = JamConnection.CONNECTING,
                 room = null,
                 participants = emptyList(),
                 playback = JamPlayback(),
@@ -580,6 +597,30 @@ class RadioJamController(
                 notice = null,
                 cooldownUntilMs = 0L,
                 diagnostic = JamDiagnostic()
+            )
+        }
+    }
+
+    /**
+     * Sale de la sala: libera los controles al instante.
+     *
+     * Primero se invalida la sesión (generación nueva +
+     * wantConnected false) para que ningún mensaje en curso ni
+     * reconexión en vuelo resucite la sala; después se pausa lo
+     * local, se limpia el aviso y se cierra el socket directo,
+     * sin depender del job de conexión cancelado.
+     */
+    fun leaveRoom() {
+        teardownSession()
+        intent = null
+        adminKey = null
+        update {
+            it.copy(
+                connection = if (radioJamConfigured()) {
+                    JamConnection.IDLE
+                } else {
+                    JamConnection.UNCONFIGURED
+                }
             )
         }
         refreshStations()
@@ -596,11 +637,9 @@ class RadioJamController(
             }
             return
         }
-        if (connectionJob?.isActive == true && session.value != null) {
-            // Ya hay socket: se manda la intención directamente.
-            scope.launch { sendIntent() }
-            return
-        }
+        // Nunca se reutiliza un socket anterior: está atado por
+        // ?room= a su sala. switchTo ya cerró el viejo; aquí
+        // siempre se abre conexión nueva para la intención.
         wantConnected.value = true
         val generation = ++sessionGeneration.value
         connectionJob?.cancel()
@@ -1323,6 +1362,77 @@ class RadioJamController(
     }
 
     /**
+     * Normaliza la posición al recibir el evento, una sola vez.
+     *
+     * El servidor manda position_ms YA avanzado con
+     * server_time_ms ≈ ahora (verificado en /rooms) y
+     * starts_at_ms en el pasado. Sumar además el tiempo desde
+     * un ancla vieja contaba dos veces: la esperada superaba la
+     * duración, la barra salía llena y la red de seguridad
+     * arrancaba la radio desde el inicio en vez de retomar el
+     * directo. Heurística segura:
+     * - Cuenta atrás futura: la posición no avanza hasta
+     *   starts_at_ms (ancla local en ese instante).
+     * - server_time_ms cerca de ahora (≤15 s): posición actual
+     *   = position_ms + ese pequeño transcurrido.
+     * - Ancla vieja o resultado más allá de la duración:
+     *   confiar en position_ms como posición actual.
+     * El resultado queda anclado al reloj local de recepción y
+     * expectedPositionMs avanza desde ahí.
+     */
+    private fun normalizePlayback(playback: JamPlayback): JamPlayback {
+        val now = nowMs()
+        val duration = playback.track?.durationMs ?: 0L
+        fun clamp(pos: Long): Long =
+            if (duration > 0L) pos.coerceIn(0L, duration)
+            else pos.coerceAtLeast(0L)
+        if (!playback.isPlaying) {
+            return playback.copy(
+                positionMs = clamp(playback.positionMs),
+                anchorLocalMs = now
+            )
+        }
+        val serverNow = serverNowMs()
+        if (playback.startsAtMs > serverNow + 250L &&
+            playback.positionMs <= 5000L
+        ) {
+            // Cuenta atrás: nace en starts_at_ms.
+            return playback.copy(
+                positionMs = clamp(playback.positionMs),
+                anchorLocalMs = now + (playback.startsAtMs - serverNow)
+            )
+        }
+        val anchorServerMs = playback.serverTimeMs
+        val elapsedMs = if (anchorServerMs > 0L) {
+            serverNow - anchorServerMs
+        } else {
+            0L
+        }
+        val currentMs = when {
+            anchorServerMs <= 0L -> playback.positionMs
+            elapsedMs in 0L..15_000L -> {
+                val candidate = playback.positionMs + elapsedMs
+                // Si sumar se pasa de la duración, era doble
+                // conteo: position_ms ya era la actual.
+                if (duration > 0L && candidate > duration &&
+                    playback.positionMs <= duration
+                ) {
+                    playback.positionMs
+                } else {
+                    candidate
+                }
+            }
+            // Ancla vieja (o futura por desfase): position_ms
+            // ya viene avanzado del servidor, es la actual.
+            else -> playback.positionMs
+        }
+        return playback.copy(
+            positionMs = clamp(currentMs),
+            anchorLocalMs = now
+        )
+    }
+
+    /**
      * Aplica el playback del servidor al reproductor local.
      *
      * Una sola canción por evento, serializada con generación:
@@ -1337,19 +1447,20 @@ class RadioJamController(
      * rearranca y el tick no difunde nada.
      */
     private fun applyPlayback(
-        playback: JamPlayback,
+        rawPlayback: JamPlayback,
         force: Boolean,
         actorId: String? = null
     ) {
-        if (!force && playback.revision in 1 until lastRevision) return
-        if (playback.revision > 0L) {
-            if (!force && playback.revision < lastRevision) return
-            lastRevision = maxOf(lastRevision, playback.revision)
+        if (!force && rawPlayback.revision in 1 until lastRevision) return
+        if (rawPlayback.revision > 0L) {
+            if (!force && rawPlayback.revision < lastRevision) return
+            lastRevision = maxOf(lastRevision, rawPlayback.revision)
         }
-        if (playback.serverTimeMs > 0L) {
-            val estimated = playback.serverTimeMs - nowMs()
+        if (rawPlayback.serverTimeMs > 0L) {
+            val estimated = rawPlayback.serverTimeMs - nowMs()
             if (abs(estimated) < 120_000L) serverOffsetMs = estimated
         }
+        val playback = normalizePlayback(rawPlayback)
         val previousTrackId = _state.value.playback.track?.id
         update { it.copy(playback = playback) }
         if (!bridge.canPlayOnline) {
@@ -1477,12 +1588,29 @@ class RadioJamController(
                 failedHandledKey = null
             }
         }
-        // Red de seguridad del punto 0: una pista NUEVA nunca
-        // nace casi al final. Si la esperada cae en los últimos
-        // 3 s (reloj heredado, demora de resolución o posición
-        // vieja), se arranca en 0 y el servidor corrige con su
-        // siguiente sync si de verdad iba por el final.
-        val safeExpectedMs = if (track.durationMs > 0L &&
+        val isStation = _state.value.room?.isStation == true
+        if (isStation && playback.isPlaying &&
+            track.durationMs > 0L &&
+            expectedMs >= track.durationMs - 3000L
+        ) {
+            // Directo casi al final: no se arranca esta pista
+            // ni se reinicia en 0; se espera la siguiente del
+            // servidor, que avanza por alarma.
+            updateDiagnostic(
+                lastAction = "directo al final, esperando la siguiente"
+            )
+            return
+        }
+        // Red de seguridad del punto 0, SOLO para pista nueva
+        // puesta por el anfitrión (cuenta atrás reciente o
+        // futura): nunca nace casi al final. Al entrar a una
+        // sala/estación ya en curso se retoma la posición real,
+        // aunque vaya avanzada.
+        val freshHostTrack = !isStation &&
+            playback.startsAtMs > 0L &&
+            playback.startsAtMs >= serverNowMs() - 15_000L
+        val safeExpectedMs = if (freshHostTrack &&
+            track.durationMs > 0L &&
             expectedMs >= track.durationMs - 3000L
         ) {
             0L
@@ -1694,25 +1822,32 @@ class RadioJamController(
         expectedPositionMs(_state.value.playback)
 
     private fun expectedPositionMs(playback: JamPlayback): Long {
-        if (!playback.isPlaying || playback.serverTimeMs <= 0L) {
-            return playback.positionMs.coerceAtLeast(0L)
-        }
-        // Sin tope de tiempo transcurrido: el servidor no manda
-        // sync periódico, así que caparlo congelaba la posición
-        // esperada a los 15 s y el tick hacía seek hacia atrás en
-        // bucle. El offset de reloj ya viene acotado (±120 s) y
-        // el resultado se acota a la duración de la pista.
-        // Con cuenta atrás, la posición no avanza hasta
-        // starts_at_ms: el ancla efectiva es el mayor de los dos.
-        val anchorMs = maxOf(playback.serverTimeMs, playback.startsAtMs)
-        val elapsed = (serverNowMs() - anchorMs)
-            .coerceAtLeast(0L)
-        val expected = playback.positionMs + elapsed
         val duration = playback.track?.durationMs ?: 0L
-        return if (duration > 0L) {
-            expected.coerceIn(0L, duration)
+        fun clamp(pos: Long): Long =
+            if (duration > 0L) pos.coerceIn(0L, duration)
+            else pos.coerceAtLeast(0L)
+        if (!playback.isPlaying) {
+            return clamp(playback.positionMs)
+        }
+        // Posición normalizada al recibir: avanza con el reloj
+        // local desde el ancla de recepción (en cuenta atrás el
+        // ancla es futura y aún no avanza). Sin doble conteo.
+        if (playback.anchorLocalMs > 0L) {
+            val elapsed = (nowMs() - playback.anchorLocalMs)
+                .coerceAtLeast(0L)
+            return clamp(playback.positionMs + elapsed)
+        }
+        // Playback sin normalizar (defensivo): ancla del
+        // servidor solo si está cerca de ahora.
+        if (playback.serverTimeMs <= 0L) {
+            return clamp(playback.positionMs)
+        }
+        val elapsed = (serverNowMs() - playback.serverTimeMs)
+            .coerceAtLeast(0L)
+        return if (elapsed <= 15_000L) {
+            clamp(playback.positionMs + elapsed)
         } else {
-            expected.coerceAtLeast(0L)
+            clamp(playback.positionMs)
         }
     }
 
