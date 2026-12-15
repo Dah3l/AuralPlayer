@@ -143,19 +143,48 @@ class PlaybackManager(private val context: Context) {
     }
 
     /**
-     * Radio/Jam: si un track online no se puede reproducir en este
-     * teléfono, se salta en silencio a la siguiente sin modal ni
-     * aviso, y el controlador Jam se reincorpora en la siguiente.
+     * Radio/Jam activo: si un track online no se puede reproducir
+     * en este teléfono (tras los reintentos de resolución de
+     * onPlayerError), NO hay salto local: se marca el fallo, se
+     * avisa en pantalla y el controlador Jam resuelve el avance
+     * por el servidor (skip_next de quien manda). El salto local
+     * con cola optimista vaciaba la cola del Jam sin sonar nada.
      */
     @Volatile
-    private var jamSilentSkip = false
+    private var jamMode = false
 
     private val _jamFailedVideoId = MutableStateFlow<String?>(null)
     val jamFailedVideoId: StateFlow<String?> = _jamFailedVideoId.asStateFlow()
 
-    fun setJamSilentSkip(active: Boolean) {
-        jamSilentSkip = active
-        if (!active) _jamFailedVideoId.value = null
+    /** Último error en Radio/Jam, para el diagnóstico visible. */
+    private val _jamLastError = MutableStateFlow<String?>(null)
+    val jamLastError: StateFlow<String?> = _jamLastError.asStateFlow()
+
+    /** Seek del usuario en el reproductor durante Radio/Jam. */
+    @Volatile
+    private var jamUserSeekMs: Long? = null
+
+    fun setJamMode(active: Boolean) {
+        jamMode = active
+        if (!active) {
+            _jamFailedVideoId.value = null
+            jamUserSeekMs = null
+        }
+    }
+
+    /** Olvida el fallo guardado (reintento explícito). */
+    fun clearJamFailed() {
+        _jamFailedVideoId.value = null
+    }
+
+    /** Intención de reproducir: cargando no es pausar. */
+    fun playWhenReady(): Boolean = controller?.playWhenReady == true
+
+    /** Consume el seek del usuario en Jam, una sola vez. */
+    fun consumeJamUserSeek(): Long? {
+        val seek = jamUserSeekMs
+        jamUserSeekMs = null
+        return seek
     }
 
     /** Guarda cola y posición para retomar tras actualizar la app. */
@@ -762,29 +791,18 @@ class PlaybackManager(private val context: Context) {
             } else C.INDEX_UNSET
             // Motivo simple del fallo para el modal: sin detalle
             // de clientes, solo la causa probable y la salida.
-            if (jamSilentSkip) {
-                // Radio/Jam: se salta a la siguiente y el
-                // controlador se reincorpora ahí, nunca pegado
-                // en la que falló; pero el fallo se dice claro,
+            if (jamMode) {
+                // Radio/Jam: sin salto local. Se marca el fallo,
+                // se pausa esta pista y el controlador pide el
+                // avance al servidor; el fallo se dice claro,
                 // nunca silencio sin explicación.
                 _jamFailedVideoId.value = videoId
-                if (nextIdx == C.INDEX_UNSET ||
-                    nextIdx in failedOnlineIndices
-                ) {
-                    _message.value =
-                        "No se pudo reproducir «${current.title}» " +
-                            "en tu teléfono. Revisa tu conexión " +
-                            "o sal y vuelve a entrar."
-                    c.pause()
-                    publishState()
-                    return
-                }
+                _jamLastError.value =
+                    error.message ?: "error ${error.errorCode}"
                 _message.value =
                     "«${current.title}» no se pudo reproducir " +
-                        "aquí; saltando a la siguiente."
-                c.seekTo(nextIdx, 0L)
-                c.prepare()
-                c.playWhenReady = true
+                        "en tu teléfono."
+                c.pause()
                 publishState()
                 return
             }
@@ -947,7 +965,7 @@ class PlaybackManager(private val context: Context) {
     ) {
         val c = controller ?: return
         if (songs.isEmpty()) return
-        setJamSilentSkip(false)
+        setJamMode(false)
         // Cola nueva = intención nueva: se apaga la sesión DJ infinita
         // y se cancela la parada programada.
         setEndlessDj(false)
@@ -997,7 +1015,7 @@ class PlaybackManager(private val context: Context) {
         if (_jamFailedVideoId.value != startVideoId) {
             _jamFailedVideoId.value = null
         }
-        setJamSilentSkip(true)
+        setJamMode(true)
         setEndlessDj(false)
         _stopMode.value = null
         failedOnlineIndices.clear()
@@ -1031,6 +1049,12 @@ class PlaybackManager(private val context: Context) {
             }
         }
         c.playWhenReady = playing
+        publishState()
+    }
+
+    /** Seek del controlador Jam (deriva): no es seek del usuario. */
+    fun jamSeekTo(positionMs: Long) {
+        controller?.seekTo(positionMs.coerceAtLeast(0L))
         publishState()
     }
 
@@ -1337,6 +1361,11 @@ class PlaybackManager(private val context: Context) {
     }
 
     fun seekTo(positionMs: Long) {
+        // En Radio/Jam este seek viene de la UI (Now Playing):
+        // se registra para que el controlador lo difunda si
+        // quien manda soy yo. Los seeks del controlador Jam van
+        // por jamResumeAt/setPlaying, no por aquí.
+        if (jamMode) jamUserSeekMs = positionMs
         controller?.seekTo(positionMs)
         _state.value = _state.value.copy(positionMs = positionMs)
     }

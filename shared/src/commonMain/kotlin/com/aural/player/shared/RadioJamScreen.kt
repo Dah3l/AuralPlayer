@@ -476,6 +476,43 @@ fun RadioJamScreen(
                     )
                 }
 
+                // Diagnóstico temporal (2026-12-15): estado real
+                // del reproductor contra el servidor, para saber
+                // exactamente dónde queda si no suena. Discreto,
+                // con la tarjeta de la app; se quita al confirmar.
+                item(key = "diagnostic") {
+                    val diag = state.diagnostic
+                    JamCard {
+                        Text(
+                            "Diagnóstico temporal",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Reproductor: ${diag.playerState}" +
+                                " · generación ${diag.generation}\n" +
+                                "Local: ${diag.localVideoId ?: "—"}" +
+                                " · Servidor: " +
+                                "${diag.serverVideoId ?: "—"}" +
+                                " · Cargando: " +
+                                "${diag.loadingVideoId ?: "—"}\n" +
+                                "Posición ${diag.positionMs / 1000}s" +
+                                " · Esperada ${diag.expectedMs / 1000}s" +
+                                " · Buffer ${diag.bufferedMs / 1000}s" +
+                                (diag.lastAction?.let {
+                                    "\nÚltima acción: $it"
+                                } ?: "") +
+                                (diag.lastError?.let {
+                                    "\nÚltimo error: $it"
+                                } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 // Invitación y modo, solo salas privadas.
                 if (room != null && !room.isStation) {
                     item(key = "invite") {

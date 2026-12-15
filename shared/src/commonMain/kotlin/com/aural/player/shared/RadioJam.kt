@@ -136,6 +136,25 @@ data class JamPlayback(
 
 enum class JamConnection { IDLE, CONNECTING, CONNECTED, RECONNECTING, UNCONFIGURED, ERROR }
 
+/**
+ * Diagnóstico temporal visible en pantalla (2026-12-15): la radio
+ * llegó tres veces al teléfono sin sonar, así que la sala muestra
+ * el estado real del reproductor contra el del servidor. Discreto
+ * y fácil de quitar cuando Dahel confirme que suena.
+ */
+data class JamDiagnostic(
+    val playerState: String = "sin pista",
+    val localVideoId: String? = null,
+    val serverVideoId: String? = null,
+    val loadingVideoId: String? = null,
+    val generation: Long = 0L,
+    val positionMs: Long = 0L,
+    val expectedMs: Long = 0L,
+    val bufferedMs: Long = 0L,
+    val lastError: String? = null,
+    val lastAction: String? = null
+)
+
 /** Estado completo que pinta la pantalla Radio/Jam. */
 data class RadioJamState(
     val connection: JamConnection = JamConnection.IDLE,
@@ -156,7 +175,9 @@ data class RadioJamState(
     val notice: String? = null,
     /** Fin del cooldown de chat/acciones (epoch ms local), 0 = libre. */
     val cooldownUntilMs: Long = 0L,
-    val displayName: String = ""
+    val displayName: String = "",
+    /** Diagnóstico temporal de reproducción (ver JamDiagnostic). */
+    val diagnostic: JamDiagnostic = JamDiagnostic()
 ) {
     val inRoom: Boolean get() = room != null
     val isHost: Boolean get() = selfRole == "host"
@@ -216,6 +237,35 @@ interface JamPlaybackBridge {
 
     /** Último videoId que no se pudo reproducir en este equipo. */
     fun failedVideoId(): String? = null
+
+    /** Olvida el fallo guardado (reintento explícito del usuario). */
+    fun clearFailedVideoId() {}
+
+    /**
+     * Intención de reproducir del reproductor, distinta de
+     * [isPlaying]: cargando es playWhenReady=true con
+     * isPlaying=false. Cargar NO es pausar, y confundirlos hacía
+     * que el tick difundiera pausa o rearrancara la carga.
+     */
+    fun playWhenReady(): Boolean = isPlaying()
+
+    /** Etiqueta corta del estado real, para el diagnóstico. */
+    fun playerStateLabel(): String = when {
+        isBuffering() -> "cargando"
+        isPlaying() -> "sonando"
+        playWhenReady() -> "quiere sonar, sin audio aún"
+        else -> "pausado/idle"
+    }
+
+    /** Último error de reproducción, para el diagnóstico. */
+    fun lastPlaybackError(): String? = null
+
+    /**
+     * Seek hecho por el usuario en el reproductor (Now Playing),
+     * consumido una vez. El tick solo difunde seeks reales así;
+     * la deriva por red lenta nunca se difunde como seek.
+     */
+    fun consumeUserSeekMs(): Long? = null
 
     /** Activa/desactiva el salto silencioso ante fallos (Radio/Jam). */
     fun setJamActive(active: Boolean) {}
@@ -287,14 +337,30 @@ class RadioJamController(
     private var serverOffsetMs: Long = 0L
     private var lastRevision: Long = -1L
 
-    // Gracia tras aplicar un sync: no pelear con el reproductor
-    // mientras carga la pista (buffering, seek en curso).
-    private var applyGraceUntilMs: Long = 0L
-    private var lastEnforceMs: Long = 0L
-    private var lastFailedNoticeId: String? = null
+    // Aplicación de playback SERIALIZADA (2026-12-15): un solo
+    // job con generación creciente. Antes applyPlayback, el tick
+    // y queue_updated lanzaban playTracks concurrentes y cada uno
+    // reiniciaba la carga; con una gracia fija de 3-4 s que la
+    // red lenta supera de sobra, la radio rearrancaba en bucle y
+    // nunca sonaba, y la cola optimista del Jam se vaciaba.
+    private var playbackJob: Job? = null
+    private var playGeneration: Long = 0L
+    /** Track que se está cargando: reaplicarlo se ignora. */
+    private var loadingVideoId: String? = null
+    private var loadingSinceMs: Long = 0L
+    private var loadingNoticeSentFor: String? = null
+    /** Ventana de silencio tras aplicar un evento remoto. */
+    private var silenceUntilMs: Long = 0L
+    private var lastRadioCheckMs: Long = 0L
     private var lastLagNoticeMs: Long = 0L
     private var lastBroadcastMs: Long = 0L
     private var lastLocalNoticeMs: Long = 0L
+    private var lastPlaybackActionSentMs: Long = 0L
+    /** Difusión del anfitrión esperando eco del servidor. */
+    private var pendingBroadcastKey: String? = null
+    private var pendingBroadcastUntilMs: Long = 0L
+    /** Fallo ya resuelto por servidor (track+revisión). */
+    private var failedHandledKey: String? = null
 
     private fun nowMs(): Long = SystemDates.nowEpochMillis()
     private fun serverNowMs(): Long = nowMs() + serverOffsetMs
@@ -412,6 +478,12 @@ class RadioJamController(
         adminKey = null
         val current = session
         session = null
+        playbackJob?.cancel()
+        playbackJob = null
+        playGeneration++
+        loadingVideoId = null
+        pendingBroadcastKey = null
+        failedHandledKey = null
         tickJob?.cancel()
         pingJob?.cancel()
         connectionJob?.cancel()
@@ -442,7 +514,8 @@ class RadioJamController(
                 stationMode = null,
                 stationList = emptyList(),
                 adminAuthed = false,
-                cooldownUntilMs = 0L
+                cooldownUntilMs = 0L,
+                diagnostic = JamDiagnostic()
             )
         }
         refreshStations()
@@ -592,6 +665,9 @@ class RadioJamController(
 
     /** Pone una canción ahora (solo quien manda / admin en vivo). */
     fun playTrackNow(track: JamTrack) {
+        bridge.clearFailedVideoId()
+        failedHandledKey = null
+        lastPlaybackActionSentMs = nowMs()
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "change_track")
@@ -603,6 +679,12 @@ class RadioJamController(
     }
 
     fun hostPlayPause(playing: Boolean) {
+        if (playing) {
+            // Reintento explícito: el fallo anterior no veta.
+            bridge.clearFailedVideoId()
+            failedHandledKey = null
+        }
+        lastPlaybackActionSentMs = nowMs()
         // Sin pista actual, la posición local es de otra canción
         // (o de nada): mandar 0 y el servidor arranca la cola
         // desde el principio de su primera canción.
@@ -638,6 +720,7 @@ class RadioJamController(
     }
 
     fun hostSeek(positionMs: Long) {
+        lastPlaybackActionSentMs = nowMs()
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "seek")
@@ -647,6 +730,7 @@ class RadioJamController(
     }
 
     fun hostSkipNext() {
+        lastPlaybackActionSentMs = nowMs()
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "skip_next")
@@ -778,7 +862,12 @@ class RadioJamController(
                 val playbackObj = (payload["playback"] as? JsonObject) ?: payload
                 // Eco propio: actor_id soy yo; applyPlayback ya no
                 // toca nada si lo local coincide con lo esperado.
-                applyPlayback(parsePlayback(playbackObj), force = false)
+                applyPlayback(
+                    parsePlayback(playbackObj),
+                    force = false,
+                    actorId = payload.str("actor_id")
+                        ?: playbackObj.str("actor_id")
+                )
                 payload.obj("room")?.let { roomObj ->
                     update { it.copy(room = parseRoom(roomObj, it.room)) }
                 }
@@ -790,11 +879,12 @@ class RadioJamController(
                 val revision = payload.long("revision")
                 if (revision != null && revision < lastRevision) return
                 if (revision != null) lastRevision = revision
+                // La cola vive en el servidor y en pantalla; al
+                // reproductor entra UNA canción por evento. Meter
+                // la cola en el reproductor (replaceUpcoming)
+                // competía con el arranque y vaciaba la cola.
                 update {
                     it.copy(playback = it.playback.copy(queue = queue))
-                }
-                scope.launch {
-                    if (bridge.canPlayOnline) bridge.replaceUpcoming(queue)
                 }
             }
             "user_joined" -> {
@@ -986,6 +1076,7 @@ class RadioJamController(
                 // admin_takeover_required, unauthorized…
                 val message = payload.str("message")
                     ?: "El servidor devolvió un error."
+                updateDiagnostic(lastError = message)
                 val retryMs = payload.long("retry_after_ms")
                 if (code == "unauthorized") {
                     adminKey = null
@@ -1076,90 +1167,275 @@ class RadioJamController(
 
     /**
      * Aplica el playback del servidor al reproductor local.
-     * Descarta revisiones viejas y el eco propio: si lo local ya
-     * coincide con lo esperado (misma pista, mismo play/pausa,
-     * deriva <= 1,5 s) no se toca nada.
+     *
+     * Una sola canción por evento, serializada con generación:
+     * reaplicar el mismo track mientras carga se ignora, y una
+     * petición nueva cancela la anterior (una resolución vieja
+     * que llega tarde se descarta en el puente). La cola NO entra
+     * al reproductor: vive en el servidor y en pantalla, y el
+     * servidor avanza por alarma al terminar cada canción.
+     *
+     * Cargar no es pausar: mientras [loadingVideoId] está puesto
+     * o el reproductor bufferiza, aquí no se hace seek, no se
+     * rearranca y el tick no difunde nada.
      */
-    private fun applyPlayback(playback: JamPlayback, force: Boolean) {
+    private fun applyPlayback(
+        playback: JamPlayback,
+        force: Boolean,
+        actorId: String? = null
+    ) {
         if (!force && playback.revision in 1 until lastRevision) return
         if (playback.revision > 0L) {
             if (!force && playback.revision < lastRevision) return
             lastRevision = maxOf(lastRevision, playback.revision)
         }
         if (playback.serverTimeMs > 0L) {
-            // Estimación de offset con el mensaje recién llegado;
-            // el ping lo afina con el RTT medido.
             val estimated = playback.serverTimeMs - nowMs()
             if (abs(estimated) < 120_000L) serverOffsetMs = estimated
         }
+        val previousTrackId = _state.value.playback.track?.id
         update { it.copy(playback = playback) }
-        if (!bridge.canPlayOnline) return
-        var track = playback.track ?: playback.queue.firstOrNull() ?: return
-        var queue = if (playback.track != null) {
-            playback.queue
-        } else {
-            playback.queue.drop(1)
+        if (!bridge.canPlayOnline) {
+            updateDiagnostic()
+            return
+        }
+        val track = playback.track
+        if (track == null) {
+            // Sin pista en el servidor no se arranca la cola en
+            // local: eso lo manda el anfitrión con play y el
+            // servidor responde con la pista. Si veníamos de una
+            // pista y el servidor paró, se pausa lo local.
+            if (previousTrackId != null) {
+                playbackJob?.cancel()
+                playGeneration++
+                loadingVideoId = null
+                bridge.setPlaying(false)
+            }
+            updateDiagnostic(lastAction = "sin pista en el servidor")
+            return
         }
         if (bridge.failedVideoId() == track.id) {
-            // No reproducible aquí: directo a la siguiente.
-            val next = queue.firstOrNull() ?: return
-            queue = queue.drop(1)
-            track = next
+            handleTrackFailure(track, playback, null)
+            return
         }
         val expected = expectedPositionMs(playback)
         val localId = bridge.currentVideoId()
-        val localPos = bridge.currentPositionMs()
         val sameTrack = localId == track.id
-        val drift = abs(localPos - expected)
-        if (!force && sameTrack &&
-            bridge.isPlaying() == playback.isPlaying && drift <= 1500L
-        ) {
-            // Eco propio o ya sincronizado: solo refrescar la cola.
-            scope.launch { bridge.replaceUpcoming(queue) }
-            return
-        }
-        if (sameTrack && bridge.isBuffering()) {
-            // Cargando la pista del directo: un seek ahora reinicia
-            // la carga y la canción nunca llega a sonar (posición
-            // corriendo en pantalla, barra gris, silencio). Solo se
-            // refresca la cola; al estar lista, el tick corrige la
-            // deriva dentro de lo ya cargado.
-            scope.launch { bridge.replaceUpcoming(queue) }
-            return
-        }
-        if (sameTrack && bridge.isPlaying() && drift <= 15_000L) {
-            // Reconexión o sync repetido con la pista ya sonando:
-            // reiniciar la cola aquí mataba el audio en cada
-            // reconexión. Solo cola y play/pausa; la deriva fina
-            // la corrige el tick dentro del buffer.
-            scope.launch {
-                bridge.replaceUpcoming(queue)
-                if (bridge.isPlaying() != playback.isPlaying) {
+        val ownEcho = actorId != null && actorId == _state.value.selfId
+        val remoteAction = !ownEcho
+
+        if (sameTrack) {
+            if (loadingVideoId == track.id) {
+                // Ya cargando esta canción: reaplicarla reiniciaba
+                // la carga en bucle y la radio nunca sonaba. Solo
+                // se refleja un cambio play/pausa remoto, que no
+                // reinicia nada.
+                if (remoteAction &&
+                    bridge.playWhenReady() != playback.isPlaying
+                ) {
                     bridge.setPlaying(playback.isPlaying)
                 }
+                updateDiagnostic(lastAction = "ya cargando, ignorado")
+                return
             }
-            return
-        }
-        applyGraceUntilMs = nowMs() + 4000L
-        scope.launch {
-            if (sameTrack && !force) {
-                bridge.replaceUpcoming(queue)
-                // Solo dentro de lo ya cargado: fuera del buffer
-                // el salto reinicia la carga y no suena nunca.
-                if (drift > 1500L &&
+            if (bridge.isBuffering()) {
+                loadingVideoId = track.id
+                loadingSinceMs = nowMs()
+                updateDiagnostic(lastAction = "buffering, se espera")
+                return
+            }
+            val drift = abs(bridge.currentPositionMs() - expected)
+            if (bridge.playWhenReady() != playback.isPlaying) {
+                if (_state.value.canControl && !remoteAction) {
+                    // Pausa/reanudación propia aún sin difundir:
+                    // manda el tick, no se deshace aquí.
+                    return
+                }
+                // Play/pausa remoto sobre pista estable.
+                silenceUntilMs = nowMs() + 2500L
+                if (playback.isPlaying && drift > 1500L &&
                     expected <= bridge.bufferedPositionMs()
                 ) {
-                    bridge.seekTo(expected)
+                    bridge.resumeAt(expected)
+                } else {
+                    bridge.setPlaying(playback.isPlaying)
                 }
-                bridge.setPlaying(playback.isPlaying)
-            } else {
+                updateDiagnostic(lastAction = "play/pausa remoto")
+                return
+            }
+            if (playback.isPlaying && !bridge.isPlaying()) {
+                // Misma pista, quiere sonar y no suena (ended,
+                // error o parada del sistema): reanudar sin
+                // rearrancar la carga desde cero.
+                if (expected <= bridge.bufferedPositionMs()) {
+                    bridge.resumeAt(expected)
+                } else {
+                    bridge.setPlaying(true)
+                }
+                updateDiagnostic(lastAction = "reanudar misma pista")
+                return
+            }
+            // Deriva solo por evento, umbral 1,5 s, y solo dentro
+            // de lo ya cargado: saltar fuera del buffer reinicia
+            // la carga. Quien manda no se autocorrige: su seek
+            // real se difunde por consumeUserSeekMs.
+            if (playback.isPlaying && drift > 1500L &&
+                !_state.value.canControl &&
+                expected <= bridge.bufferedPositionMs()
+            ) {
+                bridge.seekTo(expected)
+                updateDiagnostic(lastAction = "deriva corregida en buffer")
+                return
+            }
+            updateDiagnostic(lastAction = "ya sincronizado")
+            return
+        }
+
+        launchTrack(track, playback, expected)
+    }
+
+    /**
+     * Arranca UNA canción, cancelando cualquier arranque anterior.
+     * El puente resuelve el stream antes de preparar y mete la
+     * posición inicial en la misma carga, sin seek posterior.
+     */
+    private fun launchTrack(
+        track: JamTrack,
+        playback: JamPlayback,
+        expectedMs: Long
+    ) {
+        val generation = ++playGeneration
+        playbackJob?.cancel()
+        loadingVideoId = track.id
+        loadingSinceMs = nowMs()
+        loadingNoticeSentFor = null
+        silenceUntilMs = nowMs() + 2500L
+        if (failedHandledKey?.startsWith(track.id + ":") != true) {
+            // Track nuevo: el fallo anterior ya no aplica.
+            if (bridge.failedVideoId() != track.id) {
+                failedHandledKey = null
+            }
+        }
+        updateDiagnostic(lastAction = "cargando «${track.title}»")
+        playbackJob = scope.launch {
+            try {
                 bridge.playTracks(
-                    tracks = listOf(track) + queue,
+                    tracks = listOf(track),
                     startIndex = 0,
-                    positionMs = expected,
+                    positionMs = expectedMs,
                     playing = playback.isPlaying
                 )
+                if (generation == playGeneration) {
+                    updateDiagnostic(lastAction = "carga lanzada")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation != playGeneration) return@launch
+                loadingVideoId = null
+                val reason = e.message ?: "error de arranque"
+                updateDiagnostic(lastError = reason)
+                handleTrackFailure(track, playback, reason)
             }
+        }
+    }
+
+    /**
+     * Una canción no pudo sonar en este teléfono (tras los
+     * reintentos de resolución del reproductor). No hay salto
+     * local ni cola optimista: si quien manda soy yo, se pide
+     * skip_next al servidor y él avanza para todos; si soy
+     * oyente, se avisa claro y se espera la siguiente del
+     * servidor, sin quedarse pegado ni en silencio sin explicación.
+     */
+    private fun handleTrackFailure(
+        track: JamTrack,
+        playback: JamPlayback,
+        reason: String?
+    ) {
+        val key = track.id + ":" + playback.revision
+        if (failedHandledKey == key) return
+        failedHandledKey = key
+        if (loadingVideoId == track.id) loadingVideoId = null
+        val state = _state.value
+        val title = track.title.ifBlank { "Esa canción" }
+        updateDiagnostic(
+            lastError = reason ?: bridge.lastPlaybackError()
+                ?: "no se pudo reproducir",
+            lastAction = "fallo de «$title»"
+        )
+        if (state.canControl &&
+            (playback.queue.isNotEmpty() || state.room?.isStation == true)
+        ) {
+            setNotice(
+                "«$title» no se pudo reproducir en tu teléfono; " +
+                    "pido la siguiente a la sala."
+            )
+            scope.launch {
+                // Respetar el cooldown de acciones del servidor:
+                // un skip pegado al play se rechazaba y la cola
+                // optimista se vaciaba sin sonar nada.
+                val waitMs = 900L - (nowMs() - lastPlaybackActionSentMs)
+                if (waitMs > 0L) delay(waitMs)
+                if (_state.value.playback.track?.id == track.id &&
+                    _state.value.canControl
+                ) {
+                    lastPlaybackActionSentMs = nowMs()
+                    sendEnvelope("playback_action", buildJsonObject {
+                        put("action", "skip_next")
+                        put("position_ms", 0L)
+                    })
+                }
+            }
+        } else if (state.canControl) {
+            setNotice(
+                "«$title» no se pudo reproducir en tu teléfono y " +
+                    "la cola está vacía: añade otra canción."
+            )
+        } else {
+            setNotice(
+                "«$title» no se pudo reproducir en tu teléfono; " +
+                    "sigues en la siguiente de la sala."
+            )
+        }
+    }
+
+    /** True si lo local ya está estable contra el servidor. */
+    private fun isStableLocal(playback: JamPlayback): Boolean {
+        val track = playback.track ?: return false
+        if (bridge.currentVideoId() != track.id) return false
+        if (bridge.isBuffering()) return false
+        if (bridge.playWhenReady() != playback.isPlaying) return false
+        return !playback.isPlaying || bridge.isPlaying()
+    }
+
+    /** Refresca el diagnóstico visible con el estado real. */
+    private fun updateDiagnostic(
+        lastError: String? = null,
+        lastAction: String? = null
+    ) {
+        val playback = _state.value.playback
+        val previous = _state.value.diagnostic
+        update {
+            it.copy(
+                diagnostic = JamDiagnostic(
+                    playerState = if (bridge.canPlayOnline) {
+                        bridge.playerStateLabel()
+                    } else {
+                        "sin audio en este equipo"
+                    },
+                    localVideoId = bridge.currentVideoId(),
+                    serverVideoId = playback.track?.id,
+                    loadingVideoId = loadingVideoId,
+                    generation = playGeneration,
+                    positionMs = bridge.currentPositionMs(),
+                    expectedMs = expectedPositionMs(playback),
+                    bufferedMs = bridge.bufferedPositionMs(),
+                    lastError = lastError ?: bridge.lastPlaybackError()
+                        ?: previous.lastError,
+                    lastAction = lastAction ?: previous.lastAction
+                )
+            )
         }
     }
 
@@ -1205,157 +1481,164 @@ class RadioJamController(
         }
     }
 
+    /**
+     * Vigilancia sin pelear con la carga:
+     * - Cargando/buffering: no se difunde, no se hace seek, no se
+     *   rearranca. Cargar no es pausar.
+     * - Ventana de silencio tras un evento remoto.
+     * - Quien manda difunde solo acciones reales con el
+     *   reproductor estable (pausa/reanudación, seek del usuario,
+     *   cambio a una canción conocida de la cola).
+     * - Oyente de radio: la pausa se deshace y la deriva se
+     *   revisa cada 2 s con umbral 4 s, solo dentro del buffer.
+     * - En salas privadas la deriva se corrige por eventos
+     *   (applyPlayback), no por sondeo.
+     */
     private fun tick() {
         val state = _state.value
         val room = state.room ?: return
         val playback = state.playback
-        val track = playback.track ?: return
+        val track = playback.track ?: run {
+            updateDiagnostic()
+            return
+        }
         if (!bridge.canPlayOnline) return
-        if (nowMs() < applyGraceUntilMs) return
-        val expected = expectedPositionMs(playback)
-        val localId = bridge.currentVideoId()
-        val localPos = bridge.currentPositionMs()
-        val localPlaying = bridge.isPlaying()
-        val isStation = room.isStation
-        val controls = state.canControl
+        updateDiagnostic()
 
-        // Track no reproducible en este equipo: salto en silencio
-        // y reincorporación en la siguiente, nunca pegado ni
-        // peleando por volver a la que falló (radio y salas).
         if (bridge.failedVideoId() == track.id) {
-            if (lastFailedNoticeId != track.id) {
-                lastFailedNoticeId = track.id
-                setNotice(
-                    "«${track.title.ifBlank { "Esa canción" }}» no " +
-                        "se pudo reproducir en tu teléfono; " +
-                        "sigues en la siguiente."
-                )
-            }
-            val next = playback.queue.firstOrNull {
-                it.id != track.id && it.id != bridge.failedVideoId()
-            }
-            if (localId == track.id && next != null) {
-                applyGraceUntilMs = nowMs() + 3000L
-                scope.launch {
-                    bridge.playTracks(
-                        tracks = listOf(next) +
-                            playback.queue.dropWhile { it.id != next.id }
-                                .drop(1),
-                        startIndex = 0,
-                        positionMs = 0L,
-                        playing = playback.isPlaying
-                    )
-                }
-            }
-            // Si ya suena la siguiente o no hay siguiente, se
-            // espera en silencio al próximo sync del servidor.
+            handleTrackFailure(track, playback, null)
             return
         }
 
+        val localId = bridge.currentVideoId()
+        val isStation = room.isStation
+        val controls = state.canControl
+
+        // --- Arranque en curso: manos fuera hasta que estabilice.
+        if (loadingVideoId != null) {
+            if (isStableLocal(playback)) {
+                loadingVideoId = null
+                silenceUntilMs = maxOf(silenceUntilMs, nowMs() + 1000L)
+                updateDiagnostic(lastAction = "estable, sonando en sala")
+            } else if (nowMs() - loadingSinceMs > 30_000L &&
+                loadingNoticeSentFor != loadingVideoId
+            ) {
+                loadingNoticeSentFor = loadingVideoId
+                setNotice(
+                    "«${track.title.ifBlank { "La canción" }}» sigue " +
+                        "cargando en tu teléfono. Mira el diagnóstico " +
+                        "de abajo; si no arranca, sal y vuelve a entrar."
+                )
+                updateDiagnostic(lastAction = "carga larga, sin rearrancar")
+            }
+            return
+        }
         if (localId == track.id && bridge.isBuffering()) {
-            // Buffering no es pausa: isPlaying sale false mientras
-            // carga, y tratarlo como pausa del oyente hacía seek al
-            // directo cada ~2 s, reiniciando la carga para siempre.
-            // Se espera a que suene; la deriva se corrige después.
+            // Rebuffer: tampoco es pausa ni deriva que corregir.
+            return
+        }
+        if (nowMs() < silenceUntilMs) return
+
+        // Seek real del usuario en el reproductor.
+        val userSeek = bridge.consumeUserSeekMs()
+        if (userSeek != null && controls && localId == track.id) {
+            broadcastSeek(userSeek)
             return
         }
 
         if (localId != track.id) {
-            // Fin natural: lo local ya saltó a la siguiente de la
-            // cola y el servidor está a punto de hacerlo también.
-            val nextId = playback.queue.firstOrNull()?.id
+            val expected = expectedPositionMs(playback)
             val nearEnd = track.durationMs > 0L &&
                 expected >= track.durationMs - 3000L
-            if (localId != null && localId == nextId && nearEnd && !controls) {
+            if (nearEnd && playback.isPlaying) {
+                // La canción termina y el servidor avanza por
+                // alarma: esperar su sync, no rearrancar esta.
                 return
             }
-            if (controls && localId != null) {
-                // El anfitrión saltó (MiniPlayer/notificación/
-                // auriculares): se difunde el cambio de pista.
-                broadcastChangeTrack(localId, localPos)
+            val known = if (localId != null) {
+                playback.queue.firstOrNull { it.id == localId }
+                    ?: state.stationList.firstOrNull { it.id == localId }
             } else {
-                // Oyente de radio o invitado que se fue a otra
-                // canción (o a una local): de vuelta al directo.
-                enforceLive(state, forceTrack = true)
+                null
+            }
+            if (controls && known != null &&
+                pendingBroadcastKey != "track:" + known.id
+            ) {
+                // Quien manda saltó a una canción de la cola: se
+                // difunde y el servidor la quita de la cola.
+                broadcastChangeTrack(known, bridge.currentPositionMs())
+            } else if (pendingBroadcastKey == "track:" + localId &&
+                nowMs() < pendingBroadcastUntilMs
+            ) {
+                // Esperando el eco del servidor, sin repetir.
+                return
+            } else {
+                // Oyente fuera del directo, o quien manda se fue a
+                // una canción ajena a la sala: de vuelta a la del
+                // servidor, una sola carga serializada.
+                enforceLive(state)
             }
             return
         }
 
-        if (localPlaying != playback.isPlaying) {
-            if (controls && !isStation) {
-                broadcastPlayPause(localPlaying, localPos)
-            } else if (controls && isStation) {
-                // Admin en vivo pausando la estación: también manda.
-                broadcastPlayPause(localPlaying, localPos)
+        // Misma pista y estable.
+        if (bridge.playWhenReady() != playback.isPlaying) {
+            if (controls) {
+                broadcastPlayPause(
+                    bridge.playWhenReady(),
+                    bridge.currentPositionMs()
+                )
             } else {
                 // Pausa del oyente (notificación/MiniPlayer/
                 // auriculares): se deshace y sigue el directo.
-                enforceLive(state, forceTrack = false)
+                enforceLive(state)
             }
             return
         }
 
-        val drift = abs(localPos - expected)
-        if (drift > 1500L && !bridge.isBuffering()) {
-            if (controls && !isStation) {
-                // Seek del anfitrión: se difunde su posición.
-                broadcastSeek(localPos)
-            } else if (expected <= bridge.bufferedPositionMs()) {
-                // Corrección al directo SOLO dentro de lo ya
-                // cargado: ese salto es instantáneo. Saltar
-                // fuera del buffer reinicia la carga; en red
-                // lenta la espera de arranque (colchón de ~9 s)
-                // dejaba la deriva siempre >1,5 s al sonar, el
-                // tick saltaba otra vez y la radio nunca se
-                // escuchaba: posición corriendo y silencio.
-                // Fuera del buffer se espera a que la carga por
-                // delante alcance el directo y entonces se salta.
-                if (!isStation || nowMs() - lastEnforceMs >= 2000L) {
-                    lastEnforceMs = nowMs()
-                    bridge.seekTo(expected)
-                }
-            } else if (isStation && drift > 15_000L &&
+        if (isStation && playback.isPlaying && bridge.isPlaying() &&
+            nowMs() - lastRadioCheckMs >= 2000L
+        ) {
+            lastRadioCheckMs = nowMs()
+            val expected = expectedPositionMs(playback)
+            val drift = abs(bridge.currentPositionMs() - expected)
+            if (drift > 4000L &&
+                expected <= bridge.bufferedPositionMs()
+            ) {
+                // Solo dentro de lo ya cargado: fuera del buffer
+                // el salto reinicia la carga y no suena nunca.
+                bridge.seekTo(expected)
+                updateDiagnostic(lastAction = "radio reincorporada")
+            } else if (drift > 15_000L &&
                 nowMs() - lastLagNoticeMs > 60_000L
             ) {
-                // Por detrás del directo por la conexión: se
-                // sigue escuchando sin cortes y se dice claro.
                 lastLagNoticeMs = nowMs()
                 setNotice(
-                    "Tu conexión va por detrás del directo; " +
-                        "sigues escuchando sin cortes y te " +
-                        "reincorporas en cuanto la carga alcance."
+                    "Tu conexión va por detrás del directo; sigues " +
+                        "escuchando sin cortes y te reincorporas en " +
+                        "cuanto la carga alcance."
                 )
             }
         }
     }
 
-    /** Reincorpora al directo: pista, posición y play del servidor. */
-    private fun enforceLive(state: RadioJamState, forceTrack: Boolean) {
-        if (nowMs() - lastEnforceMs < 2000L && !forceTrack) return
-        lastEnforceMs = nowMs()
+    /** Reincorpora al directo sin rearrancar lo que ya carga. */
+    private fun enforceLive(state: RadioJamState) {
         val playback = state.playback
         val track = playback.track ?: return
-        val expected = expectedPositionMs(playback)
-        applyGraceUntilMs = nowMs() + 3000L
-        scope.launch {
-            if (forceTrack || bridge.currentVideoId() != track.id) {
-                bridge.playTracks(
-                    tracks = listOf(track) + playback.queue,
-                    startIndex = 0,
-                    positionMs = expected,
-                    playing = playback.isPlaying
-                )
-            } else if (!bridge.isBuffering() &&
-                expected <= bridge.bufferedPositionMs()
+        if (loadingVideoId == track.id) return
+        if (bridge.currentVideoId() != track.id) {
+            launchTrack(track, playback, expectedPositionMs(playback))
+        } else if (bridge.isBuffering()) {
+            return
+        } else {
+            val expected = expectedPositionMs(playback)
+            if (playback.isPlaying &&
+                expected <= bridge.bufferedPositionMs() &&
+                abs(bridge.currentPositionMs() - expected) > 1500L
             ) {
-                // Dentro de lo cargado: salto instantáneo al
-                // directo, preparando el reproductor si estaba
-                // parado o en error (seek+play sin prepare no
-                // revive un reproductor en idle).
                 bridge.resumeAt(expected)
             } else {
-                // Cargando o directo fuera del buffer: solo
-                // reanudar; el tick corrige al alcanzar.
                 bridge.setPlaying(playback.isPlaying)
             }
         }
@@ -1363,25 +1646,31 @@ class RadioJamController(
             nowMs() - lastLocalNoticeMs > 10_000L
         ) {
             lastLocalNoticeMs = nowMs()
-            setNotice("Estás en la radio en vivo: la pausa y el salto " +
-                "se deshacen solos. Sal de la estación para mandar tú.")
-        }
-    }
-
-    private fun broadcastPlayPause(playing: Boolean, positionMs: Long) {
-        if (nowMs() - lastBroadcastMs < 1000L) return
-        lastBroadcastMs = nowMs()
-        // Estado local optimista: sin esto el tick pelearía con
-        // el eco hasta que el servidor responda.
-        update {
-            it.copy(
-                playback = it.playback.copy(
-                    isPlaying = playing,
-                    positionMs = positionMs,
-                    serverTimeMs = serverNowMs()
-                )
+            setNotice(
+                "Estás en la radio en vivo: la pausa y el salto " +
+                    "se deshacen solos. Sal de la estación para mandar tú."
             )
         }
+        updateDiagnostic(lastAction = "reincorporado al directo")
+    }
+
+    /**
+     * Difusiones del anfitrión SIN estado optimista: la cola y el
+     * playback en pantalla son siempre los del servidor. Si el
+     * servidor rechaza (cooldown), no hay nada que restaurar
+     * porque nada se tocó en local, y el tick reintenta la
+     * pausa/seek cuando pase la ventana pendiente.
+     */
+    private fun broadcastPlayPause(playing: Boolean, positionMs: Long) {
+        val key = "playpause:$playing"
+        if (pendingBroadcastKey == key &&
+            nowMs() < pendingBroadcastUntilMs
+        ) return
+        if (nowMs() - lastBroadcastMs < 1000L) return
+        lastBroadcastMs = nowMs()
+        lastPlaybackActionSentMs = nowMs()
+        pendingBroadcastKey = key
+        pendingBroadcastUntilMs = nowMs() + 4000L
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", if (playing) "play" else "pause")
@@ -1394,14 +1683,9 @@ class RadioJamController(
     private fun broadcastSeek(positionMs: Long) {
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
-        update {
-            it.copy(
-                playback = it.playback.copy(
-                    positionMs = positionMs,
-                    serverTimeMs = serverNowMs()
-                )
-            )
-        }
+        lastPlaybackActionSentMs = nowMs()
+        pendingBroadcastKey = "seek:$positionMs"
+        pendingBroadcastUntilMs = nowMs() + 4000L
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "seek")
@@ -1410,28 +1694,18 @@ class RadioJamController(
         }
     }
 
-    private fun broadcastChangeTrack(videoId: String, positionMs: Long) {
+    private fun broadcastChangeTrack(track: JamTrack, positionMs: Long) {
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
-        val known = _state.value.playback.queue.firstOrNull { it.id == videoId }
-        val track = known ?: JamTrack(id = videoId, title = "")
-        update { state ->
-            state.copy(
-                playback = state.playback.copy(
-                    track = track,
-                    queue = state.playback.queue.filter { it.id != videoId },
-                    positionMs = positionMs,
-                    serverTimeMs = serverNowMs(),
-                    isPlaying = bridge.isPlaying()
-                )
-            )
-        }
+        lastPlaybackActionSentMs = nowMs()
+        pendingBroadcastKey = "track:" + track.id
+        pendingBroadcastUntilMs = nowMs() + 15_000L
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "change_track")
                 put("track", trackToJson(track))
                 put("position_ms", positionMs)
-                put("is_playing", bridge.isPlaying())
+                put("is_playing", bridge.playWhenReady())
             })
         }
     }

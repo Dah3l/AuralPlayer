@@ -23,10 +23,15 @@ import com.aural.player.AuralLink
 import com.aural.player.AuralViewModel
 import com.aural.player.shared.JamPlaybackBridge
 import com.aural.player.shared.JamTrack
+import com.aural.player.data.SettingsStore
 import com.aural.player.shared.RadioJamScreen
 import com.aural.player.youtube.YTResult
+import com.aural.player.youtube.YouTubeStreamResolver
 import com.aural.player.youtube.YouTubeManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -38,6 +43,17 @@ class AndroidJamBridge(
     private val viewModel: AuralViewModel
 ) : JamPlaybackBridge {
 
+    /**
+     * Una sola canción por evento: se registra, se resuelve el
+     * stream ANTES de preparar el reproductor y la posición
+     * inicial entra en la misma carga (jamPlayQueue con
+     * setMediaItems+posición), sin seek posterior. La cola no
+     * entra al reproductor: vive en el servidor.
+     *
+     * Si el controlador cancela este arranque (llegó un evento
+     * nuevo con generación mayor), ensureActive descarta esta
+     * resolución vieja antes de preparar nada.
+     */
     override suspend fun playTracks(
         tracks: List<JamTrack>,
         startIndex: Int,
@@ -45,40 +61,38 @@ class AndroidJamBridge(
         playing: Boolean
     ) {
         if (tracks.isEmpty()) return
-        try {
-            playTracksInternal(tracks, startIndex, positionMs, playing)
-        } catch (e: Exception) {
-            // Nunca silencio sin explicación: si registrar o
-            // arrancar falla, se dice en pantalla.
-            withContext(Dispatchers.Main) {
-                viewModel.playback.showMessage(
-                    "La radio no pudo arrancar en tu teléfono. " +
-                        "Sal y vuelve a entrar."
-                )
-            }
-        }
-    }
-
-    private suspend fun playTracksInternal(
-        tracks: List<JamTrack>,
-        startIndex: Int,
-        positionMs: Long,
-        playing: Boolean
-    ) {
         val safeIndex = startIndex.coerceIn(0, tracks.size - 1)
-        // La pista que suena se registra y arranca PRIMERO:
-        // registrar las ~20 de la cola en serie (cada una escribe
-        // en disco) retrasaba el arranque y la posición del
-        // directo ya venía vieja al sonar. El resto se registra
-        // después y entra como cola siguiente sin reiniciar.
+        val track = tracks[safeIndex]
         val startedAtMs = System.currentTimeMillis()
-        val startSong = viewModel.registerOnlineSong(
-            tracks[safeIndex].toYTResult()
-        )
-        val registerElapsedMs =
-            System.currentTimeMillis() - startedAtMs
+        val startSong = viewModel.registerOnlineSong(track.toYTResult())
+        currentCoroutineContext().ensureActive()
+        // Resolver antes de preparar, con la calidad de Ajustes
+        // (mismo patrón que prefetchVisibleSongs). Reintento con
+        // StreamInfo fresco si la primera resolución falla; si
+        // aun así no hay stream, se lanza y el controlador lo
+        // dice en pantalla y resuelve el salto por el servidor.
+        val context = viewModel.getApplication<android.app.Application>()
+        val preferQuality = try {
+            SettingsStore(context).streamingQuality.first() == "quality"
+        } catch (_: Exception) {
+            false
+        }
+        val resolved = withContext(Dispatchers.IO) {
+            YouTubeStreamResolver.resolveStream(track.id, preferQuality)
+                ?: YouTubeStreamResolver.refreshStream(
+                    track.id, preferQuality, null
+                )
+        }
+        currentCoroutineContext().ensureActive()
+        if (resolved == null) {
+            throw IllegalStateException(
+                "No se pudo resolver el audio de «${track.title}» " +
+                    "en tu teléfono."
+            )
+        }
+        val elapsedMs = System.currentTimeMillis() - startedAtMs
         val startPositionMs = if (playing) {
-            positionMs + registerElapsedMs
+            positionMs + elapsedMs
         } else {
             positionMs
         }
@@ -90,26 +104,15 @@ class AndroidJamBridge(
                 playing = playing
             )
         }
-        val upcoming = tracks.drop(safeIndex + 1)
-        if (upcoming.isNotEmpty()) {
-            val upcomingSongs = upcoming.map { track ->
-                viewModel.registerOnlineSong(track.toYTResult())
-            }
-            withContext(Dispatchers.Main) {
-                viewModel.playback.replaceUpcomingSongs(
-                    upcomingSongs
-                )
-            }
-        }
     }
 
+    /**
+     * La cola ya no entra al reproductor (una canción por
+     * evento, la cola manda el servidor). Se conserva el método
+     * del puente sin efecto para no tocar la interfaz de PC.
+     */
     override suspend fun replaceUpcoming(tracks: List<JamTrack>) {
-        val songs = tracks.map { track ->
-            viewModel.registerOnlineSong(track.toYTResult())
-        }
-        withContext(Dispatchers.Main) {
-            viewModel.playback.replaceUpcomingSongs(songs)
-        }
+        // Sin efecto a propósito: ver playTracks.
     }
 
     // El controlador Jam corre en Dispatchers.Default y el
@@ -123,7 +126,7 @@ class AndroidJamBridge(
 
     override fun seekTo(positionMs: Long) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            viewModel.playback.seekTo(positionMs)
+            viewModel.playback.jamSeekTo(positionMs)
         }
     }
 
@@ -151,8 +154,33 @@ class AndroidJamBridge(
     override fun failedVideoId(): String? =
         viewModel.playback.jamFailedVideoId.value
 
+    override fun clearFailedVideoId() {
+        viewModel.playback.clearJamFailed()
+    }
+
+    override fun playWhenReady(): Boolean =
+        viewModel.playback.playWhenReady()
+
+    override fun playerStateLabel(): String {
+        val state = viewModel.playerState.value
+        return when {
+            state.isBuffering -> "cargando"
+            state.isPlaying -> "sonando"
+            viewModel.playback.playWhenReady() ->
+                "quiere sonar, sin audio aún"
+            state.isReady -> "listo en pausa"
+            else -> "idle/sin preparar"
+        }
+    }
+
+    override fun lastPlaybackError(): String? =
+        viewModel.playback.jamLastError.value
+
+    override fun consumeUserSeekMs(): Long? =
+        viewModel.playback.consumeJamUserSeek()
+
     override fun setJamActive(active: Boolean) {
-        viewModel.playback.setJamSilentSkip(active)
+        viewModel.playback.setJamMode(active)
     }
 
     /** UUID privado persistente de este teléfono (nunca se muestra). */
