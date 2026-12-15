@@ -444,6 +444,18 @@ private fun JamTrack.toYTResult(): YTResult = YTResult(
     album = album.ifBlank { null }
 )
 
+/** Copia al portapapeles; false si el sistema no lo dio. */
+private fun copyToClipboard(context: Context, text: String): Boolean {
+    val clipboard = context.getSystemService(
+        Context.CLIPBOARD_SERVICE
+    ) as? ClipboardManager ?: return false
+    return runCatching {
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText("Aural Jam", text)
+        )
+    }.isSuccess
+}
+
 /** Pantalla Radio/Jam en Android con la UI compartida. */
 @Composable
 fun RadioJamAndroidScreen(
@@ -503,16 +515,33 @@ fun RadioJamAndroidScreen(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            context.startActivity(
-                Intent.createChooser(intent, "Invitar a la sala Jam")
-            )
+            // Que se note: si no hay app que comparta (o el
+            // sistema lo frena), el enlace cae al portapapeles
+            // y el aviso lo dice, en vez de no pasar nada.
+            val shared = runCatching {
+                context.startActivity(
+                    Intent.createChooser(
+                        intent, "Invitar a la sala Jam"
+                    )
+                )
+            }.isSuccess
+            if (!shared) {
+                viewModel.radioJam.setNotice(
+                    if (copyToClipboard(context, text)) {
+                        "Enlace copiado"
+                    } else {
+                        "No se pudo compartir ni copiar el enlace."
+                    }
+                )
+            }
         },
         onCopy = { text ->
-            val clipboard = context.getSystemService(
-                Context.CLIPBOARD_SERVICE
-            ) as? ClipboardManager
-            clipboard?.setPrimaryClip(
-                ClipData.newPlainText("Aural Jam", text)
+            viewModel.radioJam.setNotice(
+                if (copyToClipboard(context, text)) {
+                    "Código copiado"
+                } else {
+                    "No se pudo copiar el código."
+                }
             )
         },
         playbackSupported = true,

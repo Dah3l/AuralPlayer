@@ -4,6 +4,7 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- **Botones de la sala que se notan**: copiar el código avisa, invitar nunca falla en silencio, cambiar Colaborativa/Solo anfitrión y reordenar o quitar de la cola se ve al instante. Ningún botón de la sala falla sin decir por qué.
 - **Jam/Radio, atrás como debe ser**: estando en una sala o en la radio, atrás vuelve a la pantalla anterior sin salir de la app ni abandonar la sala; la música sigue sonando y al reabrir Jam sigues en la misma sala. «Salir» sigue siendo lo único que abandona.
 - **Si ya la tienes, suena de tu teléfono** — en la radio y el Jam, una canción que ya tengas descargada en Aural o en tu biblioteca suena desde el archivo local, sin gastar datos resolviendo el stream, y la siguiente se prepara igual. Si ese archivo fallara, Aural cae sola a la versión en línea sin cortar la sesión, y el diagnóstico de la sala dice «local» cuando suena de tu teléfono.
 - **Pausar en tu teléfono sin salir del directo** — en la radio y como oyente en una sala ya puedes pausar solo para ti: la sala sigue viva, el chat y la cola se actualizan, y al reanudar vuelves a la posición en directo de ese momento, no a donde pausaste. También vale pausando desde la notificación.

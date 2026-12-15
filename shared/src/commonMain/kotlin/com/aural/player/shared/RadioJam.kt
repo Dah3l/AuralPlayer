@@ -163,6 +163,14 @@ data class JamDiagnostic(
     val bufferedMs: Long = 0L,
     val lastError: String? = null,
     val lastAction: String? = null,
+    /**
+     * Última acción de sala: intent enviado (change_room_mode,
+     * queue_update, queue_add, leave_room) y la respuesta o el
+     * error del servidor que lo cerró. Lo pinta la pantalla como
+     * «Última acción de sala» para que un botón que no hace nada
+     * se vea: si aquí no cambia, el intent ni salió.
+     */
+    val lastRoomAction: String? = null,
     /** Tiempo de resolución del stream de la pista actual. */
     val resolutionMs: Long? = null,
     /** De dónde salió el stream: caché, prefetch o resolución. */
@@ -439,6 +447,26 @@ class RadioJamController(
     /** Difusión del anfitrión esperando eco del servidor. */
     private var pendingBroadcastKey: String? = null
     private var pendingBroadcastUntilMs: Long = 0L
+    /**
+     * Cambio de modo optimista esperando room_mode_changed:
+     * [pendingModeTarget] es el modo ya pintado en pantalla y
+     * [pendingModePrevious] el último modo confirmado por el
+     * servidor, al que se revierte si en 3 s no llega la
+     * confirmación. Los escribe la UI (changeRoomMode) y los
+     * lee/cierra handleMessage en Dispatchers.Default, igual
+     * que pendingBroadcastKey.
+     */
+    private var pendingModeJob: Job? = null
+    private var pendingModeTarget: String? = null
+    private var pendingModePrevious: String? = null
+    /**
+     * Cadena de queue_add: el servidor aplica cooldown de
+     * 700 ms a playback_action, así que una multiselección
+     * enviada de golpe perdería todas menos la primera.
+     * Cada alta espera a la anterior + 750 ms; la primera
+     * sale al instante.
+     */
+    private var queueAddJob: Job? = null
     /** Fallo ya resuelto por servidor (track+revisión). */
     private var failedHandledKey: String? = null
     /** Siguiente ya pre-resuelta (actual:siguiente:revisión). */
@@ -459,6 +487,54 @@ class RadioJamController(
     }
 
     fun setNotice(text: String?) = update { it.copy(notice = text) }
+
+    /**
+     * Anota la última acción de sala en el diagnóstico sin tocar
+     * nada más (ni la foto del reproductor: esto corre también
+     * desde el hilo de la UI al tocar un botón).
+     */
+    private fun recordRoomAction(text: String) {
+        update {
+            it.copy(
+                diagnostic = it.diagnostic.copy(lastRoomAction = text)
+            )
+        }
+    }
+
+    /**
+     * El servidor confirmó el modo que se pintó optimista:
+     * se cancela el temporizador de reversión.
+     */
+    private fun confirmPendingMode(mode: String) {
+        if (pendingModeTarget != mode) return
+        pendingModeJob?.cancel()
+        pendingModeJob = null
+        pendingModeTarget = null
+        pendingModePrevious = null
+    }
+
+    /**
+     * Deshace el modo optimista sin tocar el aviso: quien llama
+     * (error/cooldown del servidor) ya pone su mensaje como
+     * notice. Solo revierte si lo pintado sigue siendo el modo
+     * optimista; si el servidor ya mandó otro modo, manda él.
+     */
+    private fun revertPendingMode() {
+        val target = pendingModeTarget ?: return
+        val previous = pendingModePrevious
+        pendingModeJob?.cancel()
+        pendingModeJob = null
+        pendingModeTarget = null
+        pendingModePrevious = null
+        if (previous == null) return
+        update { state ->
+            if (state.room?.mode == target) {
+                state.copy(room = state.room.copy(mode = previous))
+            } else {
+                state
+            }
+        }
+    }
 
     // ----------------------------------------------------------
     // Estaciones (GET /rooms)
@@ -590,6 +666,7 @@ class RadioJamController(
         sessionGeneration.value++
         wantConnected.value = false
         val current = session.value
+        val hadRoom = _state.value.room != null
         session.value = null
         playbackJob?.cancel()
         playbackJob = null
@@ -597,6 +674,13 @@ class RadioJamController(
         loadingVideoId = null
         loadingNoticeSentFor = null
         pendingBroadcastKey = null
+        // Salir (o cambiar de sala) cancela la reversión del
+        // modo optimista: fuera de la sala no hay nada que
+        // revertir ni aviso que enseñar.
+        pendingModeJob?.cancel()
+        pendingModeJob = null
+        pendingModeTarget = null
+        pendingModePrevious = null
         failedHandledKey = null
         prefetchedKey = null
         preloadedKey = null
@@ -635,6 +719,17 @@ class RadioJamController(
                 cooldownUntilMs = 0L,
                 localPaused = false,
                 diagnostic = JamDiagnostic()
+            )
+        }
+        // Tras el reseteo del diagnóstico queda anotada la
+        // salida como última acción de sala.
+        if (hadRoom) {
+            recordRoomAction(
+                if (current != null) {
+                    "leave_room → enviado"
+                } else {
+                    "leave_room → sin sesión, salida local"
+                }
             )
         }
     }
@@ -863,11 +958,17 @@ class RadioJamController(
     /** Añade una canción a la cola (colaborativo o quien manda). */
     fun addToQueue(track: JamTrack) {
         val suggested = track.copy(suggestedBy = displayName)
-        scope.launch {
+        recordRoomAction(
+            "queue_add → «${track.title.ifBlank { track.id }}» enviado"
+        )
+        val previous = queueAddJob
+        queueAddJob = scope.launch {
+            previous?.join()
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "queue_add")
                 put("track", trackToJson(suggested))
             })
+            delay(750L)
         }
     }
 
@@ -1077,8 +1178,34 @@ class RadioJamController(
         }
     }
 
-    /** Reordena/quita de la cola: se manda la cola completa nueva. */
+    /**
+     * Reordena/quita de la cola: se manda la cola completa nueva.
+     *
+     * Optimista: el orden nuevo se pinta al instante (la papelera
+     * y las flechas se notan sin esperar el eco), adelantando el
+     * queue_updated que el servidor va a mandar. Si el servidor
+     * manda otra cola (queue_updated/sync), la suya manda y
+     * sobrescribe esta. Solo se toca la cola en pantalla: ni la
+     * pista actual, ni su posición, ni la revisión; la precarga
+     * de la siguiente sigue saliendo de esta misma cola vía el
+     * tick (ensureUpcoming), así que si el servidor rechazara el
+     * cambio, el segundo item se vuelve a sustituir con su cola
+     * al llegar el eco.
+     */
     fun updateQueue(queue: List<JamTrack>) {
+        update { state ->
+            state.copy(
+                playback = if (state.room != null) {
+                    state.playback.copy(queue = queue)
+                } else {
+                    state.playback
+                },
+                diagnostic = state.diagnostic.copy(
+                    lastRoomAction = "queue_update → " +
+                        "${queue.size} canciones enviado"
+                )
+            )
+        }
         scope.launch {
             sendEnvelope("queue_update", buildJsonObject {
                 put("queue", buildJsonArray {
@@ -1098,10 +1225,85 @@ class RadioJamController(
         }
     }
 
+    /**
+     * Cambia el modo de la sala pintándolo al instante: el botón
+     * tocado se marca ya, sin esperar el eco. Si en 3 s no llega
+     * room_mode_changed confirmando ese modo, se revierte al
+     * último modo confirmado y se avisa; un error del servidor
+     * revierte antes y su mensaje es el aviso. Tocar de nuevo
+     * mientras se espera reenvía y reinicia el plazo, pero la
+     * reversión sigue siendo al modo confirmado original, no al
+     * optimista intermedio.
+     */
     fun changeRoomMode(mode: String) {
+        val target = if (mode == "host_only") {
+            "host_only"
+        } else {
+            "collaborative"
+        }
+        val room = _state.value.room
+        if (room == null ||
+            (room.mode == target && pendingModeTarget == null)
+        ) {
+            // Sin sala o ya en ese modo confirmado: se manda
+            // igual que antes, sin optimista ni temporizador
+            // (un no-op del servidor no debe acabar en aviso).
+            recordRoomAction("change_room_mode → $target enviado")
+            scope.launch {
+                sendEnvelope("change_room_mode", buildJsonObject {
+                    put("mode", target)
+                })
+            }
+            return
+        }
+        if (pendingModeTarget == null) {
+            pendingModePrevious = room.mode
+        }
+        pendingModeTarget = target
+        val generation = sessionGeneration.value
+        update { state ->
+            state.copy(
+                room = state.room?.copy(mode = target),
+                diagnostic = state.diagnostic.copy(
+                    lastRoomAction = "change_room_mode → $target " +
+                        "enviado, esperando confirmación"
+                )
+            )
+        }
+        pendingModeJob?.cancel()
+        pendingModeJob = scope.launch {
+            delay(3_000L)
+            if (generation != sessionGeneration.value) return@launch
+            if (pendingModeTarget != target) return@launch
+            val previous = pendingModePrevious
+            pendingModeJob = null
+            pendingModeTarget = null
+            pendingModePrevious = null
+            update { state ->
+                state.copy(
+                    // Solo se revierte si lo pintado sigue siendo
+                    // el optimista; si el servidor mandó otro
+                    // modo entretanto, el suyo manda.
+                    room = if (previous != null &&
+                        state.room?.mode == target
+                    ) {
+                        state.room.copy(mode = previous)
+                    } else {
+                        state.room
+                    },
+                    notice = "No se pudo cambiar el modo. " +
+                        "Revisa tu conexión.",
+                    diagnostic = state.diagnostic.copy(
+                        lastRoomAction = "change_room_mode → " +
+                            "$target sin confirmación en 3 s, " +
+                            "revertido"
+                    )
+                )
+            }
+        }
         scope.launch {
             sendEnvelope("change_room_mode", buildJsonObject {
-                put("mode", if (mode == "host_only") "host_only" else "collaborative")
+                put("mode", target)
             })
         }
     }
@@ -1233,6 +1435,12 @@ class RadioJamController(
                 )
                 payload.obj("room")?.let { roomObj ->
                     update { it.copy(room = parseRoom(roomObj, it.room)) }
+                    // Un sync que ya trae el modo optimista también
+                    // lo confirma: no revertir tras reconectar. Solo
+                    // si el modo viene en el payload: parseRoom
+                    // hereda el anterior (el optimista) si falta, y
+                    // eso no confirma nada.
+                    roomObj.str("mode")?.let { confirmPendingMode(it) }
                 }
                 // La sala actualizada puede dar el control
                 // (p. ej. estación con admin ya autenticado).
@@ -1250,7 +1458,13 @@ class RadioJamController(
                 // item precargado. Si la cola cambió, se actualiza
                 // ese segundo item sin tocar la actual.
                 update {
-                    it.copy(playback = it.playback.copy(queue = queue))
+                    it.copy(
+                        playback = it.playback.copy(queue = queue),
+                        diagnostic = it.diagnostic.copy(
+                            lastRoomAction = "queue_updated → " +
+                                "${queue.size} canciones del servidor"
+                        )
+                    )
                 }
                 // La cola se actualiza en pantalla también en
                 // pausa local, pero no se precarga nada en el
@@ -1342,8 +1556,17 @@ class RadioJamController(
             }
             "room_mode_changed" -> {
                 val mode = payload.str("mode") ?: return
+                // Confirmación del optimista (si era el nuestro):
+                // fuera temporizador de reversión.
+                confirmPendingMode(mode)
                 update { state ->
-                    state.copy(room = state.room?.copy(mode = mode))
+                    state.copy(
+                        room = state.room?.copy(mode = mode),
+                        diagnostic = state.diagnostic.copy(
+                            lastRoomAction = "room_mode_changed → " +
+                                "$mode confirmado por el servidor"
+                        )
+                    )
                 }
             }
             "station_mode" -> {
@@ -1429,11 +1652,25 @@ class RadioJamController(
                         if (it < 600L) it * 1000L else it
                     }
                     ?: 3000L
+                val message = payload.str("message")
+                    ?: "Espera un momento antes de seguir."
+                // Si el cooldown frenó el cambio de modo, no va
+                // a llegar confirmación: revertir ya y que el
+                // mensaje del servidor sea el aviso.
+                val pendingTarget = pendingModeTarget
+                revertPendingMode()
                 update {
                     it.copy(
                         cooldownUntilMs = nowMs() + retryMs,
-                        notice = payload.str("message")
-                            ?: "Espera un momento antes de seguir."
+                        notice = message,
+                        diagnostic = it.diagnostic.copy(
+                            lastRoomAction = if (pendingTarget != null) {
+                                "change_room_mode → $pendingTarget " +
+                                    "frenado: $message"
+                            } else {
+                                "cooldown del servidor: $message"
+                            }
+                        )
                     )
                 }
             }
@@ -1455,6 +1692,20 @@ class RadioJamController(
                 // admin_takeover_required, unauthorized…
                 val message = payload.str("message")
                     ?: "El servidor devolvió un error."
+                // El error cierra la última acción de sala en el
+                // diagnóstico y, si había un modo optimista
+                // esperando, lo revierte ya: el aviso es este
+                // mensaje del servidor, no el genérico de los 3 s.
+                val pendingTarget = pendingModeTarget
+                revertPendingMode()
+                recordRoomAction(
+                    if (pendingTarget != null) {
+                        "change_room_mode → $pendingTarget " +
+                            "error del servidor: $message"
+                    } else {
+                        "error del servidor: $message"
+                    }
+                )
                 updateDiagnostic(lastError = message)
                 val retryMs = payload.long("retry_after_ms")
                 if (code == "unauthorized") {
@@ -1532,6 +1783,10 @@ class RadioJamController(
                 notice = null
             )
         }
+        // Sync tras reconectar que ya trae el modo optimista:
+        // confirmado, fuera temporizador. Solo si el modo viene
+        // en el payload (parseRoom hereda el optimista si falta).
+        roomObj?.str("mode")?.let { confirmPendingMode(it) }
         val playbackObj = payload.obj("playback")
         // El sync puede dar el control (reconexión como
         // anfitrión/admin): la pausa local se limpia. Si viene
@@ -2120,6 +2375,7 @@ class RadioJamController(
                     lastError = lastError ?: bridge.lastPlaybackError()
                         ?: previous.lastError,
                     lastAction = lastAction ?: previous.lastAction,
+                    lastRoomAction = previous.lastRoomAction,
                     resolutionMs = lastResolutionMs
                         ?: previous.resolutionMs,
                     resolutionSource = lastResolutionSource
