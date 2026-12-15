@@ -70,7 +70,8 @@ import kotlinx.coroutines.launch
 private enum class JamSearchMode { ADD_QUEUE, PLAY_NOW, STATION_ADD }
 
 private enum class JamRoomTab(val label: String) {
-    QUEUE("Cola"), CHAT("Chat"), PEOPLE("Gente"), DJ("DJ")
+    QUEUE("Cola"), CHAT("Chat"), PEOPLE("Gente"), DJ("DJ"),
+    DIAGNOSTIC("Diagnóstico")
 }
 
 /** Teal propio del directo Jam (icono del header y EN VIVO). */
@@ -195,10 +196,10 @@ fun RadioJamScreen(
             }
         )
 
-        // Reproductor FIJO arriba dentro de la sala: cabecera +
-        // ahora suena no se pierden al hacer scroll; solo la
-        // parte de abajo (diagnóstico, invitar, participantes,
-        // pestañas y lista) se mueve en su LazyColumn.
+        // Zona FIJA dentro de la sala (captura de Dahel
+        // 2026-12-15): reproductor, chips de personas y chips
+        // de pestañas no se pierden al hacer scroll; solo la
+        // lista de la pestaña activa se mueve en su LazyColumn.
         if (state.inRoom) {
             Box(
                 Modifier.fillMaxWidth()
@@ -228,6 +229,67 @@ fun RadioJamScreen(
                     },
                     onSeek = { controller.hostSeek(it) }
                 )
+            }
+        }
+
+
+        if (state.inRoom) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                if (state.participants.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.participants.forEach { person ->
+                            JamPersonChip(
+                                person = person,
+                                isSelf = person.id == state.selfId
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(8.dp)
+                ) {
+                    val tabs = if (room?.isStation == true) {
+                        listOf(
+                            JamRoomTab.QUEUE, JamRoomTab.CHAT,
+                            JamRoomTab.PEOPLE, JamRoomTab.DJ,
+                            JamRoomTab.DIAGNOSTIC
+                        )
+                    } else {
+                        listOf(
+                            JamRoomTab.QUEUE, JamRoomTab.CHAT,
+                            JamRoomTab.PEOPLE,
+                            JamRoomTab.DIAGNOSTIC
+                        )
+                    }
+                    tabs.forEach { tab ->
+                        JamChoice(
+                            label = when (tab) {
+                                JamRoomTab.QUEUE ->
+                                    "Cola (${state.playback.queue.size})"
+                                JamRoomTab.CHAT ->
+                                    "Chat (${state.chat.size})"
+                                JamRoomTab.PEOPLE ->
+                                    "Gente (${state.participants.size})"
+                                JamRoomTab.DJ -> "DJ"
+                                JamRoomTab.DIAGNOSTIC -> "Diagnóstico"
+                            },
+                            selected = roomTab == tab
+                        ) { roomTab = tab }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
         }
 
@@ -498,49 +560,6 @@ fun RadioJamScreen(
                     }
                 }
             } else {
-                // Diagnóstico temporal (2026-12-15): estado real
-                // del reproductor contra el servidor, para saber
-                // exactamente dónde queda si no suena. Discreto,
-                // con la tarjeta de la app; se quita al confirmar.
-                item(key = "diagnostic") {
-                    val diag = state.diagnostic
-                    JamCard {
-                        Text(
-                            "Diagnóstico temporal",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Reproductor: ${diag.playerState}" +
-                                " · generación ${diag.generation}\n" +
-                                "Local: ${diag.localVideoId ?: "—"}" +
-                                " · Servidor: " +
-                                "${diag.serverVideoId ?: "—"}" +
-                                " · Cargando: " +
-                                "${diag.loadingVideoId ?: "—"}\n" +
-                                "Posición ${diag.positionMs / 1000}s" +
-                                " · Esperada ${diag.expectedMs / 1000}s" +
-                                " · Buffer ${diag.bufferedMs / 1000}s" +
-                                (diag.resolutionMs?.let { ms ->
-                                    "\nResolución ${ms}ms" +
-                                        (diag.resolutionSource?.let {
-                                            " · $it"
-                                        } ?: "")
-                                } ?: "") +
-                                (diag.lastAction?.let {
-                                    "\nÚltima acción: $it"
-                                } ?: "") +
-                                (diag.lastError?.let {
-                                    "\nÚltimo error: $it"
-                                } ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant
-                        )
-                    }
-                }
-
                 // Invitación y modo, solo salas privadas.
                 if (room != null && !room.isStation) {
                     item(key = "invite") {
@@ -587,58 +606,6 @@ fun RadioJamScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Participantes en fila, contexto de la sala.
-                if (state.participants.isNotEmpty()) {
-                    item(key = "people-row") {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement =
-                                Arrangement.spacedBy(8.dp)
-                        ) {
-                            state.participants.forEach { person ->
-                                JamPersonChip(
-                                    person = person,
-                                    isSelf = person.id == state.selfId
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Pestañas de la sala.
-                item(key = "room-tabs") {
-                    Row {
-                        val tabs = if (room?.isStation == true) {
-                            listOf(
-                                JamRoomTab.QUEUE, JamRoomTab.CHAT,
-                                JamRoomTab.PEOPLE, JamRoomTab.DJ
-                            )
-                        } else {
-                            listOf(
-                                JamRoomTab.QUEUE, JamRoomTab.CHAT,
-                                JamRoomTab.PEOPLE
-                            )
-                        }
-                        tabs.forEachIndexed { index, tab ->
-                            if (index > 0) Spacer(Modifier.width(8.dp))
-                            JamChoice(
-                                label = when (tab) {
-                                    JamRoomTab.QUEUE ->
-                                        "Cola (${state.playback.queue.size})"
-                                    JamRoomTab.CHAT ->
-                                        "Chat (${state.chat.size})"
-                                    JamRoomTab.PEOPLE ->
-                                        "Gente (${state.participants.size})"
-                                    JamRoomTab.DJ -> "DJ"
-                                },
-                                selected = roomTab == tab,
-                                modifier = Modifier.weight(1f)
-                            ) { roomTab = tab }
                         }
                     }
                 }
@@ -1209,6 +1176,69 @@ fun RadioJamScreen(
                             }
                         }
                     }
+                    JamRoomTab.DIAGNOSTIC -> {
+                        item(key = "diagnostic") {
+                            val diag = state.diagnostic
+                            JamCard {
+                                Text(
+                                    "Diagnóstico",
+                                    style = MaterialTheme.typography
+                                        .titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                JamDiagnosticRow(
+                                    "Reproductor", diag.playerState
+                                )
+                                JamDiagnosticRow(
+                                    "Generación",
+                                    diag.generation.toString()
+                                )
+                                JamDiagnosticRow(
+                                    "Local",
+                                    diag.localVideoId ?: "—"
+                                )
+                                JamDiagnosticRow(
+                                    "Servidor",
+                                    diag.serverVideoId ?: "—"
+                                )
+                                JamDiagnosticRow(
+                                    "Cargando",
+                                    diag.loadingVideoId ?: "—"
+                                )
+                                JamDiagnosticRow(
+                                    "Posición",
+                                    "${diag.positionMs / 1000}s"
+                                )
+                                JamDiagnosticRow(
+                                    "Esperada",
+                                    "${diag.expectedMs / 1000}s"
+                                )
+                                JamDiagnosticRow(
+                                    "Buffer",
+                                    "${diag.bufferedMs / 1000}s"
+                                )
+                                JamDiagnosticRow(
+                                    "Resolución",
+                                    diag.resolutionMs?.let { ms ->
+                                        "${ms}ms" +
+                                            (diag.resolutionSource
+                                                ?.let { " · $it" } ?: "")
+                                    } ?: "—"
+                                )
+                                JamDiagnosticRow(
+                                    "Última acción",
+                                    diag.lastAction ?: "—"
+                                )
+                                JamDiagnosticRow(
+                                    "Último error",
+                                    diag.lastError ?: "—"
+                                )
+                            }
+                        }
+                    }
+
                 }
             }
         }
@@ -1918,6 +1948,30 @@ private fun JamSearchDialog(
             TextButton(onClick = onDismiss) { Text("Cerrar") }
         }
     )
+}
+
+
+@Composable
+private fun JamDiagnosticRow(label: String, value: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.38f)
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurface,
+            modifier = Modifier.weight(0.62f)
+        )
+    }
 }
 
 @Composable
