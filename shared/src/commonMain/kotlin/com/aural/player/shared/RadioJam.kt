@@ -202,8 +202,19 @@ data class RadioJamState(
     val stationList: List<JamTrack> = emptyList(),
     val adminAuthed: Boolean = false,
     val notice: String? = null,
-    /** Fin del cooldown de chat/acciones (epoch ms local), 0 = libre. */
-    val cooldownUntilMs: Long = 0L,
+    /**
+     * Fin del cooldown SOLO de chat (epoch ms local), 0 = libre.
+     * El cooldown de reproducción no vive aquí: lo absorbe la
+     * puerta de acciones del controlador y nunca bloquea el
+     * compositor del chat.
+     */
+    val chatCooldownUntilMs: Long = 0L,
+    /**
+     * Hay pista anterior de la sesión guardada en el controlador
+     * (para el botón anterior de quien manda; en radio DJ la
+     * anterior sale además de la lista de la estación).
+     */
+    val hasPreviousTrack: Boolean = false,
     val displayName: String = "",
     /**
      * Pausa solo en este teléfono (bloque 7): el oyente que no
@@ -443,7 +454,6 @@ class RadioJamController(
     private var lastLagNoticeMs: Long = 0L
     private var lastBroadcastMs: Long = 0L
     private var lastLocalNoticeMs: Long = 0L
-    private var lastPlaybackActionSentMs: Long = 0L
     /** Difusión del anfitrión esperando eco del servidor. */
     private var pendingBroadcastKey: String? = null
     private var pendingBroadcastUntilMs: Long = 0L
@@ -460,13 +470,61 @@ class RadioJamController(
     private var pendingModeTarget: String? = null
     private var pendingModePrevious: String? = null
     /**
-     * Cadena de queue_add: el servidor aplica cooldown de
-     * 700 ms a playback_action, así que una multiselección
-     * enviada de golpe perdería todas menos la primera.
-     * Cada alta espera a la anterior + 750 ms; la primera
-     * sale al instante.
+     * Pista anterior de la sesión (de los syncs): el servidor
+     * no tiene prev, así que quien manda la pone con
+     * change_track por la puerta. Se limpia al salir.
      */
-    private var queueAddJob: Job? = null
+    private var previousTrack: JamTrack? = null
+
+    // ------------------------------------------------------
+    // Puerta única de acciones (2026-12-15, parte 1)
+    //
+    // El servidor tiene UN cooldown de 700 ms compartido por
+    // play/pause/seek/skip_next/change_track/queue_add y
+    // queue_update. Antes cada botón enviaba al instante y
+    // tocar dos cosas seguidas perdía la segunda con cartel.
+    // Ahora todo playback_action y queue_update sale por esta
+    // cola serializada con >=800 ms entre envíos:
+    // - queue_update y play/pausa (y seek/change_track)
+    //   fusionan: solo sale el último valor.
+    // - queue_add entra en orden y no se pierde ninguna
+    //   (sustituye el encadenado de 750 ms).
+    // - Las difusiones automáticas del tick van con menor
+    //   prioridad: un toque del usuario no espera detrás de
+    //   difusiones encoladas y las obsoletas se descartan
+    //   al llegar su turno (guard) o se fusionan.
+    // - Si aun así llega cooldown, la acción se reintenta
+    //   tras retry_after_ms sin cartel y sin bloquear el
+    //   chat ni revertir el modo.
+    // La lista vive en un StateFlow y se muta con CAS: la
+    // escriben la UI y Dispatchers.Default a la vez.
+    // ------------------------------------------------------
+    private class GateAction(
+        val kind: String,
+        val type: String,
+        val mergeKey: String?,
+        val user: Boolean,
+        val label: String,
+        val sessionGen: Long,
+        val buildPayload: () -> JsonObject,
+        val guard: (() -> Boolean)? = null,
+        val onSent: (() -> Unit)? = null
+    ) {
+        var attempts: Int = 0
+    }
+
+    private val gatePending =
+        MutableStateFlow<List<GateAction>>(emptyList())
+    private val gateRunning = MutableStateFlow(false)
+    private var gateBlockedUntilMs: Long = 0L
+    private var lastGateSentMs: Long = 0L
+    private var lastGateSentAction: GateAction? = null
+    /** Último intent enviado y cuándo, para atribuir un
+     *  cooldown/error a lo que de verdad lo provocó: puerta,
+     *  chat o cambio de modo. Sin esto, cualquier cooldown
+     *  revertía el modo optimista y bloqueaba el chat. */
+    private var lastIntentKind: String = ""
+    private var lastIntentAtMs: Long = 0L
     /** Fallo ya resuelto por servidor (track+revisión). */
     private var failedHandledKey: String? = null
     /** Siguiente ya pre-resuelta (actual:siguiente:revisión). */
@@ -499,6 +557,191 @@ class RadioJamController(
                 diagnostic = it.diagnostic.copy(lastRoomAction = text)
             )
         }
+    }
+
+    /** Encola una acción en la puerta (ver campos de la puerta). */
+    private fun enqueueGate(action: GateAction) {
+        while (true) {
+            val current = gatePending.value
+            val mergeKey = action.mergeKey
+            val existingIndex = if (mergeKey == null) {
+                -1
+            } else {
+                current.indexOfFirst { it.mergeKey == mergeKey }
+            }
+            val next = when {
+                existingIndex < 0 -> current + action
+                // Una difusión no pisa un toque del usuario ya
+                // encolado con la misma clave: se descarta.
+                !action.user && current[existingIndex].user -> {
+                    ensureGateWorker()
+                    return
+                }
+                // Fusión: el último valor ocupa el hueco del
+                // anterior, sin perder su sitio en la cola.
+                else -> current.toMutableList().also {
+                    it[existingIndex] = action
+                }
+            }
+            if (gatePending.compareAndSet(current, next)) break
+        }
+        ensureGateWorker()
+    }
+
+    private fun hasPendingGate(mergeKey: String): Boolean =
+        gatePending.value.any { it.mergeKey == mergeKey }
+
+    private fun ensureGateWorker() {
+        if (gateRunning.compareAndSet(false, true)) {
+            scope.launch { gateLoop() }
+        }
+    }
+
+    /**
+     * Bucle único de la puerta: un envío cada >=800 ms.
+     * Mientras espera la ventana reelige cada 50 ms, para que
+     * un toque del usuario adelante a las difusiones encoladas
+     * y una fusión sustituya a la acción que esperaba.
+     */
+    private suspend fun gateLoop() {
+        while (true) {
+            try {
+            val pending = gatePending.value
+            if (pending.isEmpty()) {
+                gateRunning.value = false
+                if (gatePending.value.isEmpty()) return
+                if (!gateRunning.compareAndSet(false, true)) {
+                    return
+                }
+                continue
+            }
+            // Prioridad: primer toque del usuario en orden;
+            // las difusiones del tick, solo si no hay toques.
+            val action = pending.firstOrNull { it.user }
+                ?: pending.first()
+            if (action.sessionGen != sessionGeneration.value ||
+                !wantConnected.value
+            ) {
+                removeGate(action)
+                continue
+            }
+            val waitMs = maxOf(
+                lastGateSentMs + 800L - nowMs(),
+                gateBlockedUntilMs - nowMs()
+            )
+            if (waitMs > 0L) {
+                delay(minOf(waitMs, 50L))
+                continue
+            }
+            if (session.value == null) {
+                // Sin socket (reconectando): la acción espera
+                // en la puerta, no se pierde en un envío vacío.
+                delay(200L)
+                continue
+            }
+            // Obsoleta al llegar su turno (la sala ya cambió,
+            // el eco ya coincide, otro toque la sustituyó en
+            // los hechos): fuera sin consumir ventana.
+            if (action.guard?.invoke() == false) {
+                removeGate(action)
+                continue
+            }
+            if (!removeGate(action)) continue
+            val now = nowMs()
+            lastGateSentMs = now
+            lastGateSentAction = action
+            lastIntentKind = "gate"
+            lastIntentAtMs = now
+            action.onSent?.invoke()
+            sendEnvelope(action.type, action.buildPayload())
+            } catch (e: CancellationException) {
+            throw e
+            } catch (e: Exception) {
+            // La puerta no muere por una acción: se registra
+            // en el diagnóstico y sigue con la siguiente.
+            recordError("puerta de acciones", e)
+            delay(200L)
+            }
+        }
+    }
+
+    private fun removeGate(action: GateAction): Boolean {
+        while (true) {
+            val current = gatePending.value
+            if (action !in current) return false
+            val next = current.filter { it !== action }
+            if (gatePending.compareAndSet(current, next)) {
+                return true
+            }
+        }
+    }
+
+    /** Vacía la puerta al salir o cambiar de sala. */
+    private fun clearGate() {
+        gatePending.value = emptyList()
+        gateBlockedUntilMs = 0L
+        lastGateSentAction = null
+        previousTrack = null
+    }
+
+    /**
+     * El servidor frenó una acción de la puerta: se reintenta
+     * tras retry_after_ms en vez de perderse, sin cartel. Si
+     * ya hay encolada una acción más nueva con la misma clave
+     * de fusión, la nueva manda y el reintento sobra. Tope de
+     * reintentos para no girar en bucle si el servidor sigue
+     * frenando: al agotarlo se avisa una vez.
+     */
+    private fun retryGateAfterCooldown(retryMs: Long): Boolean {
+        val action = lastGateSentAction ?: return false
+        if (action.sessionGen != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return false
+        }
+        val mergeKey = action.mergeKey
+        if (mergeKey != null && hasPendingGate(mergeKey)) {
+            recordRoomAction(
+                "cooldown → ${action.label} sustituida por " +
+                    "una acción más nueva, sin reintento"
+            )
+            gateBlockedUntilMs =
+                maxOf(gateBlockedUntilMs, nowMs() + retryMs)
+            ensureGateWorker()
+            return true
+        }
+        if (action.attempts >= 5) {
+            setNotice(
+                "La sala va con freno: ${action.label} no " +
+                    "salió tras varios reintentos. " +
+                    "Inténtalo de nuevo."
+            )
+            recordRoomAction(
+                "cooldown → ${action.label} sin reintentos"
+            )
+            return true
+        }
+        action.attempts++
+        gateBlockedUntilMs =
+            maxOf(gateBlockedUntilMs, nowMs() + retryMs)
+        // Vuelve a la puerta por delante: era anterior a lo
+        // que siga encolado (salvo fusión, ya descartada).
+        while (true) {
+            val current = gatePending.value
+            if (action in current) break
+            if (gatePending.compareAndSet(
+                    current, listOf(action) + current
+                )
+            ) {
+                break
+            }
+        }
+        recordRoomAction(
+            "cooldown → ${action.label} se reintenta en " +
+                "${retryMs} ms (intento ${action.attempts})"
+        )
+        ensureGateWorker()
+        return true
     }
 
     /**
@@ -681,6 +924,9 @@ class RadioJamController(
         pendingModeJob = null
         pendingModeTarget = null
         pendingModePrevious = null
+        // Fuera acciones encoladas y pista anterior: son de
+        // esta sesión, no de la siguiente sala.
+        clearGate()
         failedHandledKey = null
         prefetchedKey = null
         preloadedKey = null
@@ -716,7 +962,8 @@ class RadioJamController(
                 stationList = emptyList(),
                 adminAuthed = false,
                 notice = null,
-                cooldownUntilMs = 0L,
+                chatCooldownUntilMs = 0L,
+                hasPreviousTrack = false,
                 localPaused = false,
                 diagnostic = JamDiagnostic()
             )
@@ -947,6 +1194,12 @@ class RadioJamController(
     fun sendChat(text: String, replyTo: String? = null) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        // El chat NO va por la puerta de reproducción: tiene
+        // su propio cooldown de servidor, si lo hay. Solo se
+        // anota el intent para atribuir un cooldown de chat
+        // sin bloquearlo por acciones de reproducción.
+        lastIntentKind = "chat"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("send_chat", buildJsonObject {
                 put("text", clean)
@@ -955,36 +1208,78 @@ class RadioJamController(
         }
     }
 
-    /** Añade una canción a la cola (colaborativo o quien manda). */
+    /**
+     * Añade una canción a la cola (colaborativo o quien
+     * manda). Por la puerta, en orden de toque y sin perder
+     * ninguna: una multiselección ya no se come el cooldown
+     * compartido ni frena a las demás acciones.
+     */
     fun addToQueue(track: JamTrack) {
         val suggested = track.copy(suggestedBy = displayName)
-        recordRoomAction(
-            "queue_add → «${track.title.ifBlank { track.id }}» enviado"
+        val title = track.title.ifBlank { track.id }
+        recordRoomAction("queue_add → «$title» en la puerta")
+        enqueueGate(
+            GateAction(
+                kind = "queue_add",
+                type = "playback_action",
+                mergeKey = null,
+                user = true,
+                label = "añadir «$title»",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("action", "queue_add")
+                        put("track", trackToJson(suggested))
+                    }
+                },
+                onSent = {
+                    recordRoomAction(
+                        "queue_add → «$title» enviado"
+                    )
+                }
+            )
         )
-        val previous = queueAddJob
-        queueAddJob = scope.launch {
-            previous?.join()
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", "queue_add")
-                put("track", trackToJson(suggested))
-            })
-            delay(750L)
-        }
     }
 
-    /** Pone una canción ahora (solo quien manda / admin en vivo). */
+    /**
+     * Pone una canción ahora (solo quien manda / admin en
+     * vivo): tocando una de la cola o con el botón anterior.
+     * Por la puerta y fusionando: si tocas dos seguidas solo
+     * sale la última. Quien la sugirió se conserva si ya
+     * venía en la cola; si no, eres tú.
+     */
     fun playTrackNow(track: JamTrack) {
         bridge.clearFailedVideoId()
         failedHandledKey = null
-        lastPlaybackActionSentMs = nowMs()
-        scope.launch {
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", "change_track")
-                put("track", trackToJson(track.copy(suggestedBy = displayName)))
-                put("position_ms", 0L)
-                put("is_playing", true)
-            })
+        val suggested = if (track.suggestedBy.isNullOrBlank()) {
+            track.copy(suggestedBy = displayName)
+        } else {
+            track
         }
+        val title = track.title.ifBlank { track.id }
+        enqueueGate(
+            GateAction(
+                kind = "change_track",
+                type = "playback_action",
+                mergeKey = "change_track",
+                user = true,
+                label = "poner «$title»",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("action", "change_track")
+                        put("track", trackToJson(suggested))
+                        put("position_ms", 0L)
+                        put("is_playing", true)
+                    }
+                },
+                onSent = {
+                    recordRoomAction(
+                        "change_track → «$title» enviado"
+                    )
+                }
+            )
+        )
     }
 
     fun hostPlayPause(playing: Boolean) {
@@ -993,22 +1288,82 @@ class RadioJamController(
             bridge.clearFailedVideoId()
             failedHandledKey = null
         }
-        lastPlaybackActionSentMs = nowMs()
-        // Sin pista actual, la posición local es de otra canción
-        // (o de nada): mandar 0 y el servidor arranca la cola
-        // desde el principio de su primera canción.
-        val positionMs = if (_state.value.playback.track != null) {
-            bridge.currentPositionMs()
+        val capturedTrackId = _state.value.playback.track?.id
+        // Por la puerta fusionando al último valor: play y
+        // pausa seguidos no se comen el cooldown entre sí.
+        // La posición se calcula al salir, no al tocar: si
+        // esperó en la puerta, no se pausa hacia atrás.
+        enqueueGate(
+            GateAction(
+                kind = if (playing) "play" else "pause",
+                type = "playback_action",
+                mergeKey = "playpause",
+                user = true,
+                label = if (playing) "play" else "pausa",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    val playback = _state.value.playback
+                    // Sin pista actual, la posición local es de
+                    // otra canción (o de nada): mandar 0 y el
+                    // servidor arranca la cola desde el
+                    // principio de su primera canción. Si la
+                    // pista cambió esperando, manda la
+                    // esperada de la nueva.
+                    val positionMs = when {
+                        playback.track == null -> 0L
+                        playback.track.id == capturedTrackId ->
+                            bridge.currentPositionMs()
+                        else -> expectedPositionMs(playback)
+                    }
+                    buildJsonObject {
+                        put(
+                            "action",
+                            if (playing) "play" else "pause"
+                        )
+                        put("position_ms", positionMs)
+                        put("is_playing", playing)
+                    }
+                }
+            )
+        )
+    }
+
+    /**
+     * Anterior de quien manda, sin prev en el servidor: si la
+     * actual lleva más de 3 s, reinicia con seek a 0 (misma
+     * convención que el reproductor local); si no, pone la
+     * anterior guardada de la sesión con change_track por la
+     * puerta. En radio con DJ, la anterior de la lista de la
+     * estación (con vuelta al final de la lista).
+     */
+    fun hostSkipPrevious() {
+        val state = _state.value
+        if (!state.canControl) return
+        val current = state.playback.track ?: return
+        if (expectedPositionMs(state.playback) > 3_000L) {
+            hostSeek(0L)
+            return
+        }
+        val stationPrevious = if (state.room?.isStation == true) {
+            val list = state.stationList
+            val index = list.indexOfFirst { it.id == current.id }
+            if (index >= 0 && list.size > 1) {
+                list[(index - 1 + list.size) % list.size]
+            } else {
+                null
+            }
         } else {
-            0L
+            null
         }
-        scope.launch {
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", if (playing) "play" else "pause")
-                put("position_ms", positionMs)
-                put("is_playing", playing)
-            })
+        val target = stationPrevious
+            ?: previousTrack?.takeIf { it.id != current.id }
+        if (target == null) {
+            setNotice(
+                "No hay canción anterior en esta sesión."
+            )
+            return
         }
+        playTrackNow(target)
     }
 
     // ----------------------------------------------------------
@@ -1159,23 +1514,56 @@ class RadioJamController(
     }
 
     fun hostSeek(positionMs: Long) {
-        lastPlaybackActionSentMs = nowMs()
-        scope.launch {
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", "seek")
-                put("position_ms", positionMs.coerceAtLeast(0L))
-            })
-        }
+        val capturedTrackId = _state.value.playback.track?.id
+        // Por la puerta fusionando: varios seeks seguidos
+        // solo mandan el último. Si la pista cambió mientras
+        // esperaba, el seek era de la anterior: se descarta.
+        enqueueGate(
+            GateAction(
+                kind = "seek",
+                type = "playback_action",
+                mergeKey = "seek",
+                user = true,
+                label = "seek",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("action", "seek")
+                        put(
+                            "position_ms",
+                            positionMs.coerceAtLeast(0L)
+                        )
+                    }
+                },
+                guard = {
+                    capturedTrackId == null ||
+                        _state.value.playback.track?.id ==
+                        capturedTrackId
+                }
+            )
+        )
     }
 
     fun hostSkipNext() {
-        lastPlaybackActionSentMs = nowMs()
-        scope.launch {
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", "skip_next")
-                put("position_ms", 0L)
-            })
-        }
+        // Por la puerta sin fusionar: dos toques de
+        // siguiente saltan dos, aunque el eco del primero
+        // llegue antes de que salga el segundo.
+        enqueueGate(
+            GateAction(
+                kind = "skip_next",
+                type = "playback_action",
+                mergeKey = null,
+                user = true,
+                label = "siguiente",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("action", "skip_next")
+                        put("position_ms", 0L)
+                    }
+                }
+            )
+        )
     }
 
     /**
@@ -1183,9 +1571,12 @@ class RadioJamController(
      *
      * Optimista: el orden nuevo se pinta al instante (la papelera
      * y las flechas se notan sin esperar el eco), adelantando el
-     * queue_updated que el servidor va a mandar. Si el servidor
-     * manda otra cola (queue_updated/sync), la suya manda y
-     * sobrescribe esta. Solo se toca la cola en pantalla: ni la
+     * queue_updated que el servidor va a mandar. Por la puerta
+     * fusionando: solo sale el último estado de la cola, y
+     * mientras una edición espera en la puerta, un eco anterior
+     * no la pisa ni «resucita» lo quitado (ver queue_updated y
+     * applyPlayback). Sin edición en espera, la cola del
+     * servidor manda. Solo se toca la cola en pantalla: ni la
      * pista actual, ni su posición, ni la revisión; la precarga
      * de la siguiente sigue saliendo de esta misma cola vía el
      * tick (ensureUpcoming), así que si el servidor rechazara el
@@ -1202,17 +1593,35 @@ class RadioJamController(
                 },
                 diagnostic = state.diagnostic.copy(
                     lastRoomAction = "queue_update → " +
-                        "${queue.size} canciones enviado"
+                        "${queue.size} canciones en la puerta"
                 )
             )
         }
-        scope.launch {
-            sendEnvelope("queue_update", buildJsonObject {
-                put("queue", buildJsonArray {
-                    queue.forEach { add(trackToJson(it)) }
-                })
-            })
-        }
+        enqueueGate(
+            GateAction(
+                kind = "queue_update",
+                type = "queue_update",
+                mergeKey = "queue_update",
+                user = true,
+                label = "actualizar la cola",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("queue", buildJsonArray {
+                            queue.forEach {
+                                add(trackToJson(it))
+                            }
+                        })
+                    }
+                },
+                onSent = {
+                    recordRoomAction(
+                        "queue_update → ${queue.size} " +
+                            "canciones enviado"
+                    )
+                }
+            )
+        )
     }
 
     fun grantCohost(userId: String) = hostAction("grant_host", userId)
@@ -1220,6 +1629,8 @@ class RadioJamController(
     fun revokeCohost(userId: String) = hostAction("revoke_host", userId)
 
     private fun hostAction(type: String, userId: String) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope(type, buildJsonObject { put("target_id", userId) })
         }
@@ -1249,6 +1660,8 @@ class RadioJamController(
             // igual que antes, sin optimista ni temporizador
             // (un no-op del servidor no debe acabar en aviso).
             recordRoomAction("change_room_mode → $target enviado")
+            lastIntentKind = "mode"
+            lastIntentAtMs = nowMs()
             scope.launch {
                 sendEnvelope("change_room_mode", buildJsonObject {
                     put("mode", target)
@@ -1301,6 +1714,11 @@ class RadioJamController(
                 )
             }
         }
+        // El modo no tiene cooldown de servidor ni va por la
+        // puerta; solo se anota el intent para que un error
+        // suyo revierta el optimista y uno ajeno no.
+        lastIntentKind = "mode"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("change_room_mode", buildJsonObject {
                 put("mode", target)
@@ -1319,6 +1737,8 @@ class RadioJamController(
             return
         }
         adminKey = clean
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             // Si la clave es válida, el servidor responde
             // admin_authenticated y ahí se pide la lista; si no,
@@ -1330,12 +1750,16 @@ class RadioJamController(
     }
 
     fun adminTakeover() {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("admin_takeover", buildJsonObject { })
         }
     }
 
     fun adminRelease() {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("admin_release", buildJsonObject { })
         }
@@ -1343,6 +1767,8 @@ class RadioJamController(
 
     /** action: mute / unmute / kick. */
     fun adminModerate(action: String, userId: String) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("admin_moderate", buildJsonObject {
                 put("action", action)
@@ -1353,6 +1779,8 @@ class RadioJamController(
 
     /** Pide la lista curada de la estación (solo admin). */
     fun requestStationPlaylist() {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("station_playlist_get", buildJsonObject { })
         }
@@ -1360,6 +1788,8 @@ class RadioJamController(
 
     /** Añade un track completo a la lista de la estación (solo admin). */
     fun stationPlaylistAdd(track: JamTrack) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("station_playlist_add", buildJsonObject {
                 put("track", trackToJson(track))
@@ -1369,6 +1799,8 @@ class RadioJamController(
 
     /** Quita un videoId de la lista de la estación (solo admin). */
     fun stationPlaylistRemove(videoId: String) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("station_playlist_remove", buildJsonObject {
                 put("video_id", videoId)
@@ -1378,6 +1810,8 @@ class RadioJamController(
 
     /** Reordena la lista de la estación (solo admin). */
     fun stationPlaylistReorder(videoIds: List<String>) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("station_playlist_reorder", buildJsonObject {
                 put("video_ids", buildJsonArray {
@@ -1390,6 +1824,42 @@ class RadioJamController(
     // ----------------------------------------------------------
     // Mensajes del servidor
     // ----------------------------------------------------------
+
+    /**
+     * A qué intent atribuir un cooldown/error del servidor:
+     * "gate" (reproducción/cola), "chat", "mode" u "other".
+     * Si el payload nombra la acción, manda eso; si no, el
+     * último intent enviado hace poco. Sin atribución no se
+     * bloquea el chat ni se revierte el modo por un freno
+     * ajeno, que era el defecto: todo cooldown hacía ambas.
+     */
+    private fun intentAttribution(payload: JsonObject): String {
+        val named = listOf(
+            payload.str("action"),
+            payload.str("for_action"),
+            payload.str("scope"),
+            payload.str("kind"),
+            payload.str("code")
+        ).firstNotNullOfOrNull { it?.lowercase() }
+        if (named != null) {
+            when {
+                "chat" in named -> return "chat"
+                "mode" in named -> return "mode"
+                named in setOf(
+                    "play", "pause", "seek", "skip_next",
+                    "change_track", "queue_add", "queue_update",
+                    "playback_action", "playback", "queue"
+                ) -> return "gate"
+            }
+        }
+        return if (nowMs() - lastIntentAtMs <= 15_000L &&
+            lastIntentKind.isNotBlank()
+        ) {
+            lastIntentKind
+        } else {
+            "other"
+        }
+    }
 
     private fun handleMessage(text: String, generation: Long) {
         // Mensaje de una sesión anterior (ya salió o reentró):
@@ -1456,15 +1926,31 @@ class RadioJamController(
                 // La cola manda en el servidor y en pantalla; al
                 // reproductor solo entra la SIGUIENTE como segundo
                 // item precargado. Si la cola cambió, se actualiza
-                // ese segundo item sin tocar la actual.
-                update {
-                    it.copy(
-                        playback = it.playback.copy(queue = queue),
-                        diagnostic = it.diagnostic.copy(
-                            lastRoomAction = "queue_updated → " +
-                                "${queue.size} canciones del servidor"
-                        )
+                // ese segundo item sin tocar la actual. Pero si
+                // hay una edición optimista esperando en la
+                // puerta, este eco es anterior a ella: pisarla
+                // «resucitaba» lo quitado hasta que salía la
+                // edición. Se conserva la optimista; el eco de
+                // la edición, ya sin nada en la puerta, manda.
+                if (hasPendingGate("queue_update")) {
+                    recordRoomAction(
+                        "queue_updated → eco anterior ignorado, " +
+                            "hay edición de cola en la puerta"
                     )
+                } else {
+                    update {
+                        it.copy(
+                            playback = it.playback.copy(
+                                queue = queue
+                            ),
+                            diagnostic = it.diagnostic.copy(
+                                lastRoomAction =
+                                    "queue_updated → " +
+                                    "${queue.size} canciones " +
+                                    "del servidor"
+                            )
+                        )
+                    }
                 }
                 // La cola se actualiza en pantalla también en
                 // pausa local, pero no se precarga nada en el
@@ -1654,23 +2140,47 @@ class RadioJamController(
                     ?: 3000L
                 val message = payload.str("message")
                     ?: "Espera un momento antes de seguir."
-                // Si el cooldown frenó el cambio de modo, no va
-                // a llegar confirmación: revertir ya y que el
-                // mensaje del servidor sea el aviso.
-                val pendingTarget = pendingModeTarget
-                revertPendingMode()
-                update {
-                    it.copy(
-                        cooldownUntilMs = nowMs() + retryMs,
-                        notice = message,
-                        diagnostic = it.diagnostic.copy(
-                            lastRoomAction = if (pendingTarget != null) {
-                                "change_room_mode → $pendingTarget " +
-                                    "frenado: $message"
-                            } else {
+                // Atribuir el freno a lo que lo provocó: una
+                // acción de la puerta se reintenta sin cartel
+                // y sin tocar chat ni modo; el chat solo se
+                // bloquea por su propio cooldown; el modo solo
+                // se revierte si lo frenado fue el modo.
+                when (intentAttribution(payload)) {
+                    "gate" -> {
+                        if (!retryGateAfterCooldown(retryMs)) {
+                            recordRoomAction(
                                 "cooldown del servidor: $message"
-                            }
+                            )
+                        }
+                    }
+                    "chat" -> update {
+                        it.copy(
+                            chatCooldownUntilMs =
+                                nowMs() + retryMs,
+                            notice = message,
+                            diagnostic = it.diagnostic.copy(
+                                lastRoomAction =
+                                    "cooldown de chat: $message"
+                            )
                         )
+                    }
+                    "mode" -> {
+                        val pendingTarget = pendingModeTarget
+                        revertPendingMode()
+                        update {
+                            it.copy(
+                                notice = message,
+                                diagnostic = it.diagnostic.copy(
+                                    lastRoomAction =
+                                        "change_room_mode → " +
+                                        "$pendingTarget frenado: " +
+                                        message
+                                )
+                            )
+                        }
+                    }
+                    else -> recordRoomAction(
+                        "cooldown del servidor: $message"
                     )
                 }
             }
@@ -1692,14 +2202,29 @@ class RadioJamController(
                 // admin_takeover_required, unauthorized…
                 val message = payload.str("message")
                     ?: "El servidor devolvió un error."
-                // El error cierra la última acción de sala en el
-                // diagnóstico y, si había un modo optimista
-                // esperando, lo revierte ya: el aviso es este
-                // mensaje del servidor, no el genérico de los 3 s.
+                val retryMs = payload.long("retry_after_ms")
+                val attribution = intentAttribution(payload)
+                // Con retry_after y acción de la puerta: es un
+                // cooldown disfrazado de error; se reintenta
+                // sin cartel, sin bloquear el chat y sin
+                // revertir el modo.
+                if (code != "unauthorized" &&
+                    retryMs != null && retryMs > 0L &&
+                    attribution == "gate" &&
+                    retryGateAfterCooldown(retryMs)
+                ) {
+                    return
+                }
+                // El modo optimista solo se revierte si lo que
+                // falló fue el cambio de modo; un error de cola
+                // o de chat no lo toca (su temporizador de 3 s
+                // sigue siendo la red si no llega confirmación).
                 val pendingTarget = pendingModeTarget
-                revertPendingMode()
+                val modeFailed = attribution == "mode" &&
+                    code != "unauthorized"
+                if (modeFailed) revertPendingMode()
                 recordRoomAction(
-                    if (pendingTarget != null) {
+                    if (modeFailed && pendingTarget != null) {
                         "change_room_mode → $pendingTarget " +
                             "error del servidor: $message"
                     } else {
@@ -1707,19 +2232,25 @@ class RadioJamController(
                     }
                 )
                 updateDiagnostic(lastError = message)
-                val retryMs = payload.long("retry_after_ms")
-                if (code == "unauthorized") {
-                    adminKey = null
-                    update { it.copy(adminAuthed = false, notice = message) }
-                } else if (retryMs != null && retryMs > 0L) {
-                    update {
+                when {
+                    code == "unauthorized" -> {
+                        adminKey = null
+                        update {
+                            it.copy(
+                                adminAuthed = false,
+                                notice = message
+                            )
+                        }
+                    }
+                    retryMs != null && retryMs > 0L &&
+                        attribution == "chat" -> update {
                         it.copy(
-                            cooldownUntilMs = nowMs() + retryMs,
+                            chatCooldownUntilMs =
+                                nowMs() + retryMs,
                             notice = message
                         )
                     }
-                } else {
-                    setNotice(message)
+                    else -> setNotice(message)
                 }
             }
         }
@@ -1907,9 +2438,33 @@ class RadioJamController(
             val estimated = rawPlayback.serverTimeMs - nowMs()
             if (abs(estimated) < 120_000L) serverOffsetMs = estimated
         }
-        val playback = normalizePlayback(rawPlayback)
-        val previousTrackId = _state.value.playback.track?.id
-        update { it.copy(playback = playback) }
+        val normalized = normalizePlayback(rawPlayback)
+        val previousStateTrack = _state.value.playback.track
+        val previousTrackId = previousStateTrack?.id
+        // Pista anterior de la sesión para el botón anterior:
+        // la que sonaba antes de este cambio, de los syncs.
+        if (previousStateTrack != null &&
+            normalized.track != null &&
+            normalized.track.id != previousStateTrack.id
+        ) {
+            previousTrack = previousStateTrack
+        }
+        // Edición de cola optimista en la puerta: el sync trae
+        // la cola anterior y no debe «resucitar» lo quitado;
+        // se conserva la optimista hasta su eco.
+        val playback = if (hasPendingGate("queue_update")) {
+            normalized.copy(
+                queue = _state.value.playback.queue
+            )
+        } else {
+            normalized
+        }
+        update {
+            it.copy(
+                playback = playback,
+                hasPreviousTrack = previousTrack != null
+            )
+        }
         // Pausa local: el estado y la pantalla ya reflejan el
         // directo (también si la canción cambió), pero el
         // reproductor no arranca, no se reincorpora ni corrige
@@ -2310,24 +2865,33 @@ class RadioJamController(
                 "«$title» no se pudo reproducir en tu teléfono; " +
                     "pido la siguiente a la sala."
             )
-            val sessionGen = sessionGeneration.value
-            scope.launch {
-                // Respetar el cooldown de acciones del servidor:
-                // un skip pegado al play se rechazaba y la cola
-                // optimista se vaciaba sin sonar nada.
-                val waitMs = 900L - (nowMs() - lastPlaybackActionSentMs)
-                if (waitMs > 0L) delay(waitMs)
-                if (sessionGen == sessionGeneration.value &&
-                    _state.value.playback.track?.id == track.id &&
-                    _state.value.canControl
-                ) {
-                    lastPlaybackActionSentMs = nowMs()
-                    sendEnvelope("playback_action", buildJsonObject {
-                        put("action", "skip_next")
-                        put("position_ms", 0L)
-                    })
-                }
-            }
+            // Por la puerta como difusión automática (menor
+            // prioridad que un toque): un skip pegado al play
+            // se rechazaba por cooldown y la cola se vaciaba
+            // sin sonar nada. Si la sala ya avanzó o el
+            // usuario ya saltó, la guarda lo descarta.
+            enqueueGate(
+                GateAction(
+                    kind = "skip_next",
+                    type = "playback_action",
+                    mergeKey = null,
+                    user = false,
+                    label = "siguiente por fallo",
+                    sessionGen = sessionGeneration.value,
+                    buildPayload = {
+                        buildJsonObject {
+                            put("action", "skip_next")
+                            put("position_ms", 0L)
+                        }
+                    },
+                    guard = {
+                        _state.value.playback.track?.id ==
+                            track.id &&
+                            _state.value.canControl &&
+                            !_state.value.localPaused
+                    }
+                )
+            )
         } else if (state.canControl) {
             setNotice(
                 "«$title» no se pudo reproducir en tu teléfono y " +
@@ -2715,10 +3279,13 @@ class RadioJamController(
 
     /**
      * Difusiones del anfitrión SIN estado optimista: la cola y el
-     * playback en pantalla son siempre los del servidor. Si el
-     * servidor rechaza (cooldown), no hay nada que restaurar
-     * porque nada se tocó en local, y el tick reintenta la
-     * pausa/seek cuando pase la ventana pendiente.
+     * playback en pantalla son siempre los del servidor. Van
+     * por la puerta con menor prioridad que el toque del
+     * usuario y fusionando con su clave: un toque no espera
+     * detrás de difusiones encoladas, una difusión obsoleta
+     * se descarta en su guarda al llegar su turno y, si el
+     * servidor aun así frena con cooldown, la puerta la
+     * reintenta sin cartel.
      */
     private fun broadcastPlayPause(playing: Boolean, positionMs: Long) {
         // En pausa local no se difunde nada.
@@ -2729,54 +3296,141 @@ class RadioJamController(
         ) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
-        lastPlaybackActionSentMs = nowMs()
         pendingBroadcastKey = key
         pendingBroadcastUntilMs = nowMs() + 4000L
-        val sessionGen = sessionGeneration.value
-        scope.launch {
-            if (sessionGen != sessionGeneration.value) return@launch
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", if (playing) "play" else "pause")
-                put("position_ms", positionMs)
-                put("is_playing", playing)
-            })
-        }
+        val capturedTrackId = _state.value.playback.track?.id
+        enqueueGate(
+            GateAction(
+                kind = if (playing) "play" else "pause",
+                type = "playback_action",
+                mergeKey = "playpause",
+                user = false,
+                label = if (playing) {
+                    "play del reproductor"
+                } else {
+                    "pausa del reproductor"
+                },
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put(
+                            "action",
+                            if (playing) "play" else "pause"
+                        )
+                        put(
+                            "position_ms",
+                            if (_state.value.playback.track?.id ==
+                                capturedTrackId
+                            ) {
+                                bridge.currentPositionMs()
+                            } else {
+                                positionMs
+                            }
+                        )
+                        put("is_playing", playing)
+                    }
+                },
+                guard = {
+                    val state = _state.value
+                    state.canControl && !state.localPaused &&
+                        state.playback.track?.id ==
+                        capturedTrackId &&
+                        state.playback.isPlaying != playing &&
+                        bridge.playWhenReady() == playing
+                },
+                onSent = {
+                    lastBroadcastMs = nowMs()
+                    pendingBroadcastKey = key
+                    pendingBroadcastUntilMs = nowMs() + 4000L
+                }
+            )
+        )
     }
 
     private fun broadcastSeek(positionMs: Long) {
         if (_state.value.localPaused) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
-        lastPlaybackActionSentMs = nowMs()
         pendingBroadcastKey = "seek:$positionMs"
         pendingBroadcastUntilMs = nowMs() + 4000L
-        val sessionGen = sessionGeneration.value
-        scope.launch {
-            if (sessionGen != sessionGeneration.value) return@launch
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", "seek")
-                put("position_ms", positionMs)
-            })
-        }
+        val capturedTrackId = _state.value.playback.track?.id
+        enqueueGate(
+            GateAction(
+                kind = "seek",
+                type = "playback_action",
+                mergeKey = "seek",
+                user = false,
+                label = "seek del reproductor",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("action", "seek")
+                        put("position_ms", positionMs)
+                    }
+                },
+                guard = {
+                    val state = _state.value
+                    state.canControl && !state.localPaused &&
+                        state.playback.track?.id ==
+                        capturedTrackId
+                },
+                onSent = {
+                    lastBroadcastMs = nowMs()
+                    pendingBroadcastKey = "seek:$positionMs"
+                    pendingBroadcastUntilMs = nowMs() + 4000L
+                }
+            )
+        )
     }
 
     private fun broadcastChangeTrack(track: JamTrack, positionMs: Long) {
         if (_state.value.localPaused) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
-        lastPlaybackActionSentMs = nowMs()
         pendingBroadcastKey = "track:" + track.id
         pendingBroadcastUntilMs = nowMs() + 15_000L
-        val sessionGen = sessionGeneration.value
-        scope.launch {
-            if (sessionGen != sessionGeneration.value) return@launch
-            sendEnvelope("playback_action", buildJsonObject {
-                put("action", "change_track")
-                put("track", trackToJson(track))
-                put("position_ms", positionMs)
-                put("is_playing", bridge.playWhenReady())
-            })
-        }
+        enqueueGate(
+            GateAction(
+                kind = "change_track",
+                type = "playback_action",
+                mergeKey = "change_track",
+                user = false,
+                label = "cambio a «" +
+                    track.title.ifBlank { track.id } + "»",
+                sessionGen = sessionGeneration.value,
+                buildPayload = {
+                    buildJsonObject {
+                        put("action", "change_track")
+                        put("track", trackToJson(track))
+                        put(
+                            "position_ms",
+                            if (bridge.currentVideoId() ==
+                                track.id
+                            ) {
+                                bridge.currentPositionMs()
+                            } else {
+                                positionMs
+                            }
+                        )
+                        put(
+                            "is_playing",
+                            bridge.playWhenReady()
+                        )
+                    }
+                },
+                guard = {
+                    val state = _state.value
+                    state.canControl && !state.localPaused &&
+                        state.playback.track?.id != track.id &&
+                        bridge.currentVideoId() == track.id
+                },
+                onSent = {
+                    lastBroadcastMs = nowMs()
+                    pendingBroadcastKey = "track:" + track.id
+                    pendingBroadcastUntilMs = nowMs() + 15_000L
+                }
+            )
+        )
     }
 
     // ----------------------------------------------------------
