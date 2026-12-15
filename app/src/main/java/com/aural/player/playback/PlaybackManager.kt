@@ -133,7 +133,9 @@ data class JamPlayerSnapshot(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val playbackState: Int = Player.STATE_IDLE,
-    val currentVideoId: String? = null
+    val currentVideoId: String? = null,
+    /** Siguiente ya metida como segundo item precargado. */
+    val nextVideoId: String? = null
 ) {
     /** Etiqueta corta del estado real, para el diagnóstico Jam. */
     val stateLabel: String
@@ -1127,6 +1129,36 @@ class PlaybackManager(private val context: Context) {
     }
 
     /**
+     * Avanza a la siguiente ya precargada como segundo item,
+     * sin recargar: el servidor anunció esa pista y ExoPlayer
+     * ya la preparó mientras sonaba la anterior. Solo si el
+     * segundo item sigue siendo [expectedVideoId]; si no, no
+     * se toca nada y el controlador Jam rearranca normal.
+     */
+    fun jamAdvanceToNext(
+        expectedVideoId: String,
+        positionMs: Long,
+        playing: Boolean
+    ) {
+        val c = controller ?: return
+        val nextIndex = c.currentMediaItemIndex + 1
+        if (nextIndex !in 0 until c.mediaItemCount) return
+        val nextSong = c.getMediaItemAt(nextIndex).mediaId
+            .toLongOrNull()?.let { libraryById[it] } ?: return
+        if (nextSong.onlineVideoId != expectedVideoId) return
+        c.volume = 1f
+        setJamMode(true)
+        c.seekTo(nextIndex, positionMs.coerceAtLeast(0L))
+        if (c.playbackState == Player.STATE_IDLE ||
+            c.playbackState == Player.STATE_ENDED
+        ) {
+            c.prepare()
+        }
+        c.playWhenReady = playing
+        publishState()
+    }
+
+    /**
      * Sustituye lo que viene después de la canción actual sin
      * reiniciarla (cola de la sala actualizada).
      */
@@ -1613,6 +1645,12 @@ class PlaybackManager(private val context: Context) {
             }
             order
         }
+        val nextJamSong = if (curIdx + 1 in 0 until c.mediaItemCount) {
+            c.getMediaItemAt(curIdx + 1).mediaId.toLongOrNull()
+                ?.let { libraryById[it] }
+        } else {
+            null
+        }
         _jamSnapshot.value = JamPlayerSnapshot(
             positionMs = c.currentPosition.coerceAtLeast(0L),
             bufferedMs = c.bufferedPosition.coerceAtLeast(0L),
@@ -1620,7 +1658,8 @@ class PlaybackManager(private val context: Context) {
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             playbackState = c.playbackState,
-            currentVideoId = current?.onlineVideoId
+            currentVideoId = current?.onlineVideoId,
+            nextVideoId = nextJamSong?.onlineVideoId
         )
         _state.value = _state.value.copy(
             currentSong = current,
@@ -1702,6 +1741,20 @@ class PlaybackManager(private val context: Context) {
         tickerJob = scope.launch {
             while (true) {
                 controller?.let {
+                    // Actual y siguiente desde el controlador,
+                    // no desde _state: si el reproductor avanzó
+                    // solo a la precargada, la foto lo refleja
+                    // ya y el controlador Jam no rearranca.
+                    val idx = it.currentMediaItemIndex
+                    fun videoIdAt(i: Int): String? =
+                        if (i in 0 until it.mediaItemCount) {
+                            it.getMediaItemAt(i).mediaId
+                                .toLongOrNull()
+                                ?.let { id -> libraryById[id] }
+                                ?.onlineVideoId
+                        } else {
+                            null
+                        }
                     _jamSnapshot.value = JamPlayerSnapshot(
                         positionMs = it.currentPosition.coerceAtLeast(0L),
                         bufferedMs = it.bufferedPosition.coerceAtLeast(0L),
@@ -1710,8 +1763,8 @@ class PlaybackManager(private val context: Context) {
                         isBuffering =
                             it.playbackState == Player.STATE_BUFFERING,
                         playbackState = it.playbackState,
-                        currentVideoId =
-                            _state.value.currentSong?.onlineVideoId
+                        currentVideoId = videoIdAt(idx),
+                        nextVideoId = videoIdAt(idx + 1)
                     )
                     _state.value = _state.value.copy(
                         positionMs = it.currentPosition.coerceAtLeast(0),

@@ -233,6 +233,16 @@ interface JamPlaybackBridge {
     /** Sustituye lo que viene después de la actual sin reiniciarla. */
     suspend fun replaceUpcoming(tracks: List<JamTrack>)
 
+    /** videoId del segundo item ya metido en el reproductor. */
+    fun upcomingVideoId(): String? = null
+
+    /**
+     * Avanza dentro del reproductor a la siguiente ya precargada
+     * (sin recargar ni resolver de nuevo), en [positionMs].
+     * Solo se llama si [upcomingVideoId] es la pista del servidor.
+     */
+    fun advanceToUpcoming(positionMs: Long, playing: Boolean) {}
+
     fun setPlaying(playing: Boolean)
     fun seekTo(positionMs: Long)
 
@@ -415,6 +425,8 @@ class RadioJamController(
     private var failedHandledKey: String? = null
     /** Siguiente ya pre-resuelta (actual:siguiente:revisión). */
     private var prefetchedKey: String? = null
+    /** Siguiente ya metida como segundo item (actual:siguiente). */
+    private var preloadedKey: String? = null
     private var lastResolutionMs: Long? = null
     private var lastResolutionSource: String? = null
 
@@ -566,6 +578,7 @@ class RadioJamController(
         pendingBroadcastKey = null
         failedHandledKey = null
         prefetchedKey = null
+        preloadedKey = null
         lastRevision = -1L
         tickJob?.cancel()
         pingJob?.cancel()
@@ -1074,13 +1087,14 @@ class RadioJamController(
                 val revision = payload.long("revision")
                 if (revision != null && revision < lastRevision) return
                 if (revision != null) lastRevision = revision
-                // La cola vive en el servidor y en pantalla; al
-                // reproductor entra UNA canción por evento. Meter
-                // la cola en el reproductor (replaceUpcoming)
-                // competía con el arranque y vaciaba la cola.
+                // La cola manda en el servidor y en pantalla; al
+                // reproductor solo entra la SIGUIENTE como segundo
+                // item precargado. Si la cola cambió, se actualiza
+                // ese segundo item sin tocar la actual.
                 update {
                     it.copy(playback = it.playback.copy(queue = queue))
                 }
+                ensureUpcoming(_state.value.playback)
             }
             "user_joined" -> {
                 val participant = parseParticipant(
@@ -1435,12 +1449,14 @@ class RadioJamController(
     /**
      * Aplica el playback del servidor al reproductor local.
      *
-     * Una sola canción por evento, serializada con generación:
-     * reaplicar el mismo track mientras carga se ignora, y una
-     * petición nueva cancela la anterior (una resolución vieja
-     * que llega tarde se descarta en el puente). La cola NO entra
-     * al reproductor: vive en el servidor y en pantalla, y el
-     * servidor avanza por alarma al terminar cada canción.
+     * Arranque serializado con generación: reaplicar el mismo
+     * track mientras carga se ignora, y una petición nueva
+     * cancela la anterior (una resolución vieja que llega tarde
+     * se descarta en el puente). Al reproductor entran la actual
+     * y la siguiente de la cola del servidor como segundo item,
+     * para que ExoPlayer la prepare mientras suena la actual,
+     * como en la reproducción online. El servidor sigue mandando:
+     * avanza por alarma al terminar cada canción.
      *
      * Cargar no es pausar: mientras [loadingVideoId] está puesto
      * o el reproductor bufferiza, aquí no se hace seek, no se
@@ -1493,6 +1509,10 @@ class RadioJamController(
         val remoteAction = !ownEcho
 
         if (sameTrack) {
+            // La siguiente de la cola, precargada como segundo
+            // item; si la cola cambió, se actualiza sin tocar
+            // la actual.
+            ensureUpcoming(playback)
             if (loadingVideoId == track.id) {
                 // Ya cargando esta canción: reaplicarla reiniciaba
                 // la carga en bucle y la radio nunca sonaba. Solo
@@ -1563,13 +1583,104 @@ class RadioJamController(
             return
         }
 
+        if (bridge.upcomingVideoId() == track.id) {
+            // El servidor anunció la siguiente y ya está
+            // precargada en el reproductor: avanzar dentro de
+            // él, sin recargar ni resolver de nuevo. La cuenta
+            // atrás, si la hay, la respeta el arranque normal.
+            val countdownWaitMs = if (playback.isPlaying &&
+                playback.startsAtMs > serverNowMs()
+            ) {
+                playback.startsAtMs - serverNowMs()
+            } else {
+                0L
+            }
+            if (countdownWaitMs in 1L..5000L) {
+                // Con cuenta atrás: avanzar pausado a la
+                // precargada y sonar en starts_at_ms, sin
+                // recargar tampoco.
+                playbackJob?.cancel()
+                val generation = ++playGeneration
+                loadingVideoId = track.id
+                loadingSinceMs = nowMs()
+                loadingNoticeSentFor = null
+                silenceUntilMs = nowMs() + 2500L
+                preloadedKey = null
+                bridge.advanceToUpcoming(0L, false)
+                ensureUpcoming(playback)
+                val sessionGen = sessionGeneration.value
+                scope.launch {
+                    delay(countdownWaitMs)
+                    if (generation == playGeneration &&
+                        sessionGen == sessionGeneration.value &&
+                        bridge.currentVideoId() == track.id
+                    ) {
+                        bridge.setPlaying(true)
+                    }
+                }
+                updateDiagnostic(
+                    lastAction = "siguiente precargada, cuenta atrás"
+                )
+                return
+            }
+            playbackJob?.cancel()
+            playGeneration++
+            loadingVideoId = track.id
+            loadingSinceMs = nowMs()
+            loadingNoticeSentFor = null
+            silenceUntilMs = nowMs() + 2500L
+            preloadedKey = null
+            bridge.advanceToUpcoming(expected, playback.isPlaying)
+            ensureUpcoming(playback)
+            updateDiagnostic(
+                lastAction = "siguiente precargada, avance sin recargar"
+            )
+            return
+        }
+
         launchTrack(track, playback, expected)
     }
 
     /**
-     * Arranca UNA canción, cancelando cualquier arranque anterior.
-     * El puente resuelve el stream antes de preparar y mete la
-     * posición inicial en la misma carga, sin seek posterior.
+     * Mete la siguiente de la cola del servidor como segundo
+     * item del reproductor (precarga real: ExoPlayer la prepara
+     * y bufferiza mientras suena la actual). Una vez por pareja
+     * actual:siguiente; si la cola se edita, la clave cambia y
+     * se sustituye el segundo item sin tocar la actual. Sin
+     * siguiente conocida se limpia el segundo item viejo para
+     * que el reproductor no avance solo a algo que ya no toca.
+     */
+    private fun ensureUpcoming(playback: JamPlayback) {
+        val track = playback.track ?: return
+        if (!bridge.canPlayOnline) return
+        if (bridge.currentVideoId() != track.id) return
+        val next = playback.queue.firstOrNull()
+            ?.takeIf { it.id != track.id }
+        val key = track.id + ":" + (next?.id ?: "-")
+        if (preloadedKey == key) return
+        if (bridge.upcomingVideoId() == next?.id && next != null) {
+            preloadedKey = key
+            return
+        }
+        preloadedKey = key
+        val sessionGen = sessionGeneration.value
+        scope.launch {
+            if (sessionGen != sessionGeneration.value) return@launch
+            runCatching {
+                bridge.replaceUpcoming(
+                    if (next == null) emptyList() else listOf(next)
+                )
+            }
+        }
+    }
+
+    /**
+     * Arranca la canción del servidor con la siguiente de su
+     * cola como segundo item precargado, cancelando cualquier
+     * arranque anterior. El puente resuelve el stream de la
+     * actual antes de preparar y mete la posición inicial en la
+     * misma carga, sin seek posterior; la siguiente se registra
+     * y se pre-resuelve en segundo plano, sin bloquear.
      */
     private fun launchTrack(
         track: JamTrack,
@@ -1636,8 +1747,15 @@ class RadioJamController(
         val sessionGen = sessionGeneration.value
         playbackJob = scope.launch {
             try {
+                val next = playback.queue.firstOrNull()
+                    ?.takeIf { it.id != track.id }
+                preloadedKey = track.id + ":" + (next?.id ?: "-")
                 bridge.playTracks(
-                    tracks = listOf(track),
+                    tracks = if (next == null) {
+                        listOf(track)
+                    } else {
+                        listOf(track, next)
+                    },
                     startIndex = 0,
                     positionMs = if (countdownWaitMs > 0L) {
                         0L
@@ -1913,6 +2031,10 @@ class RadioJamController(
         val localId = bridge.currentVideoId()
         val isStation = room.isStation
         val controls = state.canControl
+
+        // Precarga real: la siguiente como segundo item desde
+        // que se conoce, no solo su URL a 30 s del final.
+        if (localId == track.id) ensureUpcoming(playback)
 
         // Prefetch de la siguiente: a ~30 s del final, resolver
         // su stream en segundo plano sin tocar el reproductor.

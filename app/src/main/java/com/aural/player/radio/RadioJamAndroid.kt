@@ -29,10 +29,13 @@ import com.aural.player.shared.RadioJamScreen
 import com.aural.player.youtube.YTResult
 import com.aural.player.youtube.YouTubeStreamResolver
 import com.aural.player.youtube.YouTubeManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,6 +53,10 @@ class AndroidJamBridge(
 
     @Volatile
     private var resolutionInfo: JamResolutionInfo? = null
+
+    /** Segundo plano propio para pre-resolver la siguiente. */
+    private val bridgeScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private suspend fun preferQuality(): Boolean {
         val context = viewModel.getApplication<android.app.Application>()
@@ -78,11 +85,14 @@ class AndroidJamBridge(
         resolutionInfo
 
     /**
-     * Una sola canción por evento: se registra, se resuelve el
-     * stream ANTES de preparar el reproductor y la posición
+     * Actual + siguiente: se registran ambas, se resuelve el
+     * stream de la ACTUAL antes de preparar y la posición
      * inicial entra en la misma carga (jamPlayQueue con
-     * setMediaItems+posición), sin seek posterior. La cola no
-     * entra al reproductor: vive en el servidor.
+     * setMediaItems+posición), sin seek posterior. La siguiente
+     * entra como segundo MediaItem para que ExoPlayer la
+     * prepare y bufferice mientras suena la actual, como en la
+     * reproducción online, y su URL se pre-resuelve en segundo
+     * plano sin bloquear el arranque.
      *
      * Si el controlador cancela este arranque (llegó un evento
      * nuevo con generación mayor), ensureActive descarta esta
@@ -99,6 +109,15 @@ class AndroidJamBridge(
         val track = tracks[safeIndex]
         val startedAtMs = System.currentTimeMillis()
         val startSong = viewModel.registerOnlineSong(track.toYTResult())
+        // La siguiente se registra ya (su MediaItem la necesita)
+        // y se pre-resuelve en segundo plano: nunca bloquea.
+        val upcomingSongs = tracks.drop(safeIndex + 1).map { next ->
+            val song = viewModel.registerOnlineSong(next.toYTResult())
+            bridgeScope.launch {
+                runCatching { prefetchTrack(next) }
+            }
+            song
+        }
         currentCoroutineContext().ensureActive()
         // Resolver antes de preparar, con la calidad de Ajustes
         // (mismo patrón que prefetchVisibleSongs). Reintento con
@@ -150,7 +169,7 @@ class AndroidJamBridge(
         }
         withContext(Dispatchers.Main) {
             viewModel.playback.jamPlayQueue(
-                songs = listOf(startSong),
+                songs = listOf(startSong) + upcomingSongs,
                 startIndex = 0,
                 startPositionMs = startPositionMs,
                 playing = playing
@@ -159,12 +178,55 @@ class AndroidJamBridge(
     }
 
     /**
-     * La cola ya no entra al reproductor (una canción por
-     * evento, la cola manda el servidor). Se conserva el método
-     * del puente sin efecto para no tocar la interfaz de PC.
+     * Sustituye el segundo item precargado cuando la cola del
+     * servidor cambia, sin tocar la actual: registra y
+     * pre-resuelve la nueva siguiente en segundo plano y solo
+     * la mete si la actual sigue siendo la misma al llegar a
+     * Main (si el reproductor ya avanzó, este reemplazo es
+     * viejo y se descarta; el controlador pedirá el nuevo).
      */
     override suspend fun replaceUpcoming(tracks: List<JamTrack>) {
-        // Sin efecto a propósito: ver playTracks.
+        val currentId = currentVideoId() ?: return
+        val songs = tracks.map { next ->
+            val song = viewModel.registerOnlineSong(next.toYTResult())
+            bridgeScope.launch {
+                runCatching { prefetchTrack(next) }
+            }
+            song
+        }
+        withContext(Dispatchers.Main) {
+            if (viewModel.playback.jamSnapshot.value
+                    .currentVideoId == currentId
+            ) {
+                viewModel.playback.replaceUpcomingSongs(songs)
+            }
+        }
+    }
+
+    override fun upcomingVideoId(): String? =
+        viewModel.playback.jamSnapshot.value.nextVideoId
+
+    override fun advanceToUpcoming(
+        positionMs: Long,
+        playing: Boolean
+    ) {
+        val expectedId = upcomingVideoId() ?: return
+        // Diagnóstico honesto: vino precargada, no resuelta
+        // al momento del cambio.
+        resolutionInfo = JamResolutionInfo(
+            videoId = expectedId,
+            durationMs = 0L,
+            source = if (prefetchedIds.remove(expectedId)) {
+                "prefetch"
+            } else {
+                "caché"
+            }
+        )
+        mainHandler.post {
+            viewModel.playback.jamAdvanceToNext(
+                expectedId, positionMs, playing
+            )
+        }
     }
 
     // El controlador Jam corre en Dispatchers.Default y el
