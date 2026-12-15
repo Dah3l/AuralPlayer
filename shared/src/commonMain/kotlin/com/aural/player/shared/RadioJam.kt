@@ -197,6 +197,14 @@ data class RadioJamState(
     /** Fin del cooldown de chat/acciones (epoch ms local), 0 = libre. */
     val cooldownUntilMs: Long = 0L,
     val displayName: String = "",
+    /**
+     * Pausa solo en este teléfono (bloque 7): el oyente que no
+     * manda pausó en local y el directo sigue en el servidor
+     * sin él. No se difunde nada; al reanudar se vuelve a la
+     * posición en directo de ese momento, nunca a donde pausó.
+     * Quien manda nunca la tiene: su pausa se difunde.
+     */
+    val localPaused: Boolean = false,
     /** Diagnóstico temporal de reproducción (ver JamDiagnostic). */
     val diagnostic: JamDiagnostic = JamDiagnostic()
 ) {
@@ -211,6 +219,15 @@ data class RadioJamState(
     val canAddToQueue: Boolean
         get() = canControl ||
             (room?.isStation != true && room?.isCollaborative == true)
+    /**
+     * Puede pausar solo en su teléfono: quien NO manda la
+     * reproducción. Hoy solo difunde pausa quien tiene
+     * [canControl] (la UI y el tick así lo hacen); en sala
+     * colaborativa el no-anfitrión añade a la cola pero no
+     * manda, así que también pausa en local.
+     */
+    val canPauseLocally: Boolean
+        get() = inRoom && !canControl
 }
 
 /**
@@ -331,8 +348,9 @@ fun newJamClientId(): String {
 
 /**
  * Cliente Radio/Jam: conexión WebSocket con reconexión y backoff,
- * sincronía de reproducción, radio en vivo que deshace pausa/salto
- * del oyente, salas privadas con anfitrión y modo admin/DJ.
+ * sincronía de reproducción, pausa local del oyente con vuelta
+ * al directo (el salto del oyente sí se deshace), salas privadas
+ * con anfitrión y modo admin/DJ.
  *
  * La clave de admin vive SOLO en memoria de sesión (nunca se
  * persiste ni va en la APK): se pide en la pantalla y se olvida
@@ -429,6 +447,9 @@ class RadioJamController(
     private var preloadedKey: String? = null
     private var lastResolutionMs: Long? = null
     private var lastResolutionSource: String? = null
+    /** Cuándo empezó la pausa local: gracia para no confundir
+     *  la foto vieja del reproductor con un play externo. */
+    private var localPausedSinceMs: Long = 0L
 
     private fun nowMs(): Long = SystemDates.nowEpochMillis()
     private fun serverNowMs(): Long = nowMs() + serverOffsetMs
@@ -580,6 +601,9 @@ class RadioJamController(
         prefetchedKey = null
         preloadedKey = null
         lastRevision = -1L
+        // Salir o cambiar de sala/estación limpia la pausa
+        // local: no queda reproductor pausado fantasma fuera.
+        localPausedSinceMs = 0L
         tickJob?.cancel()
         pingJob?.cancel()
         connectionJob?.cancel()
@@ -609,6 +633,7 @@ class RadioJamController(
                 adminAuthed = false,
                 notice = null,
                 cooldownUntilMs = 0L,
+                localPaused = false,
                 diagnostic = JamDiagnostic()
             )
         }
@@ -885,6 +910,136 @@ class RadioJamController(
         }
     }
 
+    // ----------------------------------------------------------
+    // Pausa local del oyente y vuelta al directo (bloque 7)
+    // ----------------------------------------------------------
+
+    /**
+     * Pausa solo en este teléfono: quien no manda la
+     * reproducción ([RadioJamState.canPauseLocally]) deja de
+     * oír el directo sin difundir nada. La sesión sigue viva
+     * (socket, chat, cola y estado se actualizan) y si la
+     * canción cambia en el servidor no arranca en local.
+     * Quien manda no entra aquí: su pausa es [hostPlayPause].
+     */
+    fun pauseLocally() {
+        val state = _state.value
+        if (!state.canPauseLocally || state.localPaused) return
+        if (!bridge.canPlayOnline) return
+        if (state.playback.track == null ||
+            !state.playback.isPlaying
+        ) {
+            return
+        }
+        update { it.copy(localPaused = true) }
+        localPausedSinceMs = nowMs()
+        // Un arranque en curso (carga o cuenta atrás) no puede
+        // sonar después de pausar: se cancela y su generación
+        // queda invalidada. Al reanudar se arranca el directo
+        // de ese momento, sea la misma pista o la nueva.
+        playbackJob?.cancel()
+        playbackJob = null
+        playGeneration++
+        loadingVideoId = null
+        bridge.setPlaying(false)
+        updateDiagnostic(lastAction = "pausado en tu teléfono")
+    }
+
+    /**
+     * «Volver al directo»: limpia la pausa local y reincorpora
+     * a la posición esperada AHORA. Nunca sigue donde pausó:
+     * misma pista, seek a la esperada y play; pista cambiada
+     * mientras pausaba (o nada local), arranque normal de la
+     * actual en su posición en directo.
+     */
+    fun resumeLive() {
+        if (!_state.value.localPaused) return
+        update { it.copy(localPaused = false) }
+        localPausedSinceMs = 0L
+        resumeToLive()
+    }
+
+    /**
+     * Reincorpora al directo con la pausa local ya limpia.
+     * Respeta la guarda «ya cargando» (no relanza la misma
+     * pista que ya carga), la generación y la cuenta atrás
+     * del servidor vía [launchTrack] cuando toca arrancar.
+     * Si el servidor está en pausa, se queda en pausa en su
+     * posición: volver al directo no es dar play por el
+     * anfitrión.
+     */
+    private fun resumeToLive() {
+        val playback = _state.value.playback
+        val track = playback.track
+        if (track == null) {
+            bridge.setPlaying(false)
+            updateDiagnostic(lastAction = "sin pista en el servidor")
+            return
+        }
+        if (!bridge.canPlayOnline) {
+            updateDiagnostic()
+            return
+        }
+        // Reanudar es reintento explícito: el fallo guardado
+        // de esta pista no veta la vuelta al directo.
+        if (bridge.failedVideoId() == track.id) {
+            bridge.clearFailedVideoId()
+            failedHandledKey = null
+        }
+        val expected = expectedPositionMs(playback)
+        // Ventana de silencio: la foto del reproductor tarda
+        // en reflejar el play y el tick no debe leerla como
+        // una pausa externa nueva.
+        silenceUntilMs = nowMs() + 2500L
+        val countdownPending = playback.isPlaying &&
+            playback.startsAtMs > serverNowMs()
+        when {
+            bridge.currentVideoId() == track.id &&
+                loadingVideoId == track.id -> {
+                // Ya cargando esta pista: no se relanza. Con
+                // cuenta atrás manda el arranque programado;
+                // sin ella, play/pausa según el servidor.
+                if (!countdownPending) {
+                    bridge.setPlaying(playback.isPlaying)
+                }
+                updateDiagnostic(
+                    lastAction = "volviendo al directo, ya cargando"
+                )
+            }
+            bridge.currentVideoId() == track.id &&
+                !countdownPending -> {
+                if (playback.isPlaying) {
+                    bridge.resumeAt(expected)
+                } else {
+                    bridge.seekTo(expected)
+                    bridge.setPlaying(false)
+                }
+                updateDiagnostic(lastAction = "de vuelta al directo")
+            }
+            else -> launchTrack(track, playback, expected)
+        }
+    }
+
+    /**
+     * Si quien pausaba en local pasa a mandar (le hacen
+     * anfitrión/co-anfitrión o el admin toma el control), la
+     * pausa local se limpia y se reincorpora al directo: no
+     * queda un reproductor pausado fantasma con controles de
+     * anfitrión. Con [resume] false solo se limpia la marca
+     * porque el evento que sigue (sync) ya aplica el directo.
+     * Devuelve true si había pausa local que limpiar.
+     */
+    private fun clearLocalPauseIfCanControl(
+        resume: Boolean = true
+    ): Boolean {
+        val state = _state.value
+        if (!state.localPaused || !state.canControl) return false
+        update { it.copy(localPaused = false) }
+        localPausedSinceMs = 0L
+        if (resume) resumeToLive()
+        return true
+    }
+
     /**
      * Reproduce la cola de la sala: si ya hay pista, la reanuda;
      * si no, el servidor toma la primera de la cola. Es el botón
@@ -1079,6 +1234,9 @@ class RadioJamController(
                 payload.obj("room")?.let { roomObj ->
                     update { it.copy(room = parseRoom(roomObj, it.room)) }
                 }
+                // La sala actualizada puede dar el control
+                // (p. ej. estación con admin ya autenticado).
+                clearLocalPauseIfCanControl()
             }
             "queue_updated" -> {
                 val queue = payload.trackList("queue")
@@ -1094,7 +1252,12 @@ class RadioJamController(
                 update {
                     it.copy(playback = it.playback.copy(queue = queue))
                 }
-                ensureUpcoming(_state.value.playback)
+                // La cola se actualiza en pantalla también en
+                // pausa local, pero no se precarga nada en el
+                // reproductor mientras dure.
+                if (!_state.value.localPaused) {
+                    ensureUpcoming(_state.value.playback)
+                }
             }
             "user_joined" -> {
                 val participant = parseParticipant(
@@ -1173,6 +1336,9 @@ class RadioJamController(
                     }
                     next.copy(selfRole = roleOf(next))
                 }
+                // Te hicieron anfitrión/co-anfitrión pausando
+                // en local: se limpia y vuelves al directo.
+                clearLocalPauseIfCanControl()
             }
             "room_mode_changed" -> {
                 val mode = payload.str("mode") ?: return
@@ -1192,6 +1358,8 @@ class RadioJamController(
                             (adminKey != null && mode == "admin")
                     )
                 }
+                // Admin toma el control pausando en local.
+                clearLocalPauseIfCanControl()
             }
             "station_playlist" -> {
                 // Solo llega a conexiones admin: recibirla confirma
@@ -1204,9 +1372,11 @@ class RadioJamController(
                 update {
                     it.copy(stationList = list, adminAuthed = true)
                 }
+                clearLocalPauseIfCanControl()
             }
             "admin_authenticated" -> {
                 update { it.copy(adminAuthed = true, notice = null) }
+                clearLocalPauseIfCanControl()
                 requestStationPlaylist()
             }
             "moderation" -> {
@@ -1363,6 +1533,12 @@ class RadioJamController(
             )
         }
         val playbackObj = payload.obj("playback")
+        // El sync puede dar el control (reconexión como
+        // anfitrión/admin): la pausa local se limpia. Si viene
+        // playback, applyPlayback ya reincorpora al directo;
+        // si no, se reincorpora aquí. Si sigues oyente, la
+        // pausa local sobrevive a la reconexión.
+        clearLocalPauseIfCanControl(resume = playbackObj == null)
         if (playbackObj != null) {
             var playback = parsePlayback(playbackObj)
             // La cola puede venir fuera del playback.
@@ -1479,6 +1655,17 @@ class RadioJamController(
         val playback = normalizePlayback(rawPlayback)
         val previousTrackId = _state.value.playback.track?.id
         update { it.copy(playback = playback) }
+        // Pausa local: el estado y la pantalla ya reflejan el
+        // directo (también si la canción cambió), pero el
+        // reproductor no arranca, no se reincorpora ni corrige
+        // deriva hasta «Volver al directo». Si de paso ahora
+        // manda, la marca se limpia y se aplica normal.
+        if (_state.value.localPaused &&
+            !clearLocalPauseIfCanControl(resume = false)
+        ) {
+            updateDiagnostic(lastAction = "pausado en tu teléfono")
+            return
+        }
         if (!bridge.canPlayOnline) {
             updateDiagnostic()
             return
@@ -1613,7 +1800,8 @@ class RadioJamController(
                     delay(countdownWaitMs)
                     if (generation == playGeneration &&
                         sessionGen == sessionGeneration.value &&
-                        bridge.currentVideoId() == track.id
+                        bridge.currentVideoId() == track.id &&
+                        !_state.value.localPaused
                     ) {
                         bridge.setPlaying(true)
                     }
@@ -1765,6 +1953,12 @@ class RadioJamController(
                     playing = playback.isPlaying &&
                         countdownWaitMs == 0L
                 )
+                if (_state.value.localPaused) {
+                    // Pausó en local mientras cargaba: la carga
+                    // que llegó tarde no suena por encima.
+                    bridge.setPlaying(false)
+                    return@launch
+                }
                 if (generation == playGeneration &&
                     sessionGen == sessionGeneration.value &&
                     countdownWaitMs > 0L
@@ -1774,7 +1968,8 @@ class RadioJamController(
                     if (remainingMs > 0L) {
                         delay(remainingMs)
                         if (generation == playGeneration &&
-                            sessionGen == sessionGeneration.value
+                            sessionGen == sessionGeneration.value &&
+                            !_state.value.localPaused
                         ) {
                             bridge.setPlaying(true)
                         }
@@ -1839,6 +2034,9 @@ class RadioJamController(
         playback: JamPlayback,
         reason: String?
     ) {
+        // En pausa local nada suena ni se avisa de fallos: al
+        // volver al directo se reintenta la pista de entonces.
+        if (_state.value.localPaused) return
         val key = track.id + ":" + playback.revision
         if (failedHandledKey == key) return
         failedHandledKey = key
@@ -2002,8 +2200,12 @@ class RadioJamController(
      * - Quien manda difunde solo acciones reales con el
      *   reproductor estable (pausa/reanudación, seek del usuario,
      *   cambio a una canción conocida de la cola).
-     * - Oyente de radio: la pausa se deshace y la deriva se
-     *   revisa cada 2 s con umbral 4 s, solo dentro del buffer.
+     * - Oyente en pausa local: manos fuera (ni reincorporar,
+     *   ni rearrancar, ni deriva, ni difundir, ni precargar);
+     *   solo se vigila un play externo para volver al directo.
+     * - Oyente de radio: la pausa externa se vuelve pausa
+     *   local y la deriva se revisa cada 2 s con umbral 4 s,
+     *   solo dentro del buffer.
      * - En salas privadas la deriva se corrige por eventos
      *   (applyPlayback), no por sondeo.
      */
@@ -2015,6 +2217,10 @@ class RadioJamController(
         }
         val state = _state.value
         val room = state.room ?: return
+        // Red de seguridad de rol: si alguna transición a
+        // mandar no limpió la pausa local, aquí se limpia y
+        // se reincorpora, sin reproductor pausado fantasma.
+        if (clearLocalPauseIfCanControl()) return
         val playback = state.playback
         val track = playback.track ?: run {
             updateDiagnostic()
@@ -2022,6 +2228,32 @@ class RadioJamController(
         }
         if (!bridge.canPlayOnline) return
         updateDiagnostic()
+
+        if (state.localPaused) {
+            // Pausa local: ni reincorporar, ni rearrancar, ni
+            // corregir deriva, ni difundir, ni precargar. La
+            // sesión sigue viva por el socket; aquí solo se
+            // vigila el play externo (notificación/MiniPlayer/
+            // auriculares o fin de una llamada) sobre la pista
+            // del servidor, con gracia para no confundir la
+            // foto vieja del reproductor con un play real:
+            // ese play es «Volver al directo», con seek a la
+            // posición en directo, no seguir donde pausó.
+            if (nowMs() - localPausedSinceMs > 2000L &&
+                bridge.currentVideoId() == track.id &&
+                bridge.playWhenReady()
+            ) {
+                if (playback.isPlaying) {
+                    resumeLive()
+                } else {
+                    // El servidor está en pausa: el play local
+                    // no manda sobre la sala, se vuelve a pausar.
+                    localPausedSinceMs = nowMs()
+                    bridge.setPlaying(false)
+                }
+            }
+            return
+        }
 
         if (bridge.failedVideoId() == track.id) {
             handleTrackFailure(track, playback, null)
@@ -2137,9 +2369,29 @@ class RadioJamController(
                     bridge.playWhenReady(),
                     bridge.currentPositionMs()
                 )
+            } else if (playback.isPlaying &&
+                !bridge.playWhenReady()
+            ) {
+                // Pausa externa del oyente (notificación/
+                // MiniPlayer/auriculares/llamada): se vuelve
+                // pausa local, ya no se deshace. Solo aquí,
+                // con la pista estable: cargando/buffering y
+                // la ventana de silencio ya volvieron antes
+                // (cargar no es pausar), y en cuenta atrás o
+                // casi al final no se convierte, porque ese
+                // playWhenReady en false es del arranque o
+                // del fin de la pista, no del oyente.
+                val countdownPending =
+                    playback.startsAtMs > serverNowMs()
+                val nearEnd = track.durationMs > 0L &&
+                    expectedPositionMs(playback) >=
+                    track.durationMs - 3000L
+                if (!countdownPending && !nearEnd) {
+                    pauseLocally()
+                }
             } else {
-                // Pausa del oyente (notificación/MiniPlayer/
-                // auriculares): se deshace y sigue el directo.
+                // Servidor en pausa y lo local sonando: manda
+                // la sala, se deshace el play local.
                 enforceLive(state)
             }
             return
@@ -2173,6 +2425,8 @@ class RadioJamController(
 
     /** Reincorpora al directo sin rearrancar lo que ya carga. */
     private fun enforceLive(state: RadioJamState) {
+        // En pausa local nunca se reincorpora a la fuerza.
+        if (state.localPaused && !state.canControl) return
         val playback = state.playback
         val track = playback.track ?: return
         if (loadingVideoId == track.id) return
@@ -2196,8 +2450,8 @@ class RadioJamController(
         ) {
             lastLocalNoticeMs = nowMs()
             setNotice(
-                "Estás en la radio en vivo: la pausa y el salto " +
-                    "se deshacen solos. Sal de la estación para mandar tú."
+                "Estás en la radio en vivo: el salto se deshace " +
+                    "solo; la pausa en tu teléfono sí se respeta."
             )
         }
         updateDiagnostic(lastAction = "reincorporado al directo")
@@ -2211,6 +2465,8 @@ class RadioJamController(
      * pausa/seek cuando pase la ventana pendiente.
      */
     private fun broadcastPlayPause(playing: Boolean, positionMs: Long) {
+        // En pausa local no se difunde nada.
+        if (_state.value.localPaused) return
         val key = "playpause:$playing"
         if (pendingBroadcastKey == key &&
             nowMs() < pendingBroadcastUntilMs
@@ -2232,6 +2488,7 @@ class RadioJamController(
     }
 
     private fun broadcastSeek(positionMs: Long) {
+        if (_state.value.localPaused) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
         lastPlaybackActionSentMs = nowMs()
@@ -2248,6 +2505,7 @@ class RadioJamController(
     }
 
     private fun broadcastChangeTrack(track: JamTrack, positionMs: Long) {
+        if (_state.value.localPaused) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
         lastPlaybackActionSentMs = nowMs()

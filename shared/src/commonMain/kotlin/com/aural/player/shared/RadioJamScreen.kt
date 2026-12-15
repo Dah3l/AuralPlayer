@@ -291,7 +291,8 @@ fun RadioJamScreen(
  * puntito teal, piloto automático o DJ en vivo, cola de solo
  * lectura «Siguiente en la radio» y pestaña DJ. El oyente no
  * manda: sin salto ni añadir (solo el DJ admin conserva
- * pausa/salto); la pausa local llega en el bloque 7.
+ * pausa/salto difundidos), pero sí pausa en su teléfono y
+ * vuelve al directo al reanudar (bloque 7).
  * Comparte reproductor, pestañas y cuerpos con la vista Jam;
  * el estado (roomTab, replyTo, diálogos) vive en la pantalla
  * madre y entra por parámetros, así no se pierde al cambiar
@@ -339,6 +340,9 @@ private fun ColumnScope.JamRadioView(
             state = state,
             expectedMs = expectedMs,
             stationView = true,
+            playbackSupported = playbackSupported,
+            onPauseLocally = { controller.pauseLocally() },
+            onResumeLive = { controller.resumeLive() },
             onPlayPause = {
                 controller.hostPlayPause(
                     !state.playback.isPlaying
@@ -464,6 +468,9 @@ private fun ColumnScope.JamRoomView(
             state = state,
             expectedMs = expectedMs,
             stationView = false,
+            playbackSupported = playbackSupported,
+            onPauseLocally = { controller.pauseLocally() },
+            onResumeLive = { controller.resumeLive() },
             onPlayPause = {
                 controller.hostPlayPause(
                     !state.playback.isPlaying
@@ -773,13 +780,98 @@ private fun JamChatComposer(
 }
 
 /**
- * Hueco de la pausa local de la radio (bloque 7): aquí irá
- * su botón cuando exista localPaused en el controlador.
- * En este lote no se implementa ni se pinta nada.
+ * Pausa local del oyente (bloque 7), misma en Radio y en
+ * Jam: quien no manda pausa solo en su teléfono y al
+ * reanudar vuelve al directo. En pausa, chip visible
+ * «Pausado en tu teléfono» con borde teal del directo y
+ * botón «Volver al directo» con cuerpo (52 dp, como el
+ * resto de botones principales). Quien manda no lo ve: su
+ * pausa se difunde con los controles de siempre. En PC sin
+ * audio tampoco se pinta, para no prometer una pausa que
+ * no suena ni calla nada.
  */
 @Composable
-private fun JamLocalPauseSlot() {
-    // Bloque 7.
+private fun JamLocalPauseSlot(
+    state: RadioJamState,
+    playbackSupported: Boolean,
+    onPauseLocally: () -> Unit,
+    onResumeLive: () -> Unit
+) {
+    if (!playbackSupported || !state.canPauseLocally) return
+    val scheme = MaterialTheme.colorScheme
+    if (state.localPaused) {
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(999.dp))
+                .background(scheme.surfaceContainerLow)
+                .border(
+                    width = 1.dp,
+                    color = JamTeal,
+                    shape = RoundedCornerShape(999.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                AuralIcons.Pause,
+                contentDescription = null,
+                tint = JamTeal,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Pausado en tu teléfono",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onResumeLive,
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 52.dp),
+            contentPadding = PaddingValues(
+                horizontal = 20.dp, vertical = 12.dp
+            )
+        ) {
+            Icon(
+                AuralIcons.Play,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Volver al directo",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    } else if (state.playback.isPlaying &&
+        state.playback.track != null
+    ) {
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onPauseLocally,
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 52.dp),
+            contentPadding = PaddingValues(
+                horizontal = 20.dp, vertical = 12.dp
+            )
+        ) {
+            Icon(
+                AuralIcons.Pause,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Pausar en tu teléfono",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
 }
 
 /** Avisos comunes (sin servidor, PC, notice, conexión). */
@@ -2038,6 +2130,9 @@ private fun JamNowPlaying(
     state: RadioJamState,
     expectedMs: Long,
     stationView: Boolean = false,
+    playbackSupported: Boolean = true,
+    onPauseLocally: () -> Unit = {},
+    onResumeLive: () -> Unit = {},
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onPlayNow: () -> Unit,
@@ -2119,6 +2214,15 @@ private fun JamNowPlaying(
                     }
                 }
             }
+            // Sin pista pero en pausa local: el chip y la
+            // vuelta al directo siguen visibles para poder
+            // cancelar la pausa antes de la siguiente canción.
+            JamLocalPauseSlot(
+                state = state,
+                playbackSupported = playbackSupported,
+                onPauseLocally = onPauseLocally,
+                onResumeLive = onResumeLive
+            )
             return@JamCard
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2337,16 +2441,34 @@ private fun JamNowPlaying(
                     }
                 }
             }
-        } else if (state.room?.isStation == true) {
+        } else {
+            // Oyente de radio o de sala (también colaborativa:
+            // añade a la cola, pero la reproducción la manda
+            // otro). Sin salto; su pausa es solo local.
             Text(
-                "Estás en directo: la radio manda y tu pausa o " +
-                    "salto se deshacen solos.",
+                when {
+                    stationView && state.playback.isPlaying ->
+                        "Estás en directo. Puedes pausar en tu " +
+                            "teléfono; al reanudar vuelves al directo."
+                    stationView ->
+                        "La radio está en pausa."
+                    state.playback.isPlaying ->
+                        "Estás en directo con la sala. Tu pausa " +
+                            "es solo en tu teléfono; al reanudar " +
+                            "vuelves al directo."
+                    else ->
+                        "La sala está en pausa."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
             )
-            // Hueco preparado: pausa local (bloque 7).
-            JamLocalPauseSlot()
+            JamLocalPauseSlot(
+                state = state,
+                playbackSupported = playbackSupported,
+                onPauseLocally = onPauseLocally,
+                onResumeLive = onResumeLive
+            )
         }
     }
 }
