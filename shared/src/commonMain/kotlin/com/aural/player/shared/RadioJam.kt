@@ -476,6 +476,27 @@ class RadioJamController(
      */
     private var previousTrack: JamTrack? = null
 
+    /**
+     * «Empezar Jam» desde un álbum/playlist (parte 4): pistas
+     * ya resueltas esperando a que el servidor confirme la
+     * sala creada y el rol de anfitrión. Se guardan aquí, en
+     * el controlador, porque crear la sala es asíncrono
+     * (socket + room_created/sync_state) y la pantalla que
+     * lo pidió puede ya no estar: al confirmarse, la primera
+     * pista sale como change_track y el resto como queue_add,
+     * todo por la puerta. [generation] ata las pendientes a
+     * ESTA sesión: salir o cambiar de sala las cancela y un
+     * sync de otra sesión nunca las dispara.
+     */
+    private class PendingJamStart(
+        val tracks: List<JamTrack>,
+        val summary: String?,
+        val generation: Long
+    )
+
+    private var pendingJamStart: PendingJamStart? = null
+    private var pendingJamStartJob: Job? = null
+
     // ------------------------------------------------------
     // Puerta única de acciones (2026-12-15, parte 1)
     //
@@ -886,6 +907,128 @@ class RadioJamController(
     }
 
     /**
+     * «Empezar Jam» con una colección (álbum/playlist): crea
+     * la sala con [roomName] y guarda [tracks] como
+     * pendientes del controlador. Nada sale al servidor
+     * hasta que un sync confirme sala + rol anfitrión
+     * (ver [maybeFirePendingJamStart]); entonces la primera
+     * pista va como change_track para que suene enseguida y
+     * el resto como queue_add detrás, todo por la puerta de
+     * acciones en orden. [summary] es el resumen visible de
+     * la resolución (no encontradas / recorte a 100) y se
+     * enseña como aviso de la sala al dispararse; si crear
+     * falla o no se confirma en 30 s, el aviso lo dice y
+     * las pistas no se añaden a ninguna otra sala.
+     * Si ya había una sala/estación, switchTo la cierra: la
+     * confirmación de salir es de quien llama, antes.
+     */
+    fun createRoomWithQueue(
+        roomName: String,
+        mode: String,
+        name: String,
+        tracks: List<JamTrack>,
+        summary: String? = null
+    ) {
+        if (tracks.isEmpty()) {
+            setNotice(
+                "No hay canciones para empezar el Jam."
+            )
+            return
+        }
+        createRoom(roomName, mode, name)
+        // Tras switchTo/connect la generación ya es la de la
+        // sesión nueva: las pendientes se atan a ella. Si el
+        // sync hubiera llegado ya (carrera imposible en la
+        // práctica, pero barata de cubrir), se disparan aquí.
+        val pending = PendingJamStart(
+            tracks = tracks,
+            summary = summary,
+            generation = sessionGeneration.value
+        )
+        pendingJamStart = pending
+        recordRoomAction(
+            "crear sala con cola → ${tracks.size} canciones " +
+                "esperando confirmación de la sala"
+        )
+        pendingJamStartJob?.cancel()
+        pendingJamStartJob = scope.launch {
+            delay(30_000L)
+            if (pendingJamStart === pending) {
+                pendingJamStart = null
+                pendingJamStartJob = null
+                setNotice(
+                    "No se pudo crear la sala Jam: el servidor " +
+                        "no la confirmó y las " +
+                        "${pending.tracks.size} canciones no " +
+                        "se añadieron. Inténtalo de nuevo."
+                )
+                recordRoomAction(
+                    "crear sala con cola → sin confirmación " +
+                        "en 30 s, pendientes canceladas"
+                )
+            }
+        }
+        maybeFirePendingJamStart()
+    }
+
+    /**
+     * Dispara las pendientes de «Empezar Jam» si el servidor
+     * ya confirmó ESTA sala y el rol de anfitrión. Se llama
+     * al cerrar cada sync_state/room_created, al cambiar el
+     * anfitrión y al guardar las pendientes; sin sala, sin
+     * rol o con generación de otra sesión no hace nada y
+     * las pendientes siguen esperando (o vencen con aviso).
+     */
+    private fun maybeFirePendingJamStart() {
+        val pending = pendingJamStart ?: return
+        val state = _state.value
+        val room = state.room ?: return
+        if (room.isStation || !state.isHost ||
+            pending.generation != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return
+        }
+        pendingJamStart = null
+        pendingJamStartJob?.cancel()
+        pendingJamStartJob = null
+        recordRoomAction(
+            "sala confirmada → primera pista ahora y " +
+                "${pending.tracks.size - 1} a la cola " +
+                "por la puerta"
+        )
+        // Primera como change_track (suena enseguida) y el
+        // resto queue_add detrás: la puerta respeta el orden
+        // de toque entre acciones del usuario.
+        playTrackNow(pending.tracks.first())
+        pending.tracks.drop(1).forEach { addToQueue(it) }
+        pending.summary?.let { setNotice(it) }
+    }
+
+    /**
+     * Crear la sala falló con error del servidor antes de
+     * confirmarse: las pendientes se cancelan con aviso
+     * visible, nunca quedan esperando a otra sala.
+     */
+    private fun failPendingJamStart(message: String): Boolean {
+        val pending = pendingJamStart ?: return false
+        if (_state.value.room != null) return false
+        pendingJamStart = null
+        pendingJamStartJob?.cancel()
+        pendingJamStartJob = null
+        setNotice(
+            "No se pudo crear la sala Jam: $message " +
+                "Las ${pending.tracks.size} canciones no " +
+                "se añadieron."
+        )
+        recordRoomAction(
+            "crear sala con cola → error del servidor, " +
+                "pendientes canceladas"
+        )
+        return true
+    }
+
+    /**
      * Cambia de sala/estación con sesión activa: el socket viejo
      * está atado por ?room= a la sala anterior, así que mandar
      * la intención por él dejaba la sesión de Cuba al pulsar
@@ -925,7 +1068,13 @@ class RadioJamController(
         pendingModeTarget = null
         pendingModePrevious = null
         // Fuera acciones encoladas y pista anterior: son de
-        // esta sesión, no de la siguiente sala.
+        // esta sesión, no de la siguiente sala. Igual las
+        // pistas de un «Empezar Jam» sin confirmar: salir o
+        // cambiar de sala lo cancela, nunca se cuelan en la
+        // sala siguiente.
+        pendingJamStart = null
+        pendingJamStartJob?.cancel()
+        pendingJamStartJob = null
         clearGate()
         failedHandledKey = null
         prefetchedKey = null
@@ -2204,6 +2353,7 @@ class RadioJamController(
                 // Te hicieron anfitrión/co-anfitrión pausando
                 // en local: se limpia y vuelves al directo.
                 clearLocalPauseIfCanControl()
+                maybeFirePendingJamStart()
             }
             "room_mode_changed" -> {
                 val mode = payload.str("mode") ?: return
@@ -2397,6 +2547,14 @@ class RadioJamController(
                     }
                 )
                 updateDiagnostic(lastError = message)
+                // Error creando la sala de un «Empezar Jam»:
+                // pendientes fuera con aviso propio, que el
+                // when de abajo no pisa.
+                val jamStartFailed =
+                    code != "unauthorized" &&
+                        attribution != "chat" &&
+                        attribution != "mode" &&
+                        failPendingJamStart(message)
                 when {
                     code == "unauthorized" -> {
                         adminKey = null
@@ -2415,7 +2573,12 @@ class RadioJamController(
                             notice = message
                         )
                     }
-                    else -> setNotice(message)
+                    // Si el error era crear la sala del Jam,
+                    // el aviso ya dice que no se creó y que
+                    // las canciones no entraron: no pisarlo.
+                    else -> if (!jamStartFailed) {
+                        setNotice(message)
+                    }
                 }
             }
         }
@@ -2500,6 +2663,9 @@ class RadioJamController(
             }
             applyPlayback(playback, force = true)
         }
+        // Sala + anfitrión confirmados por este sync: si un
+        // «Empezar Jam» esperaba, sus pistas salen ahora.
+        maybeFirePendingJamStart()
     }
 
     /**

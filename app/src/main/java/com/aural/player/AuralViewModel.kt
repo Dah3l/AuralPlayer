@@ -1124,6 +1124,365 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _pendingJamCode.value = null
     }
 
+    // ------------------------------------------------------
+    // «Empezar Jam» desde un álbum/playlist (parte 4)
+    //
+    // La colección se resuelve a pistas de sala ANTES de
+    // crear nada: las que ya tienen videoId (online o
+    // descargadas de Aural) entran directo; las locales sin
+    // videoId se buscan por título+artista con la búsqueda
+    // existente y solo se acepta coincidencia de título y
+    // artista normalizados con duración ±3 s (el criterio
+    // de localMatchFor, a la inversa, sin inventar: sin
+    // match, fuera y al resumen). En su teléfono esa pista
+    // sonará local por el bloque 8. Recién con las pistas
+    // listas se crea la sala (pendientes en el controlador
+    // hasta que el sync confirme anfitrión) y se abre la
+    // vista Jam. Si ya está en una sala/estación se pide
+    // confirmación antes: salir de la actual nunca es en
+    // silencio, y hasta crear la nueva la actual sigue viva
+    // (si la resolución no encuentra nada, no se sale).
+    // ------------------------------------------------------
+
+    /** Estado visible de «Empezar Jam» (diálogos en MainActivity). */
+    data class JamStartUiState(
+        /** Nombre de la sala/estación actual si hay que confirmar salir. */
+        val confirmLeaveFrom: String? = null,
+        /** Título de la colección mientras se resuelve, o null. */
+        val preparingTitle: String? = null,
+        val preparingDone: Int = 0,
+        val preparingTotal: Int = 0,
+        /** Aviso final cuando no se creó la sala (nunca silencio). */
+        val message: String? = null
+    )
+
+    private val _jamStartUi = MutableStateFlow<JamStartUiState?>(null)
+    val jamStartUi: StateFlow<JamStartUiState?> =
+        _jamStartUi.asStateFlow()
+
+    /** Una candidata a pista de sala: directa o local por buscar. */
+    private sealed interface JamStartItem {
+        data class Direct(
+            val track: com.aural.player.shared.JamTrack
+        ) : JamStartItem
+
+        data class Local(val song: Song) : JamStartItem
+    }
+
+    private class JamStartRequest(
+        val title: String,
+        /** Canciones de la colección antes del recorte a 100. */
+        val totalSongs: Int,
+        val items: List<JamStartItem>,
+        val youTubeManager:
+            com.aural.player.youtube.YouTubeManager?,
+        val onOpenJam: () -> Unit
+    )
+
+    private var pendingJamStartRequest: JamStartRequest? = null
+    private var jamStartJob: Job? = null
+
+    /** Tope de la cola del servidor: 1 sonando + 99 en cola. */
+    private val jamStartMaxTracks = 100
+
+    private fun jamCoverUrl(videoId: String, cover: String?): String =
+        cover?.takeIf {
+            it.startsWith("https://") || it.startsWith("http://")
+        } ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+    private fun jamTrackOf(song: Song, videoId: String) =
+        com.aural.player.shared.JamTrack(
+            id = videoId,
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            // Una portada local (content://, archivo) no viaja
+            // a los demás teléfonos: sin URL http se manda la
+            // miniatura pública del video, como al compartir.
+            coverUrl = jamCoverUrl(
+                videoId,
+                song.albumArtLargeUri ?: song.albumArtUri
+            ),
+            durationMs = song.durationMs,
+            source = "youtube"
+        )
+
+    private fun jamTrackOf(result: YTResult) =
+        com.aural.player.shared.JamTrack(
+            id = result.videoId,
+            title = result.title,
+            artist = result.artist,
+            album = result.album ?: "",
+            coverUrl = jamCoverUrl(
+                result.videoId,
+                result.thumbnailLargeUrl ?: result.thumbnailUrl
+            ),
+            durationMs = result.durationSec * 1000L,
+            source = "youtube"
+        )
+
+    /**
+     * «Empezar Jam» con canciones del detalle (álbum o
+     * playlist local, favoritas, detalle online ya
+     * registrado): crea la sala con el nombre de la
+     * colección y abre la vista Jam con [onOpenJam].
+     */
+    fun startJamFromSongs(
+        title: String,
+        songs: List<Song>,
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        onOpenJam: () -> Unit
+    ) {
+        val items = songs.take(jamStartMaxTracks).map { song ->
+            val videoId = song.onlineVideoId
+            if (!videoId.isNullOrBlank()) {
+                JamStartItem.Direct(jamTrackOf(song, videoId))
+            } else {
+                JamStartItem.Local(song)
+            }
+        }
+        beginJamStart(
+            JamStartRequest(
+                title = title,
+                totalSongs = songs.size,
+                items = items,
+                youTubeManager = youTubeManager,
+                onOpenJam = onOpenJam
+            )
+        )
+    }
+
+    /**
+     * «Empezar Jam» con una colección online (álbum o
+     * playlist): los resultados ya traen videoId, entran
+     * directos sin buscar nada (también las descargadas:
+     * en este teléfono sonarán locales por el bloque 8).
+     */
+    fun startJamFromOnlineResults(
+        title: String,
+        results: List<YTResult>,
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        onOpenJam: () -> Unit
+    ) {
+        beginJamStart(
+            JamStartRequest(
+                title = title,
+                totalSongs = results.size,
+                items = results.take(jamStartMaxTracks).map {
+                    JamStartItem.Direct(jamTrackOf(it))
+                },
+                youTubeManager = youTubeManager,
+                onOpenJam = onOpenJam
+            )
+        )
+    }
+
+    private fun beginJamStart(request: JamStartRequest) {
+        if (jamStartJob?.isActive == true ||
+            pendingJamStartRequest != null
+        ) {
+            return
+        }
+        if (!com.aural.player.shared.radioJamConfigured()) {
+            _jamStartUi.value = JamStartUiState(
+                message = "El servidor de Radio Aural aún no " +
+                    "está configurado en esta versión."
+            )
+            return
+        }
+        if (request.items.isEmpty()) {
+            _jamStartUi.value = JamStartUiState(
+                message = "«${request.title}» no tiene " +
+                    "canciones para empezar un Jam."
+            )
+            return
+        }
+        val jamState = radioJam.state.value
+        val inSession = jamState.inRoom ||
+            jamState.connection ==
+                com.aural.player.shared.JamConnection.CONNECTING ||
+            jamState.connection ==
+                com.aural.player.shared.JamConnection.RECONNECTING
+        if (inSession) {
+            // Salir de la actual se confirma ANTES de buscar
+            // nada; la sala actual sigue viva hasta que la
+            // nueva se cree de verdad.
+            pendingJamStartRequest = request
+            val currentName = jamState.room?.name
+                ?.takeIf { it.isNotBlank() }
+                ?: if (jamState.room?.isStation == true) {
+                    "la radio"
+                } else {
+                    "tu sala actual"
+                }
+            _jamStartUi.value = JamStartUiState(
+                confirmLeaveFrom = currentName
+            )
+            return
+        }
+        resolveJamStart(request)
+    }
+
+    /** Confirmó salir de la sala/estación actual: a resolver. */
+    fun confirmJamStartLeave() {
+        val request = pendingJamStartRequest ?: return
+        pendingJamStartRequest = null
+        _jamStartUi.value = null
+        resolveJamStart(request)
+    }
+
+    /** Cancela «Empezar Jam» (confirmación o preparación). */
+    fun cancelJamStart() {
+        pendingJamStartRequest = null
+        jamStartJob?.cancel()
+        jamStartJob = null
+        _jamStartUi.value = null
+    }
+
+    fun clearJamStartMessage() {
+        if (_jamStartUi.value?.message != null) {
+            _jamStartUi.value = null
+        }
+    }
+
+    /**
+     * Equivalente online de una canción local, o null: se
+     * busca «título artista» con la búsqueda existente (la
+     * misma del añadir del Jam) y solo vale título y artista
+     * normalizados iguales con duración ±3 s, ambas
+     * conocidas. Sin match no se inventa nada.
+     */
+    private suspend fun onlineEquivalentFor(
+        song: Song,
+        youTubeManager: com.aural.player.youtube.YouTubeManager?
+    ): com.aural.player.shared.JamTrack? {
+        if (youTubeManager == null || song.durationMs <= 0L) {
+            return null
+        }
+        val query = listOf(song.artist, song.title)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        if (query.isBlank()) return null
+        val results = withTimeoutOrNull(20_000L) {
+            runCatching {
+                youTubeManager.searchSuggestions(listOf(query)).songs
+            }.getOrDefault(emptyList())
+        } ?: emptyList()
+        val title = normalizeForMatch(song.title)
+        val artist = normalizeForMatch(song.artist)
+        val match = results
+            .filter { result ->
+                result.durationSec > 0L &&
+                    kotlin.math.abs(
+                        result.durationSec * 1000L - song.durationMs
+                    ) <= 3_000L &&
+                    normalizeForMatch(result.title) == title &&
+                    (artist.isBlank() ||
+                        normalizeForMatch(result.artist) == artist)
+            }
+            .minByOrNull { result ->
+                kotlin.math.abs(
+                    result.durationSec * 1000L - song.durationMs
+                )
+            }
+            ?: return null
+        // La pista lleva los datos locales (título, artista,
+        // álbum, duración) con el videoId encontrado: la
+        // sala enseña la canción de siempre y en este
+        // teléfono suena el archivo local.
+        return jamTrackOf(song, match.videoId).copy(
+            coverUrl = jamCoverUrl(
+                match.videoId,
+                match.thumbnailLargeUrl ?: match.thumbnailUrl
+            )
+        )
+    }
+
+    private fun resolveJamStart(request: JamStartRequest) {
+        jamStartJob = viewModelScope.launch {
+            val tracks = mutableListOf<
+                com.aural.player.shared.JamTrack
+            >()
+            var notFound = 0
+            try {
+                request.items.forEachIndexed { index, item ->
+                    _jamStartUi.value = JamStartUiState(
+                        preparingTitle = request.title,
+                        preparingDone = index,
+                        preparingTotal = request.items.size
+                    )
+                    when (item) {
+                        is JamStartItem.Direct ->
+                            tracks += item.track
+                        is JamStartItem.Local -> {
+                            val track = onlineEquivalentFor(
+                                item.song, request.youTubeManager
+                            )
+                            if (track != null) {
+                                tracks += track
+                            } else {
+                                notFound++
+                            }
+                        }
+                    }
+                    _jamStartUi.value = JamStartUiState(
+                        preparingTitle = request.title,
+                        preparingDone = index + 1,
+                        preparingTotal = request.items.size
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _jamStartUi.value = JamStartUiState(
+                    message = "No se pudo preparar el Jam de " +
+                        "«${request.title}»: " +
+                        (e.message ?: "error inesperado")
+                )
+                return@launch
+            }
+            _jamStartUi.value = null
+            if (tracks.isEmpty()) {
+                // Sin crear sala y sin salir de la actual.
+                _jamStartUi.value = JamStartUiState(
+                    message = "Ninguna canción de " +
+                        "«${request.title}» se encontró en " +
+                        "línea, así que no se creó la sala."
+                )
+                return@launch
+            }
+            val truncated =
+                request.totalSongs - request.items.size
+            val summary = when {
+                notFound > 0 && truncated > 0 ->
+                    "${tracks.size} de ${request.totalSongs} " +
+                        "entraron; $notFound no se " +
+                        "encontraron en línea y la sala " +
+                        "admite $jamStartMaxTracks canciones."
+                notFound > 0 ->
+                    "${tracks.size} de ${request.totalSongs} " +
+                        "entraron; $notFound no se " +
+                        "encontraron en línea."
+                truncated > 0 ->
+                    "Entraron las primeras ${tracks.size} " +
+                        "de ${request.totalSongs}: la sala " +
+                        "admite $jamStartMaxTracks canciones."
+                else -> null
+            }
+            // Modo por defecto de crear sala hoy
+            // (colaborativa; no hay último modo guardado) y
+            // nombre del perfil, como en la vista Jam.
+            radioJam.createRoomWithQueue(
+                roomName = request.title,
+                mode = "collaborative",
+                name = userName.value ?: "",
+                tracks = tracks,
+                summary = summary
+            )
+            request.onOpenJam()
+        }
+    }
+
     /** Si ya se mostró la tarjeta de bienvenida del perfil. */
     val profileAsked: StateFlow<Boolean> = settings.profileAsked.stateIn(
         viewModelScope, SharingStarted.Eagerly, false

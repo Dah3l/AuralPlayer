@@ -93,6 +93,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.MusicNote
@@ -170,6 +171,8 @@ private fun DetailHeader(
     headerMenu: (@Composable () -> Unit)? = null,
     /** v1.0.9: si no es null, muestra el selector de periodo junto a los botones. */
     periodFilter: RecentPeriod? = null,
+    /** «Empezar Jam» con esta colección (álbumes y playlists). */
+    onStartJam: (() -> Unit)? = null,
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -321,9 +324,17 @@ private fun DetailHeader(
                 }
             }
         }
-        // Botones: los mismos de siempre (reproducir + aleatorio)
+        // Botones: los mismos de siempre (reproducir + aleatorio).
+        // La fila desplaza en horizontal si no cabe (con
+        // «Empezar Jam» y demás botones en pantallas estrechas
+        // nada se corta ni se monta).
         Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier
+                .horizontalScroll(
+                    androidx.compose.foundation
+                        .rememberScrollState()
+                )
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             IconButton(
@@ -351,6 +362,42 @@ private fun DetailHeader(
                 Icon(Icons.Rounded.Shuffle, "Aleatorio",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp))
+            }
+            // «Empezar Jam»: sala nueva con esta colección
+            // sonando (álbumes y playlists, locales y online).
+            if (onStartJam != null) {
+                TextButton(
+                    onClick = onStartJam,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            MaterialTheme.colorScheme.primary
+                                .copy(alpha = 0.16f)
+                        )
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary
+                                .copy(alpha = 0.45f),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(horizontal = 6.dp)
+                ) {
+                    Icon(
+                        com.aural.player.shared.AuralIcons.People,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Empezar Jam",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
             }
             // v1.0.8: agregar canciones a playlists existentes.
             if (onAddSongs != null) {
@@ -450,7 +497,10 @@ fun DetailScreen(
     promptMissingOnline: Boolean = false,
     /** Foto propia del álbum (1.5.2): manda en la cabecera sobre la
      *  portada de la primera canción, sin tocar ninguna canción. */
-    headerCoverOverride: String? = null
+    headerCoverOverride: String? = null,
+    /** «Empezar Jam» con esta colección; null = sin botón
+     *  (artista, carpeta, mood: solo álbumes y playlists). */
+    onStartJam: (() -> Unit)? = null
 ) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
@@ -810,6 +860,7 @@ fun DetailScreen(
                     onDownloadAll = onDownloadAll,
                     downloadBadge = downloadBadge,
                     headerMenu = headerMenu,
+                    onStartJam = onStartJam,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
                     periodFilter = if (showPeriodFilter) recentPeriod else null,
                     onPeriodFilterChange = { recentPeriod = it },

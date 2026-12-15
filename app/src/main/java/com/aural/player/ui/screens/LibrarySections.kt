@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -167,7 +169,14 @@ import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.aural.player.shared.AuralIcons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -1380,6 +1389,46 @@ internal fun StreamingNoticeDialog(viewModel: AuralViewModel) {
     }
 }
 
+/**
+ * Fila de acción del menú online: icono a la izquierda y
+ * texto, todo el ancho tocable, mismo lenguaje que el resto
+ * de menús. [tint] pinta icono y texto (primario para la
+ * acción destacada); sin él, contraste automático del tema.
+ */
+@Composable
+private fun OnlineMenuRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color? = null,
+    bold: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint
+                ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = tint ?: MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (bold) FontWeight.Bold else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /** Menú ⋮ de una canción online: el mismo en búsqueda y en el detalle. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -1406,6 +1455,22 @@ internal fun OnlineSongMenuSheet(
     }
     var showNewPlaylist by remember(result.videoId) {
         mutableStateOf(false)
+    }
+    // «Añadir a la lista del Jam» solo si la sala lo permite
+    // (quien manda o todos en colaborativa; en radio y sin
+    // sala la opción ni aparece).
+    val jamState by viewModel.radioJam.state
+        .collectAsStateWithLifecycle()
+    // Playlists en subpágina de la misma hoja: la principal
+    // se va a un lado y la de playlists entra, y atrás
+    // vuelve sin cerrar la hoja.
+    var showPlaylists by remember(result.videoId) {
+        mutableStateOf(false)
+    }
+    androidx.activity.compose.BackHandler(
+        enabled = showPlaylists
+    ) {
+        showPlaylists = false
     }
     if (showNewPlaylist) {
         NewPlaylistDialog(
@@ -1466,91 +1531,234 @@ internal fun OnlineSongMenuSheet(
         )
     }
     androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        // En la subpágina de playlists, atrás (y cualquier
+        // intento de cierre) vuelve a la página principal
+        // de la hoja sin cerrarla; ya en la principal, cierra.
+        onDismissRequest = {
+            if (showPlaylists) {
+                showPlaylists = false
+            } else {
+                onDismiss()
+            }
+        },
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Text(
-            text = result.title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 4.dp),
-            maxLines = 1
-        )
-        TextButton(
-            onClick = {
-                onDismiss()
-                viewModel.toggleFavoriteOnline(result)
-            },
-            modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-        ) {
-            Text(
-                if (isFavorite) "Quitar de Favoritas"
-                else "Agregar a Favoritas"
-            )
-        }
-        TextButton(
-            onClick = {
-                onDismiss()
-                scope.launch {
-                    viewModel.enqueueOnlineSong(
-                        viewModel.registerOnlineSong(result), next = true
+        AnimatedContent(
+            targetState = showPlaylists,
+            transitionSpec = {
+                // Lateral como pidió Dahel: la saliente se va
+                // por un lado y la entrante entra por el otro
+                // (sin montar encima quieta), 260 ms a ritmo
+                // de pantalla por offset, sin recomponer la
+                // hoja por frame. Al volver, inverso.
+                val spec = tween<IntOffset>(
+                    durationMillis = 260,
+                    easing = FastOutSlowInEasing
+                )
+                if (targetState) {
+                    ContentTransform(
+                        targetContentEnter =
+                            slideInHorizontally(spec) { it },
+                        initialContentExit =
+                            slideOutHorizontally(spec) { -it },
+                        sizeTransform = SizeTransform(clip = true)
+                    )
+                } else {
+                    ContentTransform(
+                        targetContentEnter =
+                            slideInHorizontally(spec) { -it },
+                        initialContentExit =
+                            slideOutHorizontally(spec) { it },
+                        sizeTransform = SizeTransform(clip = true)
                     )
                 }
             },
-            modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-        ) { Text("Reproducir siguiente") }
-        TextButton(
-            onClick = {
-                onDismiss()
-                scope.launch {
-                    viewModel.enqueueOnlineSong(
-                        viewModel.registerOnlineSong(result), next = false
+            label = "menu-online-paginas"
+        ) { playlistsPage ->
+            if (!playlistsPage) {
+                Column {
+                    Text(
+                        text = result.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(
+                            start = 24.dp, top = 8.dp,
+                            end = 24.dp, bottom = 8.dp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-            },
-            modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-        ) { Text("Añadir a la cola") }
-        TextButton(
-            onClick = { showDownloadQuality = true },
-            modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-        ) { Text("Descargar") }
-        Text(
-            "Guardar en playlist",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 24.dp, top = 12.dp)
-        )
-        TextButton(
-            onClick = { showNewPlaylist = true },
-            modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-        ) {
-            Text(
-                "Crear nueva lista",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        if (playlists.isEmpty()) {
-            Text(
-                "No tienes playlists todavía",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(24.dp)
-            )
-        } else {
-            playlists.forEach { pl ->
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        scope.launch {
-                            val song = viewModel.registerOnlineSong(result)
-                            viewModel.addToPlaylist(pl.id, song.id)
+                    OnlineMenuRow(
+                        icon = if (isFavorite) {
+                            AuralIcons.Favorite
+                        } else {
+                            AuralIcons.FavoriteBorder
+                        },
+                        label = if (isFavorite) {
+                            "Quitar de Favoritas"
+                        } else {
+                            "Agregar a Favoritas"
+                        },
+                        onClick = {
+                            onDismiss()
+                            viewModel.toggleFavoriteOnline(result)
                         }
-                    },
-                    modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-                ) { Text(pl.name) }
+                    )
+                    OnlineMenuRow(
+                        icon = AuralIcons.SkipNext,
+                        label = "Reproducir siguiente",
+                        onClick = {
+                            onDismiss()
+                            scope.launch {
+                                viewModel.enqueueOnlineSong(
+                                    viewModel.registerOnlineSong(
+                                        result
+                                    ),
+                                    next = true
+                                )
+                            }
+                        }
+                    )
+                    OnlineMenuRow(
+                        icon = AuralIcons.QueueMusic,
+                        label = "Añadir a la cola",
+                        onClick = {
+                            onDismiss()
+                            scope.launch {
+                                viewModel.enqueueOnlineSong(
+                                    viewModel.registerOnlineSong(
+                                        result
+                                    ),
+                                    next = false
+                                )
+                            }
+                        }
+                    )
+                    if (jamState.canAddToQueue) {
+                        OnlineMenuRow(
+                            icon = AuralIcons.People,
+                            label = "Añadir a la lista del Jam",
+                            tint = MaterialTheme.colorScheme.primary,
+                            bold = true,
+                            onClick = {
+                                // Por la puerta de acciones, con
+                                // los datos que ya trae el
+                                // resultado: sin resolver nada.
+                                viewModel.radioJam.addToQueue(
+                                    com.aural.player.shared
+                                        .JamTrack(
+                                            id = result.videoId,
+                                            title = result.title,
+                                            artist = result.artist,
+                                            album = result.album
+                                                ?: "",
+                                            coverUrl =
+                                                result
+                                                    .thumbnailLargeUrl
+                                                    ?: result
+                                                        .thumbnailUrl,
+                                            durationMs =
+                                                result.durationSec *
+                                                    1000L,
+                                            source = "youtube"
+                                        )
+                                )
+                                android.widget.Toast.makeText(
+                                    appContext,
+                                    "Añadida a la lista del Jam",
+                                    android.widget.Toast
+                                        .LENGTH_SHORT
+                                ).show()
+                                onDismiss()
+                            }
+                        )
+                    }
+                    OnlineMenuRow(
+                        icon = AuralIcons.Download,
+                        label = "Descargar",
+                        onClick = { showDownloadQuality = true }
+                    )
+                    OnlineMenuRow(
+                        icon = AuralIcons.PlaylistAdd,
+                        label = "Guardar en playlist",
+                        onClick = { showPlaylists = true }
+                    )
+                    Spacer(Modifier.height(24.dp))
+                }
+            } else {
+                Column {
+                    Row(
+                        modifier = Modifier.padding(
+                            start = 8.dp, end = 24.dp
+                        ),
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { showPlaylists = false }
+                        ) {
+                            Icon(
+                                AuralIcons.ArrowBack,
+                                contentDescription = "Atrás",
+                                tint = MaterialTheme.colorScheme
+                                    .onSurface
+                            )
+                        }
+                        Text(
+                            "Guardar en playlist",
+                            style = MaterialTheme.typography
+                                .titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OnlineMenuRow(
+                        icon = AuralIcons.Plus,
+                        label = "Crear nueva lista",
+                        tint = MaterialTheme.colorScheme.primary,
+                        bold = true,
+                        onClick = { showNewPlaylist = true }
+                    )
+                    if (playlists.isEmpty()) {
+                        Text(
+                            "No tienes playlists todavía",
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .heightIn(max = 420.dp)
+                        ) {
+                            items(
+                                playlists,
+                                key = { it.id }
+                            ) { pl ->
+                                OnlineMenuRow(
+                                    icon = AuralIcons.QueueMusic,
+                                    label = pl.name,
+                                    onClick = {
+                                        onDismiss()
+                                        scope.launch {
+                                            val song = viewModel
+                                                .registerOnlineSong(
+                                                    result
+                                                )
+                                            viewModel.addToPlaylist(
+                                                pl.id, song.id
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
-        Box(Modifier.padding(bottom = 24.dp)) {}
     }
 }
 

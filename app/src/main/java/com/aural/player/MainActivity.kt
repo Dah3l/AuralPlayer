@@ -569,6 +569,106 @@ private fun AuralApp(viewModel: AuralViewModel,
             }
         )
     }
+    // «Empezar Jam» (parte 4): confirmar salir de la sala
+    // actual, progreso buscando equivalentes locales y aviso
+    // si no se creó. Nada de esto falla en silencio.
+    val jamStartUi by viewModel.jamStartUi
+        .collectAsStateWithLifecycle()
+    jamStartUi?.let { jamStart ->
+        when {
+            jamStart.confirmLeaveFrom != null -> {
+                AlertDialog(
+                    onDismissRequest = {
+                        viewModel.cancelJamStart()
+                    },
+                    title = { Text("Empezar Jam") },
+                    text = {
+                        Text(
+                            "Ya estás en " +
+                                "«${jamStart.confirmLeaveFrom}». " +
+                                "Al empezar este Jam saldrás " +
+                                "de la actual. ¿Seguir?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.confirmJamStartLeave()
+                            }
+                        ) { Text("Salir y empezar") }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.cancelJamStart()
+                            }
+                        ) { Text("Cancelar") }
+                    }
+                )
+            }
+            jamStart.preparingTitle != null -> {
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text("Empezar Jam") },
+                    text = {
+                        Column {
+                            Row(
+                                verticalAlignment =
+                                    Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(
+                                    Modifier.size(22.dp)
+                                )
+                                Text(
+                                    "  Preparando " +
+                                        "«${jamStart.preparingTitle}»…",
+                                    style = MaterialTheme
+                                        .typography.bodyMedium
+                                )
+                            }
+                            Text(
+                                "Buscando las canciones en " +
+                                    "línea: " +
+                                    "${jamStart.preparingDone} " +
+                                    "de " +
+                                    "${jamStart.preparingTotal}",
+                                style = MaterialTheme.typography
+                                    .bodySmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                            )
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.cancelJamStart()
+                            }
+                        ) { Text("Cancelar") }
+                    }
+                )
+            }
+            jamStart.message != null -> {
+                AlertDialog(
+                    onDismissRequest = {
+                        viewModel.clearJamStartMessage()
+                    },
+                    title = { Text("Empezar Jam") },
+                    text = { Text(jamStart.message ?: "") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.clearJamStartMessage()
+                            }
+                        ) { Text("Entendido") }
+                    }
+                )
+            }
+        }
+    }
     // Análisis de la playlist recibida: espera y vista previa.
     val m3uAnalyzing by viewModel.m3uAnalyzing
         .collectAsStateWithLifecycle()
@@ -1210,6 +1310,16 @@ private fun AuralApp(viewModel: AuralViewModel,
                             albumCovers[
                                 com.aural.player.data.albumCoverKey(it)
                             ]
+                        },
+                        onStartJam = {
+                            viewModel.startJamFromSongs(
+                                title = s.title,
+                                songs = songs,
+                                youTubeManager = youTubeManager,
+                                onOpenJam = {
+                                    showRadioJamScreen = true
+                                }
+                            )
                         }
                     )
                 }
@@ -1362,6 +1472,24 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onGoToDownloadsTab = {
                             libraryTab = viewModel.libraryTabOrder.value.indexOf("downloads")
                             screen = Screen.Library
+                        },
+                        onStartJam = {
+                            viewModel.startJamFromSongs(
+                                title = if (isFavorites) {
+                                    "Canciones favoritas"
+                                } else if (isDaily) {
+                                    "Playlist del día"
+                                } else if (isRecent) {
+                                    "Agregadas recientemente"
+                                } else {
+                                    playlist?.name ?: "Playlist"
+                                },
+                                songs = songs,
+                                youTubeManager = youTubeManager,
+                                onOpenJam = {
+                                    showRadioJamScreen = true
+                                }
+                            )
                         },
                         unavailableEntries = playlist?.unavailable
                             ?: emptyList(),
@@ -1742,6 +1870,47 @@ private fun AuralApp(viewModel: AuralViewModel,
                         isLoading = loading,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(list, index, shuffle)
+                        },
+                        // Solo álbumes y playlists online; el
+                        // detalle de artista no lleva Jam.
+                        onStartJam = if (
+                            s.collection.kind ==
+                                com.aural.player.youtube
+                                    .OnlineCollectionKind.ALBUM ||
+                            s.collection.kind ==
+                                com.aural.player.youtube
+                                    .OnlineCollectionKind.PLAYLIST
+                        ) {
+                            {
+                                val jamTitle = savedPlaylist
+                                    ?.title ?: s.collection.title
+                                if (results.isNotEmpty()) {
+                                    viewModel
+                                        .startJamFromOnlineResults(
+                                            title = jamTitle,
+                                            results = results,
+                                            youTubeManager =
+                                                youTubeManager,
+                                            onOpenJam = {
+                                                showRadioJamScreen =
+                                                    true
+                                            }
+                                        )
+                                } else {
+                                    viewModel.startJamFromSongs(
+                                        title = jamTitle,
+                                        songs = displaySongs,
+                                        youTubeManager =
+                                            youTubeManager,
+                                        onOpenJam = {
+                                            showRadioJamScreen =
+                                                true
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            null
                         },
                         onDownloadAll = if (
                             results.isNotEmpty() && !playlistFullyDownloaded
