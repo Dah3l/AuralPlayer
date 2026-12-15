@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1321,6 +1322,7 @@ private fun JamStationCard(
 }
 
 /** Ahora suena: portada, progreso del directo y controles del rol. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun JamNowPlaying(
     state: RadioJamState,
