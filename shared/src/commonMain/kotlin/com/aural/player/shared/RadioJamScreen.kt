@@ -1,8 +1,9 @@
 // Pantalla Radio Aural + salas Jam, compartida Android/PC.
-// Estructura: cabecera con mesh, tarjetas grandes de estación
-// siempre abierta, crear/unirse en una sola tarjeta con selector,
-// y dentro de la sala: ahora suena fijo arriba, participantes en
-// fila y pestañas Cola | Chat | Gente | DJ. Identidad Aural,
+// Estructura: cabecera con mesh, estaciones siempre abiertas,
+// lobby sin tarjetas (nombre discreto, crear/unirse con una
+// acción primaria) y dentro de la sala: reproductor fijo
+// arriba sin borde, chips fijos y solo la lista hace scroll
+// (Cola | Chat | Gente | DJ). Identidad Aural,
 // código propio; la idea de estructura se estudió de LastWave
 // (GPL-3.0) sin copiar código, textos ni assets.
 package com.aural.player.shared
@@ -34,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
@@ -62,13 +65,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,6 +90,84 @@ private enum class JamRoomTab(val label: String) {
 
 /** Teal propio del directo Jam (icono del header y EN VIVO). */
 private val JamTeal = Color(0xFF2ED3B7)
+
+/**
+ * Campo de texto de Aural (patrón del buscador de Inicio):
+ * surfaceContainerHigh, forma large, indicadores transparentes,
+ * placeholder sin label flotante y borde de 1 dp outline que
+ * pasa a primary al enfocar. Es el único campo de esta
+ * pantalla: nombre, sala, código, buscador y chat.
+ */
+@Composable
+internal fun AuralTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    enabled: Boolean = true,
+    visualTransformation: VisualTransformation =
+        VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default
+) {
+    val scheme = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(scheme.surfaceContainerHigh)
+            .border(
+                width = 1.dp,
+                color = if (focused) {
+                    scheme.primary
+                } else {
+                    scheme.outline
+                },
+                shape = MaterialTheme.shapes.large
+            )
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = {
+                Text(
+                    placeholder,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = leadingIcon?.let { icon ->
+                {
+                    Icon(
+                        icon, null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            singleLine = true,
+            enabled = enabled,
+            shape = MaterialTheme.shapes.large,
+            textStyle = MaterialTheme.typography.bodyLarge
+                .copy(color = scheme.onSurface),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            ),
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            modifier = Modifier.fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused }
+        )
+    }
+}
 
 @Composable
 fun RadioJamScreen(
@@ -271,15 +358,25 @@ fun RadioJamScreen(
                 JamSearchMode.PLAY_NOW -> "Poner una canción"
                 JamSearchMode.STATION_ADD -> "Añadir a la estación"
             },
+            mode = mode,
             searchTracks = searchTracks,
             onDismiss = { searchMode = null },
             onPick = { track ->
                 searchMode = null
-                when (mode) {
-                    JamSearchMode.ADD_QUEUE -> controller.addToQueue(track)
-                    JamSearchMode.PLAY_NOW -> controller.playTrackNow(track)
-                    JamSearchMode.STATION_ADD ->
-                        controller.stationPlaylistAdd(track)
+                controller.playTrackNow(track)
+            },
+            onPickMany = { tracks ->
+                searchMode = null
+                // En orden de marcado, una llamada por canción.
+                tracks.forEach { track ->
+                    when (mode) {
+                        JamSearchMode.ADD_QUEUE ->
+                            controller.addToQueue(track)
+                        JamSearchMode.STATION_ADD ->
+                            controller.stationPlaylistAdd(track)
+                        JamSearchMode.PLAY_NOW ->
+                            controller.playTrackNow(track)
+                    }
                 }
             }
         )
@@ -353,9 +450,6 @@ private fun ColumnScope.JamRadioView(
                 onSearchMode(JamSearchMode.PLAY_NOW)
             },
             onPlayQueue = { controller.playQueueNow() },
-            onAddSong = {
-                onSearchMode(JamSearchMode.ADD_QUEUE)
-            },
             onSeek = { controller.hostSeek(it) }
         )
     }
@@ -419,12 +513,11 @@ private fun ColumnScope.JamRadioView(
 }
 
 /**
- * Vista Jam (sala privada): nombre y código visibles para
- * invitar, modo colaborativa / solo anfitrión claro, y
- * controles según rol (canControl/canAddToQueue del estado:
- * anfitrión y co-anfitrión mandan; en colaborativa todos
- * añaden; oyente en solo-anfitrión sin controles de mandar).
- * Sin pestaña DJ.
+ * Vista Jam (sala privada): nombre grande y código
+ * protagonista copiable en la cabecera, compartir con icono,
+ * modo + gente en una línea (el anfitrión lo cambia en la
+ * pestaña Gente) y controles según rol
+ * (canControl/canAddToQueue del estado). Sin pestaña DJ.
  */
 @Composable
 private fun ColumnScope.JamRoomView(
@@ -448,16 +541,21 @@ private fun ColumnScope.JamRoomView(
     val scheme = MaterialTheme.colorScheme
     val room = state.room ?: return
     JamHeader(
-        title = room.name.ifBlank { room.code },
-        subtitle = "Código ${room.code} · " +
-            if (room.isCollaborative) {
-                "colaborativa"
-            } else {
-                "solo anfitrión"
-            } + " · ${state.participants.size} en la sala",
+        title = room.name.ifBlank { "Sala Jam" },
+        subtitle = if (room.isCollaborative) {
+            "Colaborativa"
+        } else {
+            "Solo anfitrión"
+        } + " · ${state.participants.size} en la sala",
         live = false,
         onBack = onBack,
-        onLeave = { controller.leaveRoom() }
+        onLeave = { controller.leaveRoom() },
+        roomCode = room.code,
+        // Tocar el código solo copia: el aviso «Código
+        // copiado» lo pone el puente Android vía setNotice,
+        // aquí no se duplica.
+        onCopyCode = { onCopy(room.code) },
+        onShareInvite = { onShareInvite(room.code) }
     )
     // Reproductor fijo arriba: solo la lista hace scroll.
     Box(
@@ -481,9 +579,6 @@ private fun ColumnScope.JamRoomView(
                 onSearchMode(JamSearchMode.PLAY_NOW)
             },
             onPlayQueue = { controller.playQueueNow() },
-            onAddSong = {
-                onSearchMode(JamSearchMode.ADD_QUEUE)
-            },
             onSeek = { controller.hostSeek(it) }
         )
     }
@@ -509,15 +604,6 @@ private fun ColumnScope.JamRoomView(
             state, scheme, configured,
             playbackSupported, controller
         )
-            item(key = "invite") {
-                JamInviteCard(
-                    state = state,
-                    room = room,
-                    controller = controller,
-                    onShareInvite = onShareInvite,
-                    onCopy = onCopy
-                )
-            }
         when (roomTab) {
             JamRoomTab.QUEUE -> jamQueueTab(
                 state, scheme, controller,
@@ -602,61 +688,6 @@ private fun JamRoomTabsBar(
         }
         Spacer(Modifier.height(4.dp))
     }
-}
-
-/** Invitación y modo de la sala, solo vista Jam. */
-@Composable
-private fun JamInviteCard(
-    state: RadioJamState,
-    room: JamRoom,
-    controller: RadioJamController,
-    onShareInvite: (String) -> Unit,
-    onCopy: (String) -> Unit
-) {
-    JamCard {
-        Row {
-            OutlinedButton(
-                onClick = { onShareInvite(room.code) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    AuralIcons.Share, null,
-                    Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("Invitar")
-            }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(
-                onClick = { onCopy(room.code) },
-                modifier = Modifier.weight(1f)
-            ) { Text("Copiar código") }
-        }
-        if (state.isHost) {
-            Spacer(Modifier.height(8.dp))
-            Row {
-                JamChoice(
-                    label = "Colaborativa",
-                    selected = room.isCollaborative,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    controller.changeRoomMode(
-                        "collaborative"
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                JamChoice(
-                    label = "Solo anfitrión",
-                    selected = !room.isCollaborative,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    controller.changeRoomMode(
-                        "host_only"
-                    )
-                }
-            }
-        }
-}
 }
 
 /**
@@ -748,31 +779,40 @@ private fun JamChatComposer(
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(6.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            AuralTextField(
                 value = chatText,
                 onValueChange = onChatTextChange,
-                label = { Text("Escribe en el chat") },
-                singleLine = true,
+                placeholder = "Escribe en el chat",
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            // Sin icono Send verificable en la copia: texto
-            // «Enviar» con cuerpo cómodo (52 dp de alto).
-            Button(
-                enabled = chatText.isNotBlank() &&
-                    cooldownLeftSec <= 0L,
+            val canSend = chatText.isNotBlank() &&
+                cooldownLeftSec <= 0L
+            IconButton(
+                enabled = canSend,
                 onClick = onSend,
-                modifier = Modifier.heightIn(min = 52.dp),
-                contentPadding = PaddingValues(
-                    horizontal = 20.dp, vertical = 12.dp
-                )
+                modifier = Modifier.size(52.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (canSend) {
+                            scheme.primary
+                        } else {
+                            scheme.surfaceContainerHigh
+                        }
+                    )
             ) {
-                Text(
-                    "Enviar",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                Icon(
+                    AuralIcons.Send, "Enviar",
+                    tint = if (canSend) {
+                        scheme.onPrimary
+                    } else {
+                        scheme.onSurfaceVariant
+                            .copy(alpha = 0.5f)
+                    },
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -958,7 +998,11 @@ private fun LazyListScope.jamStatusItems(
     }
 }
 
-/** Lobby: nombre, estaciones (PC) y crear/unirse. */
+/**
+ * Lobby «Salas Jam» sin tarjetas: nombre discreto con avatar,
+ * estaciones (PC) y crear/unirse con una sola acción primaria
+ * por estado (el selector no repite el texto del botón).
+ */
 private fun LazyListScope.jamLobbyItems(
     state: RadioJamState,
     scheme: ColorScheme,
@@ -977,30 +1021,27 @@ private fun LazyListScope.jamLobbyItems(
     controller: RadioJamController,
     onNameConfirmed: (String) -> Unit
 ) {
-    // Nombre visible: el del perfil, editable al entrar.
+    // Nombre visible: fila discreta, sin tarjeta ni título.
     item(key = "name") {
-        JamCard {
-            Text(
-                "Tu nombre en la sala",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { onNameChange(it) },
-                label = { Text("Nombre") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                "Sale de tu perfil de Aural; si lo " +
-                    "cambias aquí, se guarda como tu nombre.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
-            )
+        Row(verticalAlignment = Alignment.Top) {
+            JamAvatar(name.ifBlank { "?" })
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                AuralTextField(
+                    value = name,
+                    onValueChange = { onNameChange(it) },
+                    placeholder = "Tu nombre",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Así te verán en la sala",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        start = 4.dp, top = 6.dp
+                    )
+                )
+            }
         }
     }
 
@@ -1068,12 +1109,12 @@ private fun LazyListScope.jamLobbyItems(
         }
     }
 
-    // Crear o unirse: una tarjeta, selector arriba.
+    // Crear o unirse: selector compacto y una acción primaria.
     item(key = "lobby") {
-        JamCard {
+        Column {
             Row {
                 JamChoice(
-                    label = "Crear sala",
+                    label = "Nueva sala",
                     selected = !lobbyJoin,
                     modifier = Modifier.weight(1f)
                 ) { onLobbyJoinChange(false) }
@@ -1084,40 +1125,42 @@ private fun LazyListScope.jamLobbyItems(
                     modifier = Modifier.weight(1f)
                 ) { onLobbyJoinChange(true) }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             if (!lobbyJoin) {
-                OutlinedTextField(
+                AuralTextField(
                     value = roomName,
                     onValueChange = { onRoomNameChange(it) },
-                    label = { Text("Nombre de la sala") },
-                    singleLine = true,
+                    placeholder = "Nombre de la sala",
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 Row {
                     JamChoice(
                         label = "Colaborativa",
                         selected =
                             createMode == "collaborative",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        icon = AuralIcons.People
                     ) { onCreateModeChange("collaborative") }
                     Spacer(Modifier.width(8.dp))
                     JamChoice(
                         label = "Solo anfitrión",
                         selected = createMode == "host_only",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        icon = AuralIcons.Crown
                     ) { onCreateModeChange("host_only") }
                 }
                 Text(
                     if (createMode == "collaborative") {
-                        "Todos pueden añadir canciones " +
-                            "a la cola."
+                        "Todos pueden añadir canciones a la cola."
                     } else {
-                        "Solo tú mandas qué suena."
+                        "Solo tú decides qué suena."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 6.dp)
+                    modifier = Modifier.padding(
+                        start = 4.dp, top = 8.dp, bottom = 16.dp
+                    )
                 )
                 Button(
                     enabled = configured,
@@ -1130,18 +1173,22 @@ private fun LazyListScope.jamLobbyItems(
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Crear sala") }
+                        .heightIn(min = 52.dp)
+                ) {
+                    Text(
+                        "Crear sala",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             } else {
-                OutlinedTextField(
+                AuralTextField(
                     value = joinCode,
                     onValueChange = { onJoinCodeChange(it) },
-                    label = {
-                        Text("Código o enlace de invitación")
-                    },
-                    singleLine = true,
+                    placeholder = "Código o enlace de invitación",
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(16.dp))
                 Button(
                     enabled = configured &&
                         joinCode.isNotBlank(),
@@ -1154,7 +1201,14 @@ private fun LazyListScope.jamLobbyItems(
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Entrar a la sala") }
+                        .heightIn(min = 52.dp)
+                ) {
+                    Text(
+                        "Entrar a la sala",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -1164,6 +1218,8 @@ private fun LazyListScope.jamLobbyItems(
  * Cola compartida: en Radio es «Siguiente en la radio» y de
  * solo lectura para todos (el DJ edita la lista en su
  * pestaña); en Jam se añade/gestiona según modo y rol.
+ * Añadir vive aquí y solo aquí: vacío centrado con un botón
+ * primario, o + circular junto al título si ya hay cola.
  */
 private fun LazyListScope.jamQueueTab(
     state: RadioJamState,
@@ -1172,158 +1228,156 @@ private fun LazyListScope.jamQueueTab(
     stationView: Boolean,
     onSearchMode: (JamSearchMode) -> Unit
 ) {
-    val room = state.room
+    val queue = state.playback.queue
+    val canAdd = !stationView && state.canAddToQueue
     item(key = "queue-head") {
-        Row(
-            verticalAlignment =
-                Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (stationView) {
                     "Siguiente en la radio"
                 } else {
                     "Siguiente en la cola"
                 },
-                style = MaterialTheme.typography
-                    .titleMedium,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            if (!stationView && state.canAddToQueue) {
-                TextButton(
+            if (canAdd && queue.isNotEmpty()) {
+                IconButton(
                     onClick = {
                         onSearchMode(JamSearchMode.ADD_QUEUE)
-                    }
+                    },
+                    modifier = Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary)
                 ) {
                     Icon(
-                        AuralIcons.Plus, null,
-                        Modifier.size(18.dp)
+                        AuralIcons.Plus, "Añadir canciones",
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Añadir")
                 }
             }
         }
     }
-    if (state.playback.queue.isEmpty()) {
+    if (queue.isEmpty()) {
         item(key = "queue-empty") {
-            Column {
-                Text(
-                    if (room?.isStation == true) {
-                        "El piloto automático " +
-                            "sigue con la lista " +
-                            "de la estación."
-                    } else if (
-                        !stationView && state.canAddToQueue
-                    ) {
-                        "La cola está vacía. " +
-                            "Añade la primera " +
-                            "canción y " +
-                            "reprodúcela con el " +
-                            "botón de arriba."
-                    } else {
-                        "La cola está vacía. " +
-                            "El anfitrión añade " +
-                            "las canciones."
-                    },
-                    color = scheme.onSurfaceVariant
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    AuralIcons.MusicNote, null,
+                    tint = scheme.onSurfaceVariant
+                        .copy(alpha = 0.55f),
+                    modifier = Modifier.size(44.dp)
                 )
-                if (!stationView &&
-                    state.canAddToQueue
-                ) {
-                    Spacer(
-                        Modifier.height(8.dp)
-                    )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "La cola está vacía",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                if (canAdd) {
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
                             onSearchMode(JamSearchMode.ADD_QUEUE)
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = 52.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = 24.dp, vertical = 12.dp
+                        )
                     ) {
-                        Icon(
-                            AuralIcons.Plus, null,
-                            Modifier.size(18.dp)
-                        )
-                        Spacer(
-                            Modifier.width(4.dp)
-                        )
                         Text(
-                            "Añadir la primera " +
-                                "canción"
+                            "Añadir canciones",
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                } else if (!stationView) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "El anfitrión añade las canciones.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
     }
     itemsIndexed(
-        state.playback.queue,
-        key = { index, track ->
-            "queue-$index-${track.id}"
-        }
+        queue,
+        key = { index, track -> "queue-$index-${track.id}" }
     ) { index, track ->
         JamTrackRow(
             track = track,
             index = index,
+            showSuggestedBy = !stationView,
             trailing = {
                 if (!stationView && state.canControl) {
+                    val canUp = index > 0
+                    val canDown = index < queue.lastIndex
                     IconButton(
+                        enabled = canUp,
                         onClick = {
-                            if (index > 0) {
-                                val next = state
-                                    .playback.queue
-                                    .toMutableList()
-                                val item =
-                                    next.removeAt(index)
-                                next.add(index - 1, item)
-                                controller
-                                    .updateQueue(next)
-                            }
+                            val next = queue.toMutableList()
+                            val item = next.removeAt(index)
+                            next.add(index - 1, item)
+                            controller.updateQueue(next)
                         }
                     ) {
                         Icon(
-                            AuralIcons.ArrowUp, "Subir"
+                            AuralIcons.ArrowUp, "Subir",
+                            tint = if (canUp) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onSurfaceVariant
+                                    .copy(alpha = 0.3f)
+                            },
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(
+                        enabled = canDown,
                         onClick = {
-                            val queue =
-                                state.playback.queue
-                            if (index <
-                                queue.lastIndex
-                            ) {
-                                val next = queue
-                                    .toMutableList()
-                                val item =
-                                    next.removeAt(index)
-                                next.add(index + 1, item)
-                                controller
-                                    .updateQueue(next)
-                            }
+                            val next = queue.toMutableList()
+                            val item = next.removeAt(index)
+                            next.add(index + 1, item)
+                            controller.updateQueue(next)
                         }
                     ) {
                         Icon(
-                            AuralIcons.ArrowDown,
-                            "Bajar"
+                            AuralIcons.ArrowDown, "Bajar",
+                            tint = if (canDown) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onSurfaceVariant
+                                    .copy(alpha = 0.3f)
+                            },
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    JamIconButton(
+                    IconButton(
                         onClick = {
                             controller.updateQueue(
-                                state.playback.queue
-                                    .filterIndexed {
-                                            i, _ ->
-                                        i != index
-                                    }
+                                queue.filterIndexed { i, _ ->
+                                    i != index
+                                }
                             )
                         }
                     ) {
                         Icon(
                             AuralIcons.Trash,
                             "Quitar de la cola",
-                            tint = scheme.onSurface,
-                            modifier =
-                                Modifier.size(22.dp)
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1468,11 +1522,6 @@ private fun LazyListScope.jamChatTab(
                     Box(
                         Modifier.clip(RoundedCornerShape(999.dp))
                             .background(scheme.surfaceContainerLow)
-                            .border(
-                                width = 1.dp,
-                                color = scheme.outlineVariant,
-                                shape = RoundedCornerShape(999.dp)
-                            )
                             .clickable { onReplyTo(message) }
                             .padding(
                                 horizontal = 12.dp, vertical = 6.dp
@@ -1504,14 +1553,60 @@ private fun LazyListScope.jamPeopleTab(
     scheme: ColorScheme,
     controller: RadioJamController
 ) {
+    // Modo de la sala: lo cambia el anfitrión aquí, en Gente;
+    // el resto solo lo lee en la línea de la cabecera.
+    val room = state.room
+    if (state.isHost && room != null && !room.isStation) {
+        item(key = "room-mode") {
+            Column {
+                Row {
+                    JamChoice(
+                        label = "Colaborativa",
+                        selected = room.isCollaborative,
+                        modifier = Modifier.weight(1f),
+                        icon = AuralIcons.People
+                    ) {
+                        controller.changeRoomMode(
+                            "collaborative"
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    JamChoice(
+                        label = "Solo anfitrión",
+                        selected = !room.isCollaborative,
+                        modifier = Modifier.weight(1f),
+                        icon = AuralIcons.Crown
+                    ) {
+                        controller.changeRoomMode(
+                            "host_only"
+                        )
+                    }
+                }
+                Text(
+                    if (room.isCollaborative) {
+                        "Todos pueden añadir canciones a la cola."
+                    } else {
+                        "Solo tú decides qué suena."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        start = 4.dp, top = 8.dp
+                    )
+                )
+            }
+        }
+    }
     itemsIndexed(
         state.participants,
         key = { index, person ->
             "person-$index-${person.id}"
         }
     ) { _, person ->
-        JamCard {
-            Column {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+        ) {
                 Row(
                     verticalAlignment =
                         Alignment.CenterVertically
@@ -1620,9 +1715,8 @@ private fun LazyListScope.jamPeopleTab(
                         ) { Text("Expulsar") }
                     }
                 }
-            }
         }
-}
+    }
 }
 
 /** Pestaña DJ: solo existe en la vista Radio. */
@@ -1658,11 +1752,10 @@ private fun LazyListScope.jamDjTab(
                     color = scheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                AuralTextField(
                     value = adminKey,
                     onValueChange = { onAdminKeyChange(it) },
-                    label = { Text("Clave de admin") },
-                    singleLine = true,
+                    placeholder = "Clave de admin",
                     visualTransformation =
                         PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
@@ -1743,27 +1836,25 @@ private fun LazyListScope.jamDjTab(
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(
+                IconButton(
                     onClick = {
                         onSearchMode(JamSearchMode.STATION_ADD)
-                    }
+                    },
+                    modifier = Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary)
                 ) {
                     Icon(
-                        AuralIcons.Plus, null,
-                        Modifier.size(18.dp)
+                        AuralIcons.Plus, "Añadir a la estación",
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Añadir")
                 }
             }
         }
         item(key = "station-list-note") {
             Text(
-                "Quitar o reordenar no corta la " +
-                    "canción que suena: aplica " +
-                    "desde la siguiente. Sin " +
-                    "duplicados, tope 200 y la " +
-                    "lista no puede quedar vacía.",
+                "Los cambios aplican desde la siguiente canción.",
                 style = MaterialTheme.typography
                     .bodySmall,
                 color = scheme.onSurfaceVariant
@@ -1779,60 +1870,65 @@ private fun LazyListScope.jamDjTab(
                 track = track,
                 index = index,
                 trailing = {
+                    val canUp = index > 0
+                    val canDown =
+                        index < state.stationList.lastIndex
                     IconButton(
+                        enabled = canUp,
                         onClick = {
-                            if (index > 0) {
-                                val ids = state
-                                    .stationList
-                                    .map { it.id }
-                                    .toMutableList()
-                                val item =
-                                    ids.removeAt(index)
-                                ids.add(index - 1, item)
-                                controller
-                                    .stationPlaylistReorder(
-                                        ids
-                                    )
-                            }
+                            val ids = state.stationList
+                                .map { it.id }
+                                .toMutableList()
+                            val item = ids.removeAt(index)
+                            ids.add(index - 1, item)
+                            controller.stationPlaylistReorder(ids)
                         }
                     ) {
                         Icon(
-                            AuralIcons.ArrowUp, "Subir"
+                            AuralIcons.ArrowUp, "Subir",
+                            tint = if (canUp) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onSurfaceVariant
+                                    .copy(alpha = 0.3f)
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        enabled = canDown,
+                        onClick = {
+                            val ids = state.stationList
+                                .map { it.id }
+                                .toMutableList()
+                            val item = ids.removeAt(index)
+                            ids.add(index + 1, item)
+                            controller.stationPlaylistReorder(ids)
+                        }
+                    ) {
+                        Icon(
+                            AuralIcons.ArrowDown, "Bajar",
+                            tint = if (canDown) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onSurfaceVariant
+                                    .copy(alpha = 0.3f)
+                            },
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(
                         onClick = {
-                            val list = state.stationList
-                            if (index < list.lastIndex) {
-                                val ids = list
-                                    .map { it.id }
-                                    .toMutableList()
-                                val item =
-                                    ids.removeAt(index)
-                                ids.add(index + 1, item)
-                                controller
-                                    .stationPlaylistReorder(
-                                        ids
-                                    )
-                            }
-                        }
-                    ) {
-                        Icon(
-                            AuralIcons.ArrowDown,
-                            "Bajar"
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            controller
-                                .stationPlaylistRemove(
-                                    track.id
-                                )
+                            controller.stationPlaylistRemove(
+                                track.id
+                            )
                         }
                     ) {
                         Icon(
                             AuralIcons.Trash,
-                            "Quitar de la lista"
+                            "Quitar de la lista",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1899,6 +1995,12 @@ private fun LazyListScope.jamDiagnosticTab(
                 "Última acción",
                 diag.lastAction ?: "—"
             )
+            diag.lastRoomAction?.let { roomAction ->
+                JamDiagnosticRow(
+                    "Última acción de sala",
+                    roomAction
+                )
+            }
             JamDiagnosticRow(
                 "Último error",
                 diag.lastError ?: "—"
@@ -1913,7 +2015,12 @@ private fun JamHeader(
     subtitle: String,
     live: Boolean,
     onBack: () -> Unit,
-    onLeave: (() -> Unit)?
+    onLeave: (() -> Unit)?,
+    // Solo sala Jam: código protagonista copiable y compartir.
+    // En Radio quedan null: sin código ni invitar.
+    roomCode: String? = null,
+    onCopyCode: (() -> Unit)? = null,
+    onShareInvite: (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     // Mesh contenido en su caja: mismo fondo ambiental del Now
@@ -1921,7 +2028,8 @@ private fun JamHeader(
     // para que el texto se lea), recortado a la cabecera para que
     // no se salga de su zona ni invada el contenido.
     Box(
-        Modifier.fillMaxWidth().height(104.dp)
+        Modifier.fillMaxWidth()
+            .height(if (roomCode != null) 136.dp else 104.dp)
             .clip(
                 RoundedCornerShape(
                     bottomStart = 16.dp, bottomEnd = 16.dp
@@ -1961,6 +2069,35 @@ private fun JamHeader(
                         JamLiveBadge()
                     }
                 }
+                if (roomCode != null) {
+                    // El código manda en la cabecera Jam: grande,
+                    // monoespaciado con tracking ancho, y tocarlo
+                    // (o su icono) lo copia.
+                    Row(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable { onCopyCode?.invoke() }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            roomCode,
+                            style = MaterialTheme.typography
+                                .titleLarge.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 3.sp
+                                ),
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            AuralIcons.Copy, "Copiar código",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -1971,24 +2108,21 @@ private fun JamHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (onShareInvite != null) {
+                IconButton(onClick = onShareInvite) {
+                    Icon(
+                        AuralIcons.Share, "Invitar a la sala",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
             if (onLeave != null) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(999.dp))
-                        .background(scheme.surfaceContainerLow)
-                        .border(
-                            width = 1.dp,
-                            color = scheme.outlineVariant,
-                            shape = RoundedCornerShape(999.dp)
-                        )
-                        .clickable(onClick = onLeave)
-                        .padding(
-                            horizontal = 16.dp, vertical = 10.dp
-                        )
-                ) {
+                TextButton(onClick = onLeave) {
                     Text(
                         "Salir",
                         style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurface
+                        color = scheme.onSurfaceVariant
                     )
                 }
             }
@@ -2002,11 +2136,6 @@ private fun JamLiveBadge() {
     Row(
         Modifier.clip(RoundedCornerShape(999.dp))
             .background(scheme.surfaceContainerLow)
-            .border(
-                width = 1.dp,
-                color = scheme.outlineVariant,
-                shape = RoundedCornerShape(999.dp)
-            )
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2033,16 +2162,10 @@ private fun JamStationCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        // Molde de tarjeta de la app (Inicio/Estadísticas):
-        // radio 16, surfaceContainerLow, borde outlineVariant.
+        // Superficie sin borde: jerarquía por espacio y color.
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(scheme.surfaceContainerLow)
-            .border(
-                width = 1.dp,
-                color = scheme.outlineVariant,
-                shape = RoundedCornerShape(16.dp)
-            )
             .clickable(enabled = enabled) { onJoin() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2137,81 +2260,58 @@ private fun JamNowPlaying(
     onSkipNext: () -> Unit,
     onPlayNow: () -> Unit,
     onPlayQueue: () -> Unit,
-    onAddSong: () -> Unit,
     onSeek: (Long) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val track = state.playback.track
     JamCard {
         if (track == null) {
-            // Sin pista actual no puede faltar el cómo empezar:
-            // quien manda reproduce la cola desde aquí, y si la
-            // cola está vacía se dice qué hacer primero.
+            // Nada sonando: una línea y, solo si hay cola y
+            // quien mira manda, «Reproducir la cola» (deshabilitado
+            // no se muestra). Añadir vive en la pestaña Cola.
             Text(
                 "Nada sonando todavía",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                when {
-                    stationView ->
-                        "La estación está cargando la " +
-                            "siguiente canción."
-                    state.playback.queue.isNotEmpty() ->
-                        "La cola tiene " +
-                            "${state.playback.queue.size} " +
-                            "canción(es) listas. " +
-                            if (state.canControl) {
-                                "Toca Reproducir la cola y " +
-                                    "empieza para todos."
-                            } else {
-                                "El anfitrión puede " +
-                                    "reproducirla cuando quiera."
-                            }
-                    state.canAddToQueue ->
-                        "La cola está vacía. Añade la primera " +
-                            "canción y después reprodúcela " +
-                            "desde aquí."
-                    else ->
-                        "La cola está vacía. Espera a que el " +
-                            "anfitrión añada la primera canción."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant
-            )
-            if (state.canControl ||
-                    (!stationView && state.canAddToQueue)
+            val queueSize = state.playback.queue.size
+            val line = when {
+                stationView ->
+                    "La estación está cargando la siguiente canción."
+                queueSize > 0 && state.canControl -> null
+                queueSize > 0 ->
+                    "La cola está lista; el anfitrión la reproduce."
+                else -> null
+            }
+            if (line != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+            if (!stationView && state.canControl &&
+                queueSize > 0
+            ) {
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onPlayQueue,
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = 52.dp)
                 ) {
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.canControl) {
-                        Button(
-                            onClick = onPlayQueue,
-                            enabled = state.playback.queue
-                                .isNotEmpty()
-                        ) {
-                            Icon(
-                                AuralIcons.Play,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Reproducir la cola")
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    if (!stationView && state.canAddToQueue) {
-                        OutlinedButton(onClick = onAddSong) {
-                            Icon(
-                                AuralIcons.Plus, null,
-                                Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Añadir canción")
-                        }
-                    }
+                    Icon(
+                        AuralIcons.Play,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Reproducir la cola",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
             // Sin pista pero en pausa local: el chip y la
@@ -2250,23 +2350,19 @@ private fun JamNowPlaying(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                track.suggestedBy?.let { by ->
-                    Text(
-                        "Sugerida por $by",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
+                if (!stationView) {
+                    track.suggestedBy?.let { by ->
+                        Text(
+                            "Sugerida por $by",
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
-            JamBadge(
-                when {
-                    state.adminAuthed &&
-                        state.room?.isStation == true -> "DJ"
-                    state.isHost -> "ANFITRIÓN"
-                    state.isCohost -> "CO-ANFITRIÓN"
-                    else -> "OYENTE"
-                }
-            )
         }
         Spacer(Modifier.height(10.dp))
         val duration = track.durationMs
@@ -2392,15 +2488,6 @@ private fun JamNowPlaying(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!stationView) {
-                    JamIconButton(onClick = onAddSong) {
-                        Icon(
-                            AuralIcons.Plus, "Añadir a la cola",
-                            tint = scheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
                 IconButton(
                     onClick = onPlayPause,
                     modifier = Modifier.size(64.dp)
@@ -2447,15 +2534,10 @@ private fun JamNowPlaying(
             // otro). Sin salto; su pausa es solo local.
             Text(
                 when {
-                    stationView && state.playback.isPlaying ->
-                        "Estás en directo. Puedes pausar en tu " +
-                            "teléfono; al reanudar vuelves al directo."
+                    state.playback.isPlaying ->
+                        "Estás en directo."
                     stationView ->
                         "La radio está en pausa."
-                    state.playback.isPlaying ->
-                        "Estás en directo con la sala. Tu pausa " +
-                            "es solo en tu teléfono; al reanudar " +
-                            "vuelves al directo."
                     else ->
                         "La sala está en pausa."
                 },
@@ -2534,85 +2616,172 @@ private fun JamPersonChip(person: JamParticipant, isSelf: Boolean) {
     }
 }
 
+/**
+ * Buscador online de la sala. Añadir a la cola y a la estación
+ * es multiselección: tocar marca/desmarca sin cerrar, la marca
+ * sobrevive a otra búsqueda (se guardan las pistas completas
+ * en orden de marcado) y la barra inferior confirma con
+ * «Añadir N». Poner ahora sigue una a una: tocar pone y cierra.
+ * Busca solo al escribir (debounce corto) o con la tecla buscar.
+ */
 @Composable
 private fun JamSearchDialog(
     title: String,
+    mode: JamSearchMode,
     searchTracks: suspend (String) -> List<JamTrack>,
     onDismiss: () -> Unit,
-    onPick: (JamTrack) -> Unit
+    onPick: (JamTrack) -> Unit,
+    onPickMany: (List<JamTrack>) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val multi = mode != JamSearchMode.PLAY_NOW
     var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<JamTrack>>(emptyList()) }
+    var results by remember {
+        mutableStateOf<List<JamTrack>>(emptyList())
+    }
     var searching by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
+    var selected by remember {
+        mutableStateOf<List<JamTrack>>(emptyList())
+    }
     val scope = rememberCoroutineScope()
+
+    suspend fun runSearch(raw: String) {
+        val q = raw.trim()
+        if (q.isBlank()) return
+        searching = true
+        searched = true
+        val found = runCatching {
+            searchTracks(q)
+        }.getOrDefault(emptyList())
+        // Si ya se escribió otra cosa, este resultado es viejo.
+        if (q == query.trim()) {
+            results = found
+            searching = false
+        }
+    }
+
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            results = emptyList()
+            searched = false
+            searching = false
+            return@LaunchedEffect
+        }
+        delay(350L)
+        runSearch(query)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text("Canción o artista") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = query.isNotBlank() && !searching,
-                        onClick = {
-                            searching = true
-                            searched = true
-                            scope.launch {
-                                results = runCatching {
-                                    searchTracks(query.trim())
-                                }.getOrDefault(emptyList())
-                                searching = false
-                            }
+                AuralTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "Canción o artista",
+                    leadingIcon = AuralIcons.Search,
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Search
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            scope.launch { runSearch(query) }
                         }
-                    ) {
-                        Icon(AuralIcons.Search, null, Modifier.size(18.dp))
-                    }
-                }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(10.dp))
                 if (searching) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp))
+                        CircularProgressIndicator(
+                            Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("Buscando en línea…")
+                        Text(
+                            "Buscando en línea…",
+                            color = scheme.onSurfaceVariant
+                        )
                     }
+                    Spacer(Modifier.height(10.dp))
                 } else if (searched && results.isEmpty()) {
                     Text(
                         "Sin resultados. Prueba con otro nombre o " +
                             "revisa tu conexión.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(10.dp))
                 }
                 LazyColumn(
-                    Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    Modifier.fillMaxWidth()
+                        .heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsIndexed(
                         results,
-                        key = { index, track -> "search-$index-${track.id}" }
+                        key = { index, track ->
+                            "search-$index-${track.id}"
+                        }
                     ) { _, track ->
+                        val isSelected = multi &&
+                            selected.any { it.id == track.id }
                         JamTrackRow(
                             track = track,
-                            onClick = { onPick(track) }
+                            selected = isSelected,
+                            titleMaxLines = 2,
+                            onClick = {
+                                if (multi) {
+                                    selected = if (isSelected) {
+                                        selected.filter {
+                                            it.id != track.id
+                                        }
+                                    } else {
+                                        selected + track
+                                    }
+                                } else {
+                                    onPick(track)
+                                }
+                            }
                         )
+                    }
+                }
+                if (multi) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancelar")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            enabled = selected.isNotEmpty(),
+                            onClick = { onPickMany(selected) },
+                            modifier = Modifier.weight(1f)
+                                .heightIn(min = 52.dp)
+                        ) {
+                            Text(
+                                "Añadir ${selected.size}",
+                                style = MaterialTheme.typography
+                                    .labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cerrar") }
+            if (!multi) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cerrar")
+                }
+            }
         }
     )
 }
-
 
 @Composable
 private fun JamDiagnosticRow(label: String, value: String) {
@@ -2640,16 +2809,12 @@ private fun JamDiagnosticRow(label: String, value: String) {
 @Composable
 private fun JamCard(content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    // Molde de tarjeta de la app (Inicio/Estadísticas).
+    // Superficie sin borde: el reproductor fijo y los bloques
+    // se separan por espacio y color, no con tarjetas.
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(scheme.surfaceContainerLow)
-            .border(
-                width = 1.dp,
-                color = scheme.outlineVariant,
-                shape = RoundedCornerShape(16.dp)
-            )
             .padding(16.dp)
     ) {
         content()
@@ -2675,9 +2840,8 @@ private fun JamBadge(text: String) {
 
 /**
  * Botón de icono con cuerpo: círculo de 44 dp con fondo
- * surfaceContainerLow y borde outlineVariant, icono de 22 dp
- * en onSurface. Mismo molde para añadir, poner ahora y quitar
- * de la cola; el play/pausa central sigue aparte en primary.
+ * surfaceContainerLow sin borde, icono de 22 dp en onSurface.
+ * El play/pausa central sigue aparte en primary.
  */
 @Composable
 private fun JamIconButton(
@@ -2690,11 +2854,6 @@ private fun JamIconButton(
         modifier = Modifier.size(44.dp)
             .clip(CircleShape)
             .background(scheme.surfaceContainerLow)
-            .border(
-                width = 1.dp,
-                color = scheme.outlineVariant,
-                shape = CircleShape
-            )
     ) {
         icon()
     }
@@ -2705,11 +2864,18 @@ private fun JamChoice(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     // Mismo chip de periodo de Estadísticas: píldora, seleccionado
-    // en primary/onPrimary, resto surfaceContainerLow.
+    // en primary/onPrimary, resto surfaceContainerLow. Con icono
+    // opcional (gente/corona en el modo de sala).
     val scheme = MaterialTheme.colorScheme
+    val contentColor = if (selected) {
+        scheme.onPrimary
+    } else {
+        scheme.onSurfaceVariant
+    }
     Box(
         modifier.clip(RoundedCornerShape(50))
             .background(
@@ -2724,22 +2890,28 @@ private fun JamChoice(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) {
-                FontWeight.Bold
-            } else {
-                FontWeight.Normal
-            },
-            color = if (selected) {
-                scheme.onPrimary
-            } else {
-                scheme.onSurfaceVariant
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    icon, null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Normal
+                },
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -2748,13 +2920,26 @@ private fun JamTrackRow(
     track: JamTrack,
     index: Int? = null,
     onClick: (() -> Unit)? = null,
+    // «por X» solo en Jam y en su propia línea: nunca truncado
+    // contra la duración («po…»).
+    showSuggestedBy: Boolean = false,
+    // Multiselección del buscador: fondo suave + check primary
+    // sobre la portada.
+    selected: Boolean = false,
+    titleMaxLines: Int = 1,
     trailing: @Composable () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
-    // Fila como las de la biblioteca: radio 12, sin fondo propio.
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) {
+                    scheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    Color.Transparent
+                }
+            )
             .then(
                 if (onClick != null) {
                     Modifier.clickable { onClick() }
@@ -2774,11 +2959,28 @@ private fun JamTrackRow(
                 modifier = Modifier.width(22.dp)
             )
         }
-        CoverArt(
-            bitmap = rememberUrlImage(track.coverUrl),
-            modifier = Modifier.size(48.dp),
-            cornerRadius = 8.dp
-        )
+        Box {
+            CoverArt(
+                bitmap = rememberUrlImage(track.coverUrl),
+                modifier = Modifier.size(48.dp),
+                cornerRadius = 8.dp
+            )
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        AuralIcons.Check, "Marcada",
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -2786,7 +2988,7 @@ private fun JamTrackRow(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,
-                maxLines = 1,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -2796,16 +2998,25 @@ private fun JamTrackRow(
                         if (isNotEmpty()) append(" · ")
                         append(formatJamTime(track.durationMs))
                     }
-                    track.suggestedBy?.let {
-                        if (isNotEmpty()) append(" · ")
-                        append("por $it")
-                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (showSuggestedBy) {
+                track.suggestedBy
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { by ->
+                        Text(
+                            "por $by",
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
+            }
         }
         trailing()
     }

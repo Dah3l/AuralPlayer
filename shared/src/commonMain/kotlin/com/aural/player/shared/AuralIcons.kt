@@ -746,4 +746,92 @@ object AuralIcons {
             lineTo(19f, 12f)
         }
     }.build()
+
+    /** Dos hojas solapadas (copiar el código de la sala). */
+    val Copy: ImageVector = ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(9f, 8f)
+            lineTo(20f, 8f)
+            lineTo(20f, 20f)
+            lineTo(9f, 20f)
+            close()
+            moveTo(16f, 8f)
+            lineTo(16f, 4f)
+            lineTo(5f, 4f)
+            lineTo(5f, 15f)
+            lineTo(9f, 15f)
+        }
+    }.build()
+
+    /** Avión de papel (enviar en el chat). */
+    val Send: ImageVector = ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(21f, 3f)
+            lineTo(10.5f, 13.5f)
+            moveTo(21f, 3f)
+            lineTo(14f, 21f)
+            lineTo(10.5f, 13.5f)
+            lineTo(3f, 10f)
+            close()
+        }
+    }.build()
+
+    /** Dos personas (modo colaborativo, gente en la sala). */
+    val People: ImageVector = ImageVector.Builder("People", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(5.8f, 8f)
+            arcTo(3.2f, 3.2f, 0f, false, true, 12.2f, 8f)
+            arcTo(3.2f, 3.2f, 0f, false, true, 5.8f, 8f)
+            close()
+            moveTo(3f, 19.5f)
+            curveTo(3f, 15.8f, 5.6f, 14f, 9f, 14f)
+            curveTo(12.4f, 14f, 15f, 15.8f, 15f, 19.5f)
+            moveTo(14.8f, 9f)
+            arcTo(2.4f, 2.4f, 0f, false, true, 19.6f, 9f)
+            arcTo(2.4f, 2.4f, 0f, false, true, 14.8f, 9f)
+            close()
+            moveTo(16.8f, 14.3f)
+            curveTo(19.2f, 14.5f, 21f, 16.2f, 21f, 19.5f)
+        }
+    }.build()
+
+    /** Corona (modo solo anfitrión). */
+    val Crown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(4f, 17.5f)
+            lineTo(3f, 8f)
+            lineTo(8.5f, 12f)
+            lineTo(12f, 5f)
+            lineTo(15.5f, 12f)
+            lineTo(21f, 8f)
+            lineTo(20f, 17.5f)
+            close()
+            moveTo(5f, 20.5f)
+            lineTo(19f, 20.5f)
+        }
+    }.build()
 }
