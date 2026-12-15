@@ -119,6 +119,7 @@ import com.aural.player.ui.theme.HalloweenFontFamily
 import com.aural.player.ui.components.SongRow
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.components.AlphabetFastScroller
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -3726,8 +3727,13 @@ private fun AuralStationsHeader(
     val jamState by viewModel.radioJam.state.collectAsStateWithLifecycle()
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val configured = com.aural.player.shared.radioJamConfigured()
+    // Refresco periódico mientras la pestaña está visible:
+    // oyentes y lo que suena no quedan viejos en la tarjeta.
     LaunchedEffect(Unit) {
-        viewModel.radioJam.refreshStations()
+        while (true) {
+            viewModel.radioJam.refreshStations()
+            delay(20_000L)
+        }
     }
     Column(
         Modifier.fillMaxWidth()
@@ -3811,6 +3817,11 @@ private fun AuralStationsHeader(
                         text = when {
                             !configured ->
                                 "Servidor no configurado todavía"
+                            station == null && jamState.loadingStations ->
+                                "Cargando la estación…"
+                            station == null &&
+                                jamState.stationsError != null ->
+                                "Sin conexión con la radio ahora"
                             station == null ->
                                 "Toca para escuchar en directo"
                             else -> buildString {
@@ -3831,16 +3842,35 @@ private fun AuralStationsHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    station?.nowPlayingTitle?.let { title ->
+                    val nowTitle = station?.nowPlayingTitle
+                        ?.takeIf { it.isNotBlank() }
+                    if (nowTitle != null) {
                         Text(
-                            text = "♪ $title" +
-                                (station.nowPlayingArtist
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { " — $it" } ?: ""),
+                            text = "♪ $nowTitle",
                             style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
+                        )
+                        station?.nowPlayingArtist
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { artist ->
+                                Text(
+                                    text = artist,
+                                    style = MaterialTheme.typography
+                                        .bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                    } else if (station != null) {
+                        Text(
+                            text = "En directo ahora",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }

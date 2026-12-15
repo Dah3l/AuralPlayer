@@ -348,6 +348,9 @@ fun NowPlayingScreen(
     val lyricApproxGlowOn by viewModel.lyricApproxGlowEnabled
         .collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
+    // Sala Radio/Jam actual, para el chip indicador del NP.
+    val jamState by viewModel.radioJam.state
+        .collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     // Burbuja de primera vez del micrófono de fuentes
     // (1.5.2, pedido de Dahel): sale una sola vez, con la
@@ -1633,8 +1636,12 @@ fun NowPlayingScreen(
             // la información de la canción). El tempo es dato de DJ y
             // la calidad es dato del archivo: van juntos pero no
             // mezclados en una sola pill.
+            // Indicador discreto Radio/Jam: chip en la misma
+            // fila de pills, sin rediseñar el Now Playing.
+            val jamRoom = jamState.room
             if (isOnlineStream || song.isPodcastEpisode ||
-                songBpm != null || qualityText != null
+                songBpm != null || qualityText != null ||
+                jamRoom != null
             ) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1649,6 +1656,51 @@ fun NowPlayingScreen(
                         .surfaceContainerHigh.copy(alpha = 0.92f)
                     val pillDarkBackground = android.graphics.Color
                         .luminance(pillBackground.toArgb()) < 0.5f
+                    if (jamRoom != null) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(pillBackground)
+                                .border(
+                                    1.dp,
+                                    Color(0xFF2ED3B7).copy(alpha = 0.55f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment =
+                                    Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF2ED3B7))
+                                )
+                                Text(
+                                    if (jamRoom.isStation) {
+                                        "Radio Aural · " +
+                                            jamRoom.name.ifBlank {
+                                                jamRoom.code
+                                            }
+                                    } else {
+                                        "Jam · " +
+                                            jamRoom.name.ifBlank {
+                                                jamRoom.code
+                                            }
+                                    },
+                                    style = MaterialTheme.typography
+                                        .labelMedium,
+                                    color = MaterialTheme.colorScheme
+                                        .primary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                     if (isOnlineStream) {
                         Box(
                             Modifier
