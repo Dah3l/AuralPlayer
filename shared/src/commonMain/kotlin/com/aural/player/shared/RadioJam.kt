@@ -8,12 +8,10 @@
 // nada copiado de LastWave.
 //
 // La URL del servidor es UNA constante configurable:
-// [RADIO_JAM_WS_URL]. Dahel aún no despliega el Worker, así que
-// viene vacía a propósito: la pantalla lo dice claro («servidor
-// no configurado») y la app sigue normal, sin crashear ni
-// bloquear la reproducción local. Cuando el servidor viva, se
-// pone aquí su wss://…/ws y GET /rooms sale del mismo origen
-// (wss -> https).
+// [RADIO_JAM_WS_URL]. El Worker ya está desplegado por Dahel
+// (2026-12-14) y GET /rooms sale del mismo origen (wss -> https).
+// Si el servidor no responde, la pantalla lo dice claro y la app
+// sigue normal, sin crashear ni bloquear la reproducción local.
 package com.aural.player.shared
 
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -48,17 +46,15 @@ import kotlinx.serialization.json.put
 import kotlin.math.abs
 
 /**
- * URL WebSocket del servidor de Radio/Jam.
- *
- * PLACEHOLDER: vacía hasta que Dahel despliegue el servidor
- * (Cloudflare Workers). Al desplegar, poner aquí algo como
- * "wss://aural-radio.<cuenta>.workers.dev/ws". Es el único
- * sitio que hay que tocar: las estaciones se piden por
- * GET /rooms derivado de este origen.
+ * URL WebSocket del servidor de Radio/Jam (Cloudflare Workers,
+ * desplegado por Dahel el 2026-12-14). Es el único sitio que hay
+ * que tocar si cambia: las estaciones se piden por GET /rooms
+ * derivado de este origen.
  */
-const val RADIO_JAM_WS_URL: String = ""
+const val RADIO_JAM_WS_URL: String =
+    "wss://aural-radio-server.feisbucfalzo.workers.dev/ws"
 
-/** True si hay servidor configurado (la URL placeholder no lo está). */
+/** True si hay servidor configurado. */
 fun radioJamConfigured(): Boolean =
     RADIO_JAM_WS_URL.startsWith("ws://") || RADIO_JAM_WS_URL.startsWith("wss://")
 
