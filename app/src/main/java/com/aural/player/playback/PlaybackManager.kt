@@ -185,6 +185,18 @@ class PlaybackManager(private val context: Context) {
     @Volatile
     private var jamMode = false
 
+    /**
+     * La misma sesión Radio/Jam como flow, para MusicService:
+     * en sesión no hay crossfade (el cambio de canción lo manda
+     * el servidor y fundir rompe la sincronía), así que el
+     * servicio lo colecciona para cancelar un fundido preparado
+     * o corriendo al entrar, y lee su valor en el vigilante de
+     * fundidos. Solo lo escribe setJamMode, el único escritor
+     * de jamMode; leerlo no toca el MediaController.
+     */
+    private val _jamModeActive = MutableStateFlow(false)
+    val jamModeActive: StateFlow<Boolean> = _jamModeActive.asStateFlow()
+
     private val _jamFailedVideoId = MutableStateFlow<String?>(null)
     val jamFailedVideoId: StateFlow<String?> = _jamFailedVideoId.asStateFlow()
 
@@ -198,6 +210,7 @@ class PlaybackManager(private val context: Context) {
 
     fun setJamMode(active: Boolean) {
         jamMode = active
+        _jamModeActive.value = active
         if (!active) {
             _jamFailedVideoId.value = null
             jamUserSeekMs = null

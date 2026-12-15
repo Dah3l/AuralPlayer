@@ -829,6 +829,18 @@ class MusicService : MediaSessionService() {
                 if (active) startEndlessEngine() else endlessDjSession = false
             }
         }
+        // Sesión Radio/Jam: sin crossfade, el cambio de canción
+        // lo manda el servidor y fundir rompe la sincronía. Al
+        // entrar se cancela el fundido preparado o corriendo;
+        // al salir no se toca nada y el fundido de Ajustes
+        // vuelve tal cual (sus cachés no se mueven). La guarda
+        // del vigilante cubre además cualquier entrada que esta
+        // colección no viera a tiempo.
+        serviceScope.launch {
+            app.playback.jamModeActive.collect { active ->
+                if (active) abortFadeForJamSession()
+            }
+        }
         serviceScope.launch {
             app.settings.bpmMap.collect {
                 bpmCache = it
@@ -1228,8 +1240,37 @@ class MusicService : MediaSessionService() {
         return idx
     }
 
+    /** True con sesión Radio/Jam activa: sin crossfade, manda
+     *  el servidor. Se lee del flow de PlaybackManager, sin
+     *  tocar el MediaController. */
+    private fun jamSessionActive(): Boolean =
+        (application as? AuralApp)?.playback?.jamModeActive?.value == true
+
+    /**
+     * Cancela el fundido al entrar en Radio/Jam: si corría, se
+     * aborta (segunda voz en pausa, volumen principal a 1); si
+     * solo estaba preparado, abortFade no limpia el índice
+     * (sale temprano sin fundido activo), así que se limpia
+     * aquí. Al salir de la sesión, el vigilante vuelve a
+     * preparar desde cero según el ajuste.
+     */
+    private fun abortFadeForJamSession() {
+        if (crossfadeActive) abortFade()
+        fadePreparedForIndex = -1
+    }
+
     /** Vigilancia del final de la canción: prepara y dispara el fundido. */
     private fun fadeWatchTick() {
+        // Radio/Jam: ni preparar ni arrancar fundido, y si uno
+        // venía preparado o corriendo de antes de entrar, se
+        // cancela aquí aunque la colección del flow no lo
+        // hubiera visto todavía. Va antes que el resto de
+        // guardas: con un fundido corriendo, la guarda de
+        // crossfadeActive de abajo saldría sin cancelarlo.
+        if (jamSessionActive()) {
+            abortFadeForJamSession()
+            return
+        }
         val main = mediaSession?.player ?: return
         // Con playWhenReady basta: si la principal entra en
         // BUFFERING justo al final, el fundido igual debe
@@ -1363,6 +1404,9 @@ class MusicService : MediaSessionService() {
 
     /** Arranca el fundido hacia [targetIndex]. Devuelve false si no se pudo. */
     private fun startFade(targetIndex: Int): Boolean {
+        // Radio/Jam: nunca fundir, ni automático ni al saltar;
+        // false deja al llamador hacer el corte normal.
+        if (jamSessionActive()) return false
         val main = mediaSession?.player ?: return false
         val fade = fadePlayer ?: return false
         if (crossfadeActive || !crossfadeEnabledCache) return false
@@ -1497,15 +1541,21 @@ class MusicService : MediaSessionService() {
         fadeTargetRate = 1f
     }
 
-    /** Fundido al saltar a la siguiente (lo pide PlaybackManager). */
+    /** Fundido al saltar a la siguiente (lo pide PlaybackManager).
+     *  En Radio/Jam devuelve false y PlaybackManager hace el
+     *  salto normal, sin fundido. */
     private fun crossfadeToNext(): Boolean {
+        if (jamSessionActive()) return false
         val main = mediaSession?.player ?: return false
         val target = nextWindowIndex(main) ?: return false
         return startFade(target)
     }
 
-    /** Fundido al saltar a la anterior (lo pide PlaybackManager). */
+    /** Fundido al saltar a la anterior (lo pide PlaybackManager).
+     *  En Radio/Jam devuelve false y PlaybackManager hace el
+     *  salto normal, sin fundido. */
     private fun crossfadeToPrev(): Boolean {
+        if (jamSessionActive()) return false
         val main = mediaSession?.player ?: return false
         val target = prevWindowIndex(main) ?: return false
         return startFade(target)
