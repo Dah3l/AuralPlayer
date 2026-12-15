@@ -49,6 +49,7 @@ import com.aural.player.alarm.AlarmConfig
 import com.aural.player.alarm.AlarmScheduler
 import com.aural.player.playback.AudioFileInfo
 import com.aural.player.playback.BpmAnalysis
+import com.aural.player.playback.JamRoomControl
 import com.aural.player.playback.PlayerUiState
 import com.aural.player.playback.StopMode
 import com.aural.player.youtube.YTResult
@@ -1068,7 +1069,47 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val radioJam: com.aural.player.shared.RadioJamController by lazy {
         com.aural.player.shared.RadioJamController(
             com.aural.player.radio.AndroidJamBridge(this)
-        )
+        ).also { controller ->
+            // Mando de la sala para los controles de fuera
+            // (MiniPlayer, Now Playing, notificación,
+            // auriculares): en sesión resuelven aquí según
+            // el rol, nunca contra el reproductor crudo.
+            playback.jamRoomControl = object : JamRoomControl {
+                override val controlsRoom: Boolean
+                    get() = controller.state.value.canControl
+
+                override fun togglePlayPause(): Boolean =
+                    controller.externalTogglePlayPause()
+
+                override fun playPause(
+                    playing: Boolean
+                ): Boolean =
+                    controller.externalPlayPause(playing)
+
+                override fun skipNext(): Boolean =
+                    controller.externalSkipNext()
+
+                override fun skipPrevious(
+                    direct: Boolean
+                ): Boolean =
+                    controller.externalSkipPrevious(direct)
+
+                override fun seek(
+                    positionMs: Long
+                ): Boolean =
+                    controller.externalSeek(positionMs)
+
+                override fun seekRelative(
+                    deltaMs: Long
+                ): Boolean =
+                    controller.externalSeekRelative(deltaMs)
+
+                override fun playTrack(
+                    videoId: String?
+                ): Boolean =
+                    controller.externalPlayTrack(videoId)
+            }
+        }
     }
 
     /** Código Jam que llegó por enlace aural://jam?code=XXXX. */

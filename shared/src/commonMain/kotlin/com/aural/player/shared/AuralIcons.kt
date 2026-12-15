@@ -813,6 +813,27 @@ object AuralIcons {
         }
     }.build()
 
+    /** Puerta con flecha saliendo (Salir de la sala). */
+    val Exit: ImageVector = ImageVector.Builder("Exit", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(14f, 4f)
+            lineTo(5f, 4f)
+            lineTo(5f, 20f)
+            lineTo(14f, 20f)
+            moveTo(10f, 12f)
+            lineTo(21f, 12f)
+            moveTo(17.5f, 8f)
+            lineTo(21f, 12f)
+            lineTo(17.5f, 16f)
+        }
+    }.build()
+
     /** Corona (modo solo anfitrión). */
     val Crown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
         path(

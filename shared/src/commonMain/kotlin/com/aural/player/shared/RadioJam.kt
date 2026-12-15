@@ -1283,6 +1283,9 @@ class RadioJamController(
     }
 
     fun hostPlayPause(playing: Boolean) {
+        // Solo quien manda difunde: un oyente que llegue aquí
+        // por un control externo no manda nada a la sala.
+        if (!_state.value.canControl) return
         if (playing) {
             // Reintento explícito: el fallo anterior no veta.
             bridge.clearFailedVideoId()
@@ -1336,11 +1339,15 @@ class RadioJamController(
      * puerta. En radio con DJ, la anterior de la lista de la
      * estación (con vuelta al final de la lista).
      */
-    fun hostSkipPrevious() {
+    fun hostSkipPrevious() = hostSkipPrevious(direct = false)
+
+    private fun hostSkipPrevious(direct: Boolean) {
         val state = _state.value
         if (!state.canControl) return
         val current = state.playback.track ?: return
-        if (expectedPositionMs(state.playback) > 3_000L) {
+        if (!direct &&
+            expectedPositionMs(state.playback) > 3_000L
+        ) {
             hostSeek(0L)
             return
         }
@@ -1514,6 +1521,7 @@ class RadioJamController(
     }
 
     fun hostSeek(positionMs: Long) {
+        if (!_state.value.canControl) return
         val capturedTrackId = _state.value.playback.track?.id
         // Por la puerta fusionando: varios seeks seguidos
         // solo mandan el último. Si la pista cambió mientras
@@ -1545,6 +1553,7 @@ class RadioJamController(
     }
 
     fun hostSkipNext() {
+        if (!_state.value.canControl) return
         // Por la puerta sin fusionar: dos toques de
         // siguiente saltan dos, aunque el eco del primero
         // llegue antes de que salga el segundo.
@@ -1564,6 +1573,162 @@ class RadioJamController(
                 }
             )
         )
+    }
+
+    // ----------------------------------------------------------
+    // Controles de fuera de la sala (parte 2): MiniPlayer, Now
+    // Playing, notificación y auriculares NO tocan el
+    // reproductor crudo en sesión; entran por aquí y manda la
+    // sala según el rol. Quien manda produce el mismo intent
+    // que el botón de la sala (por la puerta de la parte 1);
+    // el oyente pausa en su teléfono o vuelve al directo, y
+    // su salto/seek es no-op con aviso, nunca desincroniza.
+    // Devuelve true si la sala se quedó el control (también
+    // en el no-op): fuera de sala devuelve false y el
+    // reproductor normal sigue como siempre. El tick queda
+    // como red de seguridad (llamadas, foco de audio), ya no
+    // como mecanismo principal.
+    // ----------------------------------------------------------
+
+    /** Play/pausa externo ya resuelto a intención. */
+    fun externalPlayPause(playing: Boolean): Boolean {
+        val state = _state.value
+        if (!state.inRoom) return false
+        if (state.canControl) {
+            if (playing && state.playback.track == null) {
+                playQueueNow()
+            } else if (playing != state.playback.isPlaying) {
+                hostPlayPause(playing)
+            }
+            return true
+        }
+        if (playing) {
+            when {
+                state.localPaused -> resumeLive()
+                state.playback.isPlaying -> Unit
+                else -> noticeLiveBlocked(
+                    if (state.room?.isStation == true) {
+                        "La radio está en pausa."
+                    } else {
+                        "La sala está en pausa: el play lo " +
+                            "manda quien controla la sala."
+                    }
+                )
+            }
+        } else if (!state.localPaused) {
+            pauseLocally()
+        }
+        return true
+    }
+
+    /** Toggle externo: manda el estado de la sala, no el
+     *  isPlaying local (cargando no es pausado). */
+    fun externalTogglePlayPause(): Boolean {
+        val state = _state.value
+        if (!state.inRoom) return false
+        return externalPlayPause(
+            playing = state.localPaused ||
+                !state.playback.isPlaying
+        )
+    }
+
+    fun externalSkipNext(): Boolean {
+        val state = _state.value
+        if (!state.inRoom) return false
+        if (state.canControl) {
+            hostSkipNext()
+        } else {
+            noticeLiveBlocked(liveBlockedNotice(state))
+        }
+        return true
+    }
+
+    /** [direct] = anterior de verdad, sin la regla de 3 s
+     *  (gesto de la isla, seekToPreviousMediaItem). */
+    fun externalSkipPrevious(direct: Boolean = false): Boolean {
+        val state = _state.value
+        if (!state.inRoom) return false
+        if (state.canControl) {
+            hostSkipPrevious(direct)
+        } else {
+            noticeLiveBlocked(liveBlockedNotice(state))
+        }
+        return true
+    }
+
+    fun externalSeek(positionMs: Long): Boolean {
+        val state = _state.value
+        if (!state.inRoom) return false
+        if (state.canControl) {
+            hostSeek(positionMs)
+        } else {
+            noticeLiveBlocked(liveBlockedNotice(state))
+        }
+        return true
+    }
+
+    /** Seek relativo externo (seekBack/seekForward, FF/RW
+     *  de auriculares): sobre la posición local real. */
+    fun externalSeekRelative(deltaMs: Long): Boolean {
+        if (!_state.value.inRoom) return false
+        return externalSeek(
+            (bridge.currentPositionMs() + deltaMs)
+                .coerceAtLeast(0L)
+        )
+    }
+
+    /**
+     * Tocar una canción de la cola fuera de la sala (Now
+     * Playing, cola de Android Auto): quien manda la pone
+     * ahora con change_track por la puerta; el oyente no
+     * salta. [videoId] es el id de la sala, suene local u
+     * online en este teléfono.
+     */
+    fun externalPlayTrack(videoId: String?): Boolean {
+        val state = _state.value
+        if (!state.inRoom) return false
+        if (!state.canControl) {
+            noticeLiveBlocked(liveBlockedNotice(state))
+            return true
+        }
+        if (videoId != null &&
+            videoId == state.playback.track?.id
+        ) {
+            hostSeek(0L)
+            return true
+        }
+        val target = state.playback.queue
+            .firstOrNull { it.id == videoId }
+            ?: state.stationList
+                .firstOrNull { it.id == videoId }
+        if (target != null) {
+            playTrackNow(target)
+        } else {
+            setNotice(
+                "Esa canción ya no está en la cola de la sala."
+            )
+        }
+        return true
+    }
+
+    private fun liveBlockedNotice(
+        state: RadioJamState
+    ): String = if (state.room?.isStation == true) {
+        "Estás en la radio en vivo: el salto se deshace " +
+            "solo; la pausa en tu teléfono sí se respeta."
+    } else {
+        "Estás en directo: el salto lo manda quien " +
+            "controla la sala; la pausa en tu teléfono " +
+            "sí se respeta."
+    }
+
+    /** Aviso de directo con freno: arrastrar el seek de la
+     *  notificación o tocar siguiente diez veces no apila
+     *  carteles (mismo freno que enforceLive). */
+    private fun noticeLiveBlocked(text: String) {
+        if (nowMs() - lastLocalNoticeMs <= 10_000L) return
+        lastLocalNoticeMs = nowMs()
+        setNotice(text)
     }
 
     /**

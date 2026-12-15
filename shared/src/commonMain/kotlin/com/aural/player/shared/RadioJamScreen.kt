@@ -824,15 +824,18 @@ private fun JamChatComposer(
 }
 
 /**
- * Pausa local del oyente (bloque 7), misma en Radio y en
- * Jam: quien no manda pausa solo en su teléfono y al
- * reanudar vuelve al directo. En pausa, chip visible
- * «Pausado en tu teléfono» con borde teal del directo y
- * botón «Volver al directo» con cuerpo (52 dp, como el
- * resto de botones principales). Quien manda no lo ve: su
- * pausa se difunde con los controles de siempre. En PC sin
- * audio tampoco se pinta, para no prometer una pausa que
- * no suena ni calla nada.
+ * Pausa local del oyente, misma en Radio y en Jam: quien
+ * no manda pausa solo en su teléfono y al reanudar vuelve
+ * al directo. Un solo botón que cambia de estado, misma
+ * forma que el play/pausa de quien manda (círculo primary
+ * de 64 dp): sonando, pausa; en pausa local, play con
+ * «Volver al directo» al lado. Sin etiqueta de estado: el
+ * botón ya dice lo que pasa al tocarlo. Quien manda no lo
+ * ve: su pausa se difunde con los controles de siempre.
+ * En PC sin audio tampoco se pinta, para no prometer una
+ * pausa que no suena ni calla nada. Con la sala en pausa
+ * y sin pausa local no hay botón: el play lo manda otro
+ * y la línea de estado ya lo dice.
  */
 @Composable
 private fun JamLocalPauseSlot(
@@ -842,77 +845,56 @@ private fun JamLocalPauseSlot(
     onResumeLive: () -> Unit
 ) {
     if (!playbackSupported || !state.canPauseLocally) return
+    val paused = state.localPaused
+    if (!paused &&
+        !(state.playback.isPlaying &&
+            state.playback.track != null)
+    ) {
+        return
+    }
     val scheme = MaterialTheme.colorScheme
-    if (state.localPaused) {
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(999.dp))
-                .background(scheme.surfaceContainerLow)
-                .border(
-                    width = 1.dp,
-                    color = JamTeal,
-                    shape = RoundedCornerShape(999.dp)
-                )
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Spacer(Modifier.height(10.dp))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = if (paused) {
+                onResumeLive
+            } else {
+                onPauseLocally
+            },
+            modifier = Modifier.size(64.dp)
+                .clip(CircleShape)
+                .background(scheme.primary)
         ) {
             Icon(
-                AuralIcons.Pause,
-                contentDescription = null,
-                tint = JamTeal,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Pausado en tu teléfono",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface
+                if (paused) {
+                    AuralIcons.Play
+                } else {
+                    AuralIcons.Pause
+                },
+                contentDescription = if (paused) {
+                    "Volver al directo"
+                } else {
+                    "Pausar en tu teléfono"
+                },
+                tint = scheme.onPrimary,
+                modifier = Modifier.size(34.dp)
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = onResumeLive,
-            modifier = Modifier.fillMaxWidth()
-                .heightIn(min = 52.dp),
-            contentPadding = PaddingValues(
-                horizontal = 20.dp, vertical = 12.dp
-            )
-        ) {
-            Icon(
-                AuralIcons.Play,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(6.dp))
+        if (paused) {
+            Spacer(Modifier.width(12.dp))
             Text(
                 "Volver al directo",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    } else if (state.playback.isPlaying &&
-        state.playback.track != null
-    ) {
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onPauseLocally,
-            modifier = Modifier.fillMaxWidth()
-                .heightIn(min = 52.dp),
-            contentPadding = PaddingValues(
-                horizontal = 20.dp, vertical = 12.dp
-            )
-        ) {
-            Icon(
-                AuralIcons.Pause,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Pausar en tu teléfono",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onResumeLive() }
+                    .padding(vertical = 8.dp)
             )
         }
     }
@@ -2183,11 +2165,37 @@ private fun JamHeader(
                 }
             }
             if (onLeave != null) {
-                TextButton(onClick = onLeave) {
+                // Salir visible de un vistazo sin ser botón
+                // primario: pill con superficie y borde, texto
+                // en negrita e icono de puerta. Mismo
+                // componente en Jam y en Radio (cabecera
+                // compartida), legible sobre el mesh en claro
+                // y oscuro porque la pill lleva su fondo.
+                Row(
+                    Modifier.clip(RoundedCornerShape(999.dp))
+                        .background(scheme.surfaceContainerLow)
+                        .border(
+                            width = 1.dp,
+                            color = scheme.outlineVariant,
+                            shape = RoundedCornerShape(999.dp)
+                        )
+                        .clickable { onLeave() }
+                        .padding(
+                            horizontal = 12.dp, vertical = 8.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        AuralIcons.Exit, contentDescription = null,
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         "Salir",
                         style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurfaceVariant
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface
                     )
                 }
             }
@@ -2620,19 +2628,24 @@ private fun JamNowPlaying(
             // Oyente de radio o de sala (también colaborativa:
             // añade a la cola, pero la reproducción la manda
             // otro). Sin salto; su pausa es solo local.
-            Text(
-                when {
-                    state.playback.isPlaying ->
-                        "Estás en directo."
-                    stationView ->
-                        "La radio está en pausa."
-                    else ->
-                        "La sala está en pausa."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
-            )
+            // En pausa local no hay línea de estado: el
+            // botón de abajo ya dice «Volver al directo» y
+            // afirmar el directo sería mentira.
+            if (!state.localPaused) {
+                Text(
+                    when {
+                        state.playback.isPlaying ->
+                            "Estás en directo."
+                        stationView ->
+                            "La radio está en pausa."
+                        else ->
+                            "La sala está en pausa."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
             JamLocalPauseSlot(
                 state = state,
                 playbackSupported = playbackSupported,

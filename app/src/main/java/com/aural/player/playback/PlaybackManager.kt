@@ -149,6 +149,30 @@ data class JamPlayerSnapshot(
 }
 
 /**
+ * Mando de la sala Radio/Jam para los controles de fuera
+ * (MiniPlayer, Now Playing, notificación, auriculares): en
+ * sesión esos controles no tocan el reproductor crudo, los
+ * resuelve el controlador de sala según el rol (quien manda
+ * difunde por la puerta de acciones; el oyente pausa en su
+ * teléfono o vuelve al directo). Lo registra el ViewModel al
+ * crear el controlador Jam; PlaybackManager y MusicService
+ * solo conocen esta interfaz, sin depender de shared.
+ * Cada método devuelve true si la sala se quedó el control
+ * (también en el no-op del oyente); false solo fuera de sala.
+ */
+interface JamRoomControl {
+    /** True si este teléfono manda la reproducción. */
+    val controlsRoom: Boolean
+    fun togglePlayPause(): Boolean
+    fun playPause(playing: Boolean): Boolean
+    fun skipNext(): Boolean
+    fun skipPrevious(direct: Boolean): Boolean
+    fun seek(positionMs: Long): Boolean
+    fun seekRelative(deltaMs: Long): Boolean
+    fun playTrack(videoId: String?): Boolean
+}
+
+/**
  * Controlador de reproducción conectado al [MusicService].
  * Expone un StateFlow con todo lo que la UI necesita y métodos de acción.
  */
@@ -197,6 +221,17 @@ class PlaybackManager(private val context: Context) {
     private val _jamModeActive = MutableStateFlow(false)
     val jamModeActive: StateFlow<Boolean> = _jamModeActive.asStateFlow()
 
+    /**
+     * Mando de sala registrado (ver [JamRoomControl]). Solo
+     * se consulta con [jamMode] activo: fuera de sesión los
+     * controles externos van al reproductor como siempre.
+     * Si en sesión no hubiera mando registrado, el control
+     * externo se traga antes que desincronizar la sala
+     * tocando el reproductor crudo; «Salir» sigue libre.
+     */
+    @Volatile
+    var jamRoomControl: JamRoomControl? = null
+
     private val _jamFailedVideoId = MutableStateFlow<String?>(null)
     val jamFailedVideoId: StateFlow<String?> = _jamFailedVideoId.asStateFlow()
 
@@ -204,7 +239,12 @@ class PlaybackManager(private val context: Context) {
     private val _jamLastError = MutableStateFlow<String?>(null)
     val jamLastError: StateFlow<String?> = _jamLastError.asStateFlow()
 
-    /** Seek del usuario en el reproductor durante Radio/Jam. */
+    /**
+     * Seek del usuario registrado para el tick. Desde la
+     * parte 2 el seek externo se resuelve en el origen
+     * (seekTo enruta a la sala) y ya nadie lo escribe: queda
+     * la lectura del tick como red de seguridad inerte.
+     */
     @Volatile
     private var jamUserSeekMs: Long? = null
 
@@ -1404,6 +1444,13 @@ class PlaybackManager(private val context: Context) {
     }
 
     fun togglePlayPause() {
+        // En Radio/Jam manda la sala, no este botón: quien
+        // manda difunde play/pausa, el oyente pausa en su
+        // teléfono o vuelve al directo. Nunca el crudo.
+        if (jamMode) {
+            jamRoomControl?.togglePlayPause()
+            return
+        }
         val c = controller ?: return
         if (c.isPlaying) {
             c.pause()
@@ -1420,6 +1467,10 @@ class PlaybackManager(private val context: Context) {
             ?: _state.value.currentSong
 
     fun seekToNext() {
+        if (jamMode) {
+            jamRoomControl?.skipNext()
+            return
+        }
         val c = controller ?: return
         // Podcast: siguiente adelanta 30 s dentro del episodio.
         if (currentSongFor(c)?.isPodcastEpisode == true) {
@@ -1443,6 +1494,10 @@ class PlaybackManager(private val context: Context) {
     }
 
     fun seekToPrevious() {
+        if (jamMode) {
+            jamRoomControl?.skipPrevious(direct = false)
+            return
+        }
         val c = controller ?: return
         // Podcast: anterior retrocede 15 s dentro del episodio.
         if (currentSongFor(c)?.isPodcastEpisode == true) {
@@ -1472,6 +1527,10 @@ class PlaybackManager(private val context: Context) {
      *  trae la regla de los 3 s implementada DENTRO y reiniciaría igual:
      *  se salta directo al índice anterior. */
     fun seekToPreviousSong() {
+        if (jamMode) {
+            jamRoomControl?.skipPrevious(direct = true)
+            return
+        }
         val c = controller ?: return
         // Anterior de verdad: con aleatorio es la anterior del orden
         // aleatorio (timeline), no currentIndex-1.
@@ -1569,13 +1628,41 @@ class PlaybackManager(private val context: Context) {
     }
 
     fun seekTo(positionMs: Long) {
-        // En Radio/Jam este seek viene de la UI (Now Playing):
-        // se registra para que el controlador lo difunda si
-        // quien manda soy yo. Los seeks del controlador Jam van
-        // por jamResumeAt/setPlaying, no por aquí.
-        if (jamMode) jamUserSeekMs = positionMs
+        // En Radio/Jam el seek de la UI (Now Playing) lo
+        // resuelve la sala en el origen: quien manda lo
+        // difunde por la puerta, el oyente no se mueve del
+        // directo (aviso). Ya no se toca el crudo ni se deja
+        // para que el tick lo corrija tarde; los seeks
+        // internos del controlador Jam van por
+        // jamSeekTo/jamResumeAt, no por aquí.
+        if (jamMode) {
+            val control = jamRoomControl
+            control?.seek(positionMs)
+            if (control?.controlsRoom == true) {
+                // Optimista solo quien manda: su eco confirma.
+                _state.value = _state.value.copy(
+                    positionMs = positionMs
+                )
+            }
+            return
+        }
         controller?.seekTo(positionMs)
         _state.value = _state.value.copy(positionMs = positionMs)
+    }
+
+    /**
+     * Índice de la cola tocado desde fuera de la sala
+     * (seekTo(index) de un controlador externo): se traduce
+     * al id de la sala de ese índice y lo resuelve el mando.
+     * True si había sesión y el control quedó en la sala.
+     */
+    fun routeJamExternalIndex(index: Int): Boolean {
+        if (!jamMode) return false
+        val videoId = jamVideoIdAt(
+            index, songAtTimelineIndex(index)
+        )
+        jamRoomControl?.playTrack(videoId)
+        return true
     }
 
     /**
@@ -1589,6 +1676,13 @@ class PlaybackManager(private val context: Context) {
 
     /** Salta directamente a un elemento de la cola. */
     fun playAt(index: Int) {
+        // Tocar la cola en el Now Playing durante la sesión
+        // es control externo: quien manda pone esa canción
+        // ahora en la sala; el oyente no salta.
+        if (jamMode) {
+            routeJamExternalIndex(index)
+            return
+        }
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
             c.seekTo(index, 0L)
@@ -1613,6 +1707,9 @@ class PlaybackManager(private val context: Context) {
 
     /** Elimina un elemento de la cola. */
     fun removeFromQueue(index: Int) {
+        // La cola en sesión es de la sala (y su segundo
+        // item es la precarga): fuera no se edita.
+        if (jamMode) return
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
             c.removeMediaItem(index)
@@ -1626,6 +1723,9 @@ class PlaybackManager(private val context: Context) {
      * v1.0.9 (eliminar canciones).
      */
     fun removeSongsFromQueue(songIds: Set<Long>) {
+        // La cola en sesión es de la sala (y su segundo
+        // item es la precarga): fuera no se edita.
+        if (jamMode) return
         val c = controller ?: return
         if (songIds.isEmpty() || c.mediaItemCount == 0) return
         // Índices descendentes para que no se muevan al borrar.
@@ -1638,6 +1738,9 @@ class PlaybackManager(private val context: Context) {
 
     /** Mueve un elemento dentro de la cola (para reordenar por arrastre). */
     fun moveInQueue(fromIndex: Int, toIndex: Int) {
+        // La cola en sesión es de la sala (y su segundo
+        // item es la precarga): fuera no se edita.
+        if (jamMode) return
         val c = controller ?: return
         if (fromIndex in 0 until c.mediaItemCount &&
             toIndex in 0 until c.mediaItemCount && fromIndex != toIndex
@@ -1648,11 +1751,14 @@ class PlaybackManager(private val context: Context) {
     }
 
     fun setPlaybackSpeed(speed: Float) {
+        // En sesión la velocidad la manda el directo.
+        if (jamMode) return
         controller?.setPlaybackSpeed(speed)
         publishState()
     }
 
     fun toggleShuffle() {
+        if (jamMode) return
         val c = controller ?: return
         c.shuffleModeEnabled = !c.shuffleModeEnabled
         publishState()
@@ -1660,6 +1766,7 @@ class PlaybackManager(private val context: Context) {
 
     /** Cicla: sin repetir → repetir todo → repetir uno. */
     fun cycleRepeatMode() {
+        if (jamMode) return
         val c = controller ?: return
         c.repeatMode = when (c.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -1676,6 +1783,8 @@ class PlaybackManager(private val context: Context) {
      * música no se detenga al terminar la cola.
      */
     fun cyclePlayMode() {
+        // También cubre el botón repetir de la notificación.
+        if (jamMode) return
         val c = controller ?: return
         when {
             c.shuffleModeEnabled -> {
@@ -1699,6 +1808,10 @@ class PlaybackManager(private val context: Context) {
         // Dejar de reproducir dentro de la lista apaga la sesión infinita.
         setEndlessDj(false)
         flushTracking()
+        if (jamMode) {
+            jamRoomControl?.playPause(false)
+            return
+        }
         controller?.stop()
         publishState()
     }

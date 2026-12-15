@@ -23,6 +23,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -115,6 +116,39 @@ class MusicService : MediaSessionService() {
     // volúmenes. Al terminar el fundido intercambian los papeles
     // (MediaSession.setPlayer) y el que era principal queda de reserva.
     private var fadePlayer: androidx.media3.exoplayer.ExoPlayer? = null
+
+    /**
+     * Envoltorio de sesión por reproductor crudo (parte 2):
+     * la MediaSession ve el wrapper, que en Radio/Jam
+     * intercepta los comandos de controladores externos
+     * (notificación, auriculares, sistema) y los resuelve
+     * en la sala según el rol, sin tocar el crudo. Fuera de
+     * sesión, y para el controlador propio de la app (que
+     * ya enruta en PlaybackManager y es el camino interno
+     * del puente Jam), delega todo tal cual: el camino
+     * normal no cambia. Un wrapper por ExoPlayer, reutilizado
+     * al intercambiar principal/reserva en el fundido.
+     */
+    private val sessionWrappers =
+        java.util.WeakHashMap<ExoPlayer, JamRoomForwardingPlayer>()
+
+    private fun wrapperFor(
+        raw: ExoPlayer
+    ): JamRoomForwardingPlayer =
+        sessionWrappers.getOrPut(raw) {
+            JamRoomForwardingPlayer(raw)
+        }
+
+    /** Reproductor crudo que hoy manda en la sesión. */
+    private fun sessionRawPlayer(): ExoPlayer? =
+        when (val player = mediaSession?.player) {
+            is JamRoomForwardingPlayer ->
+                player.wrappedPlayer as? ExoPlayer
+            else -> player as? ExoPlayer
+        }
+
+    private fun isSessionPlayer(owner: Player): Boolean =
+        owner === sessionRawPlayer()
     private var fadeEqListener: androidx.media3.common.Player.Listener? = null
     private var lastFadeEqSessionId: Int = 0
     private var fadeWatchJob: Job? = null
@@ -440,8 +474,7 @@ class MusicService : MediaSessionService() {
      * de la sesión y solo cuando la elegibilidad cambia.
      */
     private fun applyOffloadPreferences() {
-        val main = mediaSession?.player as?
-            androidx.media3.exoplayer.ExoPlayer ?: return
+        val main = sessionRawPlayer() ?: return
         val effectsOff = !EqualizerManager.enabled &&
             !EqualizerManager.loudnessEnabled &&
             !EqualizerManager.bassBoostEnabled &&
@@ -700,7 +733,9 @@ class MusicService : MediaSessionService() {
         // de forma automática cuando las pistas consecutivas son compatibles.
 
         // Sesión de medios: conecta el reproductor con la notificación y controles externos
-        val sessionBuilder = MediaSession.Builder(this, player)
+        val sessionBuilder = MediaSession.Builder(
+            this, wrapperFor(player)
+        )
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,
@@ -879,7 +914,7 @@ class MusicService : MediaSessionService() {
      */
     private fun makeFadeControlListener(owner: Player) = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (owner !== mediaSession?.player) return
+            if (!isSessionPlayer(owner)) return
             // La canción ya suena: el colchón de arranque
             // adaptativo deja de aplicar a este ítem.
             if (isPlaying) coldGateStarted = true
@@ -895,7 +930,7 @@ class MusicService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (owner !== mediaSession?.player) return
+            if (!isSessionPlayer(owner)) return
             if (owner.duration > 0L) coldGateDurationMs = owner.duration
             // El rebuffer solo cuenta con la canción establecida
             // (~30 s de posición): el buffering de la fase fría
@@ -924,7 +959,7 @@ class MusicService : MediaSessionService() {
             newPosition: Player.PositionInfo,
             reason: Int
         ) {
-            if (owner !== mediaSession?.player) return
+            if (!isSessionPlayer(owner)) return
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 // El usuario buscó con el slider: se cancela el fundido
                 // (si lo había) y el glide de vuelta al tempo, y la
@@ -946,7 +981,7 @@ class MusicService : MediaSessionService() {
         override fun onPlaybackParametersChanged(
             playbackParameters: androidx.media3.common.PlaybackParameters
         ) {
-            if (owner !== mediaSession?.player) return
+            if (!isSessionPlayer(owner)) return
             // Los sets del glide se mueven de a milésimas: si el cambio
             // es así de pequeño, es el glide, no el usuario (llega por
             // el looper con retraso, así que no vale un flag).
@@ -959,7 +994,7 @@ class MusicService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (owner !== mediaSession?.player) return
+            if (!isSessionPlayer(owner)) return
             // Ítem nuevo: el colchón de arranque adaptativo
             // vuelve a aplicar si la red viene lenta.
             coldGateOnline = onlineVideoId(mediaItem) != null
@@ -976,7 +1011,7 @@ class MusicService : MediaSessionService() {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (owner !== mediaSession?.player) return
+            if (!isSessionPlayer(owner)) return
             prefetchOnlineAround(owner)
             // Cola nueva o reordenada: lo preparado ya no vale.
             fadePreparedForIndex = -1
@@ -1058,6 +1093,84 @@ class MusicService : MediaSessionService() {
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
                 .build()
+        }
+
+        /**
+         * Auriculares y botones de la notificación en
+         * sesión: el evento se resuelve en la sala según el
+         * rol y se consume, nunca llega al reproductor
+         * crudo. Fuera de sesión, false y Media3 hace lo de
+         * siempre. (Los comandos de controlador del sistema
+         * —tarjeta de medios, asistente— los intercepta el
+         * wrapper de sesión; esto cubre la vía media button,
+         * cuya atribución de controlador no siempre viene.)
+         */
+        @Suppress("DEPRECATION")
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: Intent
+        ): Boolean {
+            if (!jamSessionActive()) return false
+            val event = if (
+                Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.TIRAMISU
+            ) {
+                intent.getParcelableExtra(
+                    Intent.EXTRA_KEY_EVENT,
+                    android.view.KeyEvent::class.java
+                )
+            } else {
+                intent.getParcelableExtra<android.view.KeyEvent>(
+                    Intent.EXTRA_KEY_EVENT
+                )
+            } ?: return false
+            val control = (application as? AuralApp)
+                ?.playback?.jamRoomControl
+            val handled = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+                android.view.KeyEvent.KEYCODE_MEDIA_PAUSE,
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                android.view.KeyEvent.KEYCODE_HEADSETHOOK,
+                android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+                android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                android.view.KeyEvent.KEYCODE_MEDIA_STOP,
+                android.view.KeyEvent
+                    .KEYCODE_MEDIA_FAST_FORWARD,
+                android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> true
+                else -> false
+            }
+            if (!handled) return false
+            // Solo la pulsación actúa; la suelta y las
+            // repeticiones se consumen sin repetir el intent.
+            if (event.action !=
+                android.view.KeyEvent.ACTION_DOWN ||
+                event.repeatCount > 0
+            ) {
+                return true
+            }
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY ->
+                    control?.playPause(true)
+                android.view.KeyEvent.KEYCODE_MEDIA_PAUSE,
+                android.view.KeyEvent.KEYCODE_MEDIA_STOP ->
+                    control?.playPause(false)
+                android.view.KeyEvent
+                    .KEYCODE_MEDIA_PLAY_PAUSE,
+                android.view.KeyEvent.KEYCODE_HEADSETHOOK ->
+                    control?.togglePlayPause()
+                android.view.KeyEvent.KEYCODE_MEDIA_NEXT ->
+                    control?.skipNext()
+                android.view.KeyEvent
+                    .KEYCODE_MEDIA_PREVIOUS ->
+                    control?.skipPrevious(direct = false)
+                android.view.KeyEvent
+                    .KEYCODE_MEDIA_FAST_FORWARD ->
+                    control?.seekRelative(10_000L)
+                android.view.KeyEvent.KEYCODE_MEDIA_REWIND ->
+                    control?.seekRelative(-10_000L)
+            }
+            return true
         }
 
         override fun onCustomCommand(
@@ -1245,6 +1358,334 @@ class MusicService : MediaSessionService() {
      *  tocar el MediaController. */
     private fun jamSessionActive(): Boolean =
         (application as? AuralApp)?.playback?.jamModeActive?.value == true
+
+    /**
+     * Reproductor que ve la MediaSession. Solo intercepta
+     * en sesión Radio/Jam y solo comandos cuyo controlador
+     * de origen no es esta app
+     * ([MediaSession.controllerForCurrentRequest]): el
+     * controlador propio ya enruta en PlaybackManager y es
+     * además el camino interno legítimo del puente Jam
+     * (arrancar, pausa local, volver al directo, precarga,
+     * avance a la precargada), que debe pasar intacto. Las
+     * llamadas directas del servicio (alarma, micrófono,
+     * fundido) no traen controlador y delegan igual. Los
+     * comandos se siguen anunciando todos: los botones de
+     * la notificación se pintan como siempre, solo cambia
+     * a dónde va el toque.
+     */
+    private inner class JamRoomForwardingPlayer(
+        delegate: ExoPlayer
+    ) : ForwardingPlayer(delegate) {
+
+        /** True si este comando es externo y hay sesión:
+         *  lo resuelve la sala y el crudo no se toca. */
+        private fun externalInJam(): Boolean {
+            if (!jamSessionActive()) return false
+            val controller =
+                mediaSession?.controllerForCurrentRequest
+                    ?: return false
+            return controller.packageName != packageName
+        }
+
+        private fun roomControl(): JamRoomControl? =
+            (application as? AuralApp)
+                ?.playback?.jamRoomControl
+
+        override fun play() {
+            if (externalInJam()) {
+                roomControl()?.playPause(true)
+                return
+            }
+            super.play()
+        }
+
+        override fun pause() {
+            if (externalInJam()) {
+                roomControl()?.playPause(false)
+                return
+            }
+            super.pause()
+        }
+
+        override fun setPlayWhenReady(
+            playWhenReady: Boolean
+        ) {
+            if (externalInJam()) {
+                roomControl()?.playPause(playWhenReady)
+                return
+            }
+            super.setPlayWhenReady(playWhenReady)
+        }
+
+        override fun stop() {
+            // Parar desde fuera en sesión es pausar según
+            // el rol, no tumbar el reproductor de la sala.
+            if (externalInJam()) {
+                roomControl()?.playPause(false)
+                return
+            }
+            super.stop()
+        }
+
+        override fun seekTo(positionMs: Long) {
+            if (externalInJam()) {
+                roomControl()?.seek(positionMs)
+                return
+            }
+            super.seekTo(positionMs)
+        }
+
+        override fun seekTo(
+            mediaItemIndex: Int,
+            positionMs: Long
+        ) {
+            if (externalInJam()) {
+                val playback =
+                    (application as? AuralApp)?.playback
+                if (mediaItemIndex ==
+                    wrappedPlayer.currentMediaItemIndex
+                ) {
+                    roomControl()?.seek(positionMs)
+                } else {
+                    playback?.routeJamExternalIndex(
+                        mediaItemIndex
+                    )
+                }
+                return
+            }
+            super.seekTo(mediaItemIndex, positionMs)
+        }
+
+        override fun seekToDefaultPosition() {
+            if (externalInJam()) {
+                roomControl()?.seek(0L)
+                return
+            }
+            super.seekToDefaultPosition()
+        }
+
+        override fun seekToDefaultPosition(
+            mediaItemIndex: Int
+        ) {
+            if (externalInJam()) {
+                (application as? AuralApp)?.playback
+                    ?.routeJamExternalIndex(mediaItemIndex)
+                return
+            }
+            super.seekToDefaultPosition(mediaItemIndex)
+        }
+
+        override fun seekToNext() {
+            if (externalInJam()) {
+                roomControl()?.skipNext()
+                return
+            }
+            super.seekToNext()
+        }
+
+        override fun seekToNextMediaItem() {
+            if (externalInJam()) {
+                roomControl()?.skipNext()
+                return
+            }
+            super.seekToNextMediaItem()
+        }
+
+        override fun seekToPrevious() {
+            if (externalInJam()) {
+                roomControl()?.skipPrevious(direct = false)
+                return
+            }
+            super.seekToPrevious()
+        }
+
+        override fun seekToPreviousMediaItem() {
+            if (externalInJam()) {
+                roomControl()?.skipPrevious(direct = true)
+                return
+            }
+            super.seekToPreviousMediaItem()
+        }
+
+        override fun seekBack() {
+            if (externalInJam()) {
+                roomControl()?.seekRelative(
+                    -wrappedPlayer.seekBackIncrement
+                )
+                return
+            }
+            super.seekBack()
+        }
+
+        override fun seekForward() {
+            if (externalInJam()) {
+                roomControl()?.seekRelative(
+                    wrappedPlayer.seekForwardIncrement
+                )
+                return
+            }
+            super.seekForward()
+        }
+
+        // Modo y velocidad los manda el directo en sesión.
+        override fun setShuffleModeEnabled(
+            shuffleModeEnabled: Boolean
+        ) {
+            if (externalInJam()) return
+            super.setShuffleModeEnabled(shuffleModeEnabled)
+        }
+
+        override fun setRepeatMode(repeatMode: Int) {
+            if (externalInJam()) return
+            super.setRepeatMode(repeatMode)
+        }
+
+        override fun setPlaybackSpeed(speed: Float) {
+            if (externalInJam()) return
+            super.setPlaybackSpeed(speed)
+        }
+
+        override fun setPlaybackParameters(
+            playbackParameters:
+                androidx.media3.common.PlaybackParameters
+        ) {
+            if (externalInJam()) return
+            super.setPlaybackParameters(playbackParameters)
+        }
+
+        // La cola en sesión es de la sala y su segundo item
+        // es la precarga: un controlador externo no la
+        // reescribe (asistente, Android Auto).
+        override fun setMediaItem(mediaItem: MediaItem) {
+            if (externalInJam()) return
+            super.setMediaItem(mediaItem)
+        }
+
+        override fun setMediaItem(
+            mediaItem: MediaItem,
+            resetPosition: Boolean
+        ) {
+            if (externalInJam()) return
+            super.setMediaItem(mediaItem, resetPosition)
+        }
+
+        override fun setMediaItem(
+            mediaItem: MediaItem,
+            startPositionMs: Long
+        ) {
+            if (externalInJam()) return
+            super.setMediaItem(mediaItem, startPositionMs)
+        }
+
+        override fun setMediaItems(
+            mediaItems: MutableList<MediaItem>
+        ) {
+            if (externalInJam()) return
+            super.setMediaItems(mediaItems)
+        }
+
+        override fun setMediaItems(
+            mediaItems: MutableList<MediaItem>,
+            resetPosition: Boolean
+        ) {
+            if (externalInJam()) return
+            super.setMediaItems(mediaItems, resetPosition)
+        }
+
+        override fun setMediaItems(
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long
+        ) {
+            if (externalInJam()) return
+            super.setMediaItems(
+                mediaItems, startIndex, startPositionMs
+            )
+        }
+
+        override fun addMediaItem(mediaItem: MediaItem) {
+            if (externalInJam()) return
+            super.addMediaItem(mediaItem)
+        }
+
+        override fun addMediaItem(
+            index: Int,
+            mediaItem: MediaItem
+        ) {
+            if (externalInJam()) return
+            super.addMediaItem(index, mediaItem)
+        }
+
+        override fun addMediaItems(
+            mediaItems: MutableList<MediaItem>
+        ) {
+            if (externalInJam()) return
+            super.addMediaItems(mediaItems)
+        }
+
+        override fun addMediaItems(
+            index: Int,
+            mediaItems: MutableList<MediaItem>
+        ) {
+            if (externalInJam()) return
+            super.addMediaItems(index, mediaItems)
+        }
+
+        override fun removeMediaItem(index: Int) {
+            if (externalInJam()) return
+            super.removeMediaItem(index)
+        }
+
+        override fun removeMediaItems(
+            fromIndex: Int,
+            toIndex: Int
+        ) {
+            if (externalInJam()) return
+            super.removeMediaItems(fromIndex, toIndex)
+        }
+
+        override fun replaceMediaItem(
+            index: Int,
+            mediaItem: MediaItem
+        ) {
+            if (externalInJam()) return
+            super.replaceMediaItem(index, mediaItem)
+        }
+
+        override fun replaceMediaItems(
+            fromIndex: Int,
+            toIndex: Int,
+            mediaItems: MutableList<MediaItem>
+        ) {
+            if (externalInJam()) return
+            super.replaceMediaItems(
+                fromIndex, toIndex, mediaItems
+            )
+        }
+
+        override fun moveMediaItem(
+            currentIndex: Int,
+            newIndex: Int
+        ) {
+            if (externalInJam()) return
+            super.moveMediaItem(currentIndex, newIndex)
+        }
+
+        override fun moveMediaItems(
+            fromIndex: Int,
+            toIndex: Int,
+            newIndex: Int
+        ) {
+            if (externalInJam()) return
+            super.moveMediaItems(fromIndex, toIndex, newIndex)
+        }
+
+        override fun clearMediaItems() {
+            if (externalInJam()) return
+            super.clearMediaItems()
+        }
+    }
 
     /**
      * Cancela el fundido al entrar en Radio/Jam: si corría, se
@@ -1487,14 +1928,14 @@ class MusicService : MediaSessionService() {
         (application as? AuralApp)?.playback?.finishCrossfadeVisual()
         rampJob?.cancel()
         rampJob = null
-        val oldMain = mediaSession?.player as? ExoPlayer ?: return
+        val oldMain = sessionRawPlayer() ?: return
         val fade = fadePlayer ?: return
         fade.volume = 1f
         oldMain.volume = 0f
         // Pausar antes del cambio: si no, al terminar su canción avanzaría
         // solo a la siguiente y sonaría dos veces.
         oldMain.pause()
-        mediaSession?.setPlayer(fade)
+        mediaSession?.setPlayer(wrapperFor(fade))
         fadePlayer = oldMain
         fadePreparedForIndex = -1
         // Los papeles se intercambian también en el ecualizador: cada
