@@ -609,11 +609,41 @@ fun NowPlayingScreen(
                         tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    text = "REPRODUCIENDO AHORA",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "REPRODUCIENDO AHORA",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // Indicador sencillo Radio/Jam: puntito teal
+                    // y texto pequeño bajo la cabecera, sin
+                    // cápsula ni competir con las pills.
+                    jamState.room?.let { jamRoom ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF2ED3B7))
+                            )
+                            Text(
+                                text = if (jamRoom.isStation) {
+                                    "Radio Aural · " +
+                                        jamRoom.name.ifBlank { jamRoom.code }
+                                } else {
+                                    "Jam · " +
+                                        jamRoom.name.ifBlank { jamRoom.code }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { showMenu = true }) {
