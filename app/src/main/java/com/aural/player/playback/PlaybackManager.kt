@@ -208,12 +208,50 @@ class PlaybackManager(private val context: Context) {
     @Volatile
     private var jamUserSeekMs: Long? = null
 
+    /**
+     * Identidad Jam por índice de la cola: una pista de la sala
+     * puede sonar desde el archivo local (descargada o coincidencia
+     * de biblioteca) y ese Song no trae onlineVideoId, pero la
+     * foto Jam debe seguir reportando el id de la sala o el
+     * controlador no reconoce su propia pista. Por índice, no por
+     * songId: el mismo archivo puede servir a dos pistas distintas
+     * (actual y siguiente). Mapas inmutables que se sustituyen
+     * enteros: se escriben en Main (montar cola/siguiente) y se
+     * limpian al salir de sesión, que puede venir de Default.
+     */
+    @Volatile
+    private var jamIdentityByIndex: Map<Int, String> = emptyMap()
+
+    /**
+     * Respaldo online de cada índice servido desde local: si el
+     * archivo falla al cargar, se cambia ese item por su Song
+     * online una vez, en la misma posición, sin marcar la pista
+     * como fallida ni saltarla. Al usarlo se retira: un segundo
+     * fallo ya es online y sigue el camino Jam de siempre.
+     */
+    @Volatile
+    private var jamLocalFallbackByIndex: Map<Int, Song> = emptyMap()
+
+    /** Pista Jam que cayó de local a online, para el diagnóstico. */
+    private val _jamLocalFallbackVideoId =
+        MutableStateFlow<String?>(null)
+    val jamLocalFallbackVideoId: StateFlow<String?> =
+        _jamLocalFallbackVideoId.asStateFlow()
+
+    /** Id Jam del item [index]: el de la sala si se montó como
+     *  tal; si no, el onlineVideoId propio de la canción. */
+    private fun jamVideoIdAt(index: Int, song: Song?): String? =
+        jamIdentityByIndex[index] ?: song?.onlineVideoId
+
     fun setJamMode(active: Boolean) {
         jamMode = active
         _jamModeActive.value = active
         if (!active) {
             _jamFailedVideoId.value = null
             jamUserSeekMs = null
+            jamIdentityByIndex = emptyMap()
+            jamLocalFallbackByIndex = emptyMap()
+            _jamLocalFallbackVideoId.value = null
         }
     }
 
@@ -768,6 +806,12 @@ class PlaybackManager(private val context: Context) {
             val c = controller ?: return
             val current = currentSongFor(c) ?: return
             if (!current.isOnline) {
+                // En Radio/Jam, si esta pista sonaba desde el
+                // archivo local, el fallo no marca la pista ni
+                // la salta: se reintenta online una vez en la
+                // misma posición. Solo si ese online también
+                // falla entra el camino de fallo Jam de abajo.
+                if (jamMode && jamFallbackToOnline(c)) return
                 // Error local: si es un MP2 con nombre .mp3 se
                 // avisa y se pausa; no se salta en silencio.
                 checkMp2AfterStall(current)
@@ -851,8 +895,11 @@ class PlaybackManager(private val context: Context) {
                 // Radio/Jam: sin salto local. Se marca el fallo,
                 // se pausa esta pista y el controlador pide el
                 // avance al servidor; el fallo se dice claro,
-                // nunca silencio sin explicación.
-                _jamFailedVideoId.value = videoId
+                // nunca silencio sin explicación. El id marcado
+                // es el de la sala, también si la pista venía de
+                // un archivo local y cayó a online.
+                _jamFailedVideoId.value =
+                    jamIdentityByIndex[curIdx] ?: videoId
                 _jamLastError.value =
                     error.message ?: "error ${error.errorCode}"
                 _message.value =
@@ -1051,7 +1098,13 @@ class PlaybackManager(private val context: Context) {
         songs: List<Song>,
         startIndex: Int = 0,
         startPositionMs: Long = 0L,
-        playing: Boolean = true
+        playing: Boolean = true,
+        // Id de la sala y respaldo online por canción, en el
+        // mismo orden: una pista puede venir como archivo local
+        // (sin onlineVideoId) y la foto Jam reporta su id de
+        // sala; el respaldo solo viene en las servidas en local.
+        jamIds: List<String?> = emptyList(),
+        jamFallbacks: List<Song?> = emptyList()
     ) {
         val c = controller ?: run {
             _message.value =
@@ -1066,11 +1119,23 @@ class PlaybackManager(private val context: Context) {
         c.volume = 1f
         // La pista que falló antes no queda vetada para siempre:
         // si la cola nueva empieza en otra, se olvida el fallo.
-        val startVideoId =
-            songs[startIndex.coerceIn(0, songs.size - 1)].onlineVideoId
+        // El id de arranque es el de la sala: si suena en local,
+        // el Song no trae onlineVideoId que comparar.
+        val safeStart = startIndex.coerceIn(0, songs.size - 1)
+        val startVideoId = jamIds.getOrNull(safeStart)
+            ?: songs[safeStart].onlineVideoId
         if (_jamFailedVideoId.value != startVideoId) {
             _jamFailedVideoId.value = null
         }
+        // Identidad y respaldo de la cola nueva, por índice; lo
+        // de la cola anterior no sobrevive a este montaje.
+        jamIdentityByIndex = songs.indices.mapNotNull { index ->
+            jamIds.getOrNull(index)?.let { index to it }
+        }.toMap()
+        jamLocalFallbackByIndex = songs.indices.mapNotNull { index ->
+            jamFallbacks.getOrNull(index)?.let { index to it }
+        }.toMap()
+        _jamLocalFallbackVideoId.value = null
         setJamMode(true)
         setEndlessDj(false)
         _stopMode.value = null
@@ -1158,8 +1223,13 @@ class PlaybackManager(private val context: Context) {
         if (nextIndex !in 0 until c.mediaItemCount) return
         val nextSong = c.getMediaItemAt(nextIndex).mediaId
             .toLongOrNull()?.let { libraryById[it] } ?: return
-        if (nextSong.onlineVideoId != expectedVideoId) return
+        // La siguiente puede estar precargada como archivo local:
+        // manda su id de sala, no el onlineVideoId que no trae.
+        if (jamVideoIdAt(nextIndex, nextSong) != expectedVideoId) {
+            return
+        }
         c.volume = 1f
+        _jamLocalFallbackVideoId.value = null
         setJamMode(true)
         c.seekTo(nextIndex, positionMs.coerceAtLeast(0L))
         if (c.playbackState == Player.STATE_IDLE ||
@@ -1175,7 +1245,14 @@ class PlaybackManager(private val context: Context) {
      * Sustituye lo que viene después de la canción actual sin
      * reiniciarla (cola de la sala actualizada).
      */
-    fun replaceUpcomingSongs(songs: List<Song>) {
+    fun replaceUpcomingSongs(
+        songs: List<Song>,
+        // Id de sala y respaldo online por canción entrante, en
+        // el mismo orden (ver jamPlayQueue): la siguiente puede
+        // entrar como archivo local precargado.
+        jamIds: List<String?> = emptyList(),
+        jamFallbacks: List<Song?> = emptyList()
+    ) {
         val c = controller ?: return
         if (c.mediaItemCount == 0) return
         registerKnownSongs(songs)
@@ -1186,7 +1263,51 @@ class PlaybackManager(private val context: Context) {
         if (songs.isNotEmpty()) {
             c.addMediaItems(from, songs.map { it.toMediaItem() })
         }
+        // Identidad/respaldo: fuera lo que había desde `from`,
+        // dentro lo nuevo en sus índices; la actual no se toca.
+        jamIdentityByIndex =
+            jamIdentityByIndex.filterKeys { it < from } +
+                songs.indices.mapNotNull { offset ->
+                    jamIds.getOrNull(offset)
+                        ?.let { (from + offset) to it }
+                }.toMap()
+        jamLocalFallbackByIndex =
+            jamLocalFallbackByIndex.filterKeys { it < from } +
+                songs.indices.mapNotNull { offset ->
+                    jamFallbacks.getOrNull(offset)
+                        ?.let { (from + offset) to it }
+                }.toMap()
         publishState()
+    }
+
+    /**
+     * La pista Jam actual sonaba desde el archivo local y falló:
+     * se cambia su item por el Song online de respaldo, en la
+     * misma posición y con el mismo play/pausa (cuenta atrás
+     * incluida), una sola vez. La identidad de sala no cambia,
+     * así que el controlador sigue viendo su pista y no hay
+     * salto ni marca de fallo. True si hubo respaldo que montar;
+     * sin respaldo (o ya usado) devuelve false y manda el
+     * camino de error de siempre. Solo hilo principal.
+     */
+    private fun jamFallbackToOnline(c: MediaController): Boolean {
+        val index = c.currentMediaItemIndex
+        if (index < 0) return false
+        val fallback = jamLocalFallbackByIndex[index] ?: return false
+        // Una sola vez: se retira antes de montar el online.
+        jamLocalFallbackByIndex =
+            jamLocalFallbackByIndex - index
+        _jamLocalFallbackVideoId.value =
+            jamIdentityByIndex[index] ?: fallback.onlineVideoId
+        registerKnownSongs(listOf(fallback))
+        val positionMs = c.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = c.playWhenReady
+        c.replaceMediaItem(index, fallback.toMediaItem())
+        c.seekTo(index, positionMs)
+        c.prepare()
+        c.playWhenReady = wasPlaying
+        publishState()
+        return true
     }
 
     /**
@@ -1671,8 +1792,10 @@ class PlaybackManager(private val context: Context) {
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             playbackState = c.playbackState,
-            currentVideoId = current?.onlineVideoId,
-            nextVideoId = nextJamSong?.onlineVideoId
+            // Id de la sala aunque la pista suene en local: sin
+            // esto el controlador no reconoce su propia pista.
+            currentVideoId = jamVideoIdAt(curIdx, current),
+            nextVideoId = jamVideoIdAt(curIdx + 1, nextJamSong)
         )
         _state.value = _state.value.copy(
             currentSong = current,
@@ -1761,10 +1884,14 @@ class PlaybackManager(private val context: Context) {
                     val idx = it.currentMediaItemIndex
                     fun videoIdAt(i: Int): String? =
                         if (i in 0 until it.mediaItemCount) {
-                            it.getMediaItemAt(i).mediaId
-                                .toLongOrNull()
-                                ?.let { id -> libraryById[id] }
-                                ?.onlineVideoId
+                            // Id de la sala si la pista suena en
+                            // local; si no, su onlineVideoId.
+                            jamVideoIdAt(
+                                i,
+                                it.getMediaItemAt(i).mediaId
+                                    .toLongOrNull()
+                                    ?.let { id -> libraryById[id] }
+                            )
                         } else {
                             null
                         }
@@ -1928,6 +2055,10 @@ class PlaybackManager(private val context: Context) {
     private fun pauseForDisguisedMp2(song: Song) {
         val c = controller ?: return
         if (currentSongFor(c)?.id != song.id) return
+        // En Radio/Jam un MP2 local que no avanza no pausa la
+        // sala ni se vuelve pausa local: cae a online una vez,
+        // como cualquier fallo del archivo.
+        if (jamMode && jamFallbackToOnline(c)) return
         c.playWhenReady = false
         c.pause()
         warnDisguisedMp2()

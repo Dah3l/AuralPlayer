@@ -4454,6 +4454,37 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
+    /**
+     * Canción local que puede sonar en vez del stream de una
+     * pista Radio/Jam, o null si toca online. Mismo camino que
+     * la importación M3U: primero la descargada de Aural
+     * (videoId -> mediaId, solo si el archivo sigue en la
+     * biblioteca) y, si no, la coincidencia de biblioteca de
+     * [localMatchFor] (título y artista normalizados iguales,
+     * duración ±3 s), sin cambiar ese criterio. Lee flows ya
+     * publicados: seguro desde el hilo del controlador Jam.
+     */
+    fun localSongForJamTrack(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long
+    ): Song? {
+        val allSongs = songsFlow.value
+        return downloadedOnlineMedia.value[videoId]
+            ?.let { mediaId ->
+                allSongs.firstOrNull { it.id == mediaId }
+            }
+            ?: localMatchFor(
+                com.aural.player.data.M3uEntry(
+                    artist = artist,
+                    title = title,
+                    durationMs = durationMs
+                ),
+                allSongs.filter { it.id > 0L }
+            )
+    }
+
     /** Quita una entrada por resolver de una playlist. */
     fun removeUnavailableSong(
         playlistId: String,

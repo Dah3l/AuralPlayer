@@ -1,8 +1,10 @@
-// Puente Android de Radio Aural + Jam: el track del servidor
-// (videoId) se registra como canción online y suena con el
-// streaming que Aural ya tiene. La pantalla es la compartida
-// (shared); aquí solo van reproductor, búsqueda, compartir y
-// el nombre del perfil.
+// Puente Android de Radio Aural + Jam: si el track del
+// servidor ya está en el teléfono (descargada de Aural o
+// coincidencia de biblioteca) suena el archivo local; si no,
+// se registra como canción online y suena con el streaming
+// que Aural ya tiene. La pantalla es la compartida (shared);
+// aquí solo van reproductor, búsqueda, compartir y el nombre
+// del perfil.
 package com.aural.player.radio
 
 import android.content.ClipData
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralLink
 import com.aural.player.AuralViewModel
+import com.aural.player.data.Song
 import com.aural.player.shared.JamPlaybackBridge
 import com.aural.player.shared.JamResolutionInfo
 import com.aural.player.shared.JamTrack
@@ -51,6 +54,11 @@ class AndroidJamBridge(
     private val prefetchedIds =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
+    /** Siguientes precargadas como archivo local (diagnóstico):
+     *  no se les resolvió stream porque suenan de la biblioteca. */
+    private val localPrefetchedIds =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     @Volatile
     private var resolutionInfo: JamResolutionInfo? = null
 
@@ -67,32 +75,92 @@ class AndroidJamBridge(
         }
     }
 
+    /** Archivo local de esta pista (descargada de Aural o
+     *  coincidencia de biblioteca), o null si toca online. */
+    private fun localSongFor(track: JamTrack): Song? =
+        viewModel.localSongForJamTrack(
+            videoId = track.id,
+            title = track.title,
+            artist = track.artist,
+            durationMs = track.durationMs
+        )
+
     /**
-     * Prefetch de la siguiente: registra la canción y resuelve
-     * su stream en segundo plano con el resolver de siempre,
-     * que ya cachea la URL en memoria y disco (TTL 4 h, nunca
-     * más allá de la caducidad de la propia URL). No toca el
+     * Pista lista para montar: si está en local, el Song que
+     * suena es el archivo y el online registrado queda de
+     * respaldo por si el archivo falla; si no, suena el online
+     * como siempre. Registrar el online también en local es lo
+     * que ya se hacía con cada pista y deja el respaldo listo
+     * sin resolver stream.
+     */
+    private data class PreparedTrack(
+        val track: JamTrack,
+        val song: Song,
+        val fallback: Song?
+    ) {
+        val isLocal: Boolean get() = fallback != null
+    }
+
+    private suspend fun prepareTrack(track: JamTrack): PreparedTrack {
+        val local = localSongFor(track)
+        val online = viewModel.registerOnlineSong(track.toYTResult())
+        return if (local != null) {
+            PreparedTrack(track, local, online)
+        } else {
+            PreparedTrack(track, online, null)
+        }
+    }
+
+    /**
+     * Prefetch de la siguiente: si está en local no se resuelve
+     * stream (suena el archivo) y solo queda marcada para el
+     * diagnóstico. Si no, registra la canción y resuelve su
+     * stream en segundo plano con el resolver de siempre, que
+     * ya cachea la URL en memoria y disco (TTL 4 h, nunca más
+     * allá de la caducidad de la propia URL). No toca el
      * reproductor ni bloquea la pista actual; si falla, el
      * cambio la resuelve al momento.
      */
     override suspend fun prefetchTrack(track: JamTrack) {
+        if (localSongFor(track) != null) {
+            prefetchedIds.remove(track.id)
+            localPrefetchedIds.add(track.id)
+            return
+        }
+        localPrefetchedIds.remove(track.id)
         prefetchedIds.add(track.id)
         runCatching { viewModel.registerOnlineSong(track.toYTResult()) }
         YouTubeStreamResolver.prefetch(track.id, preferQuality())
     }
 
-    override fun lastResolutionInfo(): JamResolutionInfo? =
-        resolutionInfo
+    override fun lastResolutionInfo(): JamResolutionInfo? {
+        val info = resolutionInfo ?: return null
+        // Si la pista montada en local cayó a online por fallo
+        // del archivo, el diagnóstico no sigue diciendo «local».
+        return if (info.source == "local" &&
+            viewModel.playback.jamLocalFallbackVideoId.value ==
+            info.videoId
+        ) {
+            info.copy(source = "online tras fallo local")
+        } else {
+            info
+        }
+    }
 
     /**
-     * Actual + siguiente: se registran ambas, se resuelve el
-     * stream de la ACTUAL antes de preparar y la posición
-     * inicial entra en la misma carga (jamPlayQueue con
-     * setMediaItems+posición), sin seek posterior. La siguiente
-     * entra como segundo MediaItem para que ExoPlayer la
-     * prepare y bufferice mientras suena la actual, como en la
-     * reproducción online, y su URL se pre-resuelve en segundo
-     * plano sin bloquear el arranque.
+     * Actual + siguiente: si una pista ya está en el teléfono
+     * (descargada de Aural o coincidencia de biblioteca) suena
+     * el archivo local, sin resolver stream, y su online queda
+     * de respaldo por si el archivo falla. Si no, se resuelve
+     * el stream de la ACTUAL antes de preparar, como siempre.
+     * La posición inicial entra en la misma carga (jamPlayQueue
+     * con setMediaItems+posición), sin seek posterior, también
+     * en local: cuenta atrás y posición esperada se respetan
+     * igual. La siguiente entra como segundo MediaItem para que
+     * ExoPlayer la prepare mientras suena la actual, y su URL
+     * se pre-resuelve en segundo plano solo si va online, sin
+     * bloquear el arranque. La identidad que ve el controlador
+     * es siempre el id de la sala (jamIds), suene local u online.
      *
      * Si el controlador cancela este arranque (llegó un evento
      * nuevo con generación mayor), ensureActive descarta esta
@@ -108,50 +176,75 @@ class AndroidJamBridge(
         val safeIndex = startIndex.coerceIn(0, tracks.size - 1)
         val track = tracks[safeIndex]
         val startedAtMs = System.currentTimeMillis()
-        val startSong = viewModel.registerOnlineSong(track.toYTResult())
-        // La siguiente se registra ya (su MediaItem la necesita)
-        // y se pre-resuelve en segundo plano: nunca bloquea.
-        val upcomingSongs = tracks.drop(safeIndex + 1).map { next ->
-            val song = viewModel.registerOnlineSong(next.toYTResult())
-            bridgeScope.launch {
-                runCatching { prefetchTrack(next) }
+        // Local primero: si la pista está descargada o en la
+        // biblioteca, suena el archivo y no se resuelve stream.
+        val lookupStartedAtMs = System.currentTimeMillis()
+        val start = prepareTrack(track)
+        val lookupMs =
+            System.currentTimeMillis() - lookupStartedAtMs
+        // La siguiente se prepara ya (su MediaItem la necesita,
+        // local si lo está) y se pre-resuelve en segundo plano
+        // solo si va online: nunca bloquea.
+        val upcoming = tracks.drop(safeIndex + 1).map { next ->
+            val prepared = prepareTrack(next)
+            if (prepared.isLocal) {
+                prefetchedIds.remove(next.id)
+                localPrefetchedIds.add(next.id)
+            } else {
+                localPrefetchedIds.remove(next.id)
+                bridgeScope.launch {
+                    runCatching { prefetchTrack(next) }
+                }
             }
-            song
+            prepared
         }
         currentCoroutineContext().ensureActive()
-        // Resolver antes de preparar, con la calidad de Ajustes
-        // (mismo patrón que prefetchVisibleSongs). Reintento con
-        // StreamInfo fresco si la primera resolución falla; si
-        // aun así no hay stream, se lanza y el controlador lo
-        // dice en pantalla y resuelve el salto por el servidor.
-        val preferQuality = preferQuality()
-        val resolveStartedAtMs = System.currentTimeMillis()
-        val resolved = withContext(Dispatchers.IO) {
-            YouTubeStreamResolver.resolveStream(track.id, preferQuality)
-                ?: YouTubeStreamResolver.refreshStream(
+        if (start.isLocal) {
+            prefetchedIds.remove(track.id)
+            localPrefetchedIds.remove(track.id)
+            resolutionInfo = JamResolutionInfo(
+                videoId = track.id,
+                durationMs = lookupMs,
+                source = "local"
+            )
+        } else {
+            localPrefetchedIds.remove(track.id)
+            // Resolver antes de preparar, con la calidad de
+            // Ajustes (mismo patrón que prefetchVisibleSongs).
+            // Reintento con StreamInfo fresco si la primera
+            // resolución falla; si aun así no hay stream, se
+            // lanza y el controlador lo dice en pantalla y
+            // resuelve el salto por el servidor.
+            val preferQuality = preferQuality()
+            val resolveStartedAtMs = System.currentTimeMillis()
+            val resolved = withContext(Dispatchers.IO) {
+                YouTubeStreamResolver.resolveStream(
+                    track.id, preferQuality
+                ) ?: YouTubeStreamResolver.refreshStream(
                     track.id, preferQuality, null
                 )
-        }
-        val resolveMs =
-            System.currentTimeMillis() - resolveStartedAtMs
-        val cacheInfo =
-            YouTubeStreamResolver.lastResolutionInfo(track.id)
-        resolutionInfo = JamResolutionInfo(
-            videoId = track.id,
-            durationMs = resolveMs,
-            source = when {
-                prefetchedIds.remove(track.id) &&
-                    cacheInfo?.fromCache == true -> "prefetch"
-                cacheInfo?.fromCache == true -> "caché"
-                else -> "resolución"
             }
-        )
-        currentCoroutineContext().ensureActive()
-        if (resolved == null) {
-            throw IllegalStateException(
-                "No se pudo resolver el audio de «${track.title}» " +
-                    "en tu teléfono."
+            val resolveMs =
+                System.currentTimeMillis() - resolveStartedAtMs
+            val cacheInfo =
+                YouTubeStreamResolver.lastResolutionInfo(track.id)
+            resolutionInfo = JamResolutionInfo(
+                videoId = track.id,
+                durationMs = resolveMs,
+                source = when {
+                    prefetchedIds.remove(track.id) &&
+                        cacheInfo?.fromCache == true -> "prefetch"
+                    cacheInfo?.fromCache == true -> "caché"
+                    else -> "resolución"
+                }
             )
+            currentCoroutineContext().ensureActive()
+            if (resolved == null) {
+                throw IllegalStateException(
+                    "No se pudo resolver el audio de " +
+                        "«${track.title}» en tu teléfono."
+                )
+            }
         }
         val elapsedMs = System.currentTimeMillis() - startedAtMs
         val rawStartPositionMs = if (playing) {
@@ -161,44 +254,71 @@ class AndroidJamBridge(
         }
         // Nunca preparar pasado el final: la demora de
         // resolución sumada podía plantar la pista en su
-        // último segundo, terminada sin sonar.
-        val startPositionMs = if (track.durationMs > 3000L) {
-            rawStartPositionMs.coerceIn(0L, track.durationMs - 3000L)
+        // último segundo, terminada sin sonar. En local manda
+        // la duración más corta de las dos: el archivo puede
+        // durar unos segundos menos que la pista de la sala.
+        val effectiveDurationMs = if (
+            start.isLocal && start.song.durationMs > 0L &&
+            track.durationMs > 0L
+        ) {
+            minOf(track.durationMs, start.song.durationMs)
+        } else {
+            track.durationMs
+        }
+        val startPositionMs = if (effectiveDurationMs > 3000L) {
+            rawStartPositionMs.coerceIn(
+                0L, effectiveDurationMs - 3000L
+            )
         } else {
             rawStartPositionMs.coerceAtLeast(0L)
         }
+        val prepared = listOf(start) + upcoming
         withContext(Dispatchers.Main) {
             viewModel.playback.jamPlayQueue(
-                songs = listOf(startSong) + upcomingSongs,
+                songs = prepared.map { it.song },
                 startIndex = 0,
                 startPositionMs = startPositionMs,
-                playing = playing
+                playing = playing,
+                jamIds = prepared.map { it.track.id },
+                jamFallbacks = prepared.map { it.fallback }
             )
         }
     }
 
     /**
      * Sustituye el segundo item precargado cuando la cola del
-     * servidor cambia, sin tocar la actual: registra y
-     * pre-resuelve la nueva siguiente en segundo plano y solo
-     * la mete si la actual sigue siendo la misma al llegar a
-     * Main (si el reproductor ya avanzó, este reemplazo es
-     * viejo y se descarta; el controlador pedirá el nuevo).
+     * servidor cambia, sin tocar la actual: la nueva siguiente
+     * entra como archivo local si está en el teléfono (sin
+     * resolver stream) o registrada y pre-resuelta en segundo
+     * plano si va online, y solo se mete si la actual sigue
+     * siendo la misma al llegar a Main (si el reproductor ya
+     * avanzó, este reemplazo es viejo y se descarta; el
+     * controlador pedirá el nuevo).
      */
     override suspend fun replaceUpcoming(tracks: List<JamTrack>) {
         val currentId = currentVideoId() ?: return
-        val songs = tracks.map { next ->
-            val song = viewModel.registerOnlineSong(next.toYTResult())
-            bridgeScope.launch {
-                runCatching { prefetchTrack(next) }
+        val prepared = tracks.map { next ->
+            val item = prepareTrack(next)
+            if (item.isLocal) {
+                prefetchedIds.remove(next.id)
+                localPrefetchedIds.add(next.id)
+            } else {
+                localPrefetchedIds.remove(next.id)
+                bridgeScope.launch {
+                    runCatching { prefetchTrack(next) }
+                }
             }
-            song
+            item
         }
         withContext(Dispatchers.Main) {
             if (viewModel.playback.jamSnapshot.value
                     .currentVideoId == currentId
             ) {
-                viewModel.playback.replaceUpcomingSongs(songs)
+                viewModel.playback.replaceUpcomingSongs(
+                    songs = prepared.map { it.song },
+                    jamIds = prepared.map { it.track.id },
+                    jamFallbacks = prepared.map { it.fallback }
+                )
             }
         }
     }
@@ -212,14 +332,17 @@ class AndroidJamBridge(
     ) {
         val expectedId = upcomingVideoId() ?: return
         // Diagnóstico honesto: vino precargada, no resuelta
-        // al momento del cambio.
+        // al momento del cambio; si estaba en local, suena el
+        // archivo y la fuente es «local».
+        val wasLocal = localPrefetchedIds.remove(expectedId)
+        val wasPrefetched = prefetchedIds.remove(expectedId)
         resolutionInfo = JamResolutionInfo(
             videoId = expectedId,
             durationMs = 0L,
-            source = if (prefetchedIds.remove(expectedId)) {
-                "prefetch"
-            } else {
-                "caché"
+            source = when {
+                wasLocal -> "local"
+                wasPrefetched -> "prefetch"
+                else -> "caché"
             }
         )
         mainHandler.post {
@@ -286,6 +409,15 @@ class AndroidJamBridge(
         viewModel.playback.consumeJamUserSeek()
 
     override fun setJamActive(active: Boolean) {
+        if (!active) {
+            // Fuera de sesión no quedan marcas de precarga: una
+            // pista que hoy sonó local puede ir online mañana y
+            // el diagnóstico no debe heredar la fuente vieja.
+            // La identidad/respaldo por índice los limpia
+            // setJamMode(false) en PlaybackManager.
+            prefetchedIds.clear()
+            localPrefetchedIds.clear()
+        }
         viewModel.playback.setJamMode(active)
     }
 
