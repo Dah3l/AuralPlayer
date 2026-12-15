@@ -657,6 +657,22 @@ object AuralIcons {
             }
         }.build()
 
+    /** Flecha hacia arriba en V (contraer el reproductor). */
+    val ChevronUp: ImageVector =
+        ImageVector.Builder("ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6f, 15f)
+                lineTo(12f, 9f)
+                lineTo(18f, 15f)
+            }
+        }.build()
+
     /** Flecha hacia arriba (subir en la cola). */
     val ArrowUp: ImageVector = ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
         path(
@@ -850,6 +866,25 @@ object AuralIcons {
                     lineTo(18f, 14.5f)
                 }
             }.build()
+
+    /** Flecha curva de respuesta (responder en el chat). */
+    val Reply: ImageVector =
+        ImageVector.Builder("Reply", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10f, 5f)
+                lineTo(4f, 11f)
+                lineTo(10f, 17f)
+                moveTo(4f, 11f)
+                lineTo(14.5f, 11f)
+                curveTo(18f, 11f, 20f, 13.6f, 20f, 17.5f)
+            }
+        }.build()
 
     /** Corona (modo solo anfitrión). */
     val Crown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {

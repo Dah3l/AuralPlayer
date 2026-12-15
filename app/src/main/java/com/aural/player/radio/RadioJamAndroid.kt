@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -467,6 +470,19 @@ fun RadioJamAndroidScreen(
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val birthday by viewModel.birthday.collectAsStateWithLifecycle()
     val pendingCode by viewModel.pendingJamCode.collectAsState()
+    // Atrás dentro del Chat vuelve a la Cola (la pantalla
+    // compartida lo resuelve al crecer el contador); fuera
+    // del chat este BackHandler está deshabilitado y manda
+    // el de MainActivity, que cierra la vista sin abandonar
+    // la sala. Registrado aquí, dentro del overlay, gana al
+    // de MainActivity mientras el chat está visible.
+    var chatVisible by remember { mutableStateOf(false) }
+    var chatBackRequest by remember { mutableStateOf(0) }
+    androidx.activity.compose.BackHandler(
+        enabled = chatVisible
+    ) {
+        chatBackRequest++
+    }
 
     // Márgenes del teléfono: barra de notificaciones arriba y
     // barra de navegación abajo (botones o gestos), mismo patrón
@@ -547,7 +563,9 @@ fun RadioJamAndroidScreen(
         playbackSupported = true,
         showStations = false,
         pendingJoinCode = pendingCode,
-        onConsumePendingJoin = { viewModel.clearPendingJamCode() }
+        onConsumePendingJoin = { viewModel.clearPendingJamCode() },
+        chatBackRequest = chatBackRequest,
+        onChatVisibleChange = { chatVisible = it }
     )
     }
 }

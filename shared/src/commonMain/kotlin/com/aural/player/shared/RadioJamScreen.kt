@@ -2,12 +2,23 @@
 // Estructura: cabecera con mesh, estaciones siempre abiertas,
 // lobby sin tarjetas (nombre discreto, crear/unirse con una
 // acción primaria) y dentro de la sala: reproductor fijo
-// arriba sin borde, chips fijos y solo la lista hace scroll
-// (Cola | Chat | Gente | DJ). Identidad Aural,
+// arriba sin borde (contraíble a mini-barra a voluntad y al
+// entrar al Chat, que así ocupa casi toda la pantalla),
+// chips fijos y solo la lista hace scroll
+// (Cola | Chat | En sala | DJ). Identidad Aural,
 // código propio; la idea de estructura se estudió de LastWave
 // (GPL-3.0) sin copiar código, textos ni assets.
 package com.aural.player.shared
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +56,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +67,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,7 +102,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 private enum class JamSearchMode { ADD_QUEUE, STATION_ADD }
 
 private enum class JamRoomTab(val label: String) {
-    QUEUE("Cola"), CHAT("Chat"), PEOPLE("Gente"), DJ("DJ"),
+    QUEUE("Cola"), CHAT("Chat"), PEOPLE("En sala"), DJ("DJ"),
     DIAGNOSTIC("Diagnóstico")
 }
 
@@ -190,7 +204,16 @@ fun RadioJamScreen(
      */
     showStations: Boolean = true,
     pendingJoinCode: String? = null,
-    onConsumePendingJoin: () -> Unit = {}
+    onConsumePendingJoin: () -> Unit = {},
+    /**
+     * Atrás del sistema dentro del Chat (Android): la pantalla
+     * avisa de que el chat está visible y la plataforma, al
+     * pulsar atrás, incrementa [chatBackRequest]; aquí eso
+     * vuelve a la Cola sin salir de la sala ni cerrar la vista.
+     * En PC quedan por defecto y manda la flecha de cabecera.
+     */
+    chatBackRequest: Int = 0,
+    onChatVisibleChange: (Boolean) -> Unit = {}
 ) {
     val state by controller.state.collectAsState()
     val scheme = MaterialTheme.colorScheme
@@ -203,6 +226,34 @@ fun RadioJamScreen(
     var createMode by remember { mutableStateOf("collaborative") }
     var lobbyJoin by remember { mutableStateOf(false) }
     var roomTab by remember { mutableStateOf(JamRoomTab.QUEUE) }
+    // Reproductor contraído a mini-barra. Semántica: el botón
+    // de contraer/expandir manda siempre y su decisión es
+    // manual (persiste entre pestañas); entrar al Chat contrae
+    // solo por el chat ([collapsedByChatOnly]) y al salir del
+    // chat a otra pestaña se re-expande solo en ese caso. Si
+    // ya estaba contraído a mano, entrar y salir del chat no
+    // lo toca. Expandir a mano dentro del chat se respeta
+    // mientras se está en el chat; volver a entrar contrae.
+    var playerCollapsed by remember { mutableStateOf(false) }
+    var collapsedByChatOnly by remember { mutableStateOf(false) }
+    fun selectRoomTab(tab: JamRoomTab) {
+        if (tab == JamRoomTab.CHAT &&
+            roomTab != JamRoomTab.CHAT && !playerCollapsed
+        ) {
+            playerCollapsed = true
+            collapsedByChatOnly = true
+        } else if (tab != JamRoomTab.CHAT &&
+            roomTab == JamRoomTab.CHAT && collapsedByChatOnly
+        ) {
+            playerCollapsed = false
+            collapsedByChatOnly = false
+        }
+        roomTab = tab
+    }
+    fun togglePlayerCollapsed() {
+        playerCollapsed = !playerCollapsed
+        collapsedByChatOnly = false
+    }
     var chatText by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<JamChatMessage?>(null) }
     var adminKey by remember { mutableStateOf("") }
@@ -235,10 +286,31 @@ fun RadioJamScreen(
             controller.joinRoom(code, name)
         }
     }
-    // Al entrar a una sala se empieza por la cola; al salir, el
-    // selector vuelve a crear.
+    // Al entrar a una sala se empieza por la cola y con el
+    // reproductor expandido; al salir, el selector vuelve a
+    // crear.
     LaunchedEffect(state.room?.code) {
-        if (state.inRoom) roomTab = JamRoomTab.QUEUE
+        if (state.inRoom) {
+            roomTab = JamRoomTab.QUEUE
+            playerCollapsed = false
+            collapsedByChatOnly = false
+        }
+    }
+    // Atrás dentro del chat: a la Cola, nunca fuera de la sala.
+    LaunchedEffect(chatBackRequest) {
+        if (chatBackRequest > 0 &&
+            roomTab == JamRoomTab.CHAT && state.inRoom
+        ) {
+            selectRoomTab(JamRoomTab.QUEUE)
+        }
+    }
+    LaunchedEffect(roomTab, state.room?.code) {
+        onChatVisibleChange(
+            state.inRoom && roomTab == JamRoomTab.CHAT
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { onChatVisibleChange(false) }
     }
 
     val configured = radioJamConfigured()
@@ -276,7 +348,11 @@ fun RadioJamScreen(
                 playbackSupported = playbackSupported,
                 expectedMs = expectedMs,
                 roomTab = roomTab,
-                onRoomTab = { roomTab = it },
+                onRoomTab = { selectRoomTab(it) },
+                playerCollapsed = playerCollapsed,
+                onTogglePlayerCollapsed = {
+                    togglePlayerCollapsed()
+                },
                 chatText = chatText,
                 onChatTextChange = { chatText = it },
                 replyTo = replyTo,
@@ -285,7 +361,13 @@ fun RadioJamScreen(
                 adminKey = adminKey,
                 onAdminKeyChange = { adminKey = it },
                 onSearchMode = { searchMode = it },
-                onBack = onBack
+                onBack = {
+                    if (roomTab == JamRoomTab.CHAT) {
+                        selectRoomTab(JamRoomTab.QUEUE)
+                    } else {
+                        onBack()
+                    }
+                }
             )
             room != null -> JamRoomView(
                 state = state,
@@ -294,7 +376,11 @@ fun RadioJamScreen(
                 playbackSupported = playbackSupported,
                 expectedMs = expectedMs,
                 roomTab = roomTab,
-                onRoomTab = { roomTab = it },
+                onRoomTab = { selectRoomTab(it) },
+                playerCollapsed = playerCollapsed,
+                onTogglePlayerCollapsed = {
+                    togglePlayerCollapsed()
+                },
                 chatText = chatText,
                 onChatTextChange = { chatText = it },
                 replyTo = replyTo,
@@ -303,7 +389,13 @@ fun RadioJamScreen(
                 onSearchMode = { searchMode = it },
                 onShareInvite = onShareInvite,
                 onCopy = onCopy,
-                onBack = onBack
+                onBack = {
+                    if (roomTab == JamRoomTab.CHAT) {
+                        selectRoomTab(JamRoomTab.QUEUE)
+                    } else {
+                        onBack()
+                    }
+                }
             )
             else -> {
                 JamHeader(
@@ -416,6 +508,8 @@ private fun ColumnScope.JamRadioView(
     expectedMs: Long,
     roomTab: JamRoomTab,
     onRoomTab: (JamRoomTab) -> Unit,
+    playerCollapsed: Boolean,
+    onTogglePlayerCollapsed: () -> Unit,
     chatText: String,
     onChatTextChange: (String) -> Unit,
     replyTo: JamChatMessage?,
@@ -440,14 +534,17 @@ private fun ColumnScope.JamRadioView(
         onBack = onBack,
         onLeave = { controller.leaveRoom() }
     )
-    // Reproductor fijo arriba: solo la lista hace scroll.
+    // Reproductor fijo arriba (contraíble a mini-barra):
+    // solo la lista hace scroll.
     Box(
         Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        JamNowPlaying(
+        JamPlayerArea(
             state = state,
             expectedMs = expectedMs,
+            collapsed = playerCollapsed,
+            onToggleCollapsed = onTogglePlayerCollapsed,
             stationView = true,
             playbackSupported = playbackSupported,
             onPauseLocally = { controller.pauseLocally() },
@@ -473,8 +570,49 @@ private fun ColumnScope.JamRadioView(
         roomTab = roomTab,
         onRoomTab = onRoomTab
     )
+    val queueListState = rememberLazyListState()
+    // Chat con su propia lista: al entrar, al responder y al
+    // llegar mensajes (si ya estabas abajo o es tuyo) se va
+    // al último, como en WhatsApp; la cola conserva su sitio.
+    val chatListState = rememberLazyListState()
+    val statusItemCount =
+        (if (!configured) 1 else 0) +
+            (if (!playbackSupported) 1 else 0)
+    LaunchedEffect(roomTab, replyTo?.id) {
+        if (roomTab == JamRoomTab.CHAT &&
+            state.chat.isNotEmpty()
+        ) {
+            chatListState.scrollToItem(
+                statusItemCount + state.chat.size - 1
+            )
+        }
+    }
+    LaunchedEffect(state.chat.size) {
+        if (roomTab == JamRoomTab.CHAT &&
+            state.chat.isNotEmpty()
+        ) {
+            val info = chatListState.layoutInfo
+            val lastVisible = info.visibleItemsInfo
+                .lastOrNull()?.index ?: 0
+            val mineLast = state.chat.lastOrNull()?.let {
+                it.userId == state.selfId &&
+                    state.selfId != null
+            } ?: false
+            if (mineLast || info.totalItemsCount == 0 ||
+                lastVisible >= info.totalItemsCount - 4
+            ) {
+                chatListState.scrollToItem(
+                    statusItemCount + state.chat.size - 1
+                )
+            }
+        }
+    }
     LazyColumn(
-        state = rememberLazyListState(),
+        state = if (roomTab == JamRoomTab.CHAT) {
+            chatListState
+        } else {
+            queueListState
+        },
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(
             horizontal = 16.dp, vertical = 12.dp
@@ -529,7 +667,7 @@ private fun ColumnScope.JamRadioView(
  * Vista Jam (sala privada): nombre grande y código
  * protagonista copiable en la cabecera, compartir con icono,
  * modo + gente en una línea (el anfitrión lo cambia en la
- * pestaña Gente) y controles según rol
+ * pestaña En sala) y controles según rol
  * (canControl/canAddToQueue del estado). Sin pestaña DJ.
  */
 @Composable
@@ -541,6 +679,8 @@ private fun ColumnScope.JamRoomView(
     expectedMs: Long,
     roomTab: JamRoomTab,
     onRoomTab: (JamRoomTab) -> Unit,
+    playerCollapsed: Boolean,
+    onTogglePlayerCollapsed: () -> Unit,
     chatText: String,
     onChatTextChange: (String) -> Unit,
     replyTo: JamChatMessage?,
@@ -570,14 +710,17 @@ private fun ColumnScope.JamRoomView(
         onCopyCode = { onCopy(room.code) },
         onShareInvite = { onShareInvite(room.code) }
     )
-    // Reproductor fijo arriba: solo la lista hace scroll.
+    // Reproductor fijo arriba (contraíble a mini-barra):
+    // solo la lista hace scroll.
     Box(
         Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        JamNowPlaying(
+        JamPlayerArea(
             state = state,
             expectedMs = expectedMs,
+            collapsed = playerCollapsed,
+            onToggleCollapsed = onTogglePlayerCollapsed,
             stationView = false,
             playbackSupported = playbackSupported,
             onPauseLocally = { controller.pauseLocally() },
@@ -698,8 +841,48 @@ private fun ColumnScope.JamRoomView(
         queueKeyMemory.keys = newKeys
         newKeys
     }
+    // Chat con su propia lista: al entrar, al responder y al
+    // llegar mensajes (si ya estabas abajo o es tuyo) se va
+    // al último, como en WhatsApp; la cola conserva su sitio.
+    val chatListState = rememberLazyListState()
+    val statusItemCount =
+        (if (!configured) 1 else 0) +
+            (if (!playbackSupported) 1 else 0)
+    LaunchedEffect(roomTab, replyTo?.id) {
+        if (roomTab == JamRoomTab.CHAT &&
+            state.chat.isNotEmpty()
+        ) {
+            chatListState.scrollToItem(
+                statusItemCount + state.chat.size - 1
+            )
+        }
+    }
+    LaunchedEffect(state.chat.size) {
+        if (roomTab == JamRoomTab.CHAT &&
+            state.chat.isNotEmpty()
+        ) {
+            val info = chatListState.layoutInfo
+            val lastVisible = info.visibleItemsInfo
+                .lastOrNull()?.index ?: 0
+            val mineLast = state.chat.lastOrNull()?.let {
+                it.userId == state.selfId &&
+                    state.selfId != null
+            } ?: false
+            if (mineLast || info.totalItemsCount == 0 ||
+                lastVisible >= info.totalItemsCount - 4
+            ) {
+                chatListState.scrollToItem(
+                    statusItemCount + state.chat.size - 1
+                )
+            }
+        }
+    }
     LazyColumn(
-        state = queueListState,
+        state = if (roomTab == JamRoomTab.CHAT) {
+            chatListState
+        } else {
+            queueListState
+        },
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(
             horizontal = 16.dp, vertical = 12.dp
@@ -759,7 +942,12 @@ private fun JamRoomTabsBar(
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
-        if (state.participants.isNotEmpty()) {
+        // En el Chat fuera la fila de personas: el chat se
+        // queda con todo el aire; quién está se ve en
+        // «En sala» y en los avatares de cada mensaje.
+        if (state.participants.isNotEmpty() &&
+            roomTab != JamRoomTab.CHAT
+        ) {
             Row(
                 Modifier.fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
@@ -787,7 +975,7 @@ private fun JamRoomTabsBar(
                         JamRoomTab.CHAT ->
                             "Chat (${state.chat.size})"
                         JamRoomTab.PEOPLE ->
-                            "Gente (${state.participants.size})"
+                            "En sala (${state.participants.size})"
                         JamRoomTab.DJ -> "DJ"
                         JamRoomTab.DIAGNOSTIC -> "Diagnóstico"
                     },
@@ -854,6 +1042,10 @@ private fun JamChatComposer(
     Column(
         Modifier.fillMaxWidth()
             .background(scheme.surface)
+            // El teclado empuja el compositor (y la lista se
+            // acorta): nunca tapa el campo ni el último
+            // mensaje, que se mantiene al final al enviar.
+            .imePadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         replyTo?.let { target ->
@@ -1523,7 +1715,7 @@ private fun LazyListScope.jamQueueTab(
     }
 }
 
-/** Chat con avatar, agrupado, cita teal y chip Responder. */
+/** Chat con avatar, agrupado, cita teal e icono responder. */
 private fun LazyListScope.jamChatTab(
     state: RadioJamState,
     scheme: ColorScheme,
@@ -1575,7 +1767,13 @@ private fun LazyListScope.jamChatTab(
             message.userName.ifBlank { "Invitado" }
         Row(
             Modifier.fillMaxWidth().padding(
-                top = if (grouped || index == 0) 0.dp else 8.dp
+                top = if (index == 0) {
+                    0.dp
+                } else if (grouped) {
+                    2.dp
+                } else {
+                    14.dp
+                }
             ),
             verticalAlignment = Alignment.Bottom
         ) {
@@ -1613,8 +1811,12 @@ private fun LazyListScope.jamChatTab(
                         )
                     )
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(16.dp))
+                    Modifier.weight(1f, fill = false)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
                             if (mine) {
                                 scheme.primaryContainer
@@ -1622,9 +1824,8 @@ private fun LazyListScope.jamChatTab(
                                 scheme.surfaceContainerLow
                             }
                         )
-                        .clickable { onReplyTo(message) }
                         .padding(
-                            horizontal = 12.dp, vertical = 8.dp
+                            horizontal = 12.dp, vertical = 9.dp
                         )
                 ) {
                     if (replyTarget != null) {
@@ -1652,25 +1853,24 @@ private fun LazyListScope.jamChatTab(
                     )
                 }
                 if (!mine) {
-                    Spacer(Modifier.height(4.dp))
-                    // Sin icono de respuesta verificable
-                    // en la copia: chip de texto visible,
-                    // además del toque en la burbuja.
-                    Box(
-                        Modifier.clip(RoundedCornerShape(999.dp))
-                            .background(scheme.surfaceContainerLow)
-                            .clickable { onReplyTo(message) }
-                            .padding(
-                                horizontal = 12.dp, vertical = 6.dp
+                    // Responder es el icono al lado de la
+                    // burbuja, no tocar el mensaje.
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = { onReplyTo(message) },
+                        modifier = Modifier.size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                scheme.surfaceContainerLow
                             )
                     ) {
-                        Text(
-                            "Responder",
-                            style = MaterialTheme.typography
-                                .labelMedium,
-                            color = scheme.onSurface
+                        Icon(
+                            AuralIcons.Reply, "Responder",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+                }
                 }
             }
             if (mine) {
@@ -1690,7 +1890,7 @@ private fun LazyListScope.jamPeopleTab(
     scheme: ColorScheme,
     controller: RadioJamController
 ) {
-    // Modo de la sala: lo cambia el anfitrión aquí, en Gente;
+    // Modo de la sala: lo cambia el anfitrión aquí, en En sala;
     // el resto solo lo lee en la línea de la cabecera.
     val room = state.room
     if (state.isHost && room != null && !room.isStation) {
@@ -2409,6 +2609,261 @@ private fun JamStationCard(
     }
 }
 
+/**
+ * ¿La pista de la sala aún no suena en ESTE teléfono?
+ * Estado real del diagnóstico (tick de 500 ms del
+ * controlador), sin temporizadores: la sala dice que suena,
+ * no hay pausa local y el reproductor local todavía no está
+ * «sonando» con esa pista (resolviendo: aún no es la pista
+ * local o loadingVideoId puesto; bufferizando; o queriendo
+ * sonar sin audio). En PC sin audio no se finge carga: se
+ * pinta el progreso del directo como hasta ahora. Con la
+ * sala en pausa o en pausa local tampoco: ahí la barra es
+ * la posición real y quien manda conserva su seek.
+ */
+private fun jamAudioLoading(
+    state: RadioJamState,
+    playbackSupported: Boolean
+): Boolean {
+    val track = state.playback.track ?: return false
+    if (!playbackSupported || !state.playback.isPlaying ||
+        state.localPaused
+    ) {
+        return false
+    }
+    val diagnostic = state.diagnostic
+    if (diagnostic.playerState == "sonando" &&
+        diagnostic.localVideoId == track.id
+    ) {
+        return false
+    }
+    return diagnostic.loadingVideoId == track.id ||
+        diagnostic.localVideoId != track.id ||
+        diagnostic.playerState == "cargando" ||
+        diagnostic.playerState ==
+            "quiere sonar, sin audio aún" ||
+        diagnostic.playerState == "idle/sin preparar"
+}
+
+/**
+ * Reproductor de la sala expandido o contraído a mini-barra,
+ * con el botón contraer/expandir arriba a la derecha en
+ * todas las pestañas. La animación es de tamaño+fundido a
+ * ritmo de pantalla (AnimatedContent), sin recomponer la
+ * pantalla por frame: solo se anima esta caja.
+ */
+@Composable
+private fun JamPlayerArea(
+    state: RadioJamState,
+    expectedMs: Long,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    stationView: Boolean = false,
+    playbackSupported: Boolean = true,
+    onPauseLocally: () -> Unit = {},
+    onResumeLive: () -> Unit = {},
+    onPlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onPlayQueue: () -> Unit,
+    onSeek: (Long) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth()) {
+        AnimatedContent(
+            targetState = collapsed,
+            transitionSpec = {
+                ContentTransform(
+                    targetContentEnter =
+                        fadeIn(tween(durationMillis = 200)) +
+                            expandVertically(
+                                animationSpec = tween(
+                                    durationMillis = 280,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                expandFrom = Alignment.Top
+                            ),
+                    initialContentExit =
+                        fadeOut(tween(durationMillis = 140)) +
+                            shrinkVertically(
+                                animationSpec = tween(
+                                    durationMillis = 280,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                shrinkTowards = Alignment.Top
+                            ),
+                    sizeTransform = SizeTransform(clip = true)
+                )
+            },
+            label = "jam-reproductor-contraer"
+        ) { collapsedNow ->
+            if (collapsedNow) {
+                JamMiniPlayer(
+                    state = state,
+                    playbackSupported = playbackSupported,
+                    onPauseLocally = onPauseLocally,
+                    onResumeLive = onResumeLive,
+                    onPlayPause = onPlayPause
+                )
+            } else {
+                JamNowPlaying(
+                    state = state,
+                    expectedMs = expectedMs,
+                    stationView = stationView,
+                    playbackSupported = playbackSupported,
+                    onPauseLocally = onPauseLocally,
+                    onResumeLive = onResumeLive,
+                    onPlayPause = onPlayPause,
+                    onSkipPrevious = onSkipPrevious,
+                    onSkipNext = onSkipNext,
+                    onPlayQueue = onPlayQueue,
+                    onSeek = onSeek
+                )
+            }
+        }
+        IconButton(
+            onClick = onToggleCollapsed,
+            modifier = Modifier
+                .align(
+                    if (collapsed) {
+                        Alignment.CenterEnd
+                    } else {
+                        Alignment.TopEnd
+                    }
+                )
+                .padding(end = 6.dp, top = 6.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh)
+        ) {
+            Icon(
+                if (collapsed) {
+                    AuralIcons.ChevronDown
+                } else {
+                    AuralIcons.ChevronUp
+                },
+                contentDescription = if (collapsed) {
+                    "Expandir reproductor"
+                } else {
+                    "Contraer reproductor"
+                },
+                tint = scheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Mini-barra del reproductor contraído: portada, título y
+ * play/pausa según rol (quien manda manda a la sala; oyente
+ * pausa en su teléfono o vuelve al directo, como en el
+ * reproductor grande). El hueco de la derecha es del botón
+ * expandir. Cargando se dice y se gira, sin barra avanzada.
+ */
+@Composable
+private fun JamMiniPlayer(
+    state: RadioJamState,
+    playbackSupported: Boolean,
+    onPauseLocally: () -> Unit,
+    onResumeLive: () -> Unit,
+    onPlayPause: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val track = state.playback.track
+    val loadingAudio = jamAudioLoading(state, playbackSupported)
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerLow)
+            .padding(
+                start = 10.dp, end = 52.dp,
+                top = 10.dp, bottom = 10.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CoverArt(
+            bitmap = rememberUrlImage(track?.coverUrl),
+            modifier = Modifier.size(44.dp),
+            cornerRadius = 10.dp
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                track?.title?.ifBlank { "Sin título" }
+                    ?: "Nada sonando todavía",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                when {
+                    loadingAudio -> "Cargando…"
+                    state.localPaused ->
+                        "En pausa en tu teléfono"
+                    track == null -> "La sala está en silencio"
+                    !state.playback.isPlaying -> "En pausa"
+                    else -> track.artist.ifBlank { "En directo" }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (loadingAudio) {
+            Spacer(Modifier.width(8.dp))
+            CircularProgressIndicator(
+                Modifier.size(20.dp),
+                color = scheme.primary,
+                strokeWidth = 2.dp
+            )
+        }
+        // Play/pausa según rol, solo si hay algo que mandar
+        // o pausar: sin pista o con la sala en pausa siendo
+        // oyente no se promete un botón que no hace nada.
+        val miniAction: Pair<ImageVector, () -> Unit>? = when {
+            track == null -> null
+            state.canControl -> (
+                if (state.playback.isPlaying) {
+                    AuralIcons.Pause
+                } else {
+                    AuralIcons.Play
+                }
+                ) to onPlayPause
+            !playbackSupported -> null
+            state.localPaused -> AuralIcons.Play to onResumeLive
+            state.playback.isPlaying ->
+                AuralIcons.Pause to onPauseLocally
+            else -> null
+        }
+        if (miniAction != null) {
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = miniAction.second,
+                modifier = Modifier.size(48.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary)
+            ) {
+                Icon(
+                    miniAction.first,
+                    contentDescription = when {
+                        state.canControl &&
+                            state.playback.isPlaying -> "Pausar"
+                        state.canControl -> "Reproducir"
+                        state.localPaused -> "Volver al directo"
+                        else -> "Pausar en tu teléfono"
+                    },
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    }
+}
+
 /** Ahora suena: portada, progreso del directo y controles del rol. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2436,7 +2891,9 @@ private fun JamNowPlaying(
                 "Nada sonando todavía",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = scheme.onSurface
+                color = scheme.onSurface,
+                // Hueco del botón contraer de la esquina.
+                modifier = Modifier.padding(end = 44.dp)
             )
             val queueSize = state.playback.queue.size
             val line = when {
@@ -2488,7 +2945,11 @@ private fun JamNowPlaying(
             )
             return@JamCard
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            // Hueco del botón contraer de la esquina.
+            Modifier.padding(end = 44.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             CoverArt(
                 bitmap = rememberUrlImage(track.coverUrl),
                 modifier = Modifier.size(72.dp),
@@ -2529,7 +2990,37 @@ private fun JamNowPlaying(
         }
         Spacer(Modifier.height(10.dp))
         val duration = track.durationMs
-        if (state.canControl) {
+        val loadingAudio =
+            jamAudioLoading(state, playbackSupported)
+        if (loadingAudio) {
+            // Aún no suena en este teléfono: estado de carga
+            // en vez de una barra ya avanzada que confunde
+            // (entrar a la radio a mitad de canción o cambiar
+            // de pista). Sin seek sobre una barra falsa: en
+            // cuanto hay audio vuelve el progreso real y,
+            // para quien manda, su slider.
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = scheme.primary,
+                trackColor = scheme.surfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row {
+                Text(
+                    "Cargando…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    formatJamTime(duration),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+        } else if (state.canControl) {
             var dragging by remember(track.id) {
                 mutableStateOf<Float?>(null)
             }
@@ -2628,6 +3119,7 @@ private fun JamNowPlaying(
             }
             Spacer(Modifier.height(6.dp))
         }
+        if (!loadingAudio) {
         Row {
             Text(
                 formatJamTime(expectedMs),
@@ -2640,6 +3132,7 @@ private fun JamNowPlaying(
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
+        }
         }
         if (state.canControl) {
             // Anterior / play-pausa / siguiente, con cuerpo:
@@ -2724,6 +3217,8 @@ private fun JamNowPlaying(
             if (!state.localPaused) {
                 Text(
                     when {
+                        loadingAudio ->
+                            "Cargando el directo…"
                         state.playback.isPlaying ->
                             "Estás en directo."
                         stationView ->
