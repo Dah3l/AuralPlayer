@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralLink
 import com.aural.player.AuralViewModel
 import com.aural.player.shared.JamPlaybackBridge
+import com.aural.player.shared.JamResolutionInfo
 import com.aural.player.shared.JamTrack
 import com.aural.player.data.SettingsStore
 import com.aural.player.shared.RadioJamScreen
@@ -42,6 +43,39 @@ import kotlinx.coroutines.withContext
 class AndroidJamBridge(
     private val viewModel: AuralViewModel
 ) : JamPlaybackBridge {
+
+    /** Canciones cuyo stream se pre-resolvió (diagnóstico). */
+    private val prefetchedIds =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    @Volatile
+    private var resolutionInfo: JamResolutionInfo? = null
+
+    private suspend fun preferQuality(): Boolean {
+        val context = viewModel.getApplication<android.app.Application>()
+        return try {
+            SettingsStore(context).streamingQuality.first() == "quality"
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Prefetch de la siguiente: registra la canción y resuelve
+     * su stream en segundo plano con el resolver de siempre,
+     * que ya cachea la URL en memoria y disco (TTL 4 h, nunca
+     * más allá de la caducidad de la propia URL). No toca el
+     * reproductor ni bloquea la pista actual; si falla, el
+     * cambio la resuelve al momento.
+     */
+    override suspend fun prefetchTrack(track: JamTrack) {
+        prefetchedIds.add(track.id)
+        runCatching { viewModel.registerOnlineSong(track.toYTResult()) }
+        YouTubeStreamResolver.prefetch(track.id, preferQuality())
+    }
+
+    override fun lastResolutionInfo(): JamResolutionInfo? =
+        resolutionInfo
 
     /**
      * Una sola canción por evento: se registra, se resuelve el
@@ -71,18 +105,28 @@ class AndroidJamBridge(
         // StreamInfo fresco si la primera resolución falla; si
         // aun así no hay stream, se lanza y el controlador lo
         // dice en pantalla y resuelve el salto por el servidor.
-        val context = viewModel.getApplication<android.app.Application>()
-        val preferQuality = try {
-            SettingsStore(context).streamingQuality.first() == "quality"
-        } catch (_: Exception) {
-            false
-        }
+        val preferQuality = preferQuality()
+        val resolveStartedAtMs = System.currentTimeMillis()
         val resolved = withContext(Dispatchers.IO) {
             YouTubeStreamResolver.resolveStream(track.id, preferQuality)
                 ?: YouTubeStreamResolver.refreshStream(
                     track.id, preferQuality, null
                 )
         }
+        val resolveMs =
+            System.currentTimeMillis() - resolveStartedAtMs
+        val cacheInfo =
+            YouTubeStreamResolver.lastResolutionInfo(track.id)
+        resolutionInfo = JamResolutionInfo(
+            videoId = track.id,
+            durationMs = resolveMs,
+            source = when {
+                prefetchedIds.remove(track.id) &&
+                    cacheInfo?.fromCache == true -> "prefetch"
+                cacheInfo?.fromCache == true -> "caché"
+                else -> "resolución"
+            }
+        )
         currentCoroutineContext().ensureActive()
         if (resolved == null) {
             throw IllegalStateException(
@@ -91,10 +135,18 @@ class AndroidJamBridge(
             )
         }
         val elapsedMs = System.currentTimeMillis() - startedAtMs
-        val startPositionMs = if (playing) {
+        val rawStartPositionMs = if (playing) {
             positionMs + elapsedMs
         } else {
             positionMs
+        }
+        // Nunca preparar pasado el final: la demora de
+        // resolución sumada podía plantar la pista en su
+        // último segundo, terminada sin sonar.
+        val startPositionMs = if (track.durationMs > 3000L) {
+            rawStartPositionMs.coerceIn(0L, track.durationMs - 3000L)
+        } else {
+            rawStartPositionMs.coerceAtLeast(0L)
         }
         withContext(Dispatchers.Main) {
             viewModel.playback.jamPlayQueue(

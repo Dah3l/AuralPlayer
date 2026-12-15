@@ -501,6 +501,12 @@ fun RadioJamScreen(
                                 "Posición ${diag.positionMs / 1000}s" +
                                 " · Esperada ${diag.expectedMs / 1000}s" +
                                 " · Buffer ${diag.bufferedMs / 1000}s" +
+                                (diag.resolutionMs?.let { ms ->
+                                    "\nResolución ${ms}ms" +
+                                        (diag.resolutionSource?.let {
+                                            " · $it"
+                                        } ?: "")
+                                } ?: "") +
                                 (diag.lastAction?.let {
                                     "\nÚltima acción: $it"
                                 } ?: "") +

@@ -3400,8 +3400,24 @@ object YouTubeStreamResolver {
          *  Calidad, ahorro activo, había M4A >= 128 y se eligió
          *  menor): la pill va naranja solo por esta causa. */
         val saverForced: Boolean = false,
-        val requestHeaders: Map<String, String> = BROWSER_HEADERS
+        val requestHeaders: Map<String, String> = BROWSER_HEADERS,
+        /** Cuándo se resolvió la URL (diagnóstico Jam). */
+        val resolvedAtMs: Long = 0L
     )
+
+    /** De dónde salió la última resolución de un video. */
+    data class ResolutionInfo(
+        val fromCache: Boolean,
+        val resolvedAtMs: Long,
+        val quality: String
+    )
+
+    private val lastResolutionInfos =
+        java.util.concurrent.ConcurrentHashMap<String, ResolutionInfo>()
+
+    /** Última resolución de ese video, o null si nunca. */
+    fun lastResolutionInfo(videoId: String): ResolutionInfo? =
+        lastResolutionInfos[videoId]
 
     private val BROWSER_HEADERS: Map<String, String> = mapOf(
         "User-Agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
@@ -3564,7 +3580,8 @@ object YouTubeStreamResolver {
                 cache[key] = CachedUrl(
                     url, expiresAtMs, diskKey, bitrate,
                     saverForced = saverForced,
-                    requestHeaders = headersForStreamUrl(url)
+                    requestHeaders = headersForStreamUrl(url),
+                    resolvedAtMs = obj.optLong("resolvedAtMs", 0L)
                 )
                 val videoId = key.removePrefix("yt:")
                     .substringBeforeLast(":")
@@ -3589,6 +3606,7 @@ object YouTubeStreamResolver {
                         .put("diskKey", cached.diskKey)
                         .put("bitrateKbps", cached.bitrateKbps)
                         .put("saverForced", cached.saverForced)
+                    .put("resolvedAtMs", cached.resolvedAtMs)
                 )
             }
             val root = org.json.JSONObject().put("entries", entries)
@@ -3628,6 +3646,7 @@ object YouTubeStreamResolver {
      *  nueva. La canción que suena no se reinicia. */
     fun clearAll() {
         cache.clear()
+        lastResolutionInfos.clear()
         streamBitrates.clear()
         streamSaverForced.clear()
         persistDiskCacheAsync()
@@ -3843,6 +3862,15 @@ object YouTubeStreamResolver {
                         lastStreamBitrateKbps = cached.bitrateKbps
                     }
                     streamSaverForced[videoId] = cached.saverForced
+                    lastResolutionInfos[videoId] = ResolutionInfo(
+                        fromCache = true,
+                        resolvedAtMs = cached.resolvedAtMs,
+                        quality = if (effectiveQuality) {
+                            "quality"
+                        } else {
+                            "saver"
+                        }
+                    )
                     return ResolvedStream(
                         cached.url,
                         diskKeyWithMode(cached.diskKey, false),
@@ -3908,7 +3936,13 @@ object YouTubeStreamResolver {
                     minOf(expiryMs(url, now), now + 4 * 3_600_000L),
                     diskKey, audioStream.averageBitrate,
                     saverForced = saverForced,
-                    requestHeaders = streamHeaders
+                    requestHeaders = streamHeaders,
+                    resolvedAtMs = now
+                )
+                lastResolutionInfos[videoId] = ResolutionInfo(
+                    fromCache = false,
+                    resolvedAtMs = now,
+                    quality = realMode
                 )
                 persistDiskCacheAsync()
                 streamBitrates[videoId] = audioStream.averageBitrate

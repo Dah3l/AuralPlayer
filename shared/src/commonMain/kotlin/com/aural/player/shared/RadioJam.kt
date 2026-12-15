@@ -131,7 +131,11 @@ data class JamPlayback(
     val serverTimeMs: Long = 0L,
     val isPlaying: Boolean = false,
     val queue: List<JamTrack> = emptyList(),
-    val revision: Long = 0L
+    val revision: Long = 0L,
+    /** Cuenta atrás del servidor al cambiar de canción: la
+     *  pista nace en 0 y empieza a sonar en este instante
+     *  (reloj del servidor). 0 = sin cuenta atrás. */
+    val startsAtMs: Long = 0L
 )
 
 enum class JamConnection { IDLE, CONNECTING, CONNECTED, RECONNECTING, UNCONFIGURED, ERROR }
@@ -152,7 +156,18 @@ data class JamDiagnostic(
     val expectedMs: Long = 0L,
     val bufferedMs: Long = 0L,
     val lastError: String? = null,
-    val lastAction: String? = null
+    val lastAction: String? = null,
+    /** Tiempo de resolución del stream de la pista actual. */
+    val resolutionMs: Long? = null,
+    /** De dónde salió el stream: caché, prefetch o resolución. */
+    val resolutionSource: String? = null
+)
+
+/** Cómo se resolvió el stream de una pista (diagnóstico). */
+data class JamResolutionInfo(
+    val videoId: String,
+    val durationMs: Long,
+    val source: String
 )
 
 /** Estado completo que pinta la pantalla Radio/Jam. */
@@ -271,6 +286,17 @@ interface JamPlaybackBridge {
     fun setJamActive(active: Boolean) {}
 
     /**
+     * Pre-resuelve el stream de la siguiente canción en segundo
+     * plano (sin tocar el reproductor) para que el cambio sea
+     * casi instantáneo pese a la demora de resolución. Si
+     * falla, no pasa nada: se resuelve al momento del cambio.
+     */
+    suspend fun prefetchTrack(track: JamTrack) {}
+
+    /** Última resolución de stream, para el diagnóstico. */
+    fun lastResolutionInfo(): JamResolutionInfo? = null
+
+    /**
      * Identidad privada persistente de este equipo (UUID), para
      * que el servidor reconozca reconexiones. Nunca se muestra.
      */
@@ -381,6 +407,10 @@ class RadioJamController(
     private var pendingBroadcastUntilMs: Long = 0L
     /** Fallo ya resuelto por servidor (track+revisión). */
     private var failedHandledKey: String? = null
+    /** Siguiente ya pre-resuelta (actual:siguiente:revisión). */
+    private var prefetchedKey: String? = null
+    private var lastResolutionMs: Long? = null
+    private var lastResolutionSource: String? = null
 
     private fun nowMs(): Long = SystemDates.nowEpochMillis()
     private fun serverNowMs(): Long = nowMs() + serverOffsetMs
@@ -530,6 +560,7 @@ class RadioJamController(
             }
         }
         lastRevision = -1L
+        prefetchedKey = null
         update {
             it.copy(
                 connection = if (radioJamConfigured()) {
@@ -1357,8 +1388,12 @@ class RadioJamController(
                 // se refleja un cambio play/pausa remoto, que no
                 // reinicia nada.
                 if (remoteAction &&
-                    bridge.playWhenReady() != playback.isPlaying
+                    bridge.playWhenReady() != playback.isPlaying &&
+                    !(playback.isPlaying &&
+                        playback.startsAtMs > serverNowMs())
                 ) {
+                    // Durante la cuenta atrás no se arranca antes
+                    // de tiempo: manda el job de arranque.
                     bridge.setPlaying(playback.isPlaying)
                 }
                 updateDiagnostic(lastAction = "ya cargando, ignorado")
@@ -1442,16 +1477,78 @@ class RadioJamController(
                 failedHandledKey = null
             }
         }
-        updateDiagnostic(lastAction = "cargando «${track.title}»")
+        // Red de seguridad del punto 0: una pista NUEVA nunca
+        // nace casi al final. Si la esperada cae en los últimos
+        // 3 s (reloj heredado, demora de resolución o posición
+        // vieja), se arranca en 0 y el servidor corrige con su
+        // siguiente sync si de verdad iba por el final.
+        val safeExpectedMs = if (track.durationMs > 0L &&
+            expectedMs >= track.durationMs - 3000L
+        ) {
+            0L
+        } else {
+            expectedMs
+        }
+        // Cuenta atrás del servidor: preparar ya, sonar en
+        // starts_at_ms según el reloj corregido.
+        val countdownWaitMs = if (playback.isPlaying &&
+            playback.startsAtMs > 0L
+        ) {
+            (playback.startsAtMs - serverNowMs()).coerceIn(0L, 5000L)
+        } else {
+            0L
+        }
+        updateDiagnostic(
+            lastAction = if (countdownWaitMs > 0L) {
+                "preparando «${track.title}» (cuenta atrás)"
+            } else {
+                "cargando «${track.title}»"
+            }
+        )
         val sessionGen = sessionGeneration.value
         playbackJob = scope.launch {
             try {
                 bridge.playTracks(
                     tracks = listOf(track),
                     startIndex = 0,
-                    positionMs = expectedMs,
-                    playing = playback.isPlaying
+                    positionMs = if (countdownWaitMs > 0L) {
+                        0L
+                    } else {
+                        safeExpectedMs
+                    },
+                    playing = playback.isPlaying &&
+                        countdownWaitMs == 0L
                 )
+                if (generation == playGeneration &&
+                    sessionGen == sessionGeneration.value &&
+                    countdownWaitMs > 0L
+                ) {
+                    val remainingMs =
+                        playback.startsAtMs - serverNowMs()
+                    if (remainingMs > 0L) {
+                        delay(remainingMs)
+                        if (generation == playGeneration &&
+                            sessionGen == sessionGeneration.value
+                        ) {
+                            bridge.setPlaying(true)
+                        }
+                    } else if (-remainingMs > 1500L) {
+                        // La preparación tardó más que la cuenta
+                        // atrás: entrar en la posición esperada
+                        // actual, como sin cuenta atrás.
+                        bridge.resumeAt(
+                            expectedPositionMs(playback)
+                        )
+                    } else {
+                        bridge.setPlaying(true)
+                    }
+                }
+                bridge.lastResolutionInfo()
+                    ?.takeIf { it.videoId == track.id }
+                    ?.let { info ->
+                        lastResolutionMs = info.durationMs
+                        lastResolutionSource = info.source
+                    }
                 if (generation != playGeneration ||
                     sessionGen != sessionGeneration.value
                 ) {
@@ -1578,7 +1675,11 @@ class RadioJamController(
                     bufferedMs = bridge.bufferedPositionMs(),
                     lastError = lastError ?: bridge.lastPlaybackError()
                         ?: previous.lastError,
-                    lastAction = lastAction ?: previous.lastAction
+                    lastAction = lastAction ?: previous.lastAction,
+                    resolutionMs = lastResolutionMs
+                        ?: previous.resolutionMs,
+                    resolutionSource = lastResolutionSource
+                        ?: previous.resolutionSource
                 )
             )
         }
@@ -1601,7 +1702,10 @@ class RadioJamController(
         // esperada a los 15 s y el tick hacía seek hacia atrás en
         // bucle. El offset de reloj ya viene acotado (±120 s) y
         // el resultado se acota a la duración de la pista.
-        val elapsed = (serverNowMs() - playback.serverTimeMs)
+        // Con cuenta atrás, la posición no avanza hasta
+        // starts_at_ms: el ancla efectiva es el mayor de los dos.
+        val anchorMs = maxOf(playback.serverTimeMs, playback.startsAtMs)
+        val elapsed = (serverNowMs() - anchorMs)
             .coerceAtLeast(0L)
         val expected = playback.positionMs + elapsed
         val duration = playback.track?.durationMs ?: 0L
@@ -1674,6 +1778,33 @@ class RadioJamController(
         val localId = bridge.currentVideoId()
         val isStation = room.isStation
         val controls = state.canControl
+
+        // Prefetch de la siguiente: a ~30 s del final, resolver
+        // su stream en segundo plano sin tocar el reproductor.
+        // La cola del servidor ya trae la siguiente también en
+        // estaciones (vista derivada de la lista). Una vez por
+        // pareja actual:siguiente; si falla, se resuelve al
+        // momento del cambio como siempre.
+        if (playback.isPlaying && track.durationMs > 0L) {
+            val next = playback.queue.firstOrNull()
+            val remainingMs =
+                track.durationMs - expectedPositionMs(playback)
+            if (next != null && next.id != track.id &&
+                remainingMs in 0L..30_000L
+            ) {
+                val key = track.id + ":" + next.id + ":" +
+                    playback.revision
+                if (prefetchedKey != key) {
+                    prefetchedKey = key
+                    val sessionGen = sessionGeneration.value
+                    scope.launch {
+                        if (sessionGen == sessionGeneration.value) {
+                            runCatching { bridge.prefetchTrack(next) }
+                        }
+                    }
+                }
+            }
+        }
 
         // --- Arranque en curso: manos fuera hasta que estabilice.
         if (loadingVideoId != null) {
@@ -1995,6 +2126,7 @@ class RadioJamController(
                 ?: obj.long("serverTimeMs") ?: 0L,
             isPlaying = obj.bool("is_playing") ?: obj.bool("isPlaying") ?: false,
             queue = obj.trackList("queue") ?: emptyList(),
+            startsAtMs = obj.long("starts_at_ms") ?: 0L,
             revision = obj.long("revision") ?: 0L
         )
     }
