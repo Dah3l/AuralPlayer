@@ -116,39 +116,40 @@ class AndroidJamBridge(
     }
 
     // El controlador Jam corre en Dispatchers.Default y el
-    // reproductor pide hilo principal: play/pausa y seek se
-    // publican en Main, como ya hacen playTracks/replaceUpcoming.
+    // MediaController exige su hilo principal: ESCRIBIR
+    // (play/pausa, seek, reanudar) se publica en Main, y LEER
+    // sale de la foto que PlaybackManager publica en Main
+    // (jamSnapshot). Leer el controlador desde Default lanzaba
+    // IllegalStateException, mataba el socket en cada conexión
+    // y la sala se recargaba cada ~2 s sin sonar nunca.
+    private val mainHandler =
+        android.os.Handler(android.os.Looper.getMainLooper())
+
     override fun setPlaying(playing: Boolean) {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            viewModel.playback.setPlaying(playing)
-        }
+        mainHandler.post { viewModel.playback.setPlaying(playing) }
     }
 
     override fun seekTo(positionMs: Long) {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            viewModel.playback.jamSeekTo(positionMs)
-        }
+        mainHandler.post { viewModel.playback.jamSeekTo(positionMs) }
     }
 
     override fun currentVideoId(): String? =
-        viewModel.playerState.value.currentSong?.onlineVideoId
+        viewModel.playback.jamSnapshot.value.currentVideoId
 
     override fun currentPositionMs(): Long =
-        viewModel.playback.currentPositionMs()
+        viewModel.playback.jamSnapshot.value.positionMs
 
     override fun isPlaying(): Boolean =
-        viewModel.playerState.value.isPlaying
+        viewModel.playback.jamSnapshot.value.isPlaying
 
     override fun isBuffering(): Boolean =
-        viewModel.playerState.value.isBuffering
+        viewModel.playback.jamSnapshot.value.isBuffering
 
     override fun bufferedPositionMs(): Long =
-        viewModel.playback.bufferedPositionMs()
+        viewModel.playback.jamSnapshot.value.bufferedMs
 
     override fun resumeAt(positionMs: Long) {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            viewModel.playback.jamResumeAt(positionMs)
-        }
+        mainHandler.post { viewModel.playback.jamResumeAt(positionMs) }
     }
 
     override fun failedVideoId(): String? =
@@ -159,19 +160,10 @@ class AndroidJamBridge(
     }
 
     override fun playWhenReady(): Boolean =
-        viewModel.playback.playWhenReady()
+        viewModel.playback.jamSnapshot.value.playWhenReady
 
-    override fun playerStateLabel(): String {
-        val state = viewModel.playerState.value
-        return when {
-            state.isBuffering -> "cargando"
-            state.isPlaying -> "sonando"
-            viewModel.playback.playWhenReady() ->
-                "quiere sonar, sin audio aún"
-            state.isReady -> "listo en pausa"
-            else -> "idle/sin preparar"
-        }
-    }
+    override fun playerStateLabel(): String =
+        viewModel.playback.jamSnapshot.value.stateLabel
 
     override fun lastPlaybackError(): String? =
         viewModel.playback.jamLastError.value

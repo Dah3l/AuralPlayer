@@ -117,6 +117,36 @@ data class PlayerUiState(
 )
 
 /**
+ * Foto del reproductor para Radio/Jam, publicada SOLO desde el
+ * hilo principal (publishState y el ticker de 500 ms). El
+ * controlador Jam corre en Dispatchers.Default y leer el
+ * MediaController desde ahí lanza IllegalStateException
+ * (Media3 exige su hilo de aplicación): esa excepción mataba
+ * el socket en cada conexión, se tragaba en silencio y la
+ * sala se recargaba cada ~2 s sin llegar a sonar nunca. El
+ * puente Jam lee esta foto, nunca el controlador.
+ */
+data class JamPlayerSnapshot(
+    val positionMs: Long = 0L,
+    val bufferedMs: Long = 0L,
+    val playWhenReady: Boolean = false,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val playbackState: Int = Player.STATE_IDLE,
+    val currentVideoId: String? = null
+) {
+    /** Etiqueta corta del estado real, para el diagnóstico Jam. */
+    val stateLabel: String
+        get() = when {
+            isBuffering -> "cargando"
+            isPlaying -> "sonando"
+            playWhenReady -> "quiere sonar, sin audio aún"
+            playbackState == Player.STATE_READY -> "listo en pausa"
+            else -> "idle/sin preparar"
+        }
+}
+
+/**
  * Controlador de reproducción conectado al [MusicService].
  * Expone un StateFlow con todo lo que la UI necesita y métodos de acción.
  */
@@ -177,8 +207,19 @@ class PlaybackManager(private val context: Context) {
         _jamFailedVideoId.value = null
     }
 
-    /** Intención de reproducir: cargando no es pausar. */
-    fun playWhenReady(): Boolean = controller?.playWhenReady == true
+    /**
+     * Foto del reproductor para Radio/Jam (ver JamPlayerSnapshot).
+     * Se actualiza en publishState y en el ticker, siempre en el
+     * hilo principal; leerla desde cualquier hilo es seguro.
+     */
+    private val _jamSnapshot = MutableStateFlow(JamPlayerSnapshot())
+    val jamSnapshot: StateFlow<JamPlayerSnapshot> =
+        _jamSnapshot.asStateFlow()
+
+    /** Intención de reproducir: cargando no es pausar. Lee la
+     *  foto publicada en Main, nunca el MediaController: quien
+     *  llama (controlador Jam) corre en Dispatchers.Default. */
+    fun playWhenReady(): Boolean = _jamSnapshot.value.playWhenReady
 
     /** Consume el seek del usuario en Jam, una sola vez. */
     fun consumeJamUserSeek(): Long? {
@@ -1058,9 +1099,10 @@ class PlaybackManager(private val context: Context) {
         publishState()
     }
 
-    /** Hasta dónde hay audio cargado de la pista actual. */
-    fun bufferedPositionMs(): Long =
-        controller?.bufferedPosition?.coerceAtLeast(0L) ?: 0L
+    /** Hasta dónde hay audio cargado de la pista actual, desde
+     *  la foto publicada en Main (el controlador Jam corre en
+     *  Dispatchers.Default y no puede tocar el MediaController). */
+    fun bufferedPositionMs(): Long = _jamSnapshot.value.bufferedMs
 
     /**
      * Reanuda Radio/Jam en una posición preparando el
@@ -1571,6 +1613,15 @@ class PlaybackManager(private val context: Context) {
             }
             order
         }
+        _jamSnapshot.value = JamPlayerSnapshot(
+            positionMs = c.currentPosition.coerceAtLeast(0L),
+            bufferedMs = c.bufferedPosition.coerceAtLeast(0L),
+            playWhenReady = c.playWhenReady,
+            isPlaying = c.isPlaying,
+            isBuffering = c.playbackState == Player.STATE_BUFFERING,
+            playbackState = c.playbackState,
+            currentVideoId = current?.onlineVideoId
+        )
         _state.value = _state.value.copy(
             currentSong = current,
             isPlaying = c.isPlaying,
@@ -1651,6 +1702,17 @@ class PlaybackManager(private val context: Context) {
         tickerJob = scope.launch {
             while (true) {
                 controller?.let {
+                    _jamSnapshot.value = JamPlayerSnapshot(
+                        positionMs = it.currentPosition.coerceAtLeast(0L),
+                        bufferedMs = it.bufferedPosition.coerceAtLeast(0L),
+                        playWhenReady = it.playWhenReady,
+                        isPlaying = it.isPlaying,
+                        isBuffering =
+                            it.playbackState == Player.STATE_BUFFERING,
+                        playbackState = it.playbackState,
+                        currentVideoId =
+                            _state.value.currentSong?.onlineVideoId
+                    )
                     _state.value = _state.value.copy(
                         positionMs = it.currentPosition.coerceAtLeast(0),
                         durationMs = if (_state.value.durationMs <= 0) it.duration.coerceAtLeast(0)

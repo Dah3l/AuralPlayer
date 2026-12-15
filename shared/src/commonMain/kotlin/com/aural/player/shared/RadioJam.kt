@@ -313,7 +313,11 @@ class RadioJamController(
     )
     val state: StateFlow<RadioJamState> = _state.asStateFlow()
 
-    private var session: DefaultClientWebSocketSession? = null
+    // Sesión y deseo de conexión como StateFlow: los escribe la
+    // UI (entrar/salir) y los lee el bucle en Dispatchers.Default;
+    // un var pelado no garantiza visibilidad entre hilos.
+    private val session =
+        MutableStateFlow<DefaultClientWebSocketSession?>(null)
     private var connectionJob: Job? = null
     private var tickJob: Job? = null
     private var pingJob: Job? = null
@@ -327,7 +331,23 @@ class RadioJamController(
     private val clientId: String = bridge.clientId()
 
     private var intent: Intent? = null
-    private var wantConnected = false
+    private val wantConnected = MutableStateFlow(false)
+
+    /**
+     * Generación de sesión: cada connect() y cada leaveRoom()
+     * la suben. El bucle de conexión, handleMessage y el tick
+     * comprueban la suya antes de tocar estado: un mensaje o
+     * una reconexión de la sesión anterior no resucita la sala
+     * tras salir (Salir se quedaba «cargando» para siempre).
+     */
+    private val sessionGeneration = MutableStateFlow(0L)
+
+    /** Último sync_state/room_created recibido (epoch ms): el
+     *  backoff solo se resetea tras conexión estable de verdad. */
+    private val lastSyncStateAtMs = MutableStateFlow(0L)
+
+    private var lastRecordedError: String? = null
+    private var lastRecordedErrorAtMs: Long = 0L
     private var displayName: String = ""
 
     /** Clave admin en memoria de sesión; jamás a disco. */
@@ -470,14 +490,22 @@ class RadioJamController(
         connect()
     }
 
-    /** Sale de la sala: libera los controles al instante. */
+    /**
+     * Sale de la sala: libera los controles al instante.
+     *
+     * Primero se invalida la sesión (generación nueva +
+     * wantConnected false) para que ningún mensaje en curso ni
+     * reconexión en vuelo resucite la sala; después se pausa lo
+     * local, se limpia el aviso y se cierra el socket directo,
+     * sin depender del job de conexión cancelado.
+     */
     fun leaveRoom() {
-        wantConnected = false
-        bridge.setJamActive(false)
+        sessionGeneration.value++
+        wantConnected.value = false
+        val current = session.value
+        session.value = null
         intent = null
         adminKey = null
-        val current = session
-        session = null
         playbackJob?.cancel()
         playbackJob = null
         playGeneration++
@@ -487,14 +515,18 @@ class RadioJamController(
         tickJob?.cancel()
         pingJob?.cancel()
         connectionJob?.cancel()
-        scope.launch {
-            runCatching {
-                if (current != null) {
+        // Pausar lo local y liberar el modo Jam al instante: la
+        // radio no sigue sonando tras salir ni manda ya el sync.
+        bridge.setPlaying(false)
+        bridge.setJamActive(false)
+        if (current != null) {
+            scope.launch {
+                runCatching {
                     current.send(
                         Frame.Text(envelope("leave_room", buildJsonObject { }))
                     )
-                    current.close()
                 }
+                runCatching { current.close() }
             }
         }
         lastRevision = -1L
@@ -514,6 +546,7 @@ class RadioJamController(
                 stationMode = null,
                 stationList = emptyList(),
                 adminAuthed = false,
+                notice = null,
                 cooldownUntilMs = 0L,
                 diagnostic = JamDiagnostic()
             )
@@ -532,16 +565,19 @@ class RadioJamController(
             }
             return
         }
-        if (connectionJob?.isActive == true && session != null) {
+        if (connectionJob?.isActive == true && session.value != null) {
             // Ya hay socket: se manda la intención directamente.
             scope.launch { sendIntent() }
             return
         }
-        wantConnected = true
+        wantConnected.value = true
+        val generation = ++sessionGeneration.value
         connectionJob?.cancel()
         connectionJob = scope.launch {
             var backoffMs = 1000L
-            while (wantConnected) {
+            while (wantConnected.value &&
+                generation == sessionGeneration.value
+            ) {
                 update {
                     it.copy(
                         connection = if (backoffMs > 1000L) {
@@ -553,6 +589,7 @@ class RadioJamController(
                     )
                 }
                 val client = createRadioHttpClient()
+                val attemptStartMs = nowMs()
                 try {
                     val socketUrl = when (val current = intent) {
                         is Intent.Create -> "$RADIO_JAM_WS_URL?create=1"
@@ -561,9 +598,15 @@ class RadioJamController(
                         null -> RADIO_JAM_WS_URL
                     }
                     client.webSocket(urlString = socketUrl) {
-                        session = this
+                        if (generation != sessionGeneration.value ||
+                            !wantConnected.value
+                        ) {
+                            // Salió mientras conectaba: no se
+                            // resucita la sesión anterior.
+                            return@webSocket
+                        }
+                        session.value = this
                         bridge.setJamActive(true)
-                        backoffMs = 1000L
                         update { it.copy(connection = JamConnection.CONNECTED) }
                         sendIntent()
                         // Re-autenticar admin tras reconectar (la clave
@@ -573,25 +616,62 @@ class RadioJamController(
                                 put("admin_key", key)
                             })
                         }
-                        startPing()
-                        startTick()
+                        startPing(generation)
+                        startTick(generation)
                         for (frame in incoming) {
                             if (frame is Frame.Text) {
-                                handleMessage(frame.readText())
+                                // Blindaje: un error procesando un
+                                // mensaje se registra en el
+                                // diagnóstico, NUNCA tumba el socket.
+                                // Antes una excepción aquí mataba la
+                                // conexión en cada vuelta, se tragaba
+                                // en silencio y la sala se recargaba
+                                // cada ~2 s sin llegar a sonar.
+                                try {
+                                    handleMessage(
+                                        frame.readText(), generation
+                                    )
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    recordError("mensaje", e)
+                                }
                             }
                         }
                     }
                 } catch (e: CancellationException) {
                     client.close()
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // Servidor caído / sin red: se reintenta con
-                    // backoff sin bloquear nada de la app.
+                    // backoff sin bloquear nada de la app, pero la
+                    // causa queda anotada en el diagnóstico, no se
+                    // traga en silencio.
+                    if (generation == sessionGeneration.value) {
+                        recordError("conexión", e)
+                    }
                 } finally {
-                    session = null
+                    if (generation == sessionGeneration.value) {
+                        session.value = null
+                    }
                     client.close()
                 }
-                if (!wantConnected) break
+                if (!wantConnected.value ||
+                    generation != sessionGeneration.value
+                ) {
+                    break
+                }
+                // Backoff honesto: solo se resetea si esta
+                // conexión recibió sync_state y se mantuvo
+                // estable unos segundos. Resetear en el mero
+                // handshake convertía cualquier muerte inmediata
+                // en un bucle de ~2 s con «Reconectando» eterno.
+                val syncAtMs = lastSyncStateAtMs.value
+                if (syncAtMs > attemptStartMs &&
+                    nowMs() - syncAtMs >= 5000L
+                ) {
+                    backoffMs = 1000L
+                }
                 update {
                     it.copy(
                         connection = JamConnection.RECONNECTING,
@@ -602,6 +682,24 @@ class RadioJamController(
                 backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
             }
         }
+    }
+
+    /**
+     * Anota un error en el diagnóstico visible, con freno para
+     * no repintar el mismo error cada 500 ms desde el tick.
+     * Nada se traga en silencio: si algo muere, se ve qué fue.
+     */
+    private fun recordError(where: String, e: Exception) {
+        val message = "$where: ${e.message ?: e.toString()}"
+        val now = nowMs()
+        if (message == lastRecordedError &&
+            now - lastRecordedErrorAtMs < 10_000L
+        ) {
+            return
+        }
+        lastRecordedError = message
+        lastRecordedErrorAtMs = now
+        runCatching { updateDiagnostic(lastError = message) }
     }
 
     private suspend fun sendIntent() {
@@ -627,10 +725,12 @@ class RadioJamController(
      * (auto-response). Nada de pings frecuentes: uno al conectar
      * y luego cada 4 minutos.
      */
-    private fun startPing() {
+    private fun startPing(generation: Long) {
         pingJob?.cancel()
         pingJob = scope.launch {
-            while (wantConnected && session != null) {
+            while (wantConnected.value && session.value != null &&
+                generation == sessionGeneration.value
+            ) {
                 sendEnvelope("ping", buildJsonObject { })
                 delay(240_000L)
             }
@@ -851,13 +951,38 @@ class RadioJamController(
     // Mensajes del servidor
     // ----------------------------------------------------------
 
-    private fun handleMessage(text: String) {
+    private fun handleMessage(text: String, generation: Long) {
+        // Mensaje de una sesión anterior (ya salió o reentró):
+        // no resucita la sala ni toca el reproductor.
+        if (generation != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return
+        }
         val root = runCatching { json.parseToJsonElement(text) }.getOrNull()
             as? JsonObject ?: return
         val type = root.str("type") ?: return
         val payload = (root["payload"] as? JsonObject) ?: root
         when (type) {
-            "room_created", "sync_state" -> applySyncState(payload)
+            "room_created" -> {
+                // Guardar el código recibido: la intención pasa
+                // de crear a unirse, para que cualquier
+                // reconexión reentre a ESTA sala. Antes cada
+                // reconexión creaba una sala nueva vacía con
+                // código nuevo y la cola «desaparecía».
+                val code = payload.obj("room")?.str("code")
+                    ?: payload.str("code")
+                if (!code.isNullOrBlank()) {
+                    intent = Intent.Join(code.trim().uppercase())
+                }
+                applySyncState(payload)
+                if (code.isNullOrBlank()) {
+                    _state.value.room?.code
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { intent = Intent.Join(it.uppercase()) }
+                }
+            }
+            "sync_state" -> applySyncState(payload)
             "sync_playback" -> {
                 val playbackObj = (payload["playback"] as? JsonObject) ?: payload
                 // Eco propio: actor_id soy yo; applyPlayback ya no
@@ -1033,7 +1158,7 @@ class RadioJamController(
             }
             "room_left" -> {
                 // Confirmación del servidor al salir.
-                if (!wantConnected) {
+                if (!wantConnected.value) {
                     update {
                         it.copy(
                             room = null,
@@ -1101,6 +1226,7 @@ class RadioJamController(
     }
 
     private fun applySyncState(payload: JsonObject) {
+        lastSyncStateAtMs.value = nowMs()
         val roomObj = payload.obj("room")
         val room = roomObj?.let { parseRoom(it, _state.value.room) }
             ?: _state.value.room
@@ -1317,6 +1443,7 @@ class RadioJamController(
             }
         }
         updateDiagnostic(lastAction = "cargando «${track.title}»")
+        val sessionGen = sessionGeneration.value
         playbackJob = scope.launch {
             try {
                 bridge.playTracks(
@@ -1325,13 +1452,29 @@ class RadioJamController(
                     positionMs = expectedMs,
                     playing = playback.isPlaying
                 )
-                if (generation == playGeneration) {
-                    updateDiagnostic(lastAction = "carga lanzada")
+                if (generation != playGeneration ||
+                    sessionGen != sessionGeneration.value
+                ) {
+                    // Arranque superado: manda el evento nuevo.
+                    // Solo se pausa si salió de la sala y no ha
+                    // vuelto a entrar; pausar en otro caso
+                    // callaría la canción nueva que ya suena.
+                    if (sessionGen != sessionGeneration.value &&
+                        !wantConnected.value
+                    ) {
+                        bridge.setPlaying(false)
+                    }
+                    return@launch
                 }
+                updateDiagnostic(lastAction = "carga lanzada")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (generation != playGeneration) return@launch
+                if (generation != playGeneration ||
+                    sessionGen != sessionGeneration.value
+                ) {
+                    return@launch
+                }
                 loadingVideoId = null
                 val reason = e.message ?: "error de arranque"
                 updateDiagnostic(lastError = reason)
@@ -1371,13 +1514,15 @@ class RadioJamController(
                 "«$title» no se pudo reproducir en tu teléfono; " +
                     "pido la siguiente a la sala."
             )
+            val sessionGen = sessionGeneration.value
             scope.launch {
                 // Respetar el cooldown de acciones del servidor:
                 // un skip pegado al play se rechazaba y la cola
                 // optimista se vaciaba sin sonar nada.
                 val waitMs = 900L - (nowMs() - lastPlaybackActionSentMs)
                 if (waitMs > 0L) delay(waitMs)
-                if (_state.value.playback.track?.id == track.id &&
+                if (sessionGen == sessionGeneration.value &&
+                    _state.value.playback.track?.id == track.id &&
                     _state.value.canControl
                 ) {
                     lastPlaybackActionSentMs = nowMs()
@@ -1471,12 +1616,23 @@ class RadioJamController(
     // Vigilancia: deriva, radio en vivo y difusión del anfitrión
     // ----------------------------------------------------------
 
-    private fun startTick() {
+    private fun startTick(generation: Long) {
         tickJob?.cancel()
         tickJob = scope.launch {
-            while (wantConnected && session != null) {
+            while (wantConnected.value && session.value != null &&
+                generation == sessionGeneration.value
+            ) {
                 delay(500L)
-                runCatching { tick() }
+                // Registrar, no tragar: el tick moría cada 500 ms
+                // en silencio y la vigilancia llevaba muerta sin
+                // dejar rastro en pantalla.
+                try {
+                    tick(generation)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    recordError("vigilancia", e)
+                }
             }
         }
     }
@@ -1494,7 +1650,12 @@ class RadioJamController(
      * - En salas privadas la deriva se corrige por eventos
      *   (applyPlayback), no por sondeo.
      */
-    private fun tick() {
+    private fun tick(generation: Long) {
+        if (generation != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return
+        }
         val state = _state.value
         val room = state.room ?: return
         val playback = state.playback
@@ -1671,7 +1832,9 @@ class RadioJamController(
         lastPlaybackActionSentMs = nowMs()
         pendingBroadcastKey = key
         pendingBroadcastUntilMs = nowMs() + 4000L
+        val sessionGen = sessionGeneration.value
         scope.launch {
+            if (sessionGen != sessionGeneration.value) return@launch
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", if (playing) "play" else "pause")
                 put("position_ms", positionMs)
@@ -1686,7 +1849,9 @@ class RadioJamController(
         lastPlaybackActionSentMs = nowMs()
         pendingBroadcastKey = "seek:$positionMs"
         pendingBroadcastUntilMs = nowMs() + 4000L
+        val sessionGen = sessionGeneration.value
         scope.launch {
+            if (sessionGen != sessionGeneration.value) return@launch
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "seek")
                 put("position_ms", positionMs)
@@ -1700,7 +1865,9 @@ class RadioJamController(
         lastPlaybackActionSentMs = nowMs()
         pendingBroadcastKey = "track:" + track.id
         pendingBroadcastUntilMs = nowMs() + 15_000L
+        val sessionGen = sessionGeneration.value
         scope.launch {
+            if (sessionGen != sessionGeneration.value) return@launch
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", "change_track")
                 put("track", trackToJson(track))
@@ -1721,7 +1888,7 @@ class RadioJamController(
         }.toString()
 
     private suspend fun sendEnvelope(type: String, payload: JsonObject) {
-        val current = session ?: return
+        val current = session.value ?: return
         runCatching { current.send(Frame.Text(envelope(type, payload))) }
     }
 
