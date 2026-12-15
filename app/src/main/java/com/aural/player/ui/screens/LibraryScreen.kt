@@ -3779,40 +3779,22 @@ private fun AuralStationsHeader(
                         }
                         onOpenRadioJam()
                     }
-                    .padding(16.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CoverArt(
                     uri = station?.nowPlayingCoverUrl,
-                    size = 64.dp,
+                    size = 56.dp,
                     cornerRadius = 14.dp
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = code,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            Modifier.clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF2ED3B7))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "EN VIVO",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF06302A)
-                            )
-                        }
-                    }
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface
+                    )
                     Text(
                         text = when {
                             !configured ->
@@ -3824,47 +3806,35 @@ private fun AuralStationsHeader(
                                 "Sin conexión con la radio ahora"
                             station == null ->
                                 "Toca para escuchar en directo"
-                            else -> buildString {
-                                append(
-                                    "${station.listeners} oyentes ahora"
-                                )
-                                append(
-                                    if (station.stationMode == "admin") {
-                                        " · DJ en vivo"
-                                    } else {
-                                        " · piloto automático"
-                                    }
-                                )
-                            }
+                            else ->
+                                if (station.stationMode == "admin") {
+                                    "DJ en vivo · " +
+                                        "${station.listeners} oyendo"
+                                } else {
+                                    "Piloto automático · " +
+                                        "${station.listeners} oyendo"
+                                }
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = scheme.onSurfaceVariant
                     )
                     val nowTitle = station?.nowPlayingTitle
                         ?.takeIf { it.isNotBlank() }
                     if (nowTitle != null) {
+                        val nowArtist = station?.nowPlayingArtist
+                            ?.takeIf { it.isNotBlank() }
                         Text(
-                            text = "♪ $nowTitle",
+                            text = if (nowArtist != null) {
+                                "♪ $nowTitle — $nowArtist"
+                            } else {
+                                "♪ $nowTitle"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        station?.nowPlayingArtist
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { artist ->
-                                Text(
-                                    text = artist,
-                                    style = MaterialTheme.typography
-                                        .bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                     } else if (station != null) {
                         Text(
                             text = "En directo ahora",
@@ -3875,12 +3845,48 @@ private fun AuralStationsHeader(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (inThisStation) "Sonando" else "Entrar →",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.primary
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFF2ED3B7))
+                            .padding(
+                                horizontal = 8.dp, vertical = 3.dp
+                            )
+                    ) {
+                        Text(
+                            text = "EN VIVO",
+                            style = MaterialTheme.typography
+                                .labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF06302A),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(999.dp))
+                            .background(scheme.primary)
+                            .padding(
+                                horizontal = 16.dp,
+                                vertical = 10.dp
+                            )
+                    ) {
+                        Text(
+                            text = if (inThisStation) {
+                                "Sonando"
+                            } else {
+                                "Entrar"
+                            },
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

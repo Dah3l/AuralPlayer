@@ -745,7 +745,7 @@ fun RadioJamScreen(
                                                 "Bajar"
                                             )
                                         }
-                                        IconButton(
+                                        JamIconButton(
                                             onClick = {
                                                 controller.updateQueue(
                                                     state.playback.queue
@@ -758,7 +758,10 @@ fun RadioJamScreen(
                                         ) {
                                             Icon(
                                                 AuralIcons.Trash,
-                                                "Quitar de la cola"
+                                                "Quitar de la cola",
+                                                tint = scheme.onSurface,
+                                                modifier =
+                                                    Modifier.size(22.dp)
                                             )
                                         }
                                     }
@@ -1385,7 +1388,25 @@ private fun JamHeader(
                 )
             }
             if (onLeave != null) {
-                OutlinedButton(onClick = onLeave) { Text("Salir") }
+                Box(
+                    Modifier.clip(RoundedCornerShape(999.dp))
+                        .background(scheme.surfaceContainerLow)
+                        .border(
+                            width = 1.dp,
+                            color = scheme.outlineVariant,
+                            shape = RoundedCornerShape(999.dp)
+                        )
+                        .clickable(onClick = onLeave)
+                        .padding(
+                            horizontal = 16.dp, vertical = 10.dp
+                        )
+                ) {
+                    Text(
+                        "Salir",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface
+                    )
+                }
             }
         }
     }
@@ -1427,12 +1448,12 @@ private fun JamStationCard(
                 shape = RoundedCornerShape(16.dp)
             )
             .clickable(enabled = enabled) { onJoin() }
-            .padding(16.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CoverArt(
             bitmap = rememberUrlImage(station.nowPlayingCoverUrl),
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(56.dp),
             cornerRadius = 14.dp
         )
         Spacer(Modifier.width(12.dp))
@@ -1443,50 +1464,38 @@ private fun JamStationCard(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(8.dp))
                 JamLiveBadge()
             }
             Text(
-                buildString {
-                    append("${station.listeners} oyentes ahora")
-                    append(
-                        if (station.stationMode == "admin") {
-                            " · DJ en vivo"
-                        } else {
-                            " · piloto automático"
-                        }
-                    )
+                if (station.stationMode == "admin") {
+                    "DJ en vivo · ${station.listeners} oyendo"
+                } else {
+                    "Piloto automático · " +
+                        "${station.listeners} oyendo"
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = scheme.onSurfaceVariant
             )
             val nowTitle = station.nowPlayingTitle
                 ?.takeIf { it.isNotBlank() }
             if (nowTitle != null) {
+                val nowArtist = station.nowPlayingArtist
+                    ?.takeIf { it.isNotBlank() }
                 Text(
-                    "♪ $nowTitle",
+                    if (nowArtist != null) {
+                        "♪ $nowTitle — $nowArtist"
+                    } else {
+                        "♪ $nowTitle"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                station.nowPlayingArtist
-                    ?.takeIf { it.isNotBlank() }?.let { artist ->
-                        Text(
-                            artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
             } else {
                 Text(
                     "En directo ahora",
@@ -1497,8 +1506,23 @@ private fun JamStationCard(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Button(enabled = enabled, onClick = onJoin) {
-            Text("Entrar")
+        Button(
+            enabled = enabled,
+            onClick = onJoin,
+            contentPadding = PaddingValues(
+                horizontal = 16.dp, vertical = 10.dp
+            )
+        ) {
+            Text(
+                "Entrar",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) {
+                    scheme.onPrimary
+                } else {
+                    scheme.onSurfaceVariant
+                }
+            )
         }
     }
 }
@@ -1754,11 +1778,11 @@ private fun JamNowPlaying(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onAddSong) {
+                JamIconButton(onClick = onAddSong) {
                     Icon(
                         AuralIcons.Plus, "Añadir a la cola",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp)
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 IconButton(
@@ -1790,11 +1814,12 @@ private fun JamNowPlaying(
                         modifier = Modifier.size(34.dp)
                     )
                 }
-                IconButton(onClick = onPlayNow) {
+                JamIconButton(onClick = onPlayNow) {
                     Icon(
-                        AuralIcons.MusicNote, "Poner canción ahora",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp)
+                        AuralIcons.MusicNote,
+                        "Poner canción ahora",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -1842,7 +1867,7 @@ private fun JamPersonChip(person: JamParticipant, isSelf: Boolean) {
                 },
                 shape = RoundedCornerShape(999.dp)
             )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         JamAvatar(person.name)
@@ -2010,6 +2035,33 @@ private fun JamBadge(text: String) {
     }
 }
 
+/**
+ * Botón de icono con cuerpo: círculo de 44 dp con fondo
+ * surfaceContainerLow y borde outlineVariant, icono de 22 dp
+ * en onSurface. Mismo molde para añadir, poner ahora y quitar
+ * de la cola; el play/pausa central sigue aparte en primary.
+ */
+@Composable
+private fun JamIconButton(
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp)
+            .clip(CircleShape)
+            .background(scheme.surfaceContainerLow)
+            .border(
+                width = 1.dp,
+                color = scheme.outlineVariant,
+                shape = CircleShape
+            )
+    ) {
+        icon()
+    }
+}
+
 @Composable
 private fun JamChoice(
     label: String,
@@ -2029,8 +2081,9 @@ private fun JamChoice(
                     scheme.surfaceContainerLow
                 }
             )
+            .heightIn(min = 40.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
