@@ -3709,12 +3709,13 @@ private fun PermissionRequiredState(
     }
 }
 
+
 /**
  * Estaciones fijas de Radio Aural (CUBA e INTERNACIONAL) arriba
  * de la pestaña Emisoras, siempre visibles como las playlists
- * fijas de Descargas/Favoritas. Debajo sigue Radio Browser tal
- * cual. Sin servidor configurado se ven igual, diciendo claro
- * que aún no están disponibles.
+ * fijas de Descargas/Favoritas: tarjeta grande por estación con
+ * portada de lo que suena, oyentes en vivo y modo auto/DJ.
+ * Debajo sigue Radio Browser tal cual.
  */
 @Composable
 private fun AuralStationsHeader(
@@ -3732,50 +3733,70 @@ private fun AuralStationsHeader(
         Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Text(
-            text = "Radio Aural",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Radio Aural",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Siempre abiertas",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+        }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth()) {
-            listOf("CUBA", "INTERNACIONAL").forEachIndexed { index, code ->
-                if (index > 0) Spacer(Modifier.width(10.dp))
-                val station = jamState.stations
-                    .firstOrNull { it.code.equals(code, ignoreCase = true) }
-                Column(
-                    Modifier.weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(scheme.primaryContainer.copy(alpha = 0.55f))
-                        .border(
-                            width = 1.dp,
-                            color = scheme.primary.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        .clickable {
-                            if (configured) {
-                                viewModel.radioJam.joinRoom(
-                                    code, userName ?: ""
-                                )
-                            }
-                            onOpenRadioJam()
+        listOf("CUBA", "INTERNACIONAL").forEachIndexed { index, code ->
+            if (index > 0) Spacer(Modifier.height(10.dp))
+            val station = jamState.stations
+                .firstOrNull { it.code.equals(code, ignoreCase = true) }
+            val inThisStation =
+                jamState.room?.code.equals(code, ignoreCase = true)
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        scheme.primaryContainer.copy(alpha = 0.45f)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = Color(0xFF2ED3B7).copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .clickable {
+                        if (configured && !inThisStation) {
+                            viewModel.radioJam.joinRoom(
+                                code, userName ?: ""
+                            )
                         }
-                        .padding(14.dp)
-                ) {
+                        onOpenRadioJam()
+                    }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CoverArt(
+                    uri = station?.nowPlayingCoverUrl,
+                    size = 64.dp,
+                    cornerRadius = 14.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = code,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = scheme.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .background(Color(0xFF2ED3B7))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "EN VIVO",
@@ -3785,7 +3806,6 @@ private fun AuralStationsHeader(
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = when {
                             !configured ->
@@ -3793,24 +3813,42 @@ private fun AuralStationsHeader(
                             station == null ->
                                 "Toca para escuchar en directo"
                             else -> buildString {
-                                append("${station.listeners} oyentes ahora")
-                                if (station.stationMode == "admin") {
-                                    append(" · DJ en vivo")
-                                }
-                                station.nowPlayingTitle?.let { title ->
-                                    append("\n♪ $title")
-                                    station.nowPlayingArtist
-                                        ?.takeIf { it.isNotBlank() }
-                                        ?.let { append(" — $it") }
-                                }
+                                append(
+                                    "${station.listeners} oyentes ahora"
+                                )
+                                append(
+                                    if (station.stationMode == "admin") {
+                                        " · DJ en vivo"
+                                    } else {
+                                        " · piloto automático"
+                                    }
+                                )
                             }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    station?.nowPlayingTitle?.let { title ->
+                        Text(
+                            text = "♪ $title" +
+                                (station.nowPlayingArtist
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { " — $it" } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (inThisStation) "Sonando" else "Entrar →",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.primary
+                )
             }
         }
     }

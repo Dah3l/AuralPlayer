@@ -62,12 +62,19 @@ class AndroidJamBridge(
         }
     }
 
+    // El controlador Jam corre en Dispatchers.Default y el
+    // reproductor pide hilo principal: play/pausa y seek se
+    // publican en Main, como ya hacen playTracks/replaceUpcoming.
     override fun setPlaying(playing: Boolean) {
-        viewModel.playback.setPlaying(playing)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            viewModel.playback.setPlaying(playing)
+        }
     }
 
     override fun seekTo(positionMs: Long) {
-        viewModel.playback.seekTo(positionMs)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            viewModel.playback.seekTo(positionMs)
+        }
     }
 
     override fun currentVideoId(): String? =

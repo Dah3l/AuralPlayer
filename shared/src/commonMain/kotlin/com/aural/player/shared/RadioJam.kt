@@ -117,7 +117,8 @@ data class JamRoom(
     val stationMode: String? = null,
     val listSize: Int = 0,
     val nowPlayingTitle: String? = null,
-    val nowPlayingArtist: String? = null
+    val nowPlayingArtist: String? = null,
+    val nowPlayingCoverUrl: String? = null
 ) {
     val isStation: Boolean get() = permanent || radio
     val isCollaborative: Boolean get() = mode != "host_only"
@@ -1076,6 +1077,15 @@ class RadioJamController(
             scope.launch { bridge.replaceUpcoming(queue) }
             return
         }
+        if (sameTrack && bridge.isBuffering()) {
+            // Cargando la pista del directo: un seek ahora reinicia
+            // la carga y la canción nunca llega a sonar (posición
+            // corriendo en pantalla, barra gris, silencio). Solo se
+            // refresca la cola; al estar lista, el tick corrige la
+            // deriva una vez.
+            scope.launch { bridge.replaceUpcoming(queue) }
+            return
+        }
         applyGraceUntilMs = nowMs() + 4000L
         scope.launch {
             if (sameTrack && !force) {
@@ -1095,8 +1105,7 @@ class RadioJamController(
 
     /**
      * Posición esperada ahora: la del servidor más el tiempo
-     * transcurrido según su reloj, con tope de compensación de
-     * 15 s para que un reloj torcido no mande la canción al final.
+     * transcurrido según su reloj, acotada a la duración de la pista.
      */
     /** Posición esperada de la pista actual, para pintar el progreso. */
     fun currentExpectedPositionMs(): Long =
@@ -1106,8 +1115,13 @@ class RadioJamController(
         if (!playback.isPlaying || playback.serverTimeMs <= 0L) {
             return playback.positionMs.coerceAtLeast(0L)
         }
+        // Sin tope de tiempo transcurrido: el servidor no manda
+        // sync periódico, así que caparlo congelaba la posición
+        // esperada a los 15 s y el tick hacía seek hacia atrás en
+        // bucle. El offset de reloj ya viene acotado (±120 s) y
+        // el resultado se acota a la duración de la pista.
         val elapsed = (serverNowMs() - playback.serverTimeMs)
-            .coerceIn(0L, 15_000L)
+            .coerceAtLeast(0L)
         val expected = playback.positionMs + elapsed
         val duration = playback.track?.durationMs ?: 0L
         return if (duration > 0L) {
@@ -1167,6 +1181,14 @@ class RadioJamController(
             }
             // Si ya suena la siguiente o no hay siguiente, se
             // espera en silencio al próximo sync del servidor.
+            return
+        }
+
+        if (localId == track.id && bridge.isBuffering()) {
+            // Buffering no es pausa: isPlaying sale false mientras
+            // carga, y tratarlo como pausa del oyente hacía seek al
+            // directo cada ~2 s, reiniciando la carga para siempre.
+            // Se espera a que suene; la deriva se corrige después.
             return
         }
 
@@ -1238,7 +1260,8 @@ class RadioJamController(
                     playing = playback.isPlaying
                 )
             } else {
-                bridge.seekTo(expected)
+                // Sin seek si está cargando: reiniciaría la carga.
+                if (!bridge.isBuffering()) bridge.seekTo(expected)
                 bridge.setPlaying(playback.isPlaying)
             }
         }
@@ -1383,10 +1406,20 @@ class RadioJamController(
             stationMode = obj.str("station_mode") ?: previous?.stationMode,
             listSize = (obj.long("list_size")
                 ?: previous?.listSize?.toLong() ?: 0L).toInt(),
-            nowPlayingTitle = obj.obj("now_playing")?.str("title")
+            // El servidor manda now_playing.track{...}; la forma
+            // plana se acepta también por si cambia el sobre.
+            nowPlayingTitle = obj.obj("now_playing")?.obj("track")
+                ?.str("title")
+                ?: obj.obj("now_playing")?.str("title")
                 ?: previous?.nowPlayingTitle,
-            nowPlayingArtist = obj.obj("now_playing")?.str("artist")
-                ?: previous?.nowPlayingArtist
+            nowPlayingArtist = obj.obj("now_playing")?.obj("track")
+                ?.str("artist")
+                ?: obj.obj("now_playing")?.str("artist")
+                ?: previous?.nowPlayingArtist,
+            nowPlayingCoverUrl = obj.obj("now_playing")?.obj("track")
+                ?.str("cover_url")
+                ?: obj.obj("now_playing")?.str("cover_url")
+                ?: previous?.nowPlayingCoverUrl
         )
     }
 

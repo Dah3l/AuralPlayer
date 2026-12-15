@@ -973,6 +973,13 @@ class PlaybackManager(private val context: Context) {
     ) {
         val c = controller ?: return
         if (songs.isEmpty()) return
+        // La pista que falló antes no queda vetada para siempre:
+        // si la cola nueva empieza en otra, se olvida el fallo.
+        val startVideoId =
+            songs[startIndex.coerceIn(0, songs.size - 1)].onlineVideoId
+        if (_jamFailedVideoId.value != startVideoId) {
+            _jamFailedVideoId.value = null
+        }
         setJamSilentSkip(true)
         setEndlessDj(false)
         _stopMode.value = null
