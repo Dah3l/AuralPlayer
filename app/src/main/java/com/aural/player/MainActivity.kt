@@ -1035,13 +1035,26 @@ private fun AuralApp(viewModel: AuralViewModel,
             androidx.activity.compose.BackHandler(enabled = showNowPlaying) {
                 showNowPlaying = false
             }
+            // Atrás en Radio/Jam -> cierra la pantalla y nada más:
+            // la sala sigue viva (atrás nunca abandona la sala; eso
+            // solo lo hace el botón Salir). Registrado después de
+            // detalle y Now Playing para que mande sobre ellos,
+            // porque la pantalla Radio/Jam va encima de todo. El
+            // diálogo de añadir (AlertDialog en shared) se cierra
+            // antes con su propio atrás por defecto.
+            androidx.activity.compose.BackHandler(
+                enabled = showRadioJamScreen
+            ) {
+                showRadioJamScreen = false
+            }
             // Atrás en la biblioteca -> doble confirmación para salir de la app
             var lastBackPress by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(0L)
             }
             val backContext = androidx.compose.ui.platform.LocalContext.current
             androidx.activity.compose.BackHandler(
-                enabled = screen == Screen.Library && !showNowPlaying
+                enabled = screen == Screen.Library && !showNowPlaying &&
+                    !showRadioJamScreen
             ) {
                 val now = System.currentTimeMillis()
                 if (now - lastBackPress < 2000) {
