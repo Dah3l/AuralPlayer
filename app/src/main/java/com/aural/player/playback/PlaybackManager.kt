@@ -763,17 +763,25 @@ class PlaybackManager(private val context: Context) {
             // Motivo simple del fallo para el modal: sin detalle
             // de clientes, solo la causa probable y la salida.
             if (jamSilentSkip) {
-                // Radio/Jam: salto en silencio, sin modal ni aviso;
-                // el controlador se reincorpora en la siguiente y
-                // nunca se queda pegado en la que falló.
+                // Radio/Jam: se salta a la siguiente y el
+                // controlador se reincorpora ahí, nunca pegado
+                // en la que falló; pero el fallo se dice claro,
+                // nunca silencio sin explicación.
                 _jamFailedVideoId.value = videoId
                 if (nextIdx == C.INDEX_UNSET ||
                     nextIdx in failedOnlineIndices
                 ) {
+                    _message.value =
+                        "No se pudo reproducir «${current.title}» " +
+                            "en tu teléfono. Revisa tu conexión " +
+                            "o sal y vuelve a entrar."
                     c.pause()
                     publishState()
                     return
                 }
+                _message.value =
+                    "«${current.title}» no se pudo reproducir " +
+                        "aquí; saltando a la siguiente."
                 c.seekTo(nextIdx, 0L)
                 c.prepare()
                 c.playWhenReady = true
@@ -971,8 +979,17 @@ class PlaybackManager(private val context: Context) {
         startPositionMs: Long = 0L,
         playing: Boolean = true
     ) {
-        val c = controller ?: return
+        val c = controller ?: run {
+            _message.value =
+                "El reproductor aún no está listo; " +
+                    "sal y vuelve a entrar a la radio."
+            return
+        }
         if (songs.isEmpty()) return
+        // Volumen pleno: un fundido interrumpido podía dejar el
+        // reproductor principal por debajo de 1 y la radio
+        // «sonaba» sin escucharse.
+        c.volume = 1f
         // La pista que falló antes no queda vetada para siempre:
         // si la cola nueva empieza en otra, se olvida el fallo.
         val startVideoId =
@@ -1001,7 +1018,45 @@ class PlaybackManager(private val context: Context) {
     /** Play/pausa directo (sync de Radio/Jam). */
     fun setPlaying(playing: Boolean) {
         val c = controller ?: return
+        if (playing) {
+            c.volume = 1f
+            // En idle/error/ended, playWhenReady solo no revive
+            // el reproductor: hay que preparar de nuevo. Sin
+            // esto, un error de carga dejaba la radio en
+            // silencio para siempre con la posición corriendo.
+            if (c.playbackState == Player.STATE_IDLE ||
+                c.playbackState == Player.STATE_ENDED
+            ) {
+                c.prepare()
+            }
+        }
         c.playWhenReady = playing
+        publishState()
+    }
+
+    /** Hasta dónde hay audio cargado de la pista actual. */
+    fun bufferedPositionMs(): Long =
+        controller?.bufferedPosition?.coerceAtLeast(0L) ?: 0L
+
+    /**
+     * Reanuda Radio/Jam en una posición preparando el
+     * reproductor si estaba parado, en idle o en error.
+     */
+    fun jamResumeAt(positionMs: Long) {
+        val c = controller ?: return
+        c.volume = 1f
+        val index = c.currentMediaItemIndex
+        if (c.playbackState == Player.STATE_IDLE ||
+            c.playbackState == Player.STATE_ENDED
+        ) {
+            if (index >= 0) {
+                c.seekTo(index, positionMs.coerceAtLeast(0L))
+            }
+            c.prepare()
+        } else {
+            c.seekTo(positionMs.coerceAtLeast(0L))
+        }
+        c.playWhenReady = true
         publishState()
     }
 

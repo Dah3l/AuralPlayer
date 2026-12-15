@@ -200,6 +200,20 @@ interface JamPlaybackBridge {
     fun isPlaying(): Boolean
     fun isBuffering(): Boolean
 
+    /**
+     * Hasta dónde hay audio ya cargado de la pista actual.
+     * La corrección de deriva solo salta dentro de ese tramo:
+     * saltar fuera reinicia la carga y, en red lenta, cada
+     * salto vuelve a pagar la espera completa sin sonar.
+     */
+    fun bufferedPositionMs(): Long = 0L
+
+    /** Reanuda en [positionMs] preparando el reproductor si hace falta. */
+    fun resumeAt(positionMs: Long) {
+        seekTo(positionMs)
+        setPlaying(true)
+    }
+
     /** Último videoId que no se pudo reproducir en este equipo. */
     fun failedVideoId(): String? = null
 
@@ -277,6 +291,8 @@ class RadioJamController(
     // mientras carga la pista (buffering, seek en curso).
     private var applyGraceUntilMs: Long = 0L
     private var lastEnforceMs: Long = 0L
+    private var lastFailedNoticeId: String? = null
+    private var lastLagNoticeMs: Long = 0L
     private var lastBroadcastMs: Long = 0L
     private var lastLocalNoticeMs: Long = 0L
 
@@ -587,13 +603,38 @@ class RadioJamController(
     }
 
     fun hostPlayPause(playing: Boolean) {
+        // Sin pista actual, la posición local es de otra canción
+        // (o de nada): mandar 0 y el servidor arranca la cola
+        // desde el principio de su primera canción.
+        val positionMs = if (_state.value.playback.track != null) {
+            bridge.currentPositionMs()
+        } else {
+            0L
+        }
         scope.launch {
             sendEnvelope("playback_action", buildJsonObject {
                 put("action", if (playing) "play" else "pause")
-                put("position_ms", bridge.currentPositionMs())
+                put("position_ms", positionMs)
                 put("is_playing", playing)
             })
         }
+    }
+
+    /**
+     * Reproduce la cola de la sala: si ya hay pista, la reanuda;
+     * si no, el servidor toma la primera de la cola. Es el botón
+     * «Reproducir la cola» de quien manda.
+     */
+    fun playQueueNow() {
+        val playback = _state.value.playback
+        if (playback.track == null && playback.queue.isEmpty()) {
+            setNotice(
+                "La cola está vacía: añade la primera canción " +
+                    "y después toca Reproducir."
+            )
+            return
+        }
+        hostPlayPause(true)
     }
 
     fun hostSeek(positionMs: Long) {
@@ -1082,15 +1123,34 @@ class RadioJamController(
             // la carga y la canción nunca llega a sonar (posición
             // corriendo en pantalla, barra gris, silencio). Solo se
             // refresca la cola; al estar lista, el tick corrige la
-            // deriva una vez.
+            // deriva dentro de lo ya cargado.
             scope.launch { bridge.replaceUpcoming(queue) }
+            return
+        }
+        if (sameTrack && bridge.isPlaying() && drift <= 15_000L) {
+            // Reconexión o sync repetido con la pista ya sonando:
+            // reiniciar la cola aquí mataba el audio en cada
+            // reconexión. Solo cola y play/pausa; la deriva fina
+            // la corrige el tick dentro del buffer.
+            scope.launch {
+                bridge.replaceUpcoming(queue)
+                if (bridge.isPlaying() != playback.isPlaying) {
+                    bridge.setPlaying(playback.isPlaying)
+                }
+            }
             return
         }
         applyGraceUntilMs = nowMs() + 4000L
         scope.launch {
             if (sameTrack && !force) {
                 bridge.replaceUpcoming(queue)
-                if (drift > 1500L) bridge.seekTo(expected)
+                // Solo dentro de lo ya cargado: fuera del buffer
+                // el salto reinicia la carga y no suena nunca.
+                if (drift > 1500L &&
+                    expected <= bridge.bufferedPositionMs()
+                ) {
+                    bridge.seekTo(expected)
+                }
                 bridge.setPlaying(playback.isPlaying)
             } else {
                 bridge.playTracks(
@@ -1163,6 +1223,14 @@ class RadioJamController(
         // y reincorporación en la siguiente, nunca pegado ni
         // peleando por volver a la que falló (radio y salas).
         if (bridge.failedVideoId() == track.id) {
+            if (lastFailedNoticeId != track.id) {
+                lastFailedNoticeId = track.id
+                setNotice(
+                    "«${track.title.ifBlank { "Esa canción" }}» no " +
+                        "se pudo reproducir en tu teléfono; " +
+                        "sigues en la siguiente."
+                )
+            }
             val next = playback.queue.firstOrNull {
                 it.id != track.id && it.id != bridge.failedVideoId()
             }
@@ -1232,13 +1300,31 @@ class RadioJamController(
             if (controls && !isStation) {
                 // Seek del anfitrión: se difunde su posición.
                 broadcastSeek(localPos)
-            } else {
-                // Deriva o seek del oyente: corrección al directo.
-                // En radio la verificación es cada ~2 s.
+            } else if (expected <= bridge.bufferedPositionMs()) {
+                // Corrección al directo SOLO dentro de lo ya
+                // cargado: ese salto es instantáneo. Saltar
+                // fuera del buffer reinicia la carga; en red
+                // lenta la espera de arranque (colchón de ~9 s)
+                // dejaba la deriva siempre >1,5 s al sonar, el
+                // tick saltaba otra vez y la radio nunca se
+                // escuchaba: posición corriendo y silencio.
+                // Fuera del buffer se espera a que la carga por
+                // delante alcance el directo y entonces se salta.
                 if (!isStation || nowMs() - lastEnforceMs >= 2000L) {
                     lastEnforceMs = nowMs()
                     bridge.seekTo(expected)
                 }
+            } else if (isStation && drift > 15_000L &&
+                nowMs() - lastLagNoticeMs > 60_000L
+            ) {
+                // Por detrás del directo por la conexión: se
+                // sigue escuchando sin cortes y se dice claro.
+                lastLagNoticeMs = nowMs()
+                setNotice(
+                    "Tu conexión va por detrás del directo; " +
+                        "sigues escuchando sin cortes y te " +
+                        "reincorporas en cuanto la carga alcance."
+                )
             }
         }
     }
@@ -1259,9 +1345,17 @@ class RadioJamController(
                     positionMs = expected,
                     playing = playback.isPlaying
                 )
+            } else if (!bridge.isBuffering() &&
+                expected <= bridge.bufferedPositionMs()
+            ) {
+                // Dentro de lo cargado: salto instantáneo al
+                // directo, preparando el reproductor si estaba
+                // parado o en error (seek+play sin prepare no
+                // revive un reproductor en idle).
+                bridge.resumeAt(expected)
             } else {
-                // Sin seek si está cargando: reiniciaría la carga.
-                if (!bridge.isBuffering()) bridge.seekTo(expected)
+                // Cargando o directo fuera del buffer: solo
+                // reanudar; el tick corrige al alcanzar.
                 bridge.setPlaying(playback.isPlaying)
             }
         }

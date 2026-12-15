@@ -3738,6 +3738,7 @@ private fun AuralStationsHeader(
                 text = "Radio Aural",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             Text(
@@ -3837,6 +3838,7 @@ private fun AuralStationsHeader(
                                     ?.takeIf { it.isNotBlank() }
                                     ?.let { " — $it" } ?: ""),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

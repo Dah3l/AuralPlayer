@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -140,6 +141,16 @@ fun RadioJamScreen(
         ((state.cooldownUntilMs - nowMs) / 1000L).coerceAtLeast(0L)
     val room = state.room
 
+    // Surface raíz: sin ella, los textos sin color explícito
+    // heredan el negro por defecto y en tema oscuro los títulos
+    // salían oscuros sobre fondo oscuro, casi ilegibles. Con
+    // contentColor del tema, todo texto toma el contraste
+    // automático claro/oscuro.
+    Surface(
+        color = scheme.background,
+        contentColor = scheme.onBackground,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(Modifier.fillMaxSize().background(scheme.background)) {
         JamHeader(
             title = when {
@@ -190,7 +201,8 @@ fun RadioJamScreen(
                         Text(
                             "Servidor no configurado todavía",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -224,6 +236,7 @@ fun RadioJamScreen(
                             Text(
                                 notice,
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
@@ -264,7 +277,8 @@ fun RadioJamScreen(
                         Text(
                             "Tu nombre en la sala",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
@@ -293,6 +307,7 @@ fun RadioJamScreen(
                                 "Siempre abiertas",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                             if (state.loadingStations) {
@@ -453,6 +468,10 @@ fun RadioJamScreen(
                         onPlayNow = {
                             searchMode = JamSearchMode.PLAY_NOW
                         },
+                        onPlayQueue = { controller.playQueueNow() },
+                        onAddSong = {
+                            searchMode = JamSearchMode.ADD_QUEUE
+                        },
                         onSeek = { controller.hostSeek(it) }
                     )
                 }
@@ -571,6 +590,7 @@ fun RadioJamScreen(
                                     style = MaterialTheme.typography
                                         .titleMedium,
                                     fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (state.canAddToQueue) {
@@ -592,15 +612,54 @@ fun RadioJamScreen(
                         }
                         if (state.playback.queue.isEmpty()) {
                             item(key = "queue-empty") {
-                                Text(
-                                    if (room?.isStation == true) {
-                                        "El piloto automático sigue " +
-                                            "con la lista de la estación."
-                                    } else {
-                                        "La cola está vacía."
-                                    },
-                                    color = scheme.onSurfaceVariant
-                                )
+                                Column {
+                                    Text(
+                                        if (room?.isStation == true) {
+                                            "El piloto automático " +
+                                                "sigue con la lista " +
+                                                "de la estación."
+                                        } else if (
+                                            state.canAddToQueue
+                                        ) {
+                                            "La cola está vacía. " +
+                                                "Añade la primera " +
+                                                "canción y " +
+                                                "reprodúcela con el " +
+                                                "botón de arriba."
+                                        } else {
+                                            "La cola está vacía. " +
+                                                "El anfitrión añade " +
+                                                "las canciones."
+                                        },
+                                        color = scheme.onSurfaceVariant
+                                    )
+                                    if (room?.isStation != true &&
+                                        state.canAddToQueue
+                                    ) {
+                                        Spacer(
+                                            Modifier.height(8.dp)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                searchMode =
+                                                    JamSearchMode
+                                                        .ADD_QUEUE
+                                            }
+                                        ) {
+                                            Icon(
+                                                AuralIcons.Plus, null,
+                                                Modifier.size(18.dp)
+                                            )
+                                            Spacer(
+                                                Modifier.width(4.dp)
+                                            )
+                                            Text(
+                                                "Añadir la primera " +
+                                                    "canción"
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                         itemsIndexed(
@@ -743,7 +802,12 @@ fun RadioJamScreen(
                                     Text(
                                         message.text,
                                         style = MaterialTheme.typography
-                                            .bodyMedium
+                                            .bodyMedium,
+                                        color = if (mine) {
+                                            scheme.onPrimaryContainer
+                                        } else {
+                                            scheme.onSurface
+                                        }
                                     )
                                 }
                             }
@@ -770,6 +834,7 @@ fun RadioJamScreen(
                                             style = MaterialTheme.typography
                                                 .bodyLarge,
                                             fontWeight = FontWeight.Bold,
+                                            color = scheme.onSurface,
                                             modifier = Modifier.weight(1f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -878,7 +943,8 @@ fun RadioJamScreen(
                                     "Modo DJ (admin)",
                                     style = MaterialTheme.typography
                                         .titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.onSurface
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 if (!state.adminAuthed) {
@@ -977,6 +1043,7 @@ fun RadioJamScreen(
                                         style = MaterialTheme.typography
                                             .titleMedium,
                                         fontWeight = FontWeight.Bold,
+                                        color = scheme.onSurface,
                                         modifier = Modifier.weight(1f)
                                     )
                                     TextButton(
@@ -1132,6 +1199,7 @@ fun RadioJamScreen(
                 }
             }
         }
+    }
     }
 
     // Buscador online existente de Aural (añadir / poner / lista).
@@ -1309,6 +1377,7 @@ private fun JamStationCard(
                         ?.takeIf { it.isNotBlank() }
                         ?.let { " — $it" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1330,17 +1399,79 @@ private fun JamNowPlaying(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onPlayNow: () -> Unit,
+    onPlayQueue: () -> Unit,
+    onAddSong: () -> Unit,
     onSeek: (Long) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val track = state.playback.track
     JamCard {
         if (track == null) {
+            // Sin pista actual no puede faltar el cómo empezar:
+            // quien manda reproduce la cola desde aquí, y si la
+            // cola está vacía se dice qué hacer primero.
             Text(
-                "Esperando la primera canción…",
+                "Nada sonando todavía",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when {
+                    state.playback.queue.isNotEmpty() ->
+                        "La cola tiene " +
+                            "${state.playback.queue.size} " +
+                            "canción(es) listas. " +
+                            if (state.canControl) {
+                                "Toca Reproducir la cola y " +
+                                    "empieza para todos."
+                            } else {
+                                "El anfitrión puede " +
+                                    "reproducirla cuando quiera."
+                            }
+                    state.canAddToQueue ->
+                        "La cola está vacía. Añade la primera " +
+                            "canción y después reprodúcela " +
+                            "desde aquí."
+                    else ->
+                        "La cola está vacía. Espera a que el " +
+                            "anfitrión añada la primera canción."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant
             )
+            if (state.canControl || state.canAddToQueue) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.canControl) {
+                        Button(
+                            onClick = onPlayQueue,
+                            enabled = state.playback.queue
+                                .isNotEmpty()
+                        ) {
+                            Icon(
+                                AuralIcons.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reproducir la cola")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (state.canAddToQueue) {
+                        OutlinedButton(onClick = onAddSong) {
+                            Icon(
+                                AuralIcons.Plus, null,
+                                Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Añadir canción")
+                        }
+                    }
+                }
+            }
             return@JamCard
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1355,6 +1486,7 @@ private fun JamNowPlaying(
                     track.title.ifBlank { "Sin título" },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1589,6 +1721,7 @@ private fun JamPersonChip(person: JamParticipant, isSelf: Boolean) {
                 if (isSelf) "${person.name} (tú)" else person.name,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1806,6 +1939,7 @@ private fun JamTrackRow(
                 track.title.ifBlank { "Sin título" },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
