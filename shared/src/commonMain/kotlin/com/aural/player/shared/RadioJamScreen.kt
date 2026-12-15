@@ -1203,7 +1203,7 @@ private fun JamLocalPauseSlot(
  * hay aviso, el «Conectando/Reconectando» va en el mismo
  * sitio como chip discreto. En la pestaña Chat sube por
  * encima del compositor. Contraste automático con
- * inverseSurface/onInverseSurface en claro y oscuro.
+ * inverseSurface/inverseOnSurface en claro y oscuro.
  */
 @Composable
 private fun JamNoticeOverlay(
@@ -1244,13 +1244,13 @@ private fun JamNoticeOverlay(
                 Text(
                     notice,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onInverseSurface,
+                    color = scheme.inverseOnSurface,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
                         AuralIcons.Close, "Cerrar aviso",
-                        tint = scheme.onInverseSurface
+                        tint = scheme.inverseOnSurface
                     )
                 }
             }

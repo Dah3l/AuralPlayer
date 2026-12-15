@@ -1850,6 +1850,21 @@ fun NowPlayingScreen(
             var scrubMs by remember(song?.id) {
                 mutableStateOf<Long?>(null)
             }
+            // Oyente de radio/Jam (parte 6): el slider sigue el
+            // progreso real pero no se puede arrastrar ni tocar
+            // para buscar; manda la sala. Quien manda
+            // (anfitrión/co-anfitrión/DJ, canControl) conserva
+            // su seek, que enruta a la sala. Fuera de sesión,
+            // intacto. Pulgar y pista son custom y pintan en
+            // primario del tema también deshabilitado: se ve
+            // vivo, simplemente no se mueve.
+            val jamListener =
+                jamState.inRoom && !jamState.canControl
+            // Si el rol cambia a oyente a mitad de arrastre, el
+            // scrub no puede quedarse congelando la posición.
+            LaunchedEffect(jamListener) {
+                if (jamListener) scrubMs = null
+            }
             Slider(
                 value = (scrubMs ?: state.positionMs).toFloat()
                     .coerceIn(0f, duration.toFloat()),
@@ -1859,6 +1874,7 @@ fun NowPlayingScreen(
                     scrubMs = null
                 },
                 valueRange = 0f..duration.toFloat(),
+                enabled = !jamListener,
                 colors = SliderDefaults.colors(
                     thumbColor = MaterialTheme.colorScheme.primary,
                     activeTrackColor = MaterialTheme.colorScheme.primary,
