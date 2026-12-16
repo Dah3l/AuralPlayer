@@ -188,8 +188,8 @@ private suspend fun fetchAnonymousStatsSummaryFrom(
     base: String
 ): Pair<AnonymousStatsSummary, String>? {
     val client = createHttpClient()
-    try {
-        return withTimeoutOrNull(ANONYMOUS_STATS_TIMEOUT_MS) {
+    return try {
+        withTimeoutOrNull(ANONYMOUS_STATS_TIMEOUT_MS) {
             val response = client.get("$base/stats/resumen")
             if (response.status.value !in 200..299) {
                 null
