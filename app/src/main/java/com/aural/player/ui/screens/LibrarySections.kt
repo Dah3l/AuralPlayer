@@ -1452,6 +1452,10 @@ internal data class SongMenuCapabilities(
     val showPlaylist: Boolean,
     val showFavoriteAndQueue: Boolean,
     val canAddToJamQueue: Boolean,
+    /** Hay selector de destino Jam (sala actual con permiso). */
+    val canChooseJamDestination: Boolean,
+    /** Sale la acción Jam (nunca en radio ni emisora en vivo). */
+    val showJamAction: Boolean,
     val canRemoveFromQueue: Boolean,
     /** Índice en la cola de la sala Jam, -1 si no está. */
     val roomQueueIndex: Int,
@@ -1507,6 +1511,10 @@ internal fun songMenuCapabilities(
         // estación y antes se colaba aquí.
         canAddToJamQueue = inSession && !isStationSession &&
             jamState.canAddToQueue && isOnline,
+        canChooseJamDestination = inSession &&
+            !isStationSession && jamState.canAddToQueue,
+        showJamAction = !isRadioStationSong &&
+            !isStationSession,
         // Eliminar de la cola: fuera de sesión, la cola
         // local; en Jam, solo quien manda y solo si la
         // canción está en la cola de la sala (se quita de
@@ -1546,6 +1554,7 @@ internal fun SongActionsSheet(
     onDownloaded: ((com.aural.player.youtube.YTResult, Long) -> Unit)? = null,
     removeFromPlaylistId: String? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onOpenJam: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val appContext = LocalContext.current
@@ -1771,41 +1780,35 @@ internal fun SongActionsSheet(
                             }
                         )
                     }
-                    if (caps.canAddToJamQueue) {
+                    if (caps.showJamAction) {
+                        // Jam desde el menú (bloque 5): con
+                        // selector si hay sala actual con
+                        // permiso («Jam»), si no «Empezar
+                        // Jam». En radio no sale. La
+                        // resolución (local sin videoId,
+                        // descargada por vínculo inverso) y
+                        // el destino los decide requestJam.
                         OnlineMenuRow(
                             icon = AuralIcons.People,
-                            label = "Añadir a la lista del Jam",
+                            label = if (
+                                caps.canChooseJamDestination
+                            ) {
+                                "Jam"
+                            } else {
+                                "Empezar Jam"
+                            },
                             tint = MaterialTheme.colorScheme
                                 .primary,
                             bold = true,
                             onClick = {
-                                // Por la puerta de acciones, con
-                                // los datos de la canción ya
-                                // normalizada: sin resolver nada.
-                                viewModel.radioJam.addToQueue(
-                                    com.aural.player.shared
-                                        .JamTrack(
-                                            id = song
-                                                .onlineVideoId
-                                                ?: return@OnlineMenuRow,
-                                            title = song.title,
-                                            artist = song.artist,
-                                            album = song.album,
-                                            coverUrl = song
-                                                .albumArtLargeUri
-                                                ?: song.albumArtUri,
-                                            durationMs = song
-                                                .durationMs,
-                                            source = "youtube"
-                                        )
-                                )
-                                android.widget.Toast.makeText(
-                                    appContext,
-                                    "Añadida a la lista del Jam",
-                                    android.widget.Toast
-                                        .LENGTH_SHORT
-                                ).show()
                                 onDismiss()
+                                viewModel.requestJam(
+                                    title = song.title,
+                                    songs = listOf(song),
+                                    youTubeManager =
+                                        youTubeManager,
+                                    onOpenJam = onOpenJam
+                                )
                             }
                         )
                     }
@@ -1964,6 +1967,7 @@ internal fun OnlineSongMenuSheet(
     viewModel: AuralViewModel,
     youTubeManager: YouTubeManager?,
     onDownloaded: ((com.aural.player.youtube.YTResult, Long) -> Unit)? = null,
+    onOpenJam: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var song by remember(result.videoId) {
@@ -1980,6 +1984,7 @@ internal fun OnlineSongMenuSheet(
             youTubeManager = youTubeManager,
             downloadResult = result,
             onDownloaded = onDownloaded,
+            onOpenJam = onOpenJam,
             onDismiss = onDismiss
         )
     }

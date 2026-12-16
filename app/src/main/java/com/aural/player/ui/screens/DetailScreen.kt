@@ -173,6 +173,8 @@ private fun DetailHeader(
     periodFilter: RecentPeriod? = null,
     /** «Empezar Jam» con esta colección (álbumes y playlists). */
     onStartJam: (() -> Unit)? = null,
+    /** «Jam» si hay selector de destino; si no, «Empezar Jam». */
+    jamLabel: String = "Empezar Jam",
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -392,7 +394,7 @@ private fun DetailHeader(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Empezar Jam",
+                        jamLabel,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -502,6 +504,19 @@ fun DetailScreen(
      *  (artista, carpeta, mood: solo álbumes y playlists). */
     onStartJam: (() -> Unit)? = null
 ) {
+    // Etiqueta Jam: «Jam» cuando hay selector de destino
+    // (sala actual no-estación con permiso de añadir).
+    val jamStateForLabel by viewModel.radioJam.state
+        .collectAsStateWithLifecycle()
+    val jamLabel = if (
+        jamStateForLabel.room != null &&
+        jamStateForLabel.room?.isStation != true &&
+        jamStateForLabel.canAddToQueue
+    ) {
+        "Jam"
+    } else {
+        "Empezar Jam"
+    }
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
         .collectAsStateWithLifecycle()
@@ -861,6 +876,7 @@ fun DetailScreen(
                     downloadBadge = downloadBadge,
                     headerMenu = headerMenu,
                     onStartJam = onStartJam,
+                    jamLabel = jamLabel,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
                     periodFilter = if (showPeriodFilter) recentPeriod else null,
                     onPeriodFilterChange = { recentPeriod = it },

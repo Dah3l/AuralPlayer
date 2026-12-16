@@ -234,10 +234,16 @@ data class RadioJamState(
     val canControl: Boolean
         get() = isHost || isCohost ||
             (adminAuthed && room?.isStation == true)
-    /** Puede añadir a la cola: quien manda, o todos en colaborativo. */
+    /**
+     * Puede añadir a la cola de una sala Jam: quien manda,
+     * o todos en colaborativo. En estación NUNCA: la lista
+     * de la estación se edita desde la pestaña DJ, y el
+     * admin en vivo no debe ver «Añadir a la lista del Jam»
+     * en radio (inconsistencia cerrada en bloque 5).
+     */
     val canAddToQueue: Boolean
-        get() = canControl ||
-            (room?.isStation != true && room?.isCollaborative == true)
+        get() = room?.isStation != true &&
+            (canControl || room?.isCollaborative == true)
     /**
      * Puede pausar solo en su teléfono: quien NO manda la
      * reproducción. Hoy solo difunde pausa quien tiene
@@ -1644,8 +1650,25 @@ class RadioJamController(
      * manda). Por la puerta, en orden de toque y sin perder
      * ninguna: una multiselección ya no se come el cooldown
      * compartido ni frena a las demás acciones.
+     *
+     * Devuelve false sin encolar nada si ya no hay sala,
+     * es estación o se perdió el permiso: la guarda vive
+     * también aquí, no solo en la UI, cerrando la carrera
+     * para todos los llamadores. El flujo de sala nueva no
+     * se rompe: al disparar ya es anfitrión confirmado.
      */
-    fun addToQueue(track: JamTrack) {
+    fun addToQueue(track: JamTrack): Boolean {
+        val state = _state.value
+        if (state.room == null ||
+            state.room.isStation ||
+            !state.canAddToQueue
+        ) {
+            recordRoomAction(
+                "queue_add → rechazado en el controlador " +
+                    "(sin sala, estación o sin permiso)"
+            )
+            return false
+        }
         val suggested = track.copy(suggestedBy = displayName)
         val title = track.title.ifBlank { track.id }
         recordRoomAction("queue_add → «$title» en la puerta")
@@ -1670,6 +1693,7 @@ class RadioJamController(
                 }
             )
         )
+        return true
     }
 
     /**

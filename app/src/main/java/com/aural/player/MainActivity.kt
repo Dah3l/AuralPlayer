@@ -576,6 +576,69 @@ private fun AuralApp(viewModel: AuralViewModel,
         .collectAsStateWithLifecycle()
     jamStartUi?.let { jamStart ->
         when {
+            jamStart.chooseRoomName != null -> {
+                // Selector de destino (bloque 5): sala
+                // actual con permiso o Jam nuevo.
+                AlertDialog(
+                    onDismissRequest = {
+                        viewModel.cancelJamStart()
+                    },
+                    title = { Text("Jam") },
+                    text = {
+                        Column {
+                            Text(
+                                "«${jamStart.chooseTitle ?: ""}»" +
+                                    if (jamStart
+                                            .chooseSongCount > 1
+                                    ) {
+                                        " (${jamStart.chooseSongCount} canciones)"
+                                    } else {
+                                        ""
+                                    } +
+                                    ": ¿a dónde va?"
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    viewModel
+                                        .chooseJamDestinationCurrent()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Añadir a " +
+                                        "«${jamStart.chooseRoomName}»" +
+                                        " (${jamStart.chooseQueueCount} en cola)",
+                                    modifier = Modifier
+                                        .fillMaxWidth(),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel
+                                        .chooseJamDestinationNew()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Empezar Jam nuevo",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.cancelJamStart()
+                            }
+                        ) { Text("Cancelar") }
+                    }
+                )
+            }
             jamStart.confirmLeaveFrom != null -> {
                 AlertDialog(
                     onDismissRequest = {
@@ -1312,7 +1375,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             ]
                         },
                         onStartJam = {
-                            viewModel.startJamFromSongs(
+                            viewModel.requestJam(
                                 title = s.title,
                                 songs = songs,
                                 youTubeManager = youTubeManager,
@@ -1474,7 +1537,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             screen = Screen.Library
                         },
                         onStartJam = {
-                            viewModel.startJamFromSongs(
+                            viewModel.requestJam(
                                 title = if (isFavorites) {
                                     "Canciones favoritas"
                                 } else if (isDaily) {
@@ -1886,7 +1949,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     ?.title ?: s.collection.title
                                 if (results.isNotEmpty()) {
                                     viewModel
-                                        .startJamFromOnlineResults(
+                                        .requestJamFromOnlineResults(
                                             title = jamTitle,
                                             results = results,
                                             youTubeManager =
@@ -1897,7 +1960,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                             }
                                         )
                                 } else {
-                                    viewModel.startJamFromSongs(
+                                    viewModel.requestJam(
                                         title = jamTitle,
                                         songs = displaySongs,
                                         youTubeManager =
@@ -2266,6 +2329,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     )
                                 }
                             },
+                            onOpenJam = {
+                                showRadioJamScreen = true
+                            },
                             onDismiss = { menuTarget = null }
                         )
                     }
@@ -2484,6 +2550,10 @@ private fun AuralApp(viewModel: AuralViewModel,
             onMoveQueueItem = viewModel.playback::moveInQueue,
             onOpenEqualizer = { showEqualizerScreen = true },
             youTubeManager = youTubeManager,
+            onOpenJam = {
+                showNowPlaying = false
+                showRadioJamScreen = true
+            },
         )
     }
     // ---- v1.0.7: pantalla de Ajustes ----
@@ -2666,6 +2736,7 @@ private fun AuralApp(viewModel: AuralViewModel,
             viewModel = viewModel,
             youTubeManager = youTubeManager,
             removeFromPlaylistId = songMenuPlaylistId,
+            onOpenJam = { showRadioJamScreen = true },
             onRemoveFromPlaylist = {
                 val pid = songMenuPlaylistId
                 if (pid == FAVORITES_ID) {

@@ -1769,6 +1769,7 @@ fun LibraryScreen(
                 playlists = playlists,
                 viewModel = viewModel,
                 youTubeManager = youTubeManager,
+                onOpenJam = onOpenRadioJam,
                 onDismiss = { onlineMenuTarget = null }
             )
         }
@@ -2002,6 +2003,26 @@ fun LibraryScreen(
                         viewModel.playback.enqueueAll(selectedIds.mapNotNull { byId[it] })
                         selectionMode = false
                         selectedIds.clear()
+                    }
+                )
+                SelectionActionButton(
+                    modifier = Modifier.weight(1f),
+                    icon = com.aural.player.shared.AuralIcons.People,
+                    label = "Jam",
+                    enabled = selectedIds.isNotEmpty(),
+                    tint = MaterialTheme.colorScheme.primary,
+                    onClick = {
+                        val byId = songs.associateBy { it.id }
+                        val chosen = selectedIds
+                            .mapNotNull { byId[it] }
+                        selectionMode = false
+                        selectedIds.clear()
+                        viewModel.requestJam(
+                            title = "Selección",
+                            songs = chosen,
+                            youTubeManager = youTubeManager,
+                            onOpenJam = onOpenRadioJam
+                        )
                     }
                 )
                 SelectionActionButton(

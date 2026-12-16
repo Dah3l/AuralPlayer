@@ -212,6 +212,7 @@ fun NowPlayingScreen(
     onMoveQueueItem: (Int, Int) -> Unit,
     onOpenEqualizer: () -> Unit = {},
     youTubeManager: com.aural.player.youtube.YouTubeManager? = null,
+    onOpenJam: () -> Unit = {},
 ) {
     var showMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     // Hoja de compartir: estado aquí para abrirla también desde el
@@ -665,6 +666,7 @@ fun NowPlayingScreen(
                         onTogglePlay = onTogglePlay,
                         lyricsOpen = showLyrics,
                         jamState = jamState,
+                        onOpenJam = onOpenJam,
                         showShareSheet = showShareSheet,
                         onShowShareSheetChange = { showShareSheet = it }
                     )
@@ -2292,6 +2294,7 @@ private fun NowPlayingMenu(
     lyricsOpen: Boolean = false,
     jamState: com.aural.player.shared.RadioJamState =
         com.aural.player.shared.RadioJamState(),
+    onOpenJam: () -> Unit = {},
     showShareSheet: Boolean = false,
     onShowShareSheetChange: (Boolean) -> Unit = {}
 ) {
@@ -2592,6 +2595,39 @@ private fun NowPlayingMenu(
                     Icon(Icons.Rounded.PlaylistAdd, null)
                 },
                 onClick = { onDismiss(); showPlaylists = true }
+            )
+        }
+        // Jam desde NP (bloque 5): nunca en radio/estación;
+        // con selector si hay sala actual con permiso.
+        if (song != null && caps.showJamAction &&
+            !song.isPodcastEpisode
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (caps.canChooseJamDestination) {
+                            "Jam"
+                        } else {
+                            "Empezar Jam"
+                        }
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        com.aural.player.shared
+                            .AuralIcons.People,
+                        null
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    viewModel.requestJam(
+                        title = song.title,
+                        songs = listOf(song),
+                        youTubeManager = youTubeManager,
+                        onOpenJam = onOpenJam
+                    )
+                }
             )
         }
         // «Descargar» solo mientras la canción no esté en el
