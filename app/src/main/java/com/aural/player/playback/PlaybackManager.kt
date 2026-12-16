@@ -1460,7 +1460,11 @@ class PlaybackManager(private val context: Context) {
             return
         }
         val c = controller ?: return
-        if (c.isPlaying) {
+        // Fuera de sesión manda playWhenReady, no isPlaying:
+        // bufferizando, «pausar» pausaba al revés (daba
+        // play). El icono sigue isPlaying optimista de
+        // publishState, preciso como la notificación.
+        if (c.playWhenReady) {
             c.pause()
         } else {
             val current = currentSongFor(c)
@@ -1920,7 +1924,14 @@ class PlaybackManager(private val context: Context) {
         )
         _state.value = _state.value.copy(
             currentSong = current,
-            isPlaying = c.isPlaying,
+            // isPlaying optimista: quiere sonar y está
+            // cargando cuenta como sonando para el icono,
+            // igual que la notificación; isBuffering sigue
+            // diciendo la carga por su lado.
+            isPlaying = c.isPlaying ||
+                (c.playWhenReady &&
+                    c.playbackState ==
+                    Player.STATE_BUFFERING),
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             streamBitrateKbps = current?.onlineVideoId?.let { videoId ->
                 com.aural.player.youtube.YouTubeStreamResolver.streamBitrateKbps(videoId)

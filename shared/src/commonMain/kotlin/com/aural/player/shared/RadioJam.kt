@@ -557,6 +557,58 @@ class RadioJamController(
     /** Cuándo empezó la pausa local: gracia para no confundir
      *  la foto vieja del reproductor con un play externo. */
     private var localPausedSinceMs: Long = 0L
+    /**
+     * Pausa local puesta por el temporizador de quien manda:
+     * el tick no la limpia por «ahora mandas» (esa limpieza
+     * es para el oyente al que hacen anfitrión), porque esta
+     * pausa local es deliberada y solo sale con «Volver al
+     * directo» o un play explícito.
+     */
+    @Volatile
+    private var localPauseForSleepTimer: Boolean = false
+
+    // ------------------------------------------------------
+    // Optimismo local de quien manda (puntos-2 bloque 4)
+    //
+    // Quien manda no espera puerta -> servidor -> eco para
+    // notar su toque: play/pausa, seek y cambio de pista se
+    // aplican al instante en estado y puente (corte seco a
+    // la precargada, NUNCA fundido: bloque 2) y la puerta
+    // sigue serializando el envío igual que antes. El eco
+    // confirma; un eco viejo o intermedio no pisa lo
+    // optimista; un sync más nuevo que no coincide (otro
+    // actor o el servidor manda) limpia y aplica servidor;
+    // timeout/error revierte al último playback del
+    // servidor con aviso, y el reintento por cooldown
+    // extiende el plazo en vez de revertir.
+    // ------------------------------------------------------
+    private enum class OptimisticKind {
+        PLAY_PAUSE, SEEK, TRACK
+    }
+
+    private class PendingOptimistic(
+        val kind: OptimisticKind,
+        val trackId: String?,
+        val playing: Boolean,
+        val positionMs: Long,
+        val revisionAtTouch: Long,
+        val sessionGen: Long,
+        val startedAtMs: Long,
+        var deadlineMs: Long,
+        /** Saltos skip_next aún sin confirmar en cadena. */
+        val skipCount: Int,
+        /** Destinos de la cadena (intermedios y final). */
+        val destinations: List<String>,
+        /** Pista del servidor al tocar (eco anterior). */
+        val serverTrackIdAtTouch: String?
+    )
+
+    @Volatile
+    private var pendingOptimistic: PendingOptimistic? = null
+    private var pendingOptimisticJob: Job? = null
+    /** Último playback confirmado por el servidor. */
+    @Volatile
+    private var lastServerPlayback: JamPlayback? = null
 
     private fun nowMs(): Long = SystemDates.nowEpochMillis()
     private fun serverNowMs(): Long = nowMs() + serverOffsetMs
@@ -578,6 +630,210 @@ class RadioJamController(
                 diagnostic = it.diagnostic.copy(lastRoomAction = text)
             )
         }
+    }
+
+    /**
+     * Registra el optimismo del toque y arma su plazo
+     * (~4 s). Un toque nuevo sustituye al anterior (manda
+     * el último, como la fusión de la puerta), heredando
+     * la cadena de saltos sin confirmar para que un eco
+     * intermedio no lo revierta.
+     */
+    private fun registerOptimistic(
+        kind: OptimisticKind,
+        trackId: String?,
+        playing: Boolean,
+        positionMs: Long,
+        skipCount: Int = 0,
+        destinations: List<String> = emptyList()
+    ) {
+        val previous = pendingOptimistic
+        val carrySkips = if (previous != null &&
+            kind != OptimisticKind.TRACK &&
+            lastServerPlayback?.track?.id != previous.trackId
+        ) {
+            previous.skipCount
+        } else {
+            0
+        }
+        val carryDestinations = if (carrySkips > 0) {
+            previous?.destinations ?: emptyList()
+        } else {
+            emptyList()
+        }
+        val now = nowMs()
+        val pending = PendingOptimistic(
+            kind = kind,
+            trackId = trackId,
+            playing = playing,
+            positionMs = positionMs,
+            revisionAtTouch = lastRevision,
+            sessionGen = sessionGeneration.value,
+            startedAtMs = now,
+            deadlineMs = now + 4000L,
+            skipCount = skipCount + carrySkips,
+            destinations = (carryDestinations +
+                destinations).distinct(),
+            serverTrackIdAtTouch =
+                lastServerPlayback?.track?.id
+                    ?: previous?.serverTrackIdAtTouch
+        )
+        pendingOptimistic = pending
+        scheduleOptimisticDeadline(pending)
+    }
+
+    private fun scheduleOptimisticDeadline(
+        pending: PendingOptimistic
+    ) {
+        pendingOptimisticJob?.cancel()
+        pendingOptimisticJob = scope.launch {
+            val waitMs = pending.deadlineMs - nowMs()
+            if (waitMs > 0L) delay(waitMs)
+            if (pendingOptimistic === pending &&
+                pending.sessionGen ==
+                sessionGeneration.value &&
+                wantConnected.value
+            ) {
+                revertOptimistic(
+                    "La sala no confirmó tu toque; " +
+                        "vuelves a lo que manda el servidor."
+                )
+            }
+        }
+    }
+
+    /** Eco confirmado o servidor manda: fuera el pendiente. */
+    private fun clearOptimistic() {
+        pendingOptimistic = null
+        pendingOptimisticJob?.cancel()
+        pendingOptimisticJob = null
+    }
+
+    /**
+     * Revierte al último playback del servidor y avisa.
+     * La acción de la puerta, si aún sale después, manda
+     * por su eco como cualquier sync nuevo.
+     */
+    private fun revertOptimistic(notice: String) {
+        val pending = pendingOptimistic ?: return
+        clearOptimistic()
+        if (pending.sessionGen != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return
+        }
+        setNotice(notice)
+        recordRoomAction(
+            "optimismo local revertido: $notice"
+        )
+        lastServerPlayback?.let { server ->
+            applyPlayback(server, force = true)
+        }
+    }
+
+    /** True si hay optimismo vivo (sin vencer). */
+    private fun hasLiveOptimistic(): Boolean {
+        val pending = pendingOptimistic ?: return false
+        return pending.sessionGen ==
+            sessionGeneration.value &&
+            nowMs() <= pending.deadlineMs + 1000L
+    }
+
+    /**
+     * Pausa optimista en curso sobre [trackId]: una cuenta
+     * atrás vieja no debe soltar el play por encima.
+     */
+    private fun optimisticPausedFor(trackId: String): Boolean {
+        val pending = pendingOptimistic ?: return false
+        return pending.kind == OptimisticKind.PLAY_PAUSE &&
+            !pending.playing &&
+            pending.trackId == trackId &&
+            hasLiveOptimistic()
+    }
+
+    /**
+     * Arranca la pista destino en local ya, corte seco:
+     * avance a la precargada si es ella; si no, launchTrack
+     * optimista sin cuenta atrás. Nunca fundido (bloque 2):
+     * este camino no toca crossfade ni en radio ni en Jam,
+     * aunque el ajuste esté activado.
+     */
+    private fun launchOptimisticTrack(
+        target: JamTrack,
+        optimisticPlayback: JamPlayback
+    ) {
+        if (!bridge.canPlayOnline) return
+        if (_state.value.localPaused) return
+        if (bridge.currentVideoId() == target.id) {
+            bridge.seekTo(0L)
+            bridge.setPlaying(true)
+            ensureUpcoming(optimisticPlayback)
+            return
+        }
+        if (bridge.upcomingVideoId() == target.id) {
+            playbackJob?.cancel()
+            playGeneration++
+            loadingVideoId = target.id
+            loadingSinceMs = nowMs()
+            loadingNoticeSentFor = null
+            silenceUntilMs = nowMs() + 2500L
+            preloadedKey = null
+            bridge.advanceToUpcoming(0L, true)
+            ensureUpcoming(optimisticPlayback)
+            updateDiagnostic(
+                lastAction = "siguiente precargada, " +
+                    "avance local al toque (corte seco)"
+            )
+            return
+        }
+        launchTrack(target, optimisticPlayback, 0L)
+    }
+
+    /**
+     * Pinta el cambio de pista optimista (destino conocido)
+     * y lo arranca en local. La cola optimista ya viene
+     * desplazada por quien llama.
+     */
+    private fun optimisticTrackChange(
+        target: JamTrack,
+        optimisticQueue: List<JamTrack>,
+        skipCount: Int,
+        destinations: List<String>
+    ) {
+        val state = _state.value
+        val current = state.playback.track
+        if (current != null && current.id != target.id) {
+            previousTrack = current
+        }
+        val optimisticPlayback = state.playback.copy(
+            track = target,
+            positionMs = 0L,
+            isPlaying = true,
+            queue = optimisticQueue,
+            startsAtMs = 0L,
+            anchorLocalMs = nowMs()
+        )
+        // Saltar/poner pista es querer oírla: la pausa local
+        // del temporizador se limpia, como «Volver al
+        // directo» pero a la pista nueva.
+        localPauseForSleepTimer = false
+        update {
+            it.copy(
+                playback = optimisticPlayback,
+                hasPreviousTrack = previousTrack != null,
+                localPaused = false
+            )
+        }
+        localPausedSinceMs = 0L
+        registerOptimistic(
+            kind = OptimisticKind.TRACK,
+            trackId = target.id,
+            playing = true,
+            positionMs = 0L,
+            skipCount = skipCount,
+            destinations = destinations
+        )
+        launchOptimisticTrack(target, optimisticPlayback)
     }
 
     /** Encola una acción en la puerta (ver campos de la puerta). */
@@ -732,6 +988,20 @@ class RadioJamController(
             return true
         }
         if (action.attempts >= 5) {
+            // Cooldown agotado: el optimismo de ese toque se
+            // revierte al servidor, con el aviso de abajo.
+            if (pendingOptimistic != null) {
+                val pending = pendingOptimistic
+                clearOptimistic()
+                if (pending != null &&
+                    pending.sessionGen ==
+                    sessionGeneration.value
+                ) {
+                    lastServerPlayback?.let { server ->
+                        applyPlayback(server, force = true)
+                    }
+                }
+            }
             setNotice(
                 "La sala va con freno: ${action.label} no " +
                     "salió tras varios reintentos. " +
@@ -743,6 +1013,15 @@ class RadioJamController(
             return true
         }
         action.attempts++
+        // El reintento por cooldown extiende el plazo del
+        // optimismo: no revierte mientras la puerta reintenta.
+        pendingOptimistic?.let { pending ->
+            pending.deadlineMs = maxOf(
+                pending.deadlineMs,
+                nowMs() + retryMs + 4000L
+            )
+            scheduleOptimisticDeadline(pending)
+        }
         gateBlockedUntilMs =
             maxOf(gateBlockedUntilMs, nowMs() + retryMs)
         // Vuelve a la puerta por delante: era anterior a lo
@@ -1075,6 +1354,9 @@ class RadioJamController(
         pendingJamStart = null
         pendingJamStartJob?.cancel()
         pendingJamStartJob = null
+        clearOptimistic()
+        lastServerPlayback = null
+        localPauseForSleepTimer = false
         clearGate()
         failedHandledKey = null
         prefetchedKey = null
@@ -1398,6 +1680,9 @@ class RadioJamController(
      * venía en la cola; si no, eres tú.
      */
     fun playTrackNow(track: JamTrack) {
+        // Con optimismo local, un oyente no puede mover su
+        // reproductor por esta vía: solo quien manda.
+        if (!_state.value.canControl) return
         bridge.clearFailedVideoId()
         failedHandledKey = null
         val suggested = if (track.suggestedBy.isNullOrBlank()) {
@@ -1406,6 +1691,16 @@ class RadioJamController(
             track
         }
         val title = track.title.ifBlank { track.id }
+        // Optimismo local: destino conocido, suena ya en
+        // este teléfono (corte seco) y la cola optimista
+        // pierde la pista puesta; el eco confirma.
+        optimisticTrackChange(
+            target = track,
+            optimisticQueue = _state.value.playback.queue
+                .filterNot { it.id == track.id },
+            skipCount = 0,
+            destinations = listOf(track.id)
+        )
         enqueueGate(
             GateAction(
                 kind = "change_track",
@@ -1439,6 +1734,60 @@ class RadioJamController(
             // Reintento explícito: el fallo anterior no veta.
             bridge.clearFailedVideoId()
             failedHandledKey = null
+        }
+        val stateAtTouch = _state.value
+        // Pausa local del temporizador y play explícito:
+        // volver al directo; si la sala ya sonaba, no hay
+        // nada que difundir.
+        if (playing && stateAtTouch.localPaused) {
+            localPauseForSleepTimer = false
+            resumeLive()
+            if (stateAtTouch.playback.isPlaying) return
+        }
+        // Sin pista y play con cola: destino conocido (la
+        // primera), arranque local ya como cambio de pista.
+        val queueHead = stateAtTouch.playback.queue
+            .firstOrNull()
+        if (playing &&
+            stateAtTouch.playback.track == null &&
+            queueHead != null
+        ) {
+            optimisticTrackChange(
+                target = queueHead,
+                optimisticQueue = stateAtTouch.playback.queue
+                    .drop(1),
+                skipCount = 0,
+                destinations = listOf(queueHead.id)
+            )
+        } else if (stateAtTouch.playback.track != null) {
+            // Optimismo local: icono, posición esperada y
+            // puente cambian al toque; el doble toque se
+            // calcula desde este estado y deshace. La puerta
+            // fusiona y deja el último valor.
+            val expected = expectedPositionMs(
+                stateAtTouch.playback
+            )
+            update {
+                it.copy(
+                    playback = it.playback.copy(
+                        isPlaying = playing,
+                        positionMs = expected,
+                        startsAtMs = 0L,
+                        anchorLocalMs = nowMs()
+                    )
+                )
+            }
+            registerOptimistic(
+                kind = OptimisticKind.PLAY_PAUSE,
+                trackId = stateAtTouch.playback.track.id,
+                playing = playing,
+                positionMs = expected
+            )
+            if (bridge.canPlayOnline &&
+                !_state.value.localPaused
+            ) {
+                bridge.setPlaying(playing)
+            }
         }
         val capturedTrackId = _state.value.playback.track?.id
         // Por la puerta fusionando al último valor: play y
@@ -1559,6 +1908,7 @@ class RadioJamController(
         ) {
             return
         }
+        localPauseForSleepTimer = allowControl
         update { it.copy(localPaused = true) }
         localPausedSinceMs = nowMs()
         // Un arranque en curso (carga o cuenta atrás) no puede
@@ -1582,6 +1932,7 @@ class RadioJamController(
      */
     fun resumeLive() {
         if (!_state.value.localPaused) return
+        localPauseForSleepTimer = false
         update { it.copy(localPaused = false) }
         localPausedSinceMs = 0L
         resumeToLive()
@@ -1662,6 +2013,9 @@ class RadioJamController(
     ): Boolean {
         val state = _state.value
         if (!state.localPaused || !state.canControl) return false
+        // Pausa local del temporizador de quien manda: no
+        // se limpia sola; sale con play/«Volver al directo».
+        if (localPauseForSleepTimer) return false
         update { it.copy(localPaused = false) }
         localPausedSinceMs = 0L
         if (resume) resumeToLive()
@@ -1687,6 +2041,34 @@ class RadioJamController(
 
     fun hostSeek(positionMs: Long) {
         if (!_state.value.canControl) return
+        val stateAtTouch = _state.value
+        val targetMs = positionMs.coerceAtLeast(0L)
+        if (stateAtTouch.playback.track != null) {
+            // Optimismo local: posición, ancla y audio se
+            // mueven al soltar; el ticker del Now Playing ya
+            // lee la posición nueva y el pulgar no rebota.
+            update {
+                it.copy(
+                    playback = it.playback.copy(
+                        positionMs = targetMs,
+                        startsAtMs = 0L,
+                        anchorLocalMs = nowMs()
+                    )
+                )
+            }
+            registerOptimistic(
+                kind = OptimisticKind.SEEK,
+                trackId = stateAtTouch.playback.track.id,
+                playing = stateAtTouch.playback.isPlaying,
+                positionMs = targetMs
+            )
+            if (bridge.canPlayOnline &&
+                bridge.currentVideoId() ==
+                stateAtTouch.playback.track.id
+            ) {
+                bridge.seekTo(targetMs)
+            }
+        }
         val capturedTrackId = _state.value.playback.track?.id
         // Por la puerta fusionando: varios seeks seguidos
         // solo mandan el último. Si la pista cambió mientras
@@ -1719,6 +2101,58 @@ class RadioJamController(
 
     fun hostSkipNext() {
         if (!_state.value.canControl) return
+        val stateAtTouch = _state.value
+        // Destino conocido: la primera de la cola (en
+        // estación, si la cola derivada no la trae, la
+        // siguiente de la lista). Avance local ya, corte
+        // seco a la precargada; la cola optimista se
+        // desplaza y el contador de saltos encadena toques.
+        val fromQueue = stateAtTouch.playback.queue
+            .firstOrNull()
+        val stationNext = if (fromQueue == null &&
+            stateAtTouch.room?.isStation == true
+        ) {
+            val list = stateAtTouch.stationList
+            val index = list.indexOfFirst {
+                it.id == stateAtTouch.playback.track?.id
+            }
+            if (index >= 0 && list.size > 1) {
+                list[(index + 1) % list.size]
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        val destination = fromQueue ?: stationNext
+        if (destination != null) {
+            val previousPending = pendingOptimistic
+            val chained = previousPending != null &&
+                previousPending.kind ==
+                OptimisticKind.TRACK &&
+                lastServerPlayback?.track?.id !=
+                previousPending.trackId
+            optimisticTrackChange(
+                target = destination,
+                optimisticQueue = if (fromQueue != null) {
+                    stateAtTouch.playback.queue.drop(1)
+                } else {
+                    stateAtTouch.playback.queue
+                        .filterNot { it.id == destination.id }
+                },
+                skipCount = if (chained) {
+                    (previousPending?.skipCount ?: 0) + 1
+                } else {
+                    1
+                },
+                destinations = if (chained) {
+                    (previousPending?.destinations
+                        ?: emptyList()) + destination.id
+                } else {
+                    listOf(destination.id)
+                }
+            )
+        }
         // Por la puerta sin fusionar: dos toques de
         // siguiente saltan dos, aunque el eco del primero
         // llegue antes de que salga el segundo.
@@ -1762,7 +2196,13 @@ class RadioJamController(
         if (state.canControl) {
             if (playing && state.playback.track == null) {
                 playQueueNow()
-            } else if (playing != state.playback.isPlaying) {
+            } else if (playing != state.playback.isPlaying ||
+                pendingOptimistic != null ||
+                state.localPaused
+            ) {
+                // El estado ya es el optimista: el doble
+                // toque calcula contra él y deshace, no
+                // repite la misma intención.
                 hostPlayPause(playing)
             }
             return true
@@ -2571,6 +3011,25 @@ class RadioJamController(
                         attribution != "chat" &&
                         attribution != "mode" &&
                         failPendingJamStart(message)
+                // Error de la puerta sin reintento: el
+                // optimismo de ese toque se revierte al
+                // último servidor; el aviso de abajo dice
+                // el error tal cual.
+                if (code != "unauthorized" &&
+                    attribution == "gate" &&
+                    pendingOptimistic != null
+                ) {
+                    val pending = pendingOptimistic
+                    clearOptimistic()
+                    if (pending != null &&
+                        pending.sessionGen ==
+                        sessionGeneration.value
+                    ) {
+                        lastServerPlayback?.let { server ->
+                            applyPlayback(server, force = true)
+                        }
+                    }
+                }
                 when {
                     code == "unauthorized" -> {
                         adminKey = null
@@ -2786,6 +3245,161 @@ class RadioJamController(
             if (abs(estimated) < 120_000L) serverOffsetMs = estimated
         }
         val normalized = normalizePlayback(rawPlayback)
+        // Confirmación/reversión del optimismo local
+        // (bloque 4), espejo de la protección de cola: eco
+        // viejo (revisión <= la del toque) o intermedio
+        // (aún hay acción en la puerta o saltos en cadena)
+        // conserva los campos optimistas sin relanzar ni
+        // setPlaying viejo, haya o no actor_id; eco que
+        // coincide confirma; sync más nuevo que no coincide
+        // (otro actor o el servidor manda) limpia el
+        // pendiente y se aplica normal abajo.
+        val pending = pendingOptimistic
+        if (pending != null &&
+            pending.sessionGen == sessionGeneration.value
+        ) {
+            val gateWaiting = when (pending.kind) {
+                OptimisticKind.PLAY_PAUSE ->
+                    hasPendingGate("playpause")
+                OptimisticKind.SEEK ->
+                    hasPendingGate("seek")
+                OptimisticKind.TRACK ->
+                    hasPendingGate("change_track") ||
+                        gatePending.value.any {
+                            it.kind == "skip_next" && it.user
+                        }
+            }
+            val pendingExpected = if (pending.playing) {
+                pending.positionMs +
+                    (nowMs() - pending.startedAtMs)
+                        .coerceAtLeast(0L)
+            } else {
+                pending.positionMs
+            }
+            val matches = normalized.track?.id ==
+                pending.trackId &&
+                normalized.isPlaying == pending.playing &&
+                (pending.kind != OptimisticKind.SEEK ||
+                    kotlin.math.abs(
+                        expectedPositionMs(normalized) -
+                            pendingExpected
+                    ) <= 2000L)
+            val oldRevision = rawPlayback.revision > 0L &&
+                pending.revisionAtTouch > 0L &&
+                rawPlayback.revision <=
+                pending.revisionAtTouch
+            val intermediateTrack = normalized.track?.id !=
+                pending.trackId &&
+                (normalized.track?.id in
+                    pending.destinations ||
+                    normalized.track?.id ==
+                    pending.serverTrackIdAtTouch) &&
+                (pending.skipCount > 0 || gateWaiting)
+            when {
+                matches && !gateWaiting -> {
+                    clearOptimistic()
+                    lastServerPlayback = normalized
+                    val playback = if (
+                        hasPendingGate("queue_update")
+                    ) {
+                        normalized.copy(
+                            queue = _state.value.playback.queue
+                        )
+                    } else {
+                        normalized
+                    }
+                    update {
+                        it.copy(
+                            playback = playback,
+                            hasPreviousTrack =
+                                previousTrack != null
+                        )
+                    }
+                    if (!_state.value.localPaused &&
+                        bridge.canPlayOnline &&
+                        playback.track != null &&
+                        bridge.currentVideoId() ==
+                        playback.track.id
+                    ) {
+                        ensureUpcoming(playback)
+                        // Corrector único si la cuenta atrás
+                        // que los demás esperaron nos dejó
+                        // adelantados >700 ms; si no, ni
+                        // tocar lo que ya suena.
+                        if (pending.kind ==
+                            OptimisticKind.TRACK &&
+                            playback.isPlaying &&
+                            !bridge.isBuffering()
+                        ) {
+                            val expected =
+                                expectedPositionMs(playback)
+                            val drift = kotlin.math.abs(
+                                bridge.currentPositionMs() -
+                                    expected
+                            )
+                            if (drift > 700L &&
+                                expected <=
+                                bridge.bufferedPositionMs()
+                            ) {
+                                bridge.seekTo(expected)
+                            }
+                        }
+                    } else if (!_state.value.localPaused &&
+                        bridge.canPlayOnline &&
+                        playback.track != null &&
+                        bridge.currentVideoId() !=
+                        playback.track.id &&
+                        loadingVideoId != playback.track.id
+                    ) {
+                        // El arranque optimista no llegó a
+                        // montar la pista (fallo de carga):
+                        // el eco manda y se arranca normal.
+                        launchTrack(
+                            playback.track, playback,
+                            expectedPositionMs(playback)
+                        )
+                    }
+                    updateDiagnostic(
+                        lastAction = "toque confirmado " +
+                            "por la sala"
+                    )
+                    return
+                }
+                !force && (oldRevision || gateWaiting ||
+                    intermediateTrack) -> {
+                    // Eco viejo/intermedio: se guarda como
+                    // último servidor conocido (para revertir
+                    // si toca) y se conservan los campos
+                    // optimistas; la cola sí se refresca
+                    // salvo en cambio de pista, donde la
+                    // optimista ya va desplazada.
+                    lastServerPlayback = normalized
+                    if (pending.kind !=
+                        OptimisticKind.TRACK &&
+                        !hasPendingGate("queue_update")
+                    ) {
+                        update {
+                            it.copy(
+                                playback = it.playback.copy(
+                                    queue = normalized.queue
+                                )
+                            )
+                        }
+                    }
+                    updateDiagnostic(
+                        lastAction = "eco anterior, " +
+                            "se conserva tu toque"
+                    )
+                    return
+                }
+                else -> {
+                    // Sync más nuevo que no coincide: manda
+                    // el servidor (u otro actor).
+                    clearOptimistic()
+                }
+            }
+        }
+        lastServerPlayback = normalized
         val previousStateTrack = _state.value.playback.track
         val previousTrackId = previousStateTrack?.id
         // Pista anterior de la sesión para el botón anterior:
@@ -2958,7 +3572,8 @@ class RadioJamController(
                     if (generation == playGeneration &&
                         sessionGen == sessionGeneration.value &&
                         bridge.currentVideoId() == track.id &&
-                        !_state.value.localPaused
+                        !_state.value.localPaused &&
+                        !optimisticPausedFor(track.id)
                     ) {
                         bridge.setPlaying(true)
                     }
@@ -3126,7 +3741,8 @@ class RadioJamController(
                         delay(remainingMs)
                         if (generation == playGeneration &&
                             sessionGen == sessionGeneration.value &&
-                            !_state.value.localPaused
+                            !_state.value.localPaused &&
+                            !optimisticPausedFor(track.id)
                         ) {
                             bridge.setPlaying(true)
                         }
@@ -3487,6 +4103,13 @@ class RadioJamController(
         }
         if (nowMs() < silenceUntilMs) return
 
+        // Optimismo local vivo: el tick no difunde play/
+        // pausa ni seek, no broadcastChangeTrack ni
+        // enforceLive contra el toque, y en estación no
+        // corrige deriva. La confirmación llega por eco o
+        // vence el plazo y se revierte.
+        if (hasLiveOptimistic()) return
+
         // Seek real del usuario en el reproductor.
         val userSeek = bridge.consumeUserSeekMs()
         if (userSeek != null && controls && localId == track.id) {
@@ -3592,6 +4215,8 @@ class RadioJamController(
 
     /** Reincorpora al directo sin rearrancar lo que ya carga. */
     private fun enforceLive(state: RadioJamState) {
+        // Con optimismo vivo no se pelea contra el toque.
+        if (hasLiveOptimistic()) return
         // En pausa local nunca se reincorpora a la fuerza.
         if (state.localPaused && !state.canControl) return
         val playback = state.playback
@@ -3637,6 +4262,7 @@ class RadioJamController(
     private fun broadcastPlayPause(playing: Boolean, positionMs: Long) {
         // En pausa local no se difunde nada.
         if (_state.value.localPaused) return
+        if (hasLiveOptimistic()) return
         val key = "playpause:$playing"
         if (pendingBroadcastKey == key &&
             nowMs() < pendingBroadcastUntilMs
@@ -3696,6 +4322,7 @@ class RadioJamController(
 
     private fun broadcastSeek(positionMs: Long) {
         if (_state.value.localPaused) return
+        if (hasLiveOptimistic()) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
         pendingBroadcastKey = "seek:$positionMs"
@@ -3732,6 +4359,7 @@ class RadioJamController(
 
     private fun broadcastChangeTrack(track: JamTrack, positionMs: Long) {
         if (_state.value.localPaused) return
+        if (hasLiveOptimistic()) return
         if (nowMs() - lastBroadcastMs < 1000L) return
         lastBroadcastMs = nowMs()
         pendingBroadcastKey = "track:" + track.id

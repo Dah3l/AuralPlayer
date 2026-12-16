@@ -271,14 +271,17 @@ fun RadioJamScreen(
 
     LaunchedEffect(Unit) {
         controller.refreshStations()
-        var tickSec = 0
+        var tickCount = 0
         while (true) {
-            delay(1000L)
+            // Posición de la sala cada 250 ms (antes 1 s):
+            // el slider y el tiempo responden al toque y
+            // avanzan sin escalones de un segundo.
+            delay(250L)
             nowMs = SystemDates.nowEpochMillis()
-            tickSec++
+            tickCount++
             // Estaciones al día mientras se ven: oyentes y lo
             // que suena no quedan viejos en las tarjetas.
-            if (tickSec % 20 == 0 && showStations &&
+            if (tickCount % 80 == 0 && showStations &&
                 !controller.state.value.inRoom
             ) {
                 controller.refreshStations()
@@ -1218,8 +1221,12 @@ private fun JamLocalPauseSlot(
     onPauseLocally: () -> Unit,
     onResumeLive: () -> Unit
 ) {
-    if (!playbackSupported || !state.canPauseLocally) return
+    if (!playbackSupported) return
     val paused = state.localPaused
+    // En pausa local se ve «Volver al directo» también si
+    // mandas (pausa del temporizador); pausar en local
+    // sigue siendo solo del oyente.
+    if (!paused && !state.canPauseLocally) return
     if (!paused &&
         !(state.playback.isPlaying &&
             state.playback.track != null)
@@ -2903,6 +2910,8 @@ private fun JamMiniPlayer(
         // oyente no se promete un botón que no hace nada.
         val miniAction: Pair<ImageVector, () -> Unit>? = when {
             track == null -> null
+            state.localPaused && playbackSupported ->
+                AuralIcons.Play to onResumeLive
             state.canControl -> (
                 if (state.playback.isPlaying) {
                     AuralIcons.Pause
@@ -2927,10 +2936,11 @@ private fun JamMiniPlayer(
                 Icon(
                     miniAction.first,
                     contentDescription = when {
+                        state.localPaused ->
+                            "Volver al directo"
                         state.canControl &&
                             state.playback.isPlaying -> "Pausar"
                         state.canControl -> "Reproducir"
-                        state.localPaused -> "Volver al directo"
                         else -> "Pausar en tu teléfono"
                     },
                     tint = scheme.onPrimary,

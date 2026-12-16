@@ -164,6 +164,9 @@ class MusicService : MediaSessionService() {
     private var crossfadeVisualSeq = 0L
     private var crossfadeEnabledCache = false
     private var crossfadeSecondsCache = 5
+    /** Fundido al saltar (Ajustes): la notificación funde
+     *  igual que la app fuera de sesión, consistente. */
+    private var skipFadeEnabledCache = true
     /** Calidad de streaming en caché (true = 128 Kbps). */
     @Volatile
     private var streamingQualityCache = false
@@ -838,6 +841,11 @@ class MusicService : MediaSessionService() {
             app.settings.crossfadeSeconds.collect { crossfadeSecondsCache = it }
         }
         serviceScope.launch {
+            app.settings.skipFadeEnabled.collect {
+                skipFadeEnabledCache = it
+            }
+        }
+        serviceScope.launch {
             app.settings.streamingQuality.collect { streamingQualityCache = it == "quality" }
         }
         serviceScope.launch {
@@ -1392,6 +1400,28 @@ class MusicService : MediaSessionService() {
             (application as? AuralApp)
                 ?.playback?.jamRoomControl
 
+        /**
+         * Comando de un controlador externo (notificación,
+         * auriculares, Auto) fuera de sesión: el salto funde
+         * como en la app si el fundido al saltar está activo
+         * (decisión bloque 4: consistente, no corte seco en
+         * la notificación y fundido en la app). En sesión
+         * Radio/Jam nunca: corte seco, manda el servidor
+         * (bloque 2). El controlador propio ya decidió en
+         * PlaybackManager y no se le dobla el fundido.
+         */
+        private fun externalSkipFade(): Boolean {
+            if (jamSessionActive()) return false
+            val controller =
+                mediaSession?.controllerForCurrentRequest
+                    ?: return false
+            if (controller.packageName == packageName) {
+                return false
+            }
+            return crossfadeEnabledCache &&
+                (skipFadeEnabledCache || djMixEnabledCache)
+        }
+
         override fun play() {
             if (externalInJam()) {
                 roomControl()?.playPause(true)
@@ -1481,12 +1511,18 @@ class MusicService : MediaSessionService() {
                 roomControl()?.skipNext()
                 return
             }
+            if (externalSkipFade() && crossfadeToNext()) {
+                return
+            }
             super.seekToNext()
         }
 
         override fun seekToNextMediaItem() {
             if (externalInJam()) {
                 roomControl()?.skipNext()
+                return
+            }
+            if (externalSkipFade() && crossfadeToNext()) {
                 return
             }
             super.seekToNextMediaItem()
@@ -1497,12 +1533,22 @@ class MusicService : MediaSessionService() {
                 roomControl()?.skipPrevious(direct = false)
                 return
             }
+            // Misma convención que la app: >3 s reinicia,
+            // no salta ni funde a la anterior.
+            if (wrappedPlayer.currentPosition <= 3_000L &&
+                externalSkipFade() && crossfadeToPrev()
+            ) {
+                return
+            }
             super.seekToPrevious()
         }
 
         override fun seekToPreviousMediaItem() {
             if (externalInJam()) {
                 roomControl()?.skipPrevious(direct = true)
+                return
+            }
+            if (externalSkipFade() && crossfadeToPrev()) {
                 return
             }
             super.seekToPreviousMediaItem()
