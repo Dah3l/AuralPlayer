@@ -1,0 +1,278 @@
+// Estadísticas anónimas (1.6.0): ping diario solo desde la
+// release de Android y resumen público para Tendencias.
+// Sin cuentas ni datos personales: un UUID aleatorio de la
+// instalación, la versión y, si la hubo, la canción más
+// escuchada ayer. La PC no manda ping; solo puede leer el
+// resumen público. Sin vista admin ni clave en la app.
+package com.aural.player.shared
+
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** Texto exacto del interruptor de Privacidad (Ajustes). */
+const val ANONYMOUS_STATS_TITLE: String = "Estadísticas anónimas"
+
+const val ANONYMOUS_STATS_PRIVACY_TEXT: String =
+    "Una vez al día enviamos un código aleatorio de esta instalación, " +
+        "la versión de la app y tu canción más escuchada de ayer. Sin " +
+        "nombre, sin cuenta, sin ubicación y sin tu historial. Sirve para " +
+        "saber cuántos somos y qué suena más. Apágalo y no se envía nada."
+
+const val ANONYMOUS_STATS_DEBUG_NOTE: String =
+    "En la versión de prueba no se envía nada."
+
+/** Plazo corto por intento (web y, si falla, directo). */
+private const val ANONYMOUS_STATS_TIMEOUT_MS: Long = 6_000L
+
+/** La caché de Tendencias vive 6 horas. */
+const val ANONYMOUS_STATS_TRENDS_CACHE_MS: Long = 6L * 60L * 60L * 1000L
+
+/** Voto de ayer: solo título y artista, recortados a 120. */
+data class AnonymousStatsVote(
+    val dateKey: String,
+    val title: String,
+    val artist: String
+)
+
+data class AnonymousStatsTrendSong(
+    val title: String,
+    val artist: String,
+    val votes: Int
+)
+
+data class AnonymousStatsTrendArtist(
+    val name: String,
+    val votes: Int
+)
+
+/** Resumen público ya agregado (nunca filas ni hashes). */
+data class AnonymousStatsSummary(
+    val activeToday: Int = 0,
+    val active7d: Int = 0,
+    val active30d: Int = 0,
+    val topSongs: List<AnonymousStatsTrendSong> = emptyList(),
+    val topArtists: List<AnonymousStatsTrendArtist> = emptyList()
+) {
+    val isEmpty: Boolean
+        get() = activeToday <= 0 && active7d <= 0 && active30d <= 0 &&
+            topSongs.isEmpty() && topArtists.isEmpty()
+}
+
+/**
+ * Caché en memoria del resumen (6 h): en Android además se
+ * guarda en preferencias; en PC esto evita repetir la petición
+ * al entrar y salir de Estadísticas dentro de la misma sesión.
+ */
+object AnonymousStatsTrendsMemoryCache {
+    private var summary: AnonymousStatsSummary? = null
+    private var fetchedAtMs: Long = 0L
+
+    fun fresh(nowMs: Long): AnonymousStatsSummary? {
+        val cached = summary ?: return null
+        val ageMs = nowMs - fetchedAtMs
+        return if (ageMs in 0..ANONYMOUS_STATS_TRENDS_CACHE_MS) {
+            cached
+        } else {
+            null
+        }
+    }
+
+    fun put(value: AnonymousStatsSummary, nowMs: Long) {
+        summary = value
+        fetchedAtMs = nowMs
+    }
+}
+
+private val anonymousStatsJson = Json { ignoreUnknownKeys = true }
+
+/**
+ * Manda el ping diario: primero vía web y, si ese camino no
+ * responde 2xx, directo a Cloudflare (mismas constantes que
+ * Party). True solo con respuesta 2xx de algún camino; todo
+ * fallo es silencioso y devuelve false.
+ */
+suspend fun sendAnonymousStatsPing(
+    uuid: String,
+    dateKey: String,
+    versionCode: Int,
+    channel: String,
+    vote: AnonymousStatsVote?
+): Boolean {
+    val payload = buildJsonObject {
+        put("uuid", uuid)
+        put("fecha", dateKey)
+        put("version_code", versionCode)
+        put("canal", channel)
+        if (vote != null) {
+            put(
+                "voto",
+                buildJsonObject {
+                    put("fecha", vote.dateKey)
+                    put("titulo", vote.title.take(120))
+                    put("artista", vote.artist.take(120))
+                }
+            )
+        }
+    }.toString()
+    val bases = listOf(
+        RADIO_JAM_WEB_HTTP_BASE,
+        RADIO_JAM_DIRECT_HTTP_BASE
+    )
+    for (base in bases) {
+        if (postAnonymousStatsPing(base, payload)) return true
+    }
+    return false
+}
+
+private suspend fun postAnonymousStatsPing(
+    base: String,
+    payload: String
+): Boolean {
+    val client = createHttpClient()
+    try {
+        val status = withTimeoutOrNull(ANONYMOUS_STATS_TIMEOUT_MS) {
+            val response = client.post("$base/stats/ping") {
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+            // Consumir el cuerpo para cerrar limpio el intento.
+            response.bodyAsText()
+            response.status.value
+        }
+        return status != null && status in 200..299
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        return false
+    } finally {
+        client.close()
+    }
+}
+
+/**
+ * Lee GET /stats/resumen vía web con respaldo directo.
+ * Devuelve el resumen y su JSON crudo (para la caché de
+ * preferencias), o null si ningún camino respondió 2xx con
+ * un JSON válido. Un resumen vacío válido NO es null: se
+ * cachea igual y la pantalla simplemente no pinta el bloque.
+ */
+suspend fun fetchAnonymousStatsSummary(
+): Pair<AnonymousStatsSummary, String>? {
+    val bases = listOf(
+        RADIO_JAM_WEB_HTTP_BASE,
+        RADIO_JAM_DIRECT_HTTP_BASE
+    )
+    for (base in bases) {
+        val fetched = fetchAnonymousStatsSummaryFrom(base)
+        if (fetched != null) return fetched
+    }
+    return null
+}
+
+private suspend fun fetchAnonymousStatsSummaryFrom(
+    base: String
+): Pair<AnonymousStatsSummary, String>? {
+    val client = createHttpClient()
+    try {
+        return withTimeoutOrNull(ANONYMOUS_STATS_TIMEOUT_MS) {
+            val response = client.get("$base/stats/resumen")
+            if (response.status.value !in 200..299) {
+                null
+            } else {
+                val text = response.bodyAsText()
+                parseAnonymousStatsSummary(text)?.let { it to text }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    } finally {
+        client.close()
+    }
+}
+
+/** Parsea el resumen público; null si no es un objeto válido. */
+fun parseAnonymousStatsSummary(text: String): AnonymousStatsSummary? {
+    val parsed = try {
+        anonymousStatsJson.parseToJsonElement(text)
+    } catch (_: Exception) {
+        return null
+    }
+    val root = parsed as? JsonObject ?: return null
+    val topSongs = (root["top_canciones"] as? JsonArray)
+        ?.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val title = obj.stringField("titulo", "title")
+                ?.trim()?.take(120).orEmpty()
+            if (title.isBlank()) {
+                null
+            } else {
+                AnonymousStatsTrendSong(
+                    title = title,
+                    artist = obj.stringField("artista", "artist")
+                        ?.trim()?.take(120).orEmpty(),
+                    votes = obj.intField("votos", "conteo", "count")
+                )
+            }
+        }
+        ?.take(10)
+        ?: emptyList()
+    val topArtists = (root["top_artistas"] as? JsonArray)
+        ?.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val name = obj.stringField("artista", "nombre", "name")
+                ?.trim()?.take(120).orEmpty()
+            if (name.isBlank()) {
+                null
+            } else {
+                AnonymousStatsTrendArtist(
+                    name = name,
+                    votes = obj.intField("votos", "conteo", "count")
+                )
+            }
+        }
+        ?.take(10)
+        ?: emptyList()
+    return AnonymousStatsSummary(
+        activeToday = root.intField("activos_hoy"),
+        active7d = root.intField("activos_7d"),
+        active30d = root.intField("activos_30d"),
+        topSongs = topSongs,
+        topArtists = topArtists
+    )
+}
+
+private fun JsonObject.stringField(vararg names: String): String? {
+    for (name in names) {
+        val value = (this[name] as? JsonPrimitive)?.contentOrNull
+        if (!value.isNullOrBlank()) return value
+    }
+    return null
+}
+
+private fun JsonObject.intField(vararg names: String): Int {
+    for (name in names) {
+        val primitive = this[name] as? JsonPrimitive ?: continue
+        val value = primitive.intOrNull
+            ?: primitive.longOrNull?.toInt()
+            ?: primitive.contentOrNull?.toIntOrNull()
+        if (value != null) return value.coerceAtLeast(0)
+    }
+    return 0
+}

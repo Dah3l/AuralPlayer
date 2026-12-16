@@ -400,7 +400,15 @@ fun SettingsScreen(
     onSetCrossfadeEnabled: (Boolean) -> Unit = {},
     onSetCrossfadeSeconds: (Int) -> Unit = {},
     onSetSkipFadeEnabled: (Boolean) -> Unit = {},
-    onSetVisualCrossfadeEnabled: (Boolean) -> Unit = {}
+    onSetVisualCrossfadeEnabled: (Boolean) -> Unit = {},
+    // Privacidad (estadísticas anónimas): solo se pinta donde
+    // el ping existe de verdad (Android release/debug). En PC
+    // no se manda ping todavía, así que la sección no aparece
+    // y ningún interruptor queda decorativo.
+    anonymousStatsSupported: Boolean = false,
+    anonymousStatsEnabled: Boolean = true,
+    anonymousStatsIsDebug: Boolean = false,
+    onSetAnonymousStatsEnabled: (Boolean) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     var showLicense by remember { mutableStateOf(false) }
@@ -559,6 +567,34 @@ fun SettingsScreen(
                 selectedHex = islandCometColorHex,
                 onSelect = onSetIslandCometColor
             )
+
+            if (anonymousStatsSupported) {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = "Privacidad",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                IslandSettingRow(
+                    title = ANONYMOUS_STATS_TITLE,
+                    checked = anonymousStatsEnabled,
+                    onCheckedChange = onSetAnonymousStatsEnabled
+                )
+                Text(
+                    text = ANONYMOUS_STATS_PRIVACY_TEXT,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+                if (anonymousStatsIsDebug) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = ANONYMOUS_STATS_DEBUG_NOTE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
+            }
 
             Spacer(Modifier.height(24.dp))
             Text(

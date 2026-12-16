@@ -90,6 +90,7 @@ import com.aural.player.ui.screens.ThemesScreen
 import com.aural.player.ui.theme.AuralTheme
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.data.SettingsStore
+import com.aural.player.data.scheduleAnonymousStatsPing
 import com.aural.player.data.UpdateCheckResult
 import com.aural.player.data.UpdateInfo
 import com.aural.player.data.checkForUpdate
@@ -166,6 +167,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel.onAppOpened()
+        // Estadísticas anónimas: ping diario solo release, con
+        // retardo aleatorio; en debug ni se programa.
+        scheduleAnonymousStatsPing(this)
         handleAudioSearchIntent(intent)
         handleIslandIntent(intent)
         handleAuralLinkIntent(intent)

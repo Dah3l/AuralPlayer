@@ -4001,6 +4001,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setCrossfadeEnabled(enabled) }
     }
 
+    /** Estadísticas anónimas (Privacidad): encendido por defecto. */
+    val anonymousStatsEnabled: StateFlow<Boolean> =
+        settings.anonymousStatsEnabled.stateIn(
+            viewModelScope, SharingStarted.Eagerly, true
+        )
+
+    fun setAnonymousStatsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setAnonymousStatsEnabled(enabled)
+        }
+    }
+
     /** Duración del fundido en segundos (1..12). */
     val crossfadeSeconds: StateFlow<Int> = settings.crossfadeSeconds.stateIn(
         viewModelScope, SharingStarted.Eagerly, 5

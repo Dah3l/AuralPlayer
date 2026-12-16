@@ -78,6 +78,10 @@ android {
                 "String", "UPDATE_MANIFEST_URL",
                 "\"https://dah3l.github.io/AuralPlayer-debug/manifest-debug.json\""
             )
+            // Canal de estadísticas anónimas: debug nunca cuenta.
+            buildConfigField(
+                "String", "STATS_CHANNEL", "\"debug\""
+            )
             if (!System.getenv("AURAL_DEBUG_KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("ciDebug")
             }
@@ -86,6 +90,10 @@ android {
             buildConfigField(
                 "String", "UPDATE_MANIFEST_URL",
                 "\"https://dah3l.github.io/AuralPlayer/manifest.json\""
+            )
+            // Canal de estadísticas anónimas: solo release cuenta.
+            buildConfigField(
+                "String", "STATS_CHANNEL", "\"release\""
             )
             // Firma con la keystore oficial cuando está disponible (CI)
             if (System.getenv("AURAL_KEYSTORE_PATH") != null) {

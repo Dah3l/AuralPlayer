@@ -211,6 +211,28 @@ class SettingsStore(private val context: Context) {
         // guardaba la versión en silencio sin mostrar nunca el modal.
         val KEY_SEEN_FEATURES = stringSetPreferencesKey("seen_features")
         val KEY_LAST_NEWS_VERSION = stringPreferencesKey("last_news_version_v2")
+
+        // Estadísticas anónimas (1.6.0): interruptor (encendido
+        // por defecto), UUID aleatorio de la instalación —solo
+        // nace si el interruptor está encendido y toca enviar—,
+        // día del último ping con éxito, intentos del día y
+        // caché del resumen público de Tendencias (6 h). Nada
+        // de esto entra en el respaldo: el UUID es de ESTA
+        // instalación y no viaja a otro teléfono.
+        val KEY_ANONYMOUS_STATS_ENABLED =
+            booleanPreferencesKey("anonymous_stats_enabled")
+        val KEY_ANONYMOUS_STATS_UUID =
+            stringPreferencesKey("anonymous_stats_uuid")
+        val KEY_ANONYMOUS_STATS_SENT_DATE =
+            stringPreferencesKey("anonymous_stats_sent_date")
+        val KEY_ANONYMOUS_STATS_ATTEMPTS_DATE =
+            stringPreferencesKey("anonymous_stats_attempts_date")
+        val KEY_ANONYMOUS_STATS_ATTEMPTS =
+            intPreferencesKey("anonymous_stats_attempts")
+        val KEY_ANONYMOUS_STATS_TRENDS_JSON =
+            stringPreferencesKey("anonymous_stats_trends_json")
+        val KEY_ANONYMOUS_STATS_TRENDS_MS =
+            longPreferencesKey("anonymous_stats_trends_ms")
     }
 
     /** Flujo reactivo de playlists del usuario. */
@@ -1144,6 +1166,110 @@ class SettingsStore(private val context: Context) {
             prefs[KEY_CROSSFADE_ENABLED] = enabled
             // Sin fundido no hay mezcla: apagar el fundido apaga el DJ.
             if (!enabled) prefs[KEY_DJ_MIX_ENABLED] = false
+        }
+    }
+
+    // ---------------- Estadísticas anónimas ----------------
+
+    /** Interruptor de Privacidad: encendido por defecto. */
+    val anonymousStatsEnabled: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_ANONYMOUS_STATS_ENABLED] ?: true
+        }
+
+    suspend fun setAnonymousStatsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ANONYMOUS_STATS_ENABLED] = enabled
+        }
+    }
+
+    /** Estado del ping diario guardado en preferencias. */
+    data class AnonymousStatsPingState(
+        val enabled: Boolean,
+        val sentDate: String?,
+        val attemptsDate: String?,
+        val attempts: Int
+    )
+
+    suspend fun anonymousStatsPingState(): AnonymousStatsPingState {
+        val prefs = context.dataStore.data.first()
+        return AnonymousStatsPingState(
+            enabled = prefs[KEY_ANONYMOUS_STATS_ENABLED] ?: true,
+            sentDate = prefs[KEY_ANONYMOUS_STATS_SENT_DATE],
+            attemptsDate = prefs[KEY_ANONYMOUS_STATS_ATTEMPTS_DATE],
+            attempts = prefs[KEY_ANONYMOUS_STATS_ATTEMPTS] ?: 0
+        )
+    }
+
+    /**
+     * UUID aleatorio de la instalación, creado una sola vez.
+     * Quien llama ya comprobó interruptor encendido, release y
+     * que hoy toca enviar: apagado, esto no se llama y no nace
+     * ningún UUID. No deriva de ningún dato del teléfono.
+     */
+    suspend fun ensureAnonymousStatsUuid(): String {
+        var result = ""
+        context.dataStore.edit { prefs ->
+            val existing = prefs[KEY_ANONYMOUS_STATS_UUID]
+            val valid = existing?.let { candidate ->
+                try {
+                    java.util.UUID.fromString(candidate)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            } ?: false
+            result = if (valid && existing != null) {
+                existing
+            } else {
+                java.util.UUID.randomUUID().toString().also { created ->
+                    prefs[KEY_ANONYMOUS_STATS_UUID] = created
+                }
+            }
+        }
+        return result
+    }
+
+    /** Cuenta un intento de ping de hoy (tope: 3 al día). */
+    suspend fun recordAnonymousStatsAttempt(dateKey: String) {
+        context.dataStore.edit { prefs ->
+            val sameDay =
+                prefs[KEY_ANONYMOUS_STATS_ATTEMPTS_DATE] == dateKey
+            prefs[KEY_ANONYMOUS_STATS_ATTEMPTS_DATE] = dateKey
+            prefs[KEY_ANONYMOUS_STATS_ATTEMPTS] = if (sameDay) {
+                (prefs[KEY_ANONYMOUS_STATS_ATTEMPTS] ?: 0) + 1
+            } else {
+                1
+            }
+        }
+    }
+
+    /** Marca «enviado» un día: solo tras respuesta 2xx. */
+    suspend fun markAnonymousStatsSent(dateKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ANONYMOUS_STATS_SENT_DATE] = dateKey
+        }
+    }
+
+    /** Caché de Tendencias: JSON crudo + momento de lectura. */
+    suspend fun anonymousStatsTrendsCache(): Pair<String, Long>? {
+        val prefs = context.dataStore.data.first()
+        val json = prefs[KEY_ANONYMOUS_STATS_TRENDS_JSON]
+        val fetchedAtMs = prefs[KEY_ANONYMOUS_STATS_TRENDS_MS] ?: 0L
+        return if (json.isNullOrBlank() || fetchedAtMs <= 0L) {
+            null
+        } else {
+            json to fetchedAtMs
+        }
+    }
+
+    suspend fun saveAnonymousStatsTrendsCache(
+        json: String,
+        fetchedAtMs: Long
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ANONYMOUS_STATS_TRENDS_JSON] = json
+            prefs[KEY_ANONYMOUS_STATS_TRENDS_MS] = fetchedAtMs
         }
     }
 

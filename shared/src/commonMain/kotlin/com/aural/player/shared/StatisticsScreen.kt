@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -89,7 +90,12 @@ fun StatisticsScreen(
      * la tabla que se está mostrando en ese momento.
      */
     extraContent: @Composable (StatsListKind, List<StatRow>) -> Unit =
-        { _, _ -> }
+        { _, _ -> },
+    // Caché de Tendencias en preferencias (Android): JSON
+    // crudo + momento de lectura. En PC van los valores por
+    // defecto y manda la caché en memoria de 6 h.
+    loadTrendsCache: suspend () -> Pair<String, Long>? = { null },
+    saveTrendsCache: suspend (String, Long) -> Unit = { _, _ -> }
 ) {
     val scheme = MaterialTheme.colorScheme
     var listKind by remember { mutableStateOf(StatsListKind.SONGS) }
@@ -101,6 +107,58 @@ fun StatisticsScreen(
         if (stats != null && !odometerDone) {
             delay(1250)
             odometerDone = true
+        }
+    }
+    // Tendencias en Aural (resumen público anónimo): se lee
+    // solo al entrar en la pantalla, con caché de 6 h. Si la
+    // red falla o aún no hay datos, el bloque no aparece y la
+    // pantalla personal queda intacta.
+    var trends by remember {
+        mutableStateOf<AnonymousStatsSummary?>(null)
+    }
+    LaunchedEffect(Unit) {
+        val nowMs = SystemDates.nowEpochMillis()
+        val memory = AnonymousStatsTrendsMemoryCache.fresh(nowMs)
+        if (memory != null) {
+            trends = memory
+        } else {
+            val stored = try {
+                loadTrendsCache()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val storedSummary = stored?.let { (json, fetchedAtMs) ->
+                val ageMs = nowMs - fetchedAtMs
+                if (ageMs in 0..ANONYMOUS_STATS_TRENDS_CACHE_MS) {
+                    parseAnonymousStatsSummary(json)
+                } else {
+                    null
+                }
+            }
+            if (storedSummary != null) {
+                AnonymousStatsTrendsMemoryCache.put(
+                    storedSummary, nowMs
+                )
+                trends = storedSummary
+            } else {
+                val fetched = fetchAnonymousStatsSummary()
+                if (fetched != null) {
+                    val (summary, rawJson) = fetched
+                    AnonymousStatsTrendsMemoryCache.put(
+                        summary, nowMs
+                    )
+                    try {
+                        saveTrendsCache(rawJson, nowMs)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // La caché nunca rompe la pantalla.
+                    }
+                    trends = summary
+                }
+            }
         }
     }
     val currentYear = remember { SystemDates.today().year }
@@ -198,6 +256,7 @@ fun StatisticsScreen(
                 } else {
                     stats.daily
                 }
+                val trendsSummary = trends
                 LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 20.dp),
                 state = listState,
@@ -263,6 +322,13 @@ fun StatisticsScreen(
                 }
                 item {
                     extraContent(listKind, currentRows)
+                }
+                if (trendsSummary != null && !trendsSummary.isEmpty) {
+                    item {
+                        TrendsCard(trendsSummary)
+                    }
+                }
+                item {
                     Spacer(Modifier.height(100.dp))
                 }
                 }
@@ -790,5 +856,123 @@ private fun formatListeningTime(seconds: Long): String {
         hours > 0 -> "$hours h $minutes min"
         minutes > 0 -> "$minutes min"
         else -> "$seconds s"
+    }
+}
+
+/**
+ * «Tendencias en Aural»: lo de todos, debajo de lo tuyo.
+ * Solo agregados públicos (activos y rankings con umbral del
+ * servidor); sin datos o sin red, este bloque no se pinta.
+ */
+@Composable
+private fun TrendsCard(summary: AnonymousStatsSummary) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth()
+            .statsCard()
+            .padding(16.dp)
+    ) {
+        Text(
+            "Tendencias en Aural",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        if (summary.active7d > 0) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Somos ${summary.active7d} escuchando esta semana",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (summary.topSongs.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Lo más escuchado en Aural",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            summary.topSongs.take(5).forEachIndexed { index, song ->
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${index + 1}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
+                        modifier = Modifier.width(28.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            song.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (song.artist.isNotBlank()) {
+                            Text(
+                                song.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (song.votes > 0) {
+                        Text(
+                            "${song.votes}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        if (summary.topArtists.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Artistas que más suenan",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            summary.topArtists.take(5).forEachIndexed { index, artist ->
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${index + 1}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
+                        modifier = Modifier.width(28.dp)
+                    )
+                    Text(
+                        artist.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (artist.votes > 0) {
+                        Text(
+                            "${artist.votes}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Datos anónimos y agregados de la app: sin cuentas " +
+                "y sin nombres. Puedes apagarlo en " +
+                "Ajustes → Privacidad.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant
+        )
     }
 }

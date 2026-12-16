@@ -26,12 +26,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
+import com.aural.player.data.SettingsStore
 import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsListKind
 import com.aural.player.ui.components.CoverArt
@@ -45,6 +47,9 @@ fun Top10Screen(
     onOpenAlbum: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val settingsStore = remember(context) {
+        SettingsStore(context)
+    }
     val scope = rememberCoroutineScope()
     val stats by viewModel.statistics.collectAsStateWithLifecycle()
     val period by viewModel.statsPeriod.collectAsStateWithLifecycle()
@@ -178,6 +183,14 @@ fun Top10Screen(
                     uri = albumRowCoverUri(songId),
                     size = 44.dp,
                     cornerRadius = 8.dp
+                )
+            },
+            loadTrendsCache = {
+                settingsStore.anonymousStatsTrendsCache()
+            },
+            saveTrendsCache = { json, fetchedAtMs ->
+                settingsStore.saveAnonymousStatsTrendsCache(
+                    json, fetchedAtMs
                 )
             },
             extraContent = { kind, rows ->

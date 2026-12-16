@@ -1,8 +1,9 @@
 // Pantalla de Ajustes (reestructurada 2026-12-11, correcciones de Dahel
 // tras probarla: cada sección es su PROPIA PANTALLA dentro de Ajustes).
-// Raíz: Perfil arriba + 6 filas de sección (Sonido y reproducción,
-// Datos y descargas, Letras, Apariencia, Biblioteca y datos, Acerca de
-// Aural), cada una con subtítulo-resumen de lo que va dentro (no el
+// Raíz: Perfil arriba + 7 filas de sección (Sonido y reproducción,
+// Datos y descargas, Letras, Apariencia, Biblioteca y datos,
+// Privacidad, Acerca de Aural), cada una con subtítulo-resumen de
+// lo que va dentro (no el
 // valor actual de una opción). Cada fila abre su pantalla; atrás (flecha o sistema) cae en
 // la lista raíz de Ajustes, nunca en Home. Temas se recicla como
 // pantalla interna: desde Apariencia, atrás cae en Apariencia/Ajustes.
@@ -75,6 +76,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
@@ -120,6 +122,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
 import com.aural.player.data.LyricsSearch
 import com.aural.player.data.installedVersionName
+import com.aural.player.shared.ANONYMOUS_STATS_DEBUG_NOTE
+import com.aural.player.shared.ANONYMOUS_STATS_PRIVACY_TEXT
+import com.aural.player.shared.ANONYMOUS_STATS_TITLE
 import com.aural.player.playback.EqualizerManager
 import com.aural.player.ui.components.AlarmDialog
 import com.aural.player.ui.components.navBackSpec
@@ -136,9 +141,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Las 6 secciones de Ajustes, cada una con su pantalla propia. */
+/** Las 7 secciones de Ajustes, cada una con su pantalla propia. */
 private enum class SettingsSection {
-    SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, ABOUT
+    SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, PRIVACY, ABOUT
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -313,6 +318,7 @@ fun SettingsScreen(
         SettingsSection.LYRICS -> "Letras"
         SettingsSection.APPEARANCE -> "Apariencia"
         SettingsSection.LIBRARY -> "Biblioteca y datos"
+        SettingsSection.PRIVACY -> "Privacidad"
         SettingsSection.ABOUT -> "Acerca de Aural"
         null -> "Ajustes"
     }
@@ -469,6 +475,18 @@ fun SettingsScreen(
                                 onClick = { section = SettingsSection.LIBRARY }
                             )
                             SettingsRow(
+                                icon = Icons.Rounded.Lock,
+                                title = "Privacidad",
+                                subtitle = "Estadísticas anónimas",
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = { section = SettingsSection.PRIVACY }
+                            )
+                            SettingsRow(
                                 icon = Icons.Rounded.Info,
                                 title = "Acerca de Aural",
                                 subtitle = "Actualizaciones, Apoyar a Aural, Contacto",
@@ -552,6 +570,9 @@ fun SettingsScreen(
                                 viewModel.markFeatureSeen(FeatureKeys.BACKUP)
                                 importLauncher.launch(arrayOf("application/json"))
                             }
+                        )
+                        SettingsSection.PRIVACY -> PrivacySectionContent(
+                            viewModel = viewModel
                         )
                         SettingsSection.ABOUT -> AboutSectionContent(
                             versionName = versionName,
@@ -1781,6 +1802,45 @@ private fun LibrarySectionContent(
         }
     )
     Spacer(Modifier.height(24.dp))
+}
+
+/**
+ * Privacidad: interruptor de estadísticas anónimas, encendido
+ * por defecto en release, con el texto claro al lado y sin
+ * letra pequeña. En debug se ve igual, con la nota de que la
+ * versión de prueba no envía nada (y de verdad no envía: el
+ * ping ni se programa en debug).
+ */
+@Composable
+private fun PrivacySectionContent(
+    viewModel: AuralViewModel
+) {
+    val anonymousStatsEnabled by viewModel.anonymousStatsEnabled
+        .collectAsStateWithLifecycle()
+    SettingsRow(
+        icon = Icons.Rounded.Lock,
+        title = ANONYMOUS_STATS_TITLE,
+        subtitle = ANONYMOUS_STATS_PRIVACY_TEXT,
+        trailing = {
+            Switch(
+                checked = anonymousStatsEnabled,
+                onCheckedChange = { enabled ->
+                    viewModel.setAnonymousStatsEnabled(enabled)
+                }
+            )
+        },
+        onClick = {
+            viewModel.setAnonymousStatsEnabled(!anonymousStatsEnabled)
+        }
+    )
+    if (com.aural.player.BuildConfig.DEBUG) {
+        Text(
+            ANONYMOUS_STATS_DEBUG_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+    }
 }
 
 /** 6. Acerca de Aural: como está, sin cambios. */

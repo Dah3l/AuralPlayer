@@ -25,6 +25,7 @@ import com.aural.player.shared.StatMetadata
 import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsPeriod
 import com.aural.player.shared.isPlaceholderAlbum
+import com.aural.player.shared.isPlaceholderArtist
 import com.aural.player.shared.isRadioOrPodcastHistoryId
 import com.aural.player.shared.monthlyActivity
 import com.aural.player.shared.splitArtistNames
@@ -463,6 +464,92 @@ class PlayHistoryStore(private val context: Context) {
                 }
             } catch (e: Exception) {
                 emptyMap()
+            }
+        }
+    }
+
+    /**
+     * Canción más escuchada de un día cerrado (voto de ayer de
+     * las estadísticas anónimas): detalle canción×día de ese
+     * día, sin escanear biblioteca ni eventos. Fuera radio y
+     * podcasts, mínimo 60 s para que un toque accidental no
+     * vote, artista placeholder = sin artista y título/artista
+     * recortados a 120. La misma canción con dos ids suma
+     * junta (clave por nombre). Null si ese día no hubo voto.
+     */
+    suspend fun getTopSongForDay(
+        dateKey: String
+    ): com.aural.player.shared.AnonymousStatsVote? {
+        return withContext(Dispatchers.IO) {
+            try {
+                mutex.withLock {
+                    val root = ensureV2(readRoot())
+                    val songs = root.optJSONObject("days")
+                        ?.optJSONObject(dateKey)
+                        ?.optJSONObject("songs")
+                        ?: return@withLock null
+                    // Clave nombre -> (título, artista, segundos,
+                    // última vez) sumando ids de la misma canción.
+                    val grouped = mutableMapOf<
+                        String,
+                        com.aural.player.shared.AnonymousStatsVote
+                    >()
+                    val secondsByKey = mutableMapOf<String, Long>()
+                    val lastByKey = mutableMapOf<String, Long>()
+                    val keys = songs.keys()
+                    while (keys.hasNext()) {
+                        val idStr = keys.next()
+                        val id = idStr.toLongOrNull() ?: continue
+                        if (isRadioOrPodcastHistoryId(id)) continue
+                        val entry = songs.optJSONObject(idStr)
+                            ?: continue
+                        val title = entry.optString("title").trim()
+                        if (title.isBlank()) continue
+                        val rawArtist =
+                            entry.optString("artist").trim()
+                        val artist = if (
+                            isPlaceholderArtist(rawArtist)
+                        ) {
+                            ""
+                        } else {
+                            rawArtist
+                        }
+                        val seconds = entry.optLong("seconds")
+                        if (seconds <= 0L) continue
+                        val key = statNameKey(title) + "|" +
+                            statNameKey(artist)
+                        if (key !in grouped) {
+                            grouped[key] =
+                                com.aural.player.shared
+                                    .AnonymousStatsVote(
+                                        dateKey = dateKey,
+                                        title = title.take(120),
+                                        artist = artist.take(120)
+                                    )
+                        }
+                        secondsByKey[key] =
+                            (secondsByKey[key] ?: 0L) + seconds
+                        lastByKey[key] = maxOf(
+                            lastByKey[key] ?: 0L,
+                            entry.optLong("lastPlayedAt")
+                        )
+                    }
+                    val bestKey = secondsByKey.entries
+                        .filter { it.value >= 60L }
+                        .maxWithOrNull(
+                            compareBy<Map.Entry<String, Long>> {
+                                it.value
+                            }.thenBy { lastByKey[it.key] ?: 0L }
+                        )
+                        ?.key
+                    if (bestKey == null) {
+                        null
+                    } else {
+                        grouped[bestKey]
+                    }
+                }
+            } catch (_: Exception) {
+                null
             }
         }
     }
