@@ -164,10 +164,10 @@
     <p class="msg ok" id="verifyMsg"></p>
   </div>
   <h2>3. Estadísticas anónimas</h2>
-  <p class="hint">Activos, descartados y rankings con umbral 1, más el bloque de datos de prueba. Escribe la clave de DJ en el momento: viaja solo en la cabecera <span class="mono">X-Aural-Admin</span>, no se guarda en la página, ni en la URL, ni en el navegador. Al bloquear o cerrar la pestaña se pierde.</p>
+  <p class="hint">Activos, descartados y rankings con umbral 1, más el bloque de datos de prueba. Sirve la misma contraseña con la que entraste a esta página (también vale la clave de DJ): si acabas de escribirla para entrar, ya queda puesta aquí y solo tienes que tocar «Ver estadísticas». Viaja solo en la cabecera <span class="mono">X-Aural-Admin</span>, no se guarda en la página, ni en la URL, ni en el navegador. Al bloquear o cerrar la pestaña se pierde.</p>
   <div class="field" style="margin-top: 12px;">
-    <label for="statsKey">Clave de DJ (ADMIN_KEY)</label>
-    <input type="password" id="statsKey" placeholder="Clave de DJ" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="statsKey">Contraseña del admin o clave de DJ</label>
+    <input type="password" id="statsKey" placeholder="Contraseña del admin" autocomplete="off" autocapitalize="off" spellcheck="false">
   </div>
   <div class="row" style="flex-wrap: wrap;">
     <button type="button" class="btn primary" id="statsLoad">Ver estadísticas</button>
@@ -330,11 +330,16 @@
   // nunca va en este archivo ni en el repo.
   var GATE_HASH = 'e19127c00909840f063ea73db7e105f396b96e5099f946a69c2102231143c3cc';
   var KEY = 'auralAdminUnlocked';
-  function unlock() {
+  function unlock(pass) {
+    // Solo en memoria de esta pestaña, para no pedirla dos veces en
+    // Estadísticas. Nunca en sessionStorage/localStorage ni en la URL;
+    // al bloquear se borra (ver lock()).
+    window.__auralAdminPass = pass || '';
     document.body.classList.remove('locked');
     try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
   }
   function lock() {
+    window.__auralAdminPass = '';
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     document.body.classList.add('locked');
     var p = document.getElementById('gatePass');
@@ -361,7 +366,7 @@
       return Promise.resolve();
     }
     return crypto.subtle.digest('SHA-256', new TextEncoder().encode(passEl.value)).then(function (digest) {
-      if (same(hex(digest), GATE_HASH)) { msg.textContent = ''; unlock(); }
+      if (same(hex(digest), GATE_HASH)) { msg.textContent = ''; unlock(passEl.value); }
       else { msg.textContent = 'Contraseña incorrecta.'; passEl.value = ''; }
     });
   }
@@ -382,9 +387,10 @@
 <script>
 (function () {
   'use strict';
-  // Estadísticas anónimas: la clave de DJ vive solo en el campo de
-  // esta pestaña (memoria) y viaja en la cabecera X-Aural-Admin.
-  // Nunca en la URL, nunca en localStorage/sessionStorage.
+  // Estadísticas anónimas: vale la contraseña del admin (la de la
+  // puerta de esta página, recordada solo en memoria de la pestaña
+  // tras entrar) o la clave de DJ. Viaja en la cabecera
+  // X-Aural-Admin; nunca en la URL ni en local/sessionStorage.
   var keyEl = document.getElementById('statsKey');
   var msg = document.getElementById('statsMsg');
   var results = document.getElementById('statsResults');
@@ -465,9 +471,9 @@
   }
 
   function request(path, options) {
-    var key = keyEl.value;
+    var key = keyEl.value || window.__auralAdminPass || '';
     if (!key) {
-      setMsg('Escribe la clave de DJ primero.', false);
+      setMsg('Escribe la contraseña del admin primero.', false);
       keyEl.focus();
       return Promise.resolve(null);
     }
