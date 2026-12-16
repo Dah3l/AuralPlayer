@@ -2293,6 +2293,7 @@ private fun LazyListScope.jamQueueTab(
     val queue = displayQueue
     val canAdd = !stationView && state.canAddToQueue
     val canManage = !stationView && state.canControl &&
+        reorderState != null
     // Invitación Jam local, solo en la pantalla del
     // anfitrión (el invitado no ve el código vigente: rota
     // para la siguiente persona). El código de 4 dígitos
