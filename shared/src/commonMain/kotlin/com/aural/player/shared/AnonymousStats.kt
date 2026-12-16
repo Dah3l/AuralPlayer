@@ -207,6 +207,54 @@ private suspend fun fetchAnonymousStatsSummaryFrom(
     }
 }
 
+
+/**
+ * Resumen de Tendencias con la caché de 6 h compartida:
+ * memoria, luego preferencias (Android) y por último la
+ * red vía web con respaldo directo. Null si nada respondió;
+ * un resumen vacío válido se cachea igual y la pantalla
+ * simplemente no pinta el bloque.
+ */
+suspend fun loadAnonymousStatsSummaryCached(
+    loadCache: suspend () -> Pair<String, Long>?,
+    saveCache: suspend (String, Long) -> Unit
+): AnonymousStatsSummary? {
+    val nowMs = SystemDates.nowEpochMillis()
+    AnonymousStatsTrendsMemoryCache.fresh(nowMs)?.let {
+        return it
+    }
+    val stored = try {
+        loadCache()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    val storedSummary = stored?.let { (json, fetchedAtMs) ->
+        val ageMs = nowMs - fetchedAtMs
+        if (ageMs in 0..ANONYMOUS_STATS_TRENDS_CACHE_MS) {
+            parseAnonymousStatsSummary(json)
+        } else {
+            null
+        }
+    }
+    if (storedSummary != null) {
+        AnonymousStatsTrendsMemoryCache.put(storedSummary, nowMs)
+        return storedSummary
+    }
+    val fetched = fetchAnonymousStatsSummary() ?: return null
+    val (summary, rawJson) = fetched
+    AnonymousStatsTrendsMemoryCache.put(summary, nowMs)
+    try {
+        saveCache(rawJson, nowMs)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // La caché nunca rompe la pantalla.
+    }
+    return summary
+}
+
 /** Parsea el resumen público; null si no es un objeto válido. */
 fun parseAnonymousStatsSummary(text: String): AnonymousStatsSummary? {
     val parsed = try {

@@ -166,6 +166,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.aural.player.shared.AnonymousStatsSummary
+import com.aural.player.shared.loadAnonymousStatsSummaryCached
 import androidx.compose.material3.RadioButton
 
 /** Pestañas de la biblioteca (el orden lo elige el usuario, v1.0.8). */
@@ -353,6 +364,13 @@ fun LibraryScreen(
     var showTabCustomizer by remember { mutableStateOf(false) }
     // Artistas favoritos del Inicio.
     val topArtists by viewModel.topArtists.collectAsStateWithLifecycle()
+    // Tendencias públicas para la tarjeta deslizable del
+    // Inicio: misma caché de 6 h que Estadísticas. Sin
+    // datos, la tarjeta de artistas favoritos sigue como
+    // estaba, sin huecos.
+    var trendsSummary by remember {
+        mutableStateOf<AnonymousStatsSummary?>(null)
+    }
     // Escuchadas recientemente y estadísticas de la semana (Inicio).
     val recentSongs by viewModel.recentSongs.collectAsStateWithLifecycle()
     val weekStats by viewModel.weekStats.collectAsStateWithLifecycle()
@@ -410,6 +428,18 @@ fun LibraryScreen(
             viewModel.refreshTopArtists()
             viewModel.refreshRecentSongs()
             viewModel.refreshWeekStats()
+            if (trendsSummary == null) {
+                trendsSummary = loadAnonymousStatsSummaryCached(
+                    loadCache = {
+                        settingsStore.anonymousStatsTrendsCache()
+                    },
+                    saveCache = { json, fetchedAtMs ->
+                        settingsStore.saveAnonymousStatsTrendsCache(
+                            json, fetchedAtMs
+                        )
+                    }
+                )
+            }
         }
     }
 
@@ -1129,6 +1159,7 @@ fun LibraryScreen(
                             isDjSessionActive = isDjSessionActive,
                             onStopDjSession = onStopDjSession,
                             topArtists = topArtists,
+                            trendsSummary = trendsSummary,
                             onOpenArtist = onOpenArtist,
                             onOpenOnlineArtistName = { name ->
                                 refreshScope.launch {
@@ -1818,35 +1849,71 @@ fun LibraryScreen(
                 }
             // Aural Party fijo junto a los tres puntitos, siempre
             // visible; el indicador de descargas, cuando aparece,
-            // va a su izquierda sin solaparse. El icono sigue el
-            // color del tema actual: con sala Party activa va
-            // relleno (fondo primary, icono onPrimary) y sin sala
-            // queda atenuado en ese mismo color.
+            // va a su izquierda sin solaparse. Con sala Party
+            // activa va relleno con el color del tema (fondo
+            // primary, icono onPrimary) y sin sala queda
+            // atenuado en gris, bien visible.
             val partyState by viewModel.radioJam.state
                 .collectAsStateWithLifecycle()
             val partyActive =
                 partyState.room?.isStation == false
-            IconButton(
-                onClick = onOpenRadioJam,
-                modifier = if (partyActive) {
-                    Modifier.clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme.primary
-                        )
-                } else {
-                    Modifier
+            // Globo de primera vez de Aural Party, como el de
+            // la letra: una sola vez, marcado visto en cuanto
+            // aparece, y se descarta tocándolo o entrando a
+            // Party. El respiro deja que DataStore emita las
+            // funciones vistas sin destello a quien ya lo vio.
+            val partyHintSeen =
+                FeatureKeys.AURAL_PARTY in seenFeatures
+            var showPartyHint by remember { mutableStateOf(false) }
+            LaunchedEffect(partyHintSeen) {
+                if (partyHintSeen) {
+                    showPartyHint = false
+                    return@LaunchedEffect
                 }
-            ) {
-                Icon(
-                    Icons.Rounded.Groups,
-                    contentDescription = "Aural Party",
-                    tint = if (partyActive) {
-                        MaterialTheme.colorScheme.onPrimary
+                kotlinx.coroutines.delay(900)
+                if (!showPartyHint) {
+                    showPartyHint = true
+                    viewModel.markFeatureSeen(
+                        FeatureKeys.AURAL_PARTY
+                    )
+                }
+            }
+            Box {
+                IconButton(
+                    onClick = {
+                        showPartyHint = false
+                        onOpenRadioJam()
+                    },
+                    modifier = if (partyActive) {
+                        Modifier.clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.primary
+                            )
                     } else {
-                        MaterialTheme.colorScheme.primary
-                            .copy(alpha = 0.45f)
+                        Modifier
                     }
-                )
+                ) {
+                    Icon(
+                        Icons.Rounded.Groups,
+                        contentDescription = "Aural Party",
+                        tint = if (partyActive) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            // Atenuado en gris, bien visible
+                            // sobre claro y oscuro; el color
+                            // del tema queda para el Party
+                            // activo y para el globo.
+                            MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                                .copy(alpha = 0.8f)
+                        }
+                    )
+                }
+                if (showPartyHint) {
+                    PartyHintBubble(
+                        onDismiss = { showPartyHint = false }
+                    )
+                }
             }
             IconButton(onClick = { showGeneralMenu = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Menú")
@@ -2579,6 +2646,7 @@ private fun HomeTab(
     isDjSessionActive: Boolean,
     onStopDjSession: () -> Unit,
     topArtists: List<TopArtist>,
+    trendsSummary: AnonymousStatsSummary? = null,
     onOpenArtist: (String) -> Unit,
     songs: List<Song>,
     customCovers: Map<Long, String>,
@@ -2767,7 +2835,24 @@ private fun HomeTab(
                 )
             }
         }
-        if (topArtists.isNotEmpty()) {
+        // La tarjeta que alojaba tus artistas favoritos
+        // ahora enseña las tendencias de Aural deslizando
+        // de lado (artistas y canciones). Sin datos de
+        // tendencias se comporta como siempre, con tus
+        // artistas favoritos y sin dejar hueco.
+        val trends = trendsSummary
+        if (trends != null &&
+            (trends.topArtists.isNotEmpty() ||
+                trends.topSongs.isNotEmpty())
+        ) {
+            item(key = "artists") {
+                TrendsPagerSection(
+                    summary = trends,
+                    onOpenStatistics = onOpenTop10,
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
+                )
+            }
+        } else if (topArtists.isNotEmpty()) {
             item(key = "artists") {
                 FavoriteArtistsSection(
                     topArtists = topArtists,
@@ -2920,6 +3005,338 @@ private fun FavoriteArtistsSection(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Tendencias en la tarjeta del Inicio: deslizable de lado
+ * entre artistas y canciones en tendencia (datos públicos
+ * agregados, misma caché que Estadísticas). El atajo de
+ * abajo lleva a Estadísticas, donde vive el bloque entero.
+ */
+@Composable
+private fun TrendsPagerSection(
+    summary: AnonymousStatsSummary,
+    onOpenStatistics: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pages = buildList {
+        if (summary.topArtists.isNotEmpty()) add("Artistas")
+        if (summary.topSongs.isNotEmpty()) add("Canciones")
+    }
+    if (pages.isEmpty()) return
+    val pagerState = rememberPagerState(pageCount = { pages.size })
+    val scope = rememberCoroutineScope()
+    val rows = maxOf(
+        summary.topArtists.take(5).size,
+        summary.topSongs.take(5).size
+    ).coerceAtLeast(1)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(16.dp)
+            )
+            .padding(16.dp)
+    ) {
+        Text(
+            "Tendencias en Aural",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (summary.active7d > 0) {
+            Text(
+                "Somos ${summary.active7d} escuchando esta semana",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        // Pager horizontal dentro de la tarjeta: el gesto de
+        // lado cambia de página y el vertical sigue siendo
+        // el scroll del Inicio.
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((rows * 56).dp)
+        ) { page ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    if (pages[page] == "Artistas") {
+                        "Artistas que más suenan"
+                    } else {
+                        "Lo más escuchado en Aural"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (pages[page] == "Artistas") {
+                    summary.topArtists.take(5)
+                        .forEachIndexed { index, artist ->
+                            TrendRow(
+                                rank = index + 1,
+                                title = artist.name,
+                                subtitle = "",
+                                votes = artist.votes
+                            )
+                        }
+                } else {
+                    summary.topSongs.take(5)
+                        .forEachIndexed { index, song ->
+                            TrendRow(
+                                rank = index + 1,
+                                title = song.title,
+                                subtitle = song.artist,
+                                votes = song.votes
+                            )
+                        }
+                }
+            }
+        }
+        if (pages.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                pages.forEachIndexed { index, label ->
+                    val selected = pagerState.currentPage == index
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .surfaceVariant
+                                }
+                            )
+                            .clickable {
+                                scope.launch {
+                                    pagerState.animateScrollToPage(
+                                        index
+                                    )
+                                }
+                            }
+                            .padding(
+                                horizontal = 14.dp,
+                                vertical = 6.dp
+                            )
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            }
+                        )
+                    }
+                    if (index < pages.lastIndex) {
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                pages.indices.forEach { index ->
+                    Box(
+                        Modifier
+                            .size(
+                                if (pagerState.currentPage == index) {
+                                    8.dp
+                                } else {
+                                    6.dp
+                                }
+                            )
+                            .clip(CircleShape)
+                            .background(
+                                if (pagerState.currentPage == index) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .outlineVariant
+                                }
+                            )
+                    )
+                    if (index < pages.lastIndex) {
+                        Spacer(Modifier.width(6.dp))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        TextButton(
+            onClick = onOpenStatistics,
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("Ver Estadísticas")
+        }
+    }
+}
+
+@Composable
+private fun TrendRow(
+    rank: Int,
+    title: String,
+    subtitle: String,
+    votes: Int
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(
+                    MaterialTheme.colorScheme.primary
+                        .copy(alpha = 0.16f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "$rank",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (votes > 0) {
+            Text(
+                "$votes",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * Globo de primera vez de Aural Party, hermano del de la
+ * letra: color del tema aplicado con texto onPrimary
+ * legible en claro y oscuro, flechita hacia el icono y
+ * descarte al tocarlo.
+ */
+@Composable
+private fun PartyHintBubble(onDismiss: () -> Unit) {
+    val density = LocalDensity.current
+    val provider = remember(density) {
+        val marginPx = with(density) { 8.dp.roundToPx() }
+        val overlapPx = with(density) { 4.dp.roundToPx() }
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                // Borde derecho cerca del icono, sin salirse
+                // de la pantalla; la flechita de arriba queda
+                // bajo el centro del botón.
+                val maxX = (windowSize.width - marginPx -
+                    popupContentSize.width).coerceAtLeast(marginPx)
+                val x = (anchorBounds.right -
+                    popupContentSize.width +
+                    with(density) { 36.dp.roundToPx() })
+                    .coerceIn(marginPx, maxX)
+                val y = anchorBounds.bottom - overlapPx
+                return IntOffset(x, y.coerceAtLeast(marginPx))
+            }
+        }
+    }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val hintAlpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "partyHint"
+    )
+    Popup(
+        popupPositionProvider = provider,
+        properties = PopupProperties(focusable = false)
+    ) {
+        Column(
+            Modifier
+                .width(232.dp)
+                .graphicsLayer { alpha = hintAlpha }
+        ) {
+            // Flechita hacia el icono: cuadrado girado metido
+            // bajo la burbuja, mismo color del tema.
+            Box(
+                Modifier
+                    .align(Alignment.End)
+                    .padding(end = 29.dp)
+                    .offset(y = 7.dp)
+                    .size(14.dp)
+                    .rotate(45f)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable { onDismiss() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Column {
+                    Text(
+                        "Nuevo: Aural Party",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Escucha en sala con tu gente, online " +
+                            "o en la misma WiFi, todos " +
+                            "sincronizados.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }

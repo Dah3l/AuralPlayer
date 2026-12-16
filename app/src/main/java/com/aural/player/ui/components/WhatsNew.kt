@@ -62,6 +62,9 @@ object FeatureKeys {
     // (1.6.0): se ve una vez, la primera vez que la
     // aproximación se muestra en la letra.
     const val LYRIC_APPROX_GLOW = "lyric_approx_glow"
+    // Globo de primera vez de Aural Party (1.6.0): una
+    // sola vez junto a su icono del inicio.
+    const val AURAL_PARTY = "aural_party"
 }
 
 /** Puntito del color del tema con un pulso suave. Nunca se congela. */
