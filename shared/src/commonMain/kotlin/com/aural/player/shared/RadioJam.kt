@@ -89,7 +89,9 @@ data class JamParticipant(
     val id: String,
     val name: String,
     val role: String = "listener",
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    /** Listo/resuelto en la espera de arranque Jam. */
+    val startReady: Boolean = false
 ) {
     val isHost: Boolean get() = role == "host"
     val isCohost: Boolean get() = role == "cohost"
@@ -140,6 +142,15 @@ data class JamRoom(
     val isCollaborative: Boolean get() = mode != "host_only"
 }
 
+/** Espera de arranque Jam: todos listos o tope (bloque 8). */
+data class JamPendingStart(
+    val startId: String,
+    val videoId: String,
+    /** Tope en reloj del servidor; 0 = placeholder local. */
+    val deadlineMs: Long = 0L,
+    val kind: String = "manual"
+)
+
 /** Estado de reproducción sincronizado que manda el servidor. */
 data class JamPlayback(
     val track: JamTrack? = null,
@@ -157,7 +168,9 @@ data class JamPlayback(
      *  La esperada avanza desde aquí con el reloj local, sin
      *  volver a sumar el tiempo desde anclas viejas del
      *  servidor (doble conteo: barra llena y arranque en 0). */
-    val anchorLocalMs: Long = 0L
+    val anchorLocalMs: Long = 0L,
+    /** Arranque Jam en espera; null en radio y sin espera. */
+    val pendingStart: JamPendingStart? = null
 )
 
 enum class JamConnection { IDLE, CONNECTING, CONNECTED, RECONNECTING, UNCONFIGURED, ERROR }
@@ -252,6 +265,9 @@ data class RadioJamState(
     /** Queda historial anterior por paginar hacia arriba. */
     val chatHasMore: Boolean = false,
     val chatLoadingOlder: Boolean = false,
+    /** Resueltos en la espera de arranque (start_progress). */
+    val startReadyIds: Set<String> = emptySet(),
+    val startExpectedCount: Int = 0,
     /**
      * Hay pista anterior de la sesión guardada en el controlador
      * (para el botón anterior de quien manda; en radio DJ la
@@ -344,6 +360,28 @@ interface JamPlaybackBridge {
      * salto vuelve a pagar la espera completa sin sonar.
      */
     fun bufferedPositionMs(): Long = 0L
+
+    /**
+     * Listo para el arranque Jam en espera: la pista actual
+     * es la del arranque, no bufferiza y hay buffer de al
+     * menos min(5 s, duración) cargado.
+     */
+    fun isReadyForStart(
+        videoId: String,
+        durationMs: Long
+    ): Boolean {
+        if (currentVideoId() != videoId) return false
+        if (isBuffering()) return false
+        val needed = if (durationMs > 0L) {
+            minOf(5_000L, durationMs)
+        } else {
+            5_000L
+        }
+        return bufferedPositionMs() >= needed
+    }
+
+    /** De dónde sale la pista: local, cache o stream. */
+    fun startSource(videoId: String): String = "stream"
 
     /** Reanuda en [positionMs] preparando el reproductor si hace falta. */
     fun resumeAt(positionMs: Long) {
@@ -482,6 +520,11 @@ class RadioJamController(
     private var chatHistoryJob: Job? = null
     private var selfTyping: Boolean = false
     private var typingJob: Job? = null
+    // Arranque Jam en espera: confirmación track_ready una
+    // vez por start_id (y reenviada al reconectar).
+    private var readyJob: Job? = null
+    private var readyWatchStartId: String? = null
+    private var readySentStartId: String? = null
 
     private var lastRecordedError: String? = null
     private var lastRecordedErrorAtMs: Long = 0L
@@ -818,13 +861,14 @@ class RadioJamController(
      */
     private fun launchOptimisticTrack(
         target: JamTrack,
-        optimisticPlayback: JamPlayback
+        optimisticPlayback: JamPlayback,
+        preparePaused: Boolean = false
     ) {
         if (!bridge.canPlayOnline) return
         if (_state.value.localPaused) return
         if (bridge.currentVideoId() == target.id) {
             bridge.seekTo(0L)
-            bridge.setPlaying(true)
+            bridge.setPlaying(!preparePaused)
             ensureUpcoming(optimisticPlayback)
             return
         }
@@ -836,11 +880,16 @@ class RadioJamController(
             loadingNoticeSentFor = null
             silenceUntilMs = nowMs() + 2500L
             preloadedKey = null
-            bridge.advanceToUpcoming(0L, true)
+            bridge.advanceToUpcoming(0L, !preparePaused)
             ensureUpcoming(optimisticPlayback)
             updateDiagnostic(
-                lastAction = "siguiente precargada, " +
-                    "avance local al toque (corte seco)"
+                lastAction = if (preparePaused) {
+                    "siguiente precargada, preparada en " +
+                        "pausa esperando a la sala"
+                } else {
+                    "siguiente precargada, avance local " +
+                        "al toque (corte seco)"
+                }
             )
             return
         }
@@ -863,13 +912,27 @@ class RadioJamController(
         if (current != null && current.id != target.id) {
             previousTrack = current
         }
+        // Bloque 8: en Jam el optimismo NO salta la espera:
+        // quien manda prepara en pausa y muestra la espera
+        // como los demás; suena cuando el servidor suelta.
+        // En radio nunca se espera: suena ya, corte seco.
+        val waitForRoom = state.room?.isStation != true
         val optimisticPlayback = state.playback.copy(
             track = target,
             positionMs = 0L,
-            isPlaying = true,
+            isPlaying = !waitForRoom,
             queue = optimisticQueue,
             startsAtMs = 0L,
-            anchorLocalMs = nowMs()
+            anchorLocalMs = nowMs(),
+            pendingStart = if (waitForRoom) {
+                JamPendingStart(
+                    startId = "",
+                    videoId = target.id,
+                    deadlineMs = nowMs() + 12_000L
+                )
+            } else {
+                null
+            }
         )
         // Saltar/poner pista es querer oírla: la pausa local
         // del temporizador se limpia, como «Volver al
@@ -886,12 +949,15 @@ class RadioJamController(
         registerOptimistic(
             kind = OptimisticKind.TRACK,
             trackId = target.id,
-            playing = true,
+            playing = !waitForRoom,
             positionMs = 0L,
             skipCount = skipCount,
             destinations = destinations
         )
-        launchOptimisticTrack(target, optimisticPlayback)
+        launchOptimisticTrack(
+            target, optimisticPlayback,
+            preparePaused = waitForRoom
+        )
     }
 
     /** Encola una acción en la puerta (ver campos de la puerta). */
@@ -1422,6 +1488,10 @@ class RadioJamController(
         chatHistoryJob?.cancel()
         chatHistoryJob = null
         chatRoomCode = null
+        readyJob?.cancel()
+        readyJob = null
+        readyWatchStartId = null
+        readySentStartId = null
         lastServerPlayback = null
         localPauseForSleepTimer = false
         clearGate()
@@ -1457,6 +1527,8 @@ class RadioJamController(
                 typingUsers = emptyList(),
                 chatHasMore = false,
                 chatLoadingOlder = false,
+                startReadyIds = emptySet(),
+                startExpectedCount = 0,
                 selfId = null,
                 selfRole = "listener",
                 stationMode = null,
@@ -2034,6 +2106,44 @@ class RadioJamController(
         // Solo quien manda difunde: un oyente que llegue aquí
         // por un control externo no manda nada a la sala.
         if (!_state.value.canControl) return
+        // Durante la espera Jam: pausa cancela la espera
+        // (optimista al instante); play pide soltar ya por
+        // la puerta sin sonar antes que la sala.
+        val pendingAtTouch =
+            _state.value.playback.pendingStart
+        if (pendingAtTouch != null && playing) {
+            enqueueGate(
+                GateAction(
+                    kind = "play",
+                    type = "playback_action",
+                    mergeKey = "playpause",
+                    user = true,
+                    label = "play",
+                    sessionGen = sessionGeneration.value,
+                    buildPayload = {
+                        buildJsonObject {
+                            put("action", "play")
+                            put("position_ms", 0L)
+                            put("is_playing", true)
+                        }
+                    }
+                )
+            )
+            return
+        }
+        if (pendingAtTouch != null && !playing) {
+            update {
+                it.copy(
+                    playback = it.playback.copy(
+                        pendingStart = null,
+                        isPlaying = false,
+                        positionMs = 0L,
+                        startsAtMs = 0L,
+                        anchorLocalMs = nowMs()
+                    )
+                )
+            }
+        }
         if (playing) {
             // Reintento explícito: el fallo anterior no veta.
             bridge.clearFailedVideoId()
@@ -2209,7 +2319,8 @@ class RadioJamController(
         if (allowControl && !state.inRoom) return
         if (!bridge.canPlayOnline) return
         if (state.playback.track == null ||
-            !state.playback.isPlaying
+            (!state.playback.isPlaying &&
+                state.playback.pendingStart == null)
         ) {
             return
         }
@@ -2357,7 +2468,9 @@ class RadioJamController(
                     playback = it.playback.copy(
                         positionMs = targetMs,
                         startsAtMs = 0L,
-                        anchorLocalMs = nowMs()
+                        anchorLocalMs = nowMs(),
+                        // Seek en espera: cancela la espera.
+                        pendingStart = null
                     )
                 )
             }
@@ -2502,7 +2615,9 @@ class RadioJamController(
         if (state.canControl) {
             if (playing && state.playback.track == null) {
                 playQueueNow()
-            } else if (playing != state.playback.isPlaying ||
+            } else if (playing !=
+                (state.playback.isPlaying ||
+                    state.playback.pendingStart != null) ||
                 pendingOptimistic != null ||
                 state.localPaused
             ) {
@@ -2539,7 +2654,8 @@ class RadioJamController(
         if (!state.inRoom) return false
         return externalPlayPause(
             playing = state.localPaused ||
-                !state.playback.isPlaying
+                !(state.playback.isPlaying ||
+                    state.playback.pendingStart != null)
         )
     }
 
@@ -3114,6 +3230,7 @@ class RadioJamController(
                 // (p. ej. estación con admin ya autenticado).
                 clearLocalPauseIfCanControl()
             }
+            "start_progress" -> applyStartProgress(payload)
             "queue_updated" -> {
                 val queue = payload.trackList("queue")
                     ?: payload.trackList("tracks")
@@ -3809,6 +3926,18 @@ class RadioJamController(
         // reconexión sale ahora (idempotente en servidor).
         chatInFlightId = null
         flushChatOutbox()
+        // Espera de arranque tras reconectar: progreso del
+        // sync y track_ready reenviado aunque ya saliera
+        // antes de la caída.
+        payload.obj("start_progress")?.let {
+            applyStartProgress(it)
+        }
+        if (_state.value.playback.pendingStart != null) {
+            readySentStartId = null
+            watchPendingStart(
+                _state.value.playback.pendingStart
+            )
+        }
     }
 
     /**
@@ -3882,6 +4011,181 @@ class RadioJamController(
         )
     }
 
+    /** Progreso de la espera: chips spinner/check. */
+    private fun applyStartProgress(payload: JsonObject) {
+        val startId = payload.str("start_id") ?: return
+        val pending = _state.value.playback.pendingStart
+        if (pending != null &&
+            pending.startId.isNotEmpty() &&
+            pending.startId != startId
+        ) {
+            return
+        }
+        val readyIds = (payload["ready_ids"] as? JsonArray)
+            ?.mapNotNull {
+                (it as? JsonPrimitive)?.contentOrNull
+            }?.toSet() ?: emptySet()
+        val expected = (payload.long("expected_count")
+            ?: 0L).toInt()
+        update { state ->
+            state.copy(
+                startReadyIds = readyIds,
+                startExpectedCount = expected,
+                participants = state.participants.map {
+                    it.copy(startReady = it.id in readyIds)
+                }
+            )
+        }
+    }
+
+    /**
+     * Vigila la preparación de la pista en espera y manda
+     * track_ready una vez por start_id: listo con buffer
+     * suficiente, exento en pausa local o PC sin audio,
+     * o fallido (cuenta como resuelto; si mandas tú, se
+     * pide la siguiente como con cualquier fallo).
+     */
+    private fun watchPendingStart(
+        pending: JamPendingStart?
+    ) {
+        if (pending == null || pending.startId.isEmpty()) {
+            if (pending == null) {
+                readyJob?.cancel()
+                readyJob = null
+                readyWatchStartId = null
+            }
+            return
+        }
+        if (readyWatchStartId == pending.startId &&
+            readyJob?.isActive == true
+        ) {
+            return
+        }
+        readyJob?.cancel()
+        readyWatchStartId = pending.startId
+        val sessionGen = sessionGeneration.value
+        readyJob = scope.launch {
+            while (sessionGen == sessionGeneration.value &&
+                wantConnected.value &&
+                _state.value.playback.pendingStart
+                    ?.startId == pending.startId
+            ) {
+                val state = _state.value
+                val track = state.playback.track
+                when {
+                    readySentStartId == pending.startId ->
+                        return@launch
+                    state.localPaused ||
+                        !bridge.canPlayOnline -> {
+                        sendTrackReady(
+                            pending, ready = true,
+                            exempt = true
+                        )
+                        return@launch
+                    }
+                    bridge.failedVideoId() ==
+                        pending.videoId -> {
+                        sendTrackReady(
+                            pending, ready = false,
+                            error = bridge
+                                .lastPlaybackError()
+                                ?: "no se pudo reproducir"
+                        )
+                        if (track != null &&
+                            track.id == pending.videoId
+                        ) {
+                            handleTrackFailure(
+                                track, state.playback,
+                                bridge.lastPlaybackError()
+                            )
+                        }
+                        return@launch
+                    }
+                    track != null &&
+                        bridge.isReadyForStart(
+                            pending.videoId,
+                            track.durationMs
+                        ) -> {
+                        sendTrackReady(
+                            pending, ready = true,
+                            exempt = false
+                        )
+                        return@launch
+                    }
+                    else -> delay(250L)
+                }
+            }
+        }
+    }
+
+    private fun sendTrackReady(
+        pending: JamPendingStart,
+        ready: Boolean,
+        exempt: Boolean = false,
+        error: String? = null
+    ) {
+        if (readySentStartId == pending.startId) return
+        readySentStartId = pending.startId
+        recordRoomAction(
+            "track_ready → " + when {
+                exempt -> "exento (pausa local o sin audio)"
+                ready -> "listo"
+                else -> "fallo, cuenta como resuelto"
+            }
+        )
+        scope.launch {
+            sendEnvelope("track_ready", buildJsonObject {
+                put("start_id", pending.startId)
+                put("video_id", pending.videoId)
+                put("ready", ready)
+                put(
+                    "buffered_ms",
+                    bridge.bufferedPositionMs()
+                )
+                put(
+                    "source",
+                    if (exempt) {
+                        "exempt"
+                    } else {
+                        bridge.startSource(pending.videoId)
+                    }
+                )
+                if (exempt) put("exempt", true)
+                error?.let { put("error", it) }
+            })
+        }
+    }
+
+    /**
+     * Suelta programada: la pista ya preparada en pausa
+     * suena en starts_at_ms (mini-cuenta del servidor),
+     * sin rearrancar la carga.
+     */
+    private fun scheduleCountdownPlay(
+        trackId: String,
+        startsAtMs: Long
+    ) {
+        val sessionGen = sessionGeneration.value
+        val generation = playGeneration
+        scope.launch {
+            val waitMs = startsAtMs - serverNowMs()
+            if (waitMs > 0L) delay(waitMs)
+            if (sessionGen == sessionGeneration.value &&
+                generation == playGeneration &&
+                bridge.currentVideoId() == trackId &&
+                !_state.value.localPaused &&
+                _state.value.playback.isPlaying &&
+                _state.value.playback.track?.id == trackId &&
+                !optimisticPausedFor(trackId)
+            ) {
+                bridge.setPlaying(true)
+                updateDiagnostic(
+                    lastAction = "arranque parejo, a sonar"
+                )
+            }
+        }
+    }
+
     /**
      * Aplica el playback del servidor al reproductor local.
      *
@@ -3913,6 +4217,32 @@ class RadioJamController(
             if (abs(estimated) < 120_000L) serverOffsetMs = estimated
         }
         val normalized = normalizePlayback(rawPlayback)
+        // Progreso de espera: arranque nuevo, contadores a
+        // cero; sin espera, chips limpios.
+        update { state ->
+            val newPending = normalized.pendingStart
+            when {
+                newPending == null -> state.copy(
+                    startReadyIds = emptySet(),
+                    startExpectedCount = 0,
+                    participants = state.participants.map {
+                        if (it.startReady) {
+                            it.copy(startReady = false)
+                        } else {
+                            it
+                        }
+                    }
+                )
+                newPending.startId.isNotEmpty() &&
+                    newPending.startId !=
+                    state.playback.pendingStart?.startId ->
+                    state.copy(
+                        startReadyIds = emptySet(),
+                        startExpectedCount = 0
+                    )
+                else -> state
+            }
+        }
         // Confirmación/reversión del optimismo local
         // (bloque 4), espejo de la protección de cola: eco
         // viejo (revisión <= la del toque) o intermedio
@@ -4027,9 +4357,16 @@ class RadioJamController(
                             expectedPositionMs(playback)
                         )
                     }
+                    watchPendingStart(playback.pendingStart)
                     updateDiagnostic(
-                        lastAction = "toque confirmado " +
-                            "por la sala"
+                        lastAction = if (
+                            playback.pendingStart != null
+                        ) {
+                            "esperando a que todos estén " +
+                                "listos"
+                        } else {
+                            "toque confirmado por la sala"
+                        }
                     )
                     return
                 }
@@ -4102,10 +4439,14 @@ class RadioJamController(
         if (_state.value.localPaused &&
             !clearLocalPauseIfCanControl(resume = false)
         ) {
+            // Exento de la espera: cuenta como resuelto
+            // sin sonar, no bloquea la sala.
+            watchPendingStart(playback.pendingStart)
             updateDiagnostic(lastAction = "pausado en tu teléfono")
             return
         }
         if (!bridge.canPlayOnline) {
+            watchPendingStart(playback.pendingStart)
             updateDiagnostic()
             return
         }
@@ -4133,6 +4474,61 @@ class RadioJamController(
         val sameTrack = localId == track.id
         val ownEcho = actorId != null && actorId == _state.value.selfId
         val remoteAction = !ownEcho
+
+        // Espera Jam: preparar en pausa en 0 y confirmar
+        // track_ready al estar listo. Nada suena hasta la
+        // suelta del servidor, tampoco quien manda.
+        if (playback.pendingStart != null) {
+            when {
+                sameTrack -> {
+                    ensureUpcoming(playback)
+                    if (loadingVideoId != track.id) {
+                        if (bridge.currentPositionMs() >
+                            1_500L
+                        ) {
+                            bridge.seekTo(0L)
+                        }
+                        bridge.setPlaying(false)
+                    }
+                }
+                bridge.upcomingVideoId() == track.id -> {
+                    playbackJob?.cancel()
+                    playGeneration++
+                    loadingVideoId = track.id
+                    loadingSinceMs = nowMs()
+                    loadingNoticeSentFor = null
+                    silenceUntilMs = nowMs() + 2500L
+                    preloadedKey = null
+                    bridge.advanceToUpcoming(0L, false)
+                    ensureUpcoming(playback)
+                }
+                loadingVideoId == track.id -> Unit
+                else -> launchTrack(track, playback, 0L)
+            }
+            watchPendingStart(playback.pendingStart)
+            updateDiagnostic(
+                lastAction = "esperando a que todos " +
+                    "estén listos"
+            )
+            return
+        }
+
+        // Suelta de la espera (o cuenta atrás) sobre la
+        // pista ya preparada: sonar en starts_at_ms sin
+        // rearrancar la carga.
+        if (sameTrack && playback.isPlaying &&
+            playback.startsAtMs > serverNowMs() &&
+            expected <= 5_000L
+        ) {
+            ensureUpcoming(playback)
+            scheduleCountdownPlay(
+                track.id, playback.startsAtMs
+            )
+            updateDiagnostic(
+                lastAction = "suelta en cuenta atrás"
+            )
+            return
+        }
 
         if (sameTrack) {
             // La siguiente de la cola, precargada como segundo
@@ -4680,6 +5076,13 @@ class RadioJamController(
         if (!bridge.canPlayOnline) return
         updateDiagnostic()
 
+        // En espera Jam el tick no difunde, no corrige ni
+        // reincorpora: solo vigila la preparación.
+        if (playback.pendingStart != null) {
+            watchPendingStart(playback.pendingStart)
+            return
+        }
+
         if (state.localPaused) {
             // Pausa local: ni reincorporar, ni rearrancar, ni
             // corregir deriva, ni difundir, ni precargar. La
@@ -4884,6 +5287,7 @@ class RadioJamController(
 
     /** Reincorpora al directo sin rearrancar lo que ya carga. */
     private fun enforceLive(state: RadioJamState) {
+        if (state.playback.pendingStart != null) return
         // Con optimismo vivo no se pelea contra el toque.
         if (hasLiveOptimistic()) return
         // En pausa local nunca se reincorpora a la fuerza.
@@ -4929,6 +5333,7 @@ class RadioJamController(
      * reintenta sin cartel.
      */
     private fun broadcastPlayPause(playing: Boolean, positionMs: Long) {
+        if (_state.value.playback.pendingStart != null) return
         // En pausa local no se difunde nada.
         if (_state.value.localPaused) return
         if (hasLiveOptimistic()) return
@@ -4990,6 +5395,7 @@ class RadioJamController(
     }
 
     private fun broadcastSeek(positionMs: Long) {
+        if (_state.value.playback.pendingStart != null) return
         if (_state.value.localPaused) return
         if (hasLiveOptimistic()) return
         if (nowMs() - lastBroadcastMs < 1000L) return
@@ -5027,6 +5433,7 @@ class RadioJamController(
     }
 
     private fun broadcastChangeTrack(track: JamTrack, positionMs: Long) {
+        if (_state.value.playback.pendingStart != null) return
         if (_state.value.localPaused) return
         if (hasLiveOptimistic()) return
         if (nowMs() - lastBroadcastMs < 1000L) return
@@ -5200,7 +5607,26 @@ class RadioJamController(
             isPlaying = obj.bool("is_playing") ?: obj.bool("isPlaying") ?: false,
             queue = obj.trackList("queue") ?: emptyList(),
             startsAtMs = obj.long("starts_at_ms") ?: 0L,
-            revision = obj.long("revision") ?: 0L
+            revision = obj.long("revision") ?: 0L,
+            pendingStart = obj.obj("pending_start")?.let {
+                pendingObj ->
+                val startId = pendingObj.str("start_id")
+                val videoId = pendingObj.str("video_id")
+                if (startId.isNullOrBlank() ||
+                    videoId.isNullOrBlank()
+                ) {
+                    null
+                } else {
+                    JamPendingStart(
+                        startId = startId,
+                        videoId = videoId,
+                        deadlineMs = pendingObj
+                            .long("deadline_ms") ?: 0L,
+                        kind = pendingObj.str("kind")
+                            ?: "manual"
+                    )
+                }
+            }
         )
     }
 

@@ -577,7 +577,8 @@ private fun ColumnScope.JamRadioView(
             onResumeLive = { controller.resumeLive() },
             onPlayPause = {
                 controller.hostPlayPause(
-                    !state.playback.isPlaying
+                    !(state.playback.isPlaying ||
+                        state.playback.pendingStart != null)
                 )
             },
             onSkipPrevious = { controller.hostSkipPrevious() },
@@ -767,7 +768,8 @@ private fun ColumnScope.JamRoomView(
             onResumeLive = { controller.resumeLive() },
             onPlayPause = {
                 controller.hostPlayPause(
-                    !state.playback.isPlaying
+                    !(state.playback.isPlaying ||
+                        state.playback.pendingStart != null)
                 )
             },
             onSkipPrevious = { controller.hostSkipPrevious() },
@@ -1010,7 +1012,12 @@ private fun JamRoomTabsBar(
                 state.participants.forEach { person ->
                     JamPersonChip(
                         person = person,
-                        isSelf = person.id == state.selfId
+                        isSelf = person.id == state.selfId,
+                        waitingStart =
+                            state.playback.pendingStart !=
+                                null,
+                        startReady =
+                            person.id in state.startReadyIds
                     )
                 }
             }
@@ -1334,7 +1341,8 @@ private fun JamLocalPauseSlot(
     // sigue siendo solo del oyente.
     if (!paused && !state.canPauseLocally) return
     if (!paused &&
-        !(state.playback.isPlaying &&
+        !((state.playback.isPlaying ||
+            state.playback.pendingStart != null) &&
             state.playback.track != null)
     ) {
         return
@@ -2235,6 +2243,28 @@ private fun LazyListScope.jamPeopleTab(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (state.playback.pendingStart !=
+                        null
+                    ) {
+                        if (person.id in
+                            state.startReadyIds
+                        ) {
+                            Icon(
+                                AuralIcons.Check,
+                                "Listo",
+                                tint = JamTeal,
+                                modifier =
+                                    Modifier.size(20.dp)
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                Modifier.size(18.dp),
+                                color = scheme.primary,
+                                strokeWidth = 2.dp
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
                     when {
                         person.isHost ->
                             JamBadge("ANFITRIÓN")
@@ -3261,6 +3291,10 @@ private fun jamAudioLoading(
     playbackSupported: Boolean
 ): Boolean {
     val track = state.playback.track ?: return false
+    // Espera Jam: estado de carga, nunca barra avanzada.
+    if (state.playback.pendingStart != null) {
+        return playbackSupported && !state.localPaused
+    }
     if (!playbackSupported || !state.playback.isPlaying ||
         state.localPaused
     ) {
@@ -3435,6 +3469,8 @@ private fun JamMiniPlayer(
             )
             Text(
                 when {
+                    state.playback.pendingStart != null ->
+                        "Esperando a que todos estén listos…"
                     loadingAudio -> "Cargando…"
                     state.localPaused ->
                         "En pausa en tu teléfono"
@@ -3464,7 +3500,9 @@ private fun JamMiniPlayer(
             state.localPaused && playbackSupported ->
                 AuralIcons.Play to onResumeLive
             state.canControl -> (
-                if (state.playback.isPlaying) {
+                if (state.playback.isPlaying ||
+                    state.playback.pendingStart != null
+                ) {
                     AuralIcons.Pause
                 } else {
                     AuralIcons.Play
@@ -3490,7 +3528,10 @@ private fun JamMiniPlayer(
                         state.localPaused ->
                             "Volver al directo"
                         state.canControl &&
-                            state.playback.isPlaying -> "Pausar"
+                            (state.playback.isPlaying ||
+                                state.playback
+                                    .pendingStart != null) ->
+                            "Pausar"
                         state.canControl -> "Reproducir"
                         else -> "Pausar en tu teléfono"
                     },
@@ -3626,6 +3667,32 @@ private fun JamNowPlaying(
                 }
             }
         }
+        if (state.playback.pendingStart != null &&
+            !state.localPaused
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(
+                    Modifier.size(18.dp),
+                    color = scheme.primary,
+                    strokeWidth = 2.dp
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Esperando a que todos estén listos…" +
+                        if (state.startExpectedCount > 0) {
+                            " (${state.startReadyIds.size}" +
+                                "/${state.startExpectedCount})"
+                        } else {
+                            ""
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         val duration = track.durationMs
         val loadingAudio =
@@ -3647,7 +3714,13 @@ private fun JamNowPlaying(
             Spacer(Modifier.height(6.dp))
             Row {
                 Text(
-                    "Cargando…",
+                    if (state.playback.pendingStart !=
+                        null
+                    ) {
+                        "Preparando…"
+                    } else {
+                        "Cargando…"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -3818,13 +3891,18 @@ private fun JamNowPlaying(
                         .background(scheme.primary)
                 ) {
                     Icon(
-                        if (state.playback.isPlaying) {
+                        if (state.playback.isPlaying ||
+                            state.playback.pendingStart !=
+                                null
+                        ) {
                             AuralIcons.Pause
                         } else {
                             AuralIcons.Play
                         },
                         contentDescription = if (
-                            state.playback.isPlaying
+                            state.playback.isPlaying ||
+                            state.playback.pendingStart !=
+                                null
                         ) {
                             "Pausar"
                         } else {
@@ -3857,6 +3935,10 @@ private fun JamNowPlaying(
             if (!state.localPaused) {
                 Text(
                     when {
+                        state.playback.pendingStart !=
+                            null ->
+                            "Esperando a que todos " +
+                                "estén listos…"
                         loadingAudio ->
                             "Cargando el directo…"
                         state.playback.isPlaying ->
@@ -3899,7 +3981,12 @@ private fun JamAvatar(name: String) {
 }
 
 @Composable
-private fun JamPersonChip(person: JamParticipant, isSelf: Boolean) {
+private fun JamPersonChip(
+    person: JamParticipant,
+    isSelf: Boolean,
+    waitingStart: Boolean = false,
+    startReady: Boolean = false
+) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.clip(RoundedCornerShape(999.dp))
@@ -3938,6 +4025,22 @@ private fun JamPersonChip(person: JamParticipant, isSelf: Boolean) {
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant
             )
+        }
+        if (waitingStart) {
+            Spacer(Modifier.width(8.dp))
+            if (startReady) {
+                Icon(
+                    AuralIcons.Check, "Listo",
+                    tint = JamTeal,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                CircularProgressIndicator(
+                    Modifier.size(16.dp),
+                    color = scheme.primary,
+                    strokeWidth = 2.dp
+                )
+            }
         }
     }
 }

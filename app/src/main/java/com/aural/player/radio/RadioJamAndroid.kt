@@ -388,6 +388,30 @@ class AndroidJamBridge(
     override fun bufferedPositionMs(): Long =
         viewModel.playback.jamSnapshot.value.bufferedMs
 
+    /**
+     * Fuente de la pista en espera Jam: archivo local si
+     * suena de la biblioteca, caché si vino precargada o
+     * resuelta de caché, stream si se resolvió al momento.
+     */
+    override fun startSource(videoId: String): String {
+        if (localPrefetchedIds.contains(videoId)) {
+            return "local"
+        }
+        val info = resolutionInfo
+        if (info != null && info.videoId == videoId) {
+            return when (info.source) {
+                "local" -> "local"
+                "caché", "prefetch" -> "cache"
+                else -> "stream"
+            }
+        }
+        return if (prefetchedIds.contains(videoId)) {
+            "cache"
+        } else {
+            "stream"
+        }
+    }
+
     override fun resumeAt(positionMs: Long) {
         mainHandler.post { viewModel.playback.jamResumeAt(positionMs) }
     }
