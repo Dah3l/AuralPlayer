@@ -57,6 +57,22 @@
   .detail { font-size: 15px; color: var(--mut); margin-top: 10px; }
   .detail b { color: var(--txt); }
   .field { margin-bottom: 16px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 560px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .stats-cols { grid-template-columns: 1fr !important; } }
+  .stats-cell { background: #121212; border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
+  .stats-cell b { display: block; font-size: 24px; color: var(--teal); font-variant-numeric: tabular-nums; }
+  .stats-cell span { color: var(--mut); font-size: 13px; }
+  .stats-h { font-size: 16px; margin-bottom: 12px; }
+  .stats-sub { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--teal); margin-bottom: 8px; }
+  .stats-cols { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .stats-list { list-style: none; counter-reset: statsadmin; }
+  .stats-list li { counter-increment: statsadmin; display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .stats-list li:last-child { border-bottom: none; }
+  .stats-list li::before { content: counter(statsadmin) '.'; color: var(--mut); flex: none; font-variant-numeric: tabular-nums; }
+  .stats-list li.stats-empty { color: var(--mut); }
+  .stats-list li.stats-empty::before { content: ''; }
+  .stats-name { min-width: 0; overflow-wrap: anywhere; }
+  .stats-votes { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   footer { border-top: 1px solid var(--line); padding: 24px 0 32px; color: var(--mut); font-size: 14px; text-align: center; }
 </style>
 </head>
@@ -146,6 +162,52 @@
     </div>
     <p class="detail" id="codeDetail"></p>
     <p class="msg ok" id="verifyMsg"></p>
+  </div>
+  <h2>3. Estadísticas anónimas</h2>
+  <p class="hint">Activos, descartados y rankings con umbral 1, más el bloque de datos de prueba. Escribe la clave de DJ en el momento: viaja solo en la cabecera <span class="mono">X-Aural-Admin</span>, no se guarda en la página, ni en la URL, ni en el navegador. Al bloquear o cerrar la pestaña se pierde.</p>
+  <div class="field" style="margin-top: 12px;">
+    <label for="statsKey">Clave de DJ (ADMIN_KEY)</label>
+    <input type="password" id="statsKey" placeholder="Clave de DJ" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+  <div class="row" style="flex-wrap: wrap;">
+    <button type="button" class="btn primary" id="statsLoad">Ver estadísticas</button>
+    <button type="button" class="btn ghost" id="statsSeed">Sembrar datos de prueba</button>
+    <button type="button" class="btn ghost" id="statsClear">Borrar datos de prueba</button>
+  </div>
+  <p class="msg" id="statsMsg"></p>
+  <div id="statsResults" hidden>
+    <div class="box">
+      <div class="stats-grid" id="statsTotals"></div>
+      <p class="detail" id="statsDiscards"></p>
+      <p class="detail" id="statsInstalls"></p>
+    </div>
+    <div class="box">
+      <h3 class="stats-h">Lo más escuchado (umbral 1, 7 días)</h3>
+      <div class="stats-cols">
+        <div>
+          <h4 class="stats-sub">Canciones</h4>
+          <ol class="stats-list" id="statsSongs"></ol>
+        </div>
+        <div>
+          <h4 class="stats-sub">Artistas</h4>
+          <ol class="stats-list" id="statsArtists"></ol>
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <h3 class="stats-h">Datos de prueba (es_test, nunca en lo público)</h3>
+      <div class="stats-grid" id="statsTestTotals"></div>
+      <div class="stats-cols" style="margin-top: 12px;">
+        <div>
+          <h4 class="stats-sub">Canciones de prueba</h4>
+          <ol class="stats-list" id="statsTestSongs"></ol>
+        </div>
+        <div>
+          <h4 class="stats-sub">Artistas de prueba</h4>
+          <ol class="stats-list" id="statsTestArtists"></ol>
+        </div>
+      </div>
+    </div>
   </div>
 </main>
 <footer>
@@ -315,6 +377,149 @@
   try {
     if (sessionStorage.getItem(KEY) === '1') unlock();
   } catch (e) {}
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  // Estadísticas anónimas: la clave de DJ vive solo en el campo de
+  // esta pestaña (memoria) y viaja en la cabecera X-Aural-Admin.
+  // Nunca en la URL, nunca en localStorage/sessionStorage.
+  var keyEl = document.getElementById('statsKey');
+  var msg = document.getElementById('statsMsg');
+  var results = document.getElementById('statsResults');
+  if (!keyEl || !msg || !results) return;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function setMsg(text, ok) {
+    msg.textContent = text || '';
+    msg.className = 'msg ' + (ok ? 'ok' : 'bad');
+  }
+  function num(v) { return typeof v === 'number' ? v : 0; }
+
+  function totalsInto(container, pairs) {
+    container.textContent = '';
+    pairs.forEach(function (pair) {
+      var cell = el('div', 'stats-cell');
+      cell.appendChild(el('b', null, String(pair[1])));
+      cell.appendChild(el('span', null, pair[0]));
+      container.appendChild(cell);
+    });
+  }
+  function listInto(listEl, items, isSong) {
+    listEl.textContent = '';
+    if (!items || !items.length) {
+      listEl.appendChild(el('li', 'stats-empty', 'Sin votos todavía.'));
+      return;
+    }
+    items.forEach(function (item) {
+      var li = el('li');
+      var label = isSong
+        ? (item.titulo || '') + (item.artista ? ' — ' + item.artista : '')
+        : (item.artista || '');
+      li.appendChild(el('span', 'stats-name', label));
+      li.appendChild(el('span', 'stats-votes',
+        num(item.votos) === 1 ? '1 voto' : num(item.votos) + ' votos'));
+      listEl.appendChild(li);
+    });
+  }
+
+  function render(data) {
+    totalsInto(document.getElementById('statsTotals'), [
+      ['Activos hoy', num(data.activos_hoy)],
+      ['Activos 7 días', num(data.activos_7d)],
+      ['Activos 30 días', num(data.activos_30d)],
+      ['Pings hoy', num(data.pings_hoy)],
+      ['Votos recibidos hoy', num(data.votos_recibidos_hoy)],
+      ['Umbral público', num(data.umbral_publico)]
+    ]);
+    var d = data.descartados || {};
+    var dh = data.descartados_hoy || {};
+    document.getElementById('statsDiscards').textContent =
+      'Descartados (30 días / hoy): canal no-release ' + num(d.canal) + ' / ' + num(dh.canal) +
+      ' · formato ' + num(d.formato) + ' / ' + num(dh.formato) +
+      ' · versión vieja ' + num(d.version) + ' / ' + num(dh.version) +
+      ' · rate limit ' + num(d.rate_limit) + ' / ' + num(dh.rate_limit) + '.';
+    var installs = Array.isArray(data.instalaciones_hoy) ? data.instalaciones_hoy : [];
+    document.getElementById('statsInstalls').textContent = installs.length
+      ? 'Instalaciones de hoy (hash recortado): ' + installs.map(function (i) {
+          return i.hash8 + ' (v' + num(i.version_code) + ')';
+        }).join(', ') + '.'
+      : 'Instalaciones de hoy: ninguna todavía.';
+    listInto(document.getElementById('statsSongs'), data.top_canciones, true);
+    listInto(document.getElementById('statsArtists'), data.top_artistas, false);
+    var test = data.test || {};
+    totalsInto(document.getElementById('statsTestTotals'), [
+      ['Activos hoy (test)', num(test.activos_hoy)],
+      ['Pings hoy (test)', num(test.pings_hoy)],
+      ['Votos hoy (test)', num(test.votos_recibidos_hoy)]
+    ]);
+    listInto(document.getElementById('statsTestSongs'), test.top_canciones, true);
+    listInto(document.getElementById('statsTestArtists'), test.top_artistas, false);
+    results.hidden = false;
+  }
+
+  function request(path, options) {
+    var key = keyEl.value;
+    if (!key) {
+      setMsg('Escribe la clave de DJ primero.', false);
+      keyEl.focus();
+      return Promise.resolve(null);
+    }
+    options = options || {};
+    options.headers = { 'Accept': 'application/json', 'X-Aural-Admin': key };
+    if (options.body) options.headers['Content-Type'] = 'application/json';
+    return fetch(path, options).then(function (r) {
+      if (r.status === 401) throw new Error('Clave incorrecta o sin clave.');
+      if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
+      return r.json();
+    }).catch(function (err) {
+      setMsg(err && err.message ? err.message : 'No se pudo conectar.', false);
+      return null;
+    });
+  }
+
+  function load() {
+    setMsg('Cargando…', true);
+    return request('/stats/admin').then(function (data) {
+      if (!data) return;
+      render(data);
+      setMsg('Actualizado. Día de referencia (La Habana): ' + (data.fecha_hoy || '') + '.', true);
+    });
+  }
+  function testAction(accion, doneText) {
+    setMsg('Un momento…', true);
+    return request('/stats/test', {
+      method: 'POST',
+      body: JSON.stringify({ accion: accion })
+    }).then(function (data) {
+      if (!data) return;
+      setMsg(doneText, true);
+      load();
+    });
+  }
+
+  document.getElementById('statsLoad').addEventListener('click', load);
+  keyEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(); });
+  document.getElementById('statsSeed').addEventListener('click', function () {
+    testAction('sembrar', 'Datos de prueba sembrados (12 instalaciones ficticias).');
+  });
+  document.getElementById('statsClear').addEventListener('click', function () {
+    if (!window.confirm('¿Borrar todos los datos de prueba (es_test)? Lo público no se toca.')) return;
+    testAction('borrar', 'Datos de prueba borrados.');
+  });
+  // Al bloquear la página, la clave y los resultados se van con ella.
+  var lockBtn = document.getElementById('lockBtn');
+  if (lockBtn) lockBtn.addEventListener('click', function () {
+    keyEl.value = '';
+    results.hidden = true;
+    setMsg('', true);
+  });
 })();
 </script>
 </body>

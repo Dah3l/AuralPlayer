@@ -321,6 +321,25 @@
   .radio-times { display: flex; justify-content: space-between; color: var(--mut); font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
   .radio-status { text-align: center; color: var(--mut); font-size: 15px; margin-top: 18px; min-height: 23px; }
   .radio-cta { text-align: center; margin-top: 8px; }
+
+  /* Estadísticas anónimas: contador y rankings bajo la radio en vivo. */
+  .stats-block { max-width: 860px; margin: 34px auto 0; text-align: center; }
+  .stats-count { font-size: 19px; font-weight: 800; color: var(--txt); margin-bottom: 6px; }
+  .stats-count b { color: var(--teal); font-variant-numeric: tabular-nums; }
+  .stats-block h3 { font-size: 22px; margin: 18px 0 16px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; text-align: left; }
+  .stats-card { background: rgba(255,255,255,.04); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 20px; }
+  .stats-card h4 { font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--teal); margin-bottom: 12px; }
+  .stats-card ol { list-style: none; counter-reset: stats; }
+  .stats-card li { counter-increment: stats; display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .stats-card li:last-child { border-bottom: none; }
+  .stats-card li::before { content: counter(stats); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; align-self: center; font-size: 13px; font-weight: 800; color: var(--teal); border: 1px solid rgba(46,211,183,.45); background: rgba(46,211,183,.08); }
+  .stats-meta { min-width: 0; flex: 1; }
+  .stats-title { font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .stats-artist { color: var(--mut); font-size: 14px; overflow-wrap: anywhere; }
+  .stats-votes { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stats-privacy { color: var(--mut); font-size: 14px; margin-top: 16px; }
+  @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } .stats-card { padding: 18px; } }
   @media (max-width: 640px) {
     .radio-grid { grid-template-columns: 1fr; }
     .radio-card { padding: 18px; }
@@ -377,6 +396,23 @@
     <p class="sec-sub">Dos emisoras sonando ahora mismo, para todo el mundo a la vez. Entra y escucha lo mismo que los demás, en directo.</p>
     <div class="radio-grid" id="radioGrid"></div>
     <p class="radio-status" id="radioStatus">Cargando la radio en vivo…</p>
+    <div class="stats-block" id="statsBlock" hidden>
+      <p class="stats-count" id="statsCount" hidden></p>
+      <div id="statsRankings" hidden>
+        <h3>Lo más escuchado en Aural</h3>
+        <div class="stats-grid">
+          <div class="stats-card" id="statsSongsCard" hidden>
+            <h4>Canciones</h4>
+            <ol id="statsSongs"></ol>
+          </div>
+          <div class="stats-card" id="statsArtistsCard" hidden>
+            <h4>Artistas</h4>
+            <ol id="statsArtists"></ol>
+          </div>
+        </div>
+      </div>
+      <p class="stats-privacy">Datos anónimos y agregados de la app: sin cuentas y sin nombres. Puedes apagarlo en Ajustes → Privacidad.</p>
+    </div>
     <div class="radio-cta"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Escúchala en AuralPlayer</a></div>
   </section>
 
@@ -906,6 +942,72 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(function () { setTimeout(poll, nextIn); });
   }
   poll();
+})();
+</script>
+<script>
+// Estadísticas anónimas: una sola petición a GET /stats/resumen del
+// propio puente (mismo origen, como /rooms), sin sondeo continuo.
+// Si no hay datos o la petición falla, el bloque simplemente no se
+// enseña: nada de ceros tristes ni errores visibles.
+(function () {
+  var block = document.getElementById('statsBlock');
+  if (!block || !window.fetch) return;
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function votesLabel(n) { return n === 1 ? '1 voto' : n + ' votos'; }
+  function fillList(listEl, items, isSong) {
+    items.slice(0, 10).forEach(function (item) {
+      if (!item) return;
+      var li = el('li');
+      var meta = el('div', 'stats-meta');
+      meta.appendChild(el('div', 'stats-title',
+        isSong ? (item.titulo || '') : (item.artista || '')));
+      if (isSong && item.artista) {
+        meta.appendChild(el('div', 'stats-artist', item.artista));
+      }
+      li.appendChild(meta);
+      if (typeof item.votos === 'number') {
+        li.appendChild(el('span', 'stats-votes', votesLabel(item.votos)));
+      }
+      listEl.appendChild(li);
+    });
+  }
+  fetch('/stats/resumen', { headers: { 'Accept': 'application/json' } })
+    .then(function (r) {
+      if (!r.ok) throw new Error('stats ' + r.status);
+      return r.json();
+    })
+    .then(function (data) {
+      if (!data) return;
+      var activos = typeof data.activos_7d === 'number' ? data.activos_7d : 0;
+      var songs = Array.isArray(data.top_canciones) ? data.top_canciones : [];
+      var artists = Array.isArray(data.top_artistas) ? data.top_artistas : [];
+      if (activos <= 0 && !songs.length && !artists.length) return;
+      if (activos > 0) {
+        var count = document.getElementById('statsCount');
+        count.textContent = 'Somos ';
+        count.appendChild(el('b', null, String(activos)));
+        count.appendChild(document.createTextNode(' escuchando esta semana'));
+        count.hidden = false;
+      }
+      if (songs.length || artists.length) {
+        document.getElementById('statsRankings').hidden = false;
+        if (songs.length) {
+          document.getElementById('statsSongsCard').hidden = false;
+          fillList(document.getElementById('statsSongs'), songs, true);
+        }
+        if (artists.length) {
+          document.getElementById('statsArtistsCard').hidden = false;
+          fillList(document.getElementById('statsArtists'), artists, false);
+        }
+      }
+      block.hidden = false;
+    })
+    .catch(function () { /* sin bloque: la página queda como estaba */ });
 })();
 </script>
 </body>

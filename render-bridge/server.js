@@ -12,13 +12,23 @@
  *   3. GET /rooms  -> proxy a Cloudflare con cache de 5 s en memoria.
  *   4. WS  /ws?room=CODIGO | /ws?create=1 -> puente WebSocket hacia
  *      Cloudflare, reenviando frames sin parsear el JSON.
+ *   5. POST /stats/ping -> proxy a Cloudflare, cuerpo máximo 4 KB,
+ *      sin cache (ping diario anónimo de la app, solo release).
+ *   6. GET /stats/resumen -> proxy con cache en memoria de 60 s
+ *      (contador y rankings públicos de la web).
+ *   7. GET /stats/admin y POST /stats/test -> proxy reenviando la
+ *      cabecera X-Aural-Admin, sin cache y sin loguear la clave ni
+ *      el cuerpo (vista de prueba y datos es_test).
+ *      Rutas y métodos exactos: método equivocado 405, ruta
+ *      parecida pero no exacta 404. No es un proxy genérico.
  *
  * Seguridad: NO es un proxy abierto. El destino es fijo en este archivo,
  * nunca viene del cliente. No se loguea contenido de mensajes (ni chat,
  * ni ADMIN_KEY: viaja dentro del WS y aquí solo pasan bytes sin mirar).
  * Logs solo de conexión/desconexión y errores, sin payloads.
  *
- * Sin estado entre reinicios salvo la cache de /rooms: si Render
+ * Sin estado entre reinicios salvo las caches de /rooms y
+ * /stats/resumen: si Render
  * reinicia el servicio, vuelve solo. Cloudflare sigue siendo el cerebro.
  */
 
@@ -216,6 +226,177 @@ function sendRoomsBody(res, body) {
     'X-Content-Type-Options': 'nosniff',
   });
   res.end(body);
+}
+
+// =========================================================================
+// Estadísticas anónimas: proxy exacto de /stats/* a Cloudflare
+// =========================================================================
+//
+// Rutas y métodos exactos, destino fijo UPSTREAM_HOST, sin loguear
+// cuerpos ni la clave admin (viaja solo en la cabecera
+// X-Aural-Admin, que se reenvía tal cual en admin/test y jamás se
+// escribe en un log ni en una URL: la query del cliente se descarta).
+//   POST /stats/ping    -> proxy, cuerpo máximo 4 KB, sin cache.
+//   GET  /stats/resumen -> proxy con cache en memoria de 60 s.
+//   GET  /stats/admin   -> proxy con X-Aural-Admin, sin cache.
+//   POST /stats/test    -> proxy con X-Aural-Admin, cuerpo máx. 4 KB.
+// Método equivocado en ruta exacta = 405 (en el enrutado de abajo);
+// ruta parecida pero no exacta = 404 como cualquier estático ausente.
+// Esto NO abre un proxy genérico.
+
+const STATS_ROUTES = {
+  '/stats/ping': 'POST',
+  '/stats/resumen': 'GET',
+  '/stats/admin': 'GET',
+  '/stats/test': 'POST',
+};
+const STATS_CACHE_MS = 60000;
+const STATS_UPSTREAM_TIMEOUT_MS = 8000;
+const STATS_MAX_BODY_BYTES = 4096;
+
+let statsResumenCache = null; // { at: ms, body: Buffer }
+let statsResumenInFlight = null; // Promise<Buffer>
+
+function fetchStatsUpstream(pathname, method, body, adminKey, contentType) {
+  return new Promise((resolve, reject) => {
+    const headers = { Accept: 'application/json' };
+    if (body && body.length) {
+      headers['Content-Type'] = contentType || 'application/json';
+      headers['Content-Length'] = body.length;
+    }
+    if (adminKey) headers['X-Aural-Admin'] = adminKey;
+    const req = https.request(
+      {
+        host: UPSTREAM_HOST,
+        port: UPSTREAM_PORT,
+        path: pathname, // ruta exacta, sin query del cliente
+        method,
+        headers,
+        timeout: STATS_UPSTREAM_TIMEOUT_MS,
+      },
+      (up) => {
+        const chunks = [];
+        let size = 0;
+        up.on('data', (c) => {
+          size += c.length;
+          if (size > 1024 * 1024) {
+            req.destroy(new Error('stats too large'));
+            return;
+          }
+          chunks.push(c);
+        });
+        up.on('end', () => {
+          resolve({
+            status: up.statusCode || 502,
+            contentType: up.headers['content-type'] ||
+              'application/json; charset=utf-8',
+            body: Buffer.concat(chunks),
+          });
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('stats timeout')));
+    req.on('error', reject);
+    if (body && body.length) req.write(body);
+    req.end();
+  });
+}
+
+function sendStatsUpstream(res, upstream) {
+  if (upstream.status === 204 || !upstream.body.length) {
+    res.writeHead(upstream.status, {
+      'Content-Length': 0,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end();
+  }
+  res.writeHead(upstream.status, {
+    'Content-Type': upstream.contentType,
+    'Content-Length': upstream.body.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(upstream.body);
+}
+
+// Lee el cuerpo con tope duro; null si se pasa (ya respondió 413).
+function readStatsBody(req, res) {
+  return new Promise((resolve) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > STATS_MAX_BODY_BYTES) {
+      sendJson(res, 413, { error: 'cuerpo demasiado grande' });
+      req.resume();
+      return resolve(null);
+    }
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    req.on('data', (c) => {
+      if (done) return;
+      size += c.length;
+      if (size > STATS_MAX_BODY_BYTES) {
+        done = true;
+        sendJson(res, 413, { error: 'cuerpo demasiado grande' });
+        req.resume();
+        return resolve(null);
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!done) resolve(Buffer.concat(chunks));
+    });
+    req.on('error', () => {
+      if (!done) resolve(null);
+    });
+  });
+}
+
+async function handleStats(req, res, pathname) {
+  try {
+    if (pathname === '/stats/resumen') {
+      const now = Date.now();
+      if (statsResumenCache && now - statsResumenCache.at < STATS_CACHE_MS) {
+        return sendStatsUpstream(res, {
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: statsResumenCache.body,
+        });
+      }
+      if (!statsResumenInFlight) {
+        statsResumenInFlight = fetchStatsUpstream(pathname, 'GET', null, null, null)
+          .then((upstream) => {
+            if (upstream.status === 200) {
+              statsResumenCache = { at: Date.now(), body: upstream.body };
+            }
+            return upstream;
+          })
+          .finally(() => {
+            statsResumenInFlight = null;
+          });
+      }
+      return sendStatsUpstream(res, await statsResumenInFlight);
+    }
+    const isAdminRoute = pathname === '/stats/admin' || pathname === '/stats/test';
+    const adminKey = isAdminRoute ? req.headers['x-aural-admin'] : null;
+    let body = null;
+    if (req.method === 'POST') {
+      body = await readStatsBody(req, res);
+      if (body === null) return; // 413 ya respondido
+    }
+    const upstream = await fetchStatsUpstream(
+      pathname,
+      req.method,
+      body,
+      adminKey,
+      req.headers['content-type']
+    );
+    sendStatsUpstream(res, upstream);
+  } catch (err) {
+    // Error discreto: sin detalle interno, sin payload, sin clave.
+    log('stats proxy error: ' + err.message);
+    if (!res.headersSent) sendJson(res, 502, { error: 'estadísticas no disponibles' });
+  }
 }
 
 // =========================================================================
@@ -671,6 +852,13 @@ const server = http.createServer((req, res) => {
   if (pathname === '/rooms') {
     if (req.method !== 'GET') return sendText(res, 405, 'method not allowed');
     return handleRooms(res);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(STATS_ROUTES, pathname)) {
+    if (req.method !== STATS_ROUTES[pathname]) {
+      return sendText(res, 405, 'method not allowed');
+    }
+    return handleStats(req, res, pathname);
   }
 
   if (pathname === '/ws') {
