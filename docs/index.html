@@ -339,6 +339,12 @@
   .stats-artist { color: var(--mut); font-size: 14px; overflow-wrap: anywhere; }
   .stats-votes { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .stats-privacy { color: var(--mut); font-size: 14px; margin-top: 16px; }
+  .stats-preview-banner { display: inline-block; margin-bottom: 14px; padding: 7px 14px; border-radius: 999px; border: 1px dashed rgba(255,193,7,.65); color: #ffc107; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .stats-preview-gate { max-width: 420px; margin: 26px auto 0; padding: 20px; border: 1px dashed rgba(255,193,7,.45); border-radius: 18px; background: rgba(255,193,7,.05); text-align: center; }
+  .stats-preview-gate p { color: var(--mut); font-size: 14px; margin-bottom: 14px; }
+  .stats-preview-gate input { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--txt); font: inherit; margin-bottom: 10px; }
+  .stats-preview-msg { min-height: 20px; color: #ff8a80; font-size: 14px; margin-top: 10px; }
+
   @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } .stats-card { padding: 18px; } }
   @media (max-width: 640px) {
     .radio-grid { grid-template-columns: 1fr; }
@@ -396,7 +402,14 @@
     <p class="sec-sub">Dos emisoras sonando ahora mismo, para todo el mundo a la vez. Entra y escucha lo mismo que los demás, en directo.</p>
     <div class="radio-grid" id="radioGrid"></div>
     <p class="radio-status" id="radioStatus">Cargando la radio en vivo…</p>
+    <div class="stats-preview-gate" id="statsPreviewGate" hidden>
+      <p><b>Vista previa privada.</b> Escribe tu ADMIN_KEY para ver aquí los datos de prueba tal como se verían en la web. La clave no viaja en la URL ni se guarda.</p>
+      <input type="password" id="statsPreviewKey" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="ADMIN_KEY">
+      <button type="button" class="btn primary" id="statsPreviewBtn">Ver datos de prueba</button>
+      <p class="stats-preview-msg" id="statsPreviewMsg" role="status"></p>
+    </div>
     <div class="stats-block" id="statsBlock" hidden>
+      <p class="stats-preview-banner" id="statsPreviewBanner" hidden>Vista previa · datos de prueba</p>
       <p class="stats-count" id="statsCount" hidden></p>
       <div id="statsRankings" hidden>
         <h3>Lo más escuchado en Aural</h3>
@@ -976,17 +989,13 @@ document.addEventListener('DOMContentLoaded', function () {
       listEl.appendChild(li);
     });
   }
-  fetch('/stats/resumen', { headers: { 'Accept': 'application/json' } })
-    .then(function (r) {
-      if (!r.ok) throw new Error('stats ' + r.status);
-      return r.json();
-    })
-    .then(function (data) {
+  function render(data) {
       if (!data) return;
-      var activos = typeof data.activos_7d === 'number' ? data.activos_7d : 0;
+      var activos = typeof data.activos_7d === 'number' ? data.activos_7d
+        : (typeof data.activos_hoy === 'number' ? data.activos_hoy : 0);
       var songs = Array.isArray(data.top_canciones) ? data.top_canciones : [];
       var artists = Array.isArray(data.top_artistas) ? data.top_artistas : [];
-      if (activos <= 0 && !songs.length && !artists.length) return;
+      if (activos <= 0 && !songs.length && !artists.length) return false;
       if (activos > 0) {
         var count = document.getElementById('statsCount');
         count.textContent = 'Somos ';
@@ -1006,7 +1015,57 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
       block.hidden = false;
+      return true;
+  }
+  // Vista previa privada (?vista=prueba): solo con la ADMIN_KEY
+  // escrita en el momento se pintan los datos de prueba (es_test),
+  // marcados como vista previa y sin mezclarlos con lo público.
+  // Sin el parámetro, o sin la clave, un visitante no ve nada de esto.
+  var preview = /[?&]vista=prueba(?:&|$)/.test(window.location.search);
+  if (preview) {
+    var gate = document.getElementById('statsPreviewGate');
+    var keyInput = document.getElementById('statsPreviewKey');
+    var btn = document.getElementById('statsPreviewBtn');
+    var msg = document.getElementById('statsPreviewMsg');
+    gate.hidden = false;
+    function tryPreview() {
+      var key = keyInput.value;
+      if (!key) { msg.textContent = 'Escribe tu ADMIN_KEY.'; keyInput.focus(); return; }
+      btn.disabled = true;
+      msg.textContent = '';
+      fetch('/stats/admin', { headers: { 'Accept': 'application/json', 'X-Aural-Admin': key } })
+        .then(function (r) {
+          keyInput.value = '';
+          if (r.status === 401) throw new Error('ADMIN_KEY incorrecta.');
+          if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
+          return r.json();
+        })
+        .then(function (data) {
+          var test = (data && data.test) || {};
+          document.getElementById('statsPreviewBanner').hidden = false;
+          if (!render(test)) {
+            block.hidden = false;
+            msg.textContent = 'No hay datos de prueba sembrados todavía: siémbralos en el panel admin.';
+            return;
+          }
+          gate.hidden = true;
+        })
+        .catch(function (err) {
+          keyInput.value = '';
+          msg.textContent = err && err.message ? err.message : 'No se pudo conectar con el servidor.';
+        })
+        .then(function () { btn.disabled = false; });
+    }
+    btn.addEventListener('click', tryPreview);
+    keyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryPreview(); });
+    return;
+  }
+  fetch('/stats/resumen', { headers: { 'Accept': 'application/json' } })
+    .then(function (r) {
+      if (!r.ok) throw new Error('stats ' + r.status);
+      return r.json();
     })
+    .then(render)
     .catch(function () { /* sin bloque: la página queda como estaba */ });
 })();
 </script>
