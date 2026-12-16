@@ -3,388 +3,342 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin — Activación Pro — AuralPlayer</title>
-<meta name="description" content="Página privada de AuralPlayer para generar códigos de activación Pro.">
+<title>Admin — Estadísticas — AuralPlayer</title>
+<meta name="description" content="Panel privado de estadísticas anónimas de AuralPlayer.">
 <meta name="robots" content="noindex, nofollow">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  :root { --teal: #2ED3B7; --bg: #121212; --card: #1c1c1c; --line: #2a2a2a; --txt: #f5f5f5; --mut: #9a9a9a; --bad: #ff6b6b; --warn: #F59E0B; }
-  body { background: var(--bg); color: var(--txt); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; }
+  :root {
+    --teal: #2ed3b7; --teal-soft: rgba(46,211,183,.14);
+    --bg: #0d1514; --bg2: #101c1a; --card: #16211f; --card2: #1a2724;
+    --line: rgba(255,255,255,.09); --txt: #f2f7f5; --mut: #9db3ad;
+    --bad: #ff7a7a; --warn: #f5b04c; --radius: 20px;
+    --shadow: 0 18px 44px rgba(0,0,0,.34);
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    min-height: 100vh; color: var(--txt); line-height: 1.55;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(720px 420px at 12% -8%, rgba(46,211,183,.20), transparent 62%),
+      radial-gradient(640px 420px at 96% 0%, rgba(46,211,183,.10), transparent 58%),
+      linear-gradient(180deg, var(--bg2), var(--bg) 340px);
+  }
   a { color: var(--teal); text-decoration: none; }
-  .wrap { max-width: 680px; margin: 0 auto; padding: 0 20px; }
-  header { position: sticky; top: 0; z-index: 50; background: rgba(18,18,18,.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-  .head-in { display: flex; align-items: center; gap: 10px; padding-top: 12px; padding-bottom: 12px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; color: var(--txt); }
-  .brand img { width: 30px; height: 30px; border-radius: 8px; }
-  .head-in a.back { margin-left: auto; color: var(--mut); font-size: 15px; }
-  .head-in a.back:hover { color: var(--txt); }
-  main { padding: 36px 0 64px; }
-  h1 { font-size: clamp(26px, 6vw, 32px); line-height: 1.15; margin-bottom: 8px; }
-  .sub { color: var(--mut); font-size: 16px; margin-bottom: 20px; }
-  h2 { font-size: 19px; margin: 32px 0 12px; }
-  .warn { background: rgba(245,158,11,.10); border: 1px solid rgba(245,158,11,.5); border-radius: 14px; padding: 14px 16px; font-size: 15px; margin-bottom: 8px; }
-  .warn b { color: var(--warn); }
-  .box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-top: 12px; }
-  label { display: block; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
-  .hint { color: var(--mut); font-size: 14px; margin-top: 6px; }
-  input[type="text"], input[type="password"] { width: 100%; background: #121212; border: 1px solid var(--line); border-radius: 12px; color: var(--txt); font-size: 15px; font-family: inherit; padding: 12px 14px; outline: none; }
-  input:focus { border-color: var(--teal); }
-  input.mono, .mono { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; font-size: 14px; word-break: break-all; }
-  textarea.mono { width: 100%; background: #121212; border: 1px solid var(--line); border-radius: 12px; color: var(--txt); padding: 12px 14px; outline: none; resize: vertical; min-height: 64px; }
-  .row { display: flex; gap: 10px; align-items: center; }
-  .row input, .row textarea { flex: 1; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 22px; border-radius: 14px; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; border: none; transition: transform .2s ease, box-shadow .2s ease; }
-  .btn.primary { background: var(--teal); color: #06231d; }
-  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(46,211,183,.35); }
-  .btn.ghost { background: transparent; color: var(--txt); border: 1px solid var(--line); flex: none; }
-  .btn.ghost:hover { border-color: var(--txt); }
-  .btn.block { width: 100%; padding: 14px 26px; font-size: 16px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  .mono { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; font-size: .92em; }
+
+  /* ---------- Puerta ---------- */
   #gate { display: none; }
-  body.locked #gate { display: block; }
+  body.locked #gate { display: grid; place-items: center; min-height: 100vh; padding: 28px 20px; }
   body.locked header, body.locked main, body.locked footer { display: none; }
-  .gate-in { padding-top: 72px; padding-bottom: 72px; }
-  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  @media (max-width: 560px) { .plans { grid-template-columns: 1fr; } }
-  .plan { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; cursor: pointer; text-align: left; color: var(--txt); font-family: inherit; transition: transform .2s ease, border-color .2s ease; }
-  .plan:hover { transform: translateY(-2px); border-color: var(--txt); }
-  .plan.sel { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
-  .plan b { display: block; font-size: 16px; }
-  .plan span { color: var(--mut); font-size: 14px; }
-  .msg { font-size: 14px; margin-top: 8px; min-height: 21px; }
-  .msg.ok { color: var(--teal); }
-  .msg.bad { color: var(--bad); }
-  .codebox { background: #121212; border: 1px solid var(--teal); border-radius: 12px; padding: 14px; font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; font-size: 15px; word-break: break-all; line-height: 1.7; }
-  .detail { font-size: 15px; color: var(--mut); margin-top: 10px; }
-  .detail b { color: var(--txt); }
-  .field { margin-bottom: 16px; }
-  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  @media (max-width: 560px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .stats-cols { grid-template-columns: 1fr !important; } }
-  .stats-cell { background: #121212; border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
-  .stats-cell b { display: block; font-size: 24px; color: var(--teal); font-variant-numeric: tabular-nums; }
-  .stats-cell span { color: var(--mut); font-size: 13px; }
-  .stats-h { font-size: 16px; margin-bottom: 12px; }
-  .stats-sub { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--teal); margin-bottom: 8px; }
-  .stats-cols { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
-  .stats-list { list-style: none; counter-reset: statsadmin; }
-  .stats-list li { counter-increment: statsadmin; display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
-  .stats-list li:last-child { border-bottom: none; }
-  .stats-list li::before { content: counter(statsadmin) '.'; color: var(--mut); flex: none; font-variant-numeric: tabular-nums; }
-  .stats-list li.stats-empty { color: var(--mut); }
-  .stats-list li.stats-empty::before { content: ''; }
-  .stats-name { min-width: 0; overflow-wrap: anywhere; }
-  .stats-votes { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  footer { border-top: 1px solid var(--line); padding: 24px 0 32px; color: var(--mut); font-size: 14px; text-align: center; }
+  .gate-card {
+    width: min(430px, 100%); background: linear-gradient(160deg, var(--card2), var(--card));
+    border: 1px solid var(--line); border-radius: 26px; padding: 34px 30px 28px; box-shadow: var(--shadow);
+  }
+  .gate-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .gate-brand img, .brand img { width: 38px; height: 38px; border-radius: 11px; }
+  .gate-brand b { font-size: 19px; letter-spacing: -.01em; }
+  .gate-brand span { display: block; color: var(--mut); font-size: 13px; font-weight: 500; }
+  .gate-card h1 { font-size: 27px; line-height: 1.15; letter-spacing: -.02em; margin-bottom: 8px; }
+  .gate-card .sub { color: var(--mut); font-size: 15px; margin-bottom: 22px; }
+  label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 7px; }
+  input[type="password"] {
+    width: 100%; background: rgba(0,0,0,.24); border: 1px solid var(--line); border-radius: 14px;
+    color: var(--txt); font-size: 16px; font-family: inherit; padding: 13px 15px; outline: none;
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  input[type="password"]:focus { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .hint { color: var(--mut); font-size: 13.5px; margin-top: 14px; }
+
+  /* ---------- Botones ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 20px; border-radius: 14px; font-size: 15px; font-weight: 700;
+    font-family: inherit; cursor: pointer; border: 1px solid transparent;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, opacity .18s ease;
+  }
+  .btn.primary { background: var(--teal); color: #05231c; }
+  .btn.primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(46,211,183,.32); }
+  .btn.ghost { background: rgba(255,255,255,.04); color: var(--txt); border-color: var(--line); }
+  .btn.ghost:hover:not(:disabled) { border-color: rgba(255,255,255,.28); }
+  .btn.danger { background: rgba(255,122,122,.10); color: #ffb1b1; border-color: rgba(255,122,122,.32); }
+  .btn.danger:hover:not(:disabled) { border-color: rgba(255,122,122,.6); }
+  .btn.block { width: 100%; padding: 14px 22px; font-size: 16px; margin-top: 16px; }
+  .btn.small { padding: 8px 15px; font-size: 14px; border-radius: 11px; }
+  .btn:disabled { opacity: .55; cursor: wait; transform: none; box-shadow: none; }
+
+  /* ---------- Cabecera ---------- */
+  header {
+    position: sticky; top: 0; z-index: 50; border-bottom: 1px solid var(--line);
+    background: rgba(13,21,20,.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .head-in { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 800; font-size: 18px; color: var(--txt); }
+  .brand small { display: block; color: var(--teal); font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  .head-actions { margin-left: auto; display: flex; align-items: center; gap: 9px; }
+  .head-actions a.back { color: var(--mut); font-size: 14.5px; padding: 8px 6px; }
+  .head-actions a.back:hover { color: var(--txt); }
+
+  /* ---------- Dashboard ---------- */
+  main { padding: 38px 0 70px; }
+  .hero { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 24px; }
+  .hero h1 { font-size: clamp(30px, 5.4vw, 42px); line-height: 1.08; letter-spacing: -.025em; }
+  .hero p { color: var(--mut); font-size: 16px; margin-top: 7px; max-width: 560px; }
+  .hero .spacer { flex: 1; }
+  .updated { color: var(--mut); font-size: 13.5px; text-align: right; }
+  .updated b { color: var(--txt); font-weight: 600; }
+
+  .status {
+    display: none; align-items: center; gap: 11px; border-radius: 16px; padding: 14px 17px;
+    font-size: 15px; margin-bottom: 20px; border: 1px solid var(--line); background: var(--card);
+  }
+  .status.show { display: flex; }
+  .status.bad { border-color: rgba(255,122,122,.45); background: rgba(255,122,122,.08); color: #ffd2d2; }
+  .status.ok { border-color: rgba(46,211,183,.4); background: var(--teal-soft); }
+  .spinner {
+    flex: none; width: 19px; height: 19px; border-radius: 50%;
+    border: 2.5px solid rgba(46,211,183,.25); border-top-color: var(--teal);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } .btn { transition: none; } }
+
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+  .card {
+    background: linear-gradient(165deg, var(--card2), var(--card));
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.22);
+  }
+  .kpi .label { color: var(--mut); font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .kpi .value { font-size: clamp(34px, 5vw, 46px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .kpi .note { color: var(--mut); font-size: 13.5px; margin-top: 5px; }
+  .kpi.hero-kpi { border-color: rgba(46,211,183,.42); background: linear-gradient(155deg, rgba(46,211,183,.20), var(--card) 68%); }
+  .kpi.hero-kpi .value { color: var(--teal); }
+  .kpi.warn-kpi .value { color: var(--warn); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 18px; letter-spacing: -.01em; margin-bottom: 4px; }
+  .card .card-sub { color: var(--mut); font-size: 13.5px; margin-bottom: 16px; }
+  .eyebrow { color: var(--teal); font-size: 11.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 7px; }
+
+  .rank-list { list-style: none; }
+  .rank-list li { padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .rank-list li:last-child { border-bottom: none; padding-bottom: 2px; }
+  .rank-top { display: flex; align-items: baseline; gap: 11px; }
+  .rank-num {
+    flex: none; width: 27px; height: 27px; border-radius: 9px; display: grid; place-items: center;
+    background: var(--teal-soft); color: var(--teal); font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums;
+    align-self: center;
+  }
+  li:first-child .rank-num { background: var(--teal); color: #05231c; }
+  .rank-name { min-width: 0; flex: 1; overflow-wrap: anywhere; font-weight: 600; font-size: 15.5px; }
+  .rank-name small { display: block; color: var(--mut); font-weight: 500; font-size: 13.5px; }
+  .votes {
+    flex: none; color: var(--teal); background: var(--teal-soft); border-radius: 999px;
+    padding: 3px 11px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,.07); margin: 9px 0 0 38px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, rgba(46,211,183,.55), var(--teal)); }
+  .empty { color: var(--mut); font-size: 15px; padding: 14px 0 6px; }
+
+  .rows { display: grid; gap: 2px; }
+  .row-item { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .row-item:last-child { border-bottom: none; }
+  .row-item .what { color: var(--mut); flex: 1; min-width: 0; }
+  .row-item .nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row-item .nums b { font-size: 17px; }
+  .row-item .nums span { color: var(--mut); font-size: 13px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 999px;
+    padding: 6px 13px; font-size: 13.5px; font-variant-numeric: tabular-nums;
+  }
+  .chip b { color: var(--teal); font-weight: 700; }
+
+  .test-card { border-style: dashed; border-color: rgba(245,176,76,.42); }
+  .test-card .eyebrow { color: var(--warn); }
+  .test-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 18px; }
+  .test-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .mini { background: rgba(0,0,0,.22); border: 1px solid var(--line); border-radius: 15px; padding: 14px; text-align: center; }
+  .mini b { display: block; font-size: 25px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .mini span { color: var(--mut); font-size: 12.5px; }
+
+  footer { border-top: 1px solid var(--line); padding: 24px 0 34px; color: var(--mut); font-size: 13.5px; text-align: center; }
+
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .grid-2 { grid-template-columns: 1fr; }
+    .hero .spacer { display: none; }
+    .updated { text-align: left; width: 100%; }
+    .head-actions a.back { display: none; }
+  }
+  @media (max-width: 430px) {
+    .wrap { padding: 0 15px; }
+    main { padding-top: 28px; }
+    .card { padding: 18px; }
+    .kpi .value { font-size: 32px; }
+    .test-kpis { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mini { padding: 11px 6px; }
+    .mini b { font-size: 21px; }
+    .gate-card { padding: 28px 22px 24px; }
+  }
 </style>
 </head>
 <body class="locked">
+
 <div id="gate">
-  <div class="wrap gate-in">
-    <h1>Acceso privado</h1>
-    <p class="sub">Esta página es solo para el admin de AuralPlayer. Escribe tu ADMIN_KEY para entrar.</p>
-    <div class="box">
-      <label for="gatePass">ADMIN_KEY</label>
-      <div class="row">
-        <input type="password" id="gatePass" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button type="button" class="btn primary" id="gateBtn">Entrar</button>
-      </div>
-      <p class="msg bad" id="gateMsg"></p>
+  <div class="gate-card">
+    <div class="gate-brand">
+      <img src="favicon.svg" alt="">
+      <div><b>AuralPlayer</b><span>Panel de administración</span></div>
     </div>
+    <h1>Acceso privado</h1>
+    <p class="sub">Escribe tu ADMIN_KEY para ver las estadísticas. Se comprueba contra el servidor y solo vive en esta pestaña.</p>
+    <label for="gatePass">ADMIN_KEY</label>
+    <input type="password" id="gatePass" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="button" class="btn primary block" id="gateBtn">Entrar</button>
+    <p class="hint" id="gateMsg" role="status"></p>
     <p class="hint">Si cierras la pestaña, tendrás que escribirla otra vez.</p>
   </div>
 </div>
+
 <header>
   <div class="wrap head-in">
-    <a class="brand" href="index.html"><img src="favicon.svg" alt="">AuralPlayer</a>
-    <a class="back" href="index.html">Volver a la web</a>
-    <button type="button" class="btn ghost" id="lockBtn" style="padding: 8px 14px; font-size: 14px;">Bloquear</button>
+    <a class="brand" href="index.html"><img src="favicon.svg" alt=""><span>AuralPlayer<small>Admin</small></span></a>
+    <div class="head-actions">
+      <a class="back" href="index.html">Volver a la web</a>
+      <button type="button" class="btn ghost small" id="refreshBtn">Actualizar</button>
+      <button type="button" class="btn ghost small" id="lockBtn">Bloquear</button>
+    </div>
   </div>
 </header>
+
 <main class="wrap">
-  <h1>Admin — Activación Pro</h1>
-  <p class="sub">Genera los códigos de activación de Aural Pro, uno por equipo.</p>
-  <div class="warn"><b>Página privada.</b> No compartas este enlace ni esta clave con nadie. La clave privada solo vive en esta pantalla: nunca se guarda en el navegador ni se sube al repo.</div>
-
-  <h2>1. Tu clave (solo la primera vez)</h2>
-  <p class="hint">Si aún no tienes clave, genera un par. Guarda la semilla en privado (es tu clave privada) y pásale la clave pública a Malen-IA por Dahel para incrustarla en la app.</p>
-  <div style="margin-top: 12px;">
-    <button type="button" class="btn primary" id="genKeys">Generar par de claves</button>
-    <button type="button" class="btn ghost" id="clearKeys">Limpiar</button>
-  </div>
-  <div class="box" id="keysBox" hidden>
-    <div class="field">
-      <label for="seedOut">Semilla privada (32 bytes, hex) — solo tú</label>
-      <div class="row">
-        <textarea class="mono" id="seedOut" readonly rows="2"></textarea>
-        <button type="button" class="btn ghost" data-copy="seedOut">Copiar</button>
-      </div>
-      <p class="hint">Guárdala en un lugar privado. Si la pierdes, los códigos viejos no se pueden volver a generar y hay que hacer una clave nueva.</p>
+  <div class="hero">
+    <div>
+      <h1>Estadísticas</h1>
+      <p>Cuánta gente usa Aural y qué se escucha más. Datos anónimos y agregados: sin cuentas, sin nombres y sin historiales.</p>
     </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="pubOut">Clave pública (hex) — para incrustar en la app</label>
-      <div class="row">
-        <input type="text" class="mono" id="pubOut" readonly>
-        <button type="button" class="btn ghost" data-copy="pubOut">Copiar</button>
-      </div>
-      <p class="hint">Pásale esta clave pública a Malen-IA por Dahel. Sin ella, la app no puede verificar los códigos.</p>
-    </div>
+    <div class="spacer"></div>
+    <p class="updated" id="updated"></p>
   </div>
 
-  <h2>2. Generar un código</h2>
-  <div class="field">
-    <label for="seedIn">Tu semilla privada (la pegas en el momento)</label>
-    <div class="row">
-      <input type="password" class="mono" id="seedIn" placeholder="64 caracteres hex" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button type="button" class="btn ghost" id="toggleSeed">Ver</button>
-    </div>
-    <p class="hint">No se guarda: al cerrar la página se pierde.</p>
-  </div>
-  <div class="field">
-    <label for="deviceId">ID del equipo</label>
-    <input type="text" class="mono" id="deviceId" placeholder="Ej: a1b2c3d4e5f6a7b8" autocomplete="off" autocapitalize="off" spellcheck="false">
-  </div>
-  <div class="field">
-    <label>Plan</label>
-    <div class="plans" id="plans">
-      <button type="button" class="plan sel" data-plan="M"><b>Mensual</b><span>100 CUP · 30 días</span></button>
-      <button type="button" class="plan" data-plan="A"><b>Anual</b><span>500 CUP · 365 días</span></button>
-      <button type="button" class="plan" data-plan="L"><b>Lifetime</b><span>1000 CUP · sin vencimiento</span></button>
-    </div>
-    <p class="hint" id="expiryHint"></p>
-  </div>
-  <button type="button" class="btn primary block" id="genCode">Generar código</button>
-  <p class="msg bad" id="genMsg"></p>
+  <div class="status" id="status" role="status"></div>
 
-  <div class="box" id="codeBox" hidden>
-    <label>Código de activación</label>
-    <div class="row">
-      <div class="codebox" id="codeOut" style="flex: 1;"></div>
-      <button type="button" class="btn ghost" data-copy-text="codeOut">Copiar</button>
+  <section class="kpis" aria-label="Activos">
+    <article class="card kpi hero-kpi">
+      <p class="label">Activos hoy</p>
+      <p class="value" id="kpiHoy">—</p>
+      <p class="note">Instalaciones que abrieron Aural hoy</p>
+    </article>
+    <article class="card kpi">
+      <p class="label">Activos 7 días</p>
+      <p class="value" id="kpi7d">—</p>
+      <p class="note">La cifra que enseña la web</p>
+    </article>
+    <article class="card kpi">
+      <p class="label">Activos 30 días</p>
+      <p class="value" id="kpi30d">—</p>
+      <p class="note">Instalaciones del último mes</p>
+    </article>
+    <article class="card kpi">
+      <p class="label">Pings hoy</p>
+      <p class="value" id="kpiPings">—</p>
+      <p class="note">Uno por instalación y día</p>
+    </article>
+    <article class="card kpi">
+      <p class="label">Votos recibidos hoy</p>
+      <p class="value" id="kpiVotos">—</p>
+      <p class="note">Canción más escuchada de ayer</p>
+    </article>
+    <article class="card kpi warn-kpi">
+      <p class="label">Umbral público</p>
+      <p class="value" id="kpiUmbral">—</p>
+      <p class="note">Votos mínimos para salir en lo público</p>
+    </article>
+  </section>
+
+  <section class="grid-2" aria-label="Rankings">
+    <article class="card">
+      <p class="eyebrow">Últimos 7 días · umbral 1</p>
+      <h2>Canciones</h2>
+      <p class="card-sub">Lo más escuchado, también con un solo voto.</p>
+      <ol class="rank-list" id="topSongs"></ol>
+    </article>
+    <article class="card">
+      <p class="eyebrow">Últimos 7 días · umbral 1</p>
+      <h2>Artistas</h2>
+      <p class="card-sub">Quién suena más en Aural esta semana.</p>
+      <ol class="rank-list" id="topArtists"></ol>
+    </article>
+  </section>
+
+  <section class="grid-2" aria-label="Detalle">
+    <article class="card">
+      <p class="eyebrow">Defensa</p>
+      <h2>Descartados</h2>
+      <p class="card-sub">Pings que no contaron. La versión de prueba cae en «canal no-release».</p>
+      <div class="rows" id="discardRows"></div>
+    </article>
+    <article class="card">
+      <p class="eyebrow">Hoy</p>
+      <h2>Instalaciones</h2>
+      <p class="card-sub">Hash recortado y versión. Nada que identifique a nadie.</p>
+      <div class="chips" id="installChips"></div>
+      <p class="empty" id="installEmpty" hidden>Todavía no ha entrado ninguna instalación hoy.</p>
+    </article>
+  </section>
+
+  <section class="card test-card" aria-label="Datos de prueba">
+    <p class="eyebrow">Solo para probar</p>
+    <h2>Datos de prueba</h2>
+    <p class="card-sub">Instalaciones ficticias marcadas <span class="mono">es_test</span>: nunca entran en lo público y se borran en un toque.</p>
+    <div class="test-actions">
+      <button type="button" class="btn ghost" id="seedBtn">Sembrar datos de prueba</button>
+      <button type="button" class="btn danger" id="clearBtn">Borrar datos de prueba</button>
     </div>
-    <p class="detail" id="codeDetail"></p>
-    <p class="msg ok" id="verifyMsg"></p>
-  </div>
-  <h2>3. Estadísticas anónimas</h2>
-  <p class="hint">Activos, descartados y rankings con umbral 1, más el bloque de datos de prueba. Sirve la misma ADMIN_KEY con la que entraste a esta página: ya queda puesta aquí y solo tienes que tocar «Ver estadísticas». Viaja solo en la cabecera <span class="mono">X-Aural-Admin</span>, no se guarda en la página, ni en la URL, ni en el navegador. Al bloquear o cerrar la pestaña se pierde.</p>
-  <div class="field" style="margin-top: 12px;">
-    <label for="statsKey">ADMIN_KEY</label>
-    <input type="password" id="statsKey" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false">
-  </div>
-  <div class="row" style="flex-wrap: wrap;">
-    <button type="button" class="btn primary" id="statsLoad">Ver estadísticas</button>
-    <button type="button" class="btn ghost" id="statsSeed">Sembrar datos de prueba</button>
-    <button type="button" class="btn ghost" id="statsClear">Borrar datos de prueba</button>
-  </div>
-  <p class="msg" id="statsMsg"></p>
-  <div id="statsResults" hidden>
-    <div class="box">
-      <div class="stats-grid" id="statsTotals"></div>
-      <p class="detail" id="statsDiscards"></p>
-      <p class="detail" id="statsInstalls"></p>
+    <div class="test-kpis">
+      <div class="mini"><b id="testHoy">—</b><span>Activos hoy (test)</span></div>
+      <div class="mini"><b id="testPings">—</b><span>Pings hoy (test)</span></div>
+      <div class="mini"><b id="testVotos">—</b><span>Votos hoy (test)</span></div>
     </div>
-    <div class="box">
-      <h3 class="stats-h">Lo más escuchado (umbral 1, 7 días)</h3>
-      <div class="stats-cols">
-        <div>
-          <h4 class="stats-sub">Canciones</h4>
-          <ol class="stats-list" id="statsSongs"></ol>
-        </div>
-        <div>
-          <h4 class="stats-sub">Artistas</h4>
-          <ol class="stats-list" id="statsArtists"></ol>
-        </div>
+    <div class="grid-2" style="margin-bottom: 0;">
+      <div>
+        <p class="eyebrow" style="color: var(--warn);">Canciones de prueba</p>
+        <ol class="rank-list" id="testSongs"></ol>
+      </div>
+      <div>
+        <p class="eyebrow" style="color: var(--warn);">Artistas de prueba</p>
+        <ol class="rank-list" id="testArtists"></ol>
       </div>
     </div>
-    <div class="box">
-      <h3 class="stats-h">Datos de prueba (es_test, nunca en lo público)</h3>
-      <div class="stats-grid" id="statsTestTotals"></div>
-      <div class="stats-cols" style="margin-top: 12px;">
-        <div>
-          <h4 class="stats-sub">Canciones de prueba</h4>
-          <ol class="stats-list" id="statsTestSongs"></ol>
-        </div>
-        <div>
-          <h4 class="stats-sub">Artistas de prueba</h4>
-          <ol class="stats-list" id="statsTestArtists"></ol>
-        </div>
-      </div>
-    </div>
-  </div>
+  </section>
 </main>
+
 <footer>
-  <div class="wrap">AuralPlayer — página privada, no indexada.</div>
+  <div class="wrap">AuralPlayer — panel privado, no indexado. La ADMIN_KEY solo vive en esta pestaña.</div>
 </footer>
-<script src="ed25519.js"></script>
+
 <script>
 (function () {
   'use strict';
-  if (!window.AuralEd25519) {
-    document.getElementById('genMsg').textContent = 'No cargó ed25519.js. Revisa que el archivo esté en docs/.';
-    return;
-  }
-  var E = window.AuralEd25519;
-  var plan = 'M';
+  // Panel de estadísticas. La puerta valida la ADMIN_KEY contra el
+  // servidor (GET /stats/admin, cabecera X-Aural-Admin): no hay
+  // ninguna credencial en este archivo. La clave queda solo en
+  // memoria de esta pestaña; nunca en la URL ni en
+  // local/sessionStorage, y al bloquear se borra con los datos.
+  var adminKey = '';
+  var busy = false;
 
-  function fmtDate(epochSec) {
-    return new Date(epochSec * 1000).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-  }
-  function refreshExpiry() {
-    var el = document.getElementById('expiryHint');
-    if (plan === 'L') { el.textContent = 'Vence: nunca (lifetime).'; return; }
-    var exp = E.expiryForPlan(plan, Math.floor(Date.now() / 1000));
-    el.textContent = 'Vence: ' + fmtDate(exp) + '.';
-  }
-
-  var planBtns = document.querySelectorAll('#plans .plan');
-  planBtns.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      planBtns.forEach(function (b) { b.classList.remove('sel'); });
-      btn.classList.add('sel');
-      plan = btn.getAttribute('data-plan');
-      refreshExpiry();
-    });
-  });
-  refreshExpiry();
-
-  function copyText(text, btn) {
-    function done() { var old = btn.textContent; btn.textContent = 'Copiado ✓'; setTimeout(function () { btn.textContent = old; }, 1500); }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, function () { fallback(); });
-    } else fallback();
-    function fallback() {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); done(); } catch (e) { /* sin portapapeles */ }
-      document.body.removeChild(ta);
-    }
-  }
-  document.querySelectorAll('[data-copy]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var el = document.getElementById(btn.getAttribute('data-copy'));
-      if (el && el.value) copyText(el.value, btn);
-    });
-  });
-  document.querySelectorAll('[data-copy-text]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var el = document.getElementById(btn.getAttribute('data-copy-text'));
-      if (el && el.textContent) copyText(el.textContent, btn);
-    });
-  });
-
-  document.getElementById('genKeys').addEventListener('click', function () {
-    var seedHex = E.randomSeedHex();
-    var kp = E.keyPairFromSeedHex(seedHex);
-    document.getElementById('seedOut').value = seedHex;
-    document.getElementById('pubOut').value = kp.publicKeyHex;
-    document.getElementById('keysBox').hidden = false;
-    document.getElementById('seedIn').value = seedHex;
-  });
-  document.getElementById('clearKeys').addEventListener('click', function () {
-    document.getElementById('seedOut').value = '';
-    document.getElementById('pubOut').value = '';
-    document.getElementById('keysBox').hidden = true;
-  });
-
-  document.getElementById('toggleSeed').addEventListener('click', function () {
-    var input = document.getElementById('seedIn');
-    var show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    this.textContent = show ? 'Ocultar' : 'Ver';
-  });
-
-  document.getElementById('genCode').addEventListener('click', function () {
-    var msg = document.getElementById('genMsg');
-    var codeBox = document.getElementById('codeBox');
-    msg.textContent = '';
-    document.getElementById('verifyMsg').textContent = '';
-    codeBox.hidden = true;
-    var seedHex = document.getElementById('seedIn').value.trim();
-    var deviceId = document.getElementById('deviceId').value.trim();
-    try {
-      var expiry = E.expiryForPlan(plan, Math.floor(Date.now() / 1000));
-      var built = E.buildCode(deviceId, plan, expiry, seedHex);
-      var parsed = E.parseCode(built.code);
-      var ok = E.verifyPayload(parsed.payload, parsed.signatureBytes, E.hexToBytes(built.publicKeyHex));
-      document.getElementById('codeOut').textContent = built.code;
-      document.getElementById('codeDetail').innerHTML =
-        'Equipo: <b></b> · Plan: <b></b> · Vence: <b></b>';
-      var bs = document.getElementById('codeDetail').querySelectorAll('b');
-      bs[0].textContent = built.deviceId;
-      bs[1].textContent = built.planName;
-      bs[2].textContent = built.expiry === 0 ? 'nunca' : fmtDate(built.expiry);
-      document.getElementById('verifyMsg').textContent = ok
-        ? '✓ Verificado: el código es válido para esta clave pública.'
-        : '⚠ Ojo: el código se generó pero la verificación interna falló. No lo envíes.';
-      codeBox.hidden = false;
-    } catch (err) {
-      msg.textContent = err && err.message ? err.message : 'No se pudo generar el código.';
-    }
-  });
-})();
-</script>
-<script>
-(function () {
-  'use strict';
-  // La puerta valida contra el servidor con la ADMIN_KEY (secreto
-  // de Cloudflare): no hay ninguna credencial en este archivo.
-  // GET /stats/admin con la cabecera X-Aural-Admin responde 200 solo
-  // si la clave coincide; 401 si no, 503 si el servidor no tiene
-  // ADMIN_KEY configurada y 429 si hay demasiados intentos.
-  function unlock(key) {
-    // Solo en memoria de esta pestaña, para no pedirla dos veces en
-    // Estadísticas. Nunca en sessionStorage/localStorage ni en la URL;
-    // al bloquear se borra (ver lock()).
-    window.__auralAdminKey = key || '';
-    document.body.classList.remove('locked');
-  }
-  function lock() {
-    window.__auralAdminKey = '';
-    document.body.classList.add('locked');
-    var p = document.getElementById('gatePass');
-    if (p) { p.value = ''; p.focus(); }
-    var m = document.getElementById('gateMsg');
-    if (m) m.textContent = '';
-  }
-  function tryUnlock() {
-    var passEl = document.getElementById('gatePass');
-    var msg = document.getElementById('gateMsg');
-    var key = passEl.value;
-    if (!key) { msg.textContent = 'Escribe tu ADMIN_KEY.'; passEl.focus(); return Promise.resolve(); }
-    msg.textContent = 'Comprobando…';
-    return fetch('/stats/admin', { headers: { 'Accept': 'application/json', 'X-Aural-Admin': key } })
-      .then(function (r) {
-        if (r.ok) { msg.textContent = ''; unlock(key); return; }
-        passEl.value = '';
-        if (r.status === 401) msg.textContent = 'ADMIN_KEY incorrecta.';
-        else if (r.status === 503) msg.textContent = 'El servidor no tiene ADMIN_KEY configurada.';
-        else if (r.status === 429) msg.textContent = 'Demasiados intentos. Espera unos minutos.';
-        else msg.textContent = 'El servidor respondió ' + r.status + '.';
-      })
-      .catch(function () { msg.textContent = 'No se pudo conectar con el servidor para comprobar la ADMIN_KEY.'; });
-  }
-  var btn = document.getElementById('gateBtn');
-  if (btn) btn.addEventListener('click', tryUnlock);
-  var passEl = document.getElementById('gatePass');
-  if (passEl) {
-    passEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryUnlock(); });
-    passEl.focus();
-  }
-  var lockBtn = document.getElementById('lockBtn');
-  if (lockBtn) lockBtn.addEventListener('click', lock);
-})();
-</script>
-<script>
-(function () {
-  'use strict';
-  // Estadísticas anónimas: vale solo la ADMIN_KEY (la misma de la
-  // puerta de esta página, recordada solo en memoria de la pestaña
-  // tras entrar). Viaja en la cabecera X-Aural-Admin; nunca en la
-  // URL ni en local/sessionStorage.
-  var keyEl = document.getElementById('statsKey');
-  var msg = document.getElementById('statsMsg');
-  var results = document.getElementById('statsResults');
-  if (!keyEl || !msg || !results) return;
+  var gatePass = document.getElementById('gatePass');
+  var gateBtn = document.getElementById('gateBtn');
+  var gateMsg = document.getElementById('gateMsg');
+  var statusEl = document.getElementById('status');
+  var updatedEl = document.getElementById('updated');
+  var refreshBtn = document.getElementById('refreshBtn');
+  var seedBtn = document.getElementById('seedBtn');
+  var clearBtn = document.getElementById('clearBtn');
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -392,132 +346,199 @@
     if (text != null) n.textContent = text;
     return n;
   }
-  function setMsg(text, ok) {
-    msg.textContent = text || '';
-    msg.className = 'msg ' + (ok ? 'ok' : 'bad');
-  }
-  function num(v) { return typeof v === 'number' ? v : 0; }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+  function setText(id, text) { document.getElementById(id).textContent = text; }
 
-  function totalsInto(container, pairs) {
-    container.textContent = '';
-    pairs.forEach(function (pair) {
-      var cell = el('div', 'stats-cell');
-      cell.appendChild(el('b', null, String(pair[1])));
-      cell.appendChild(el('span', null, pair[0]));
-      container.appendChild(cell);
+  function setStatus(kind, text) {
+    statusEl.className = 'status show' + (kind ? ' ' + kind : '');
+    statusEl.textContent = '';
+    if (kind === 'loading') statusEl.appendChild(el('span', 'spinner'));
+    statusEl.appendChild(el('span', null, text));
+  }
+  function hideStatus() { statusEl.className = 'status'; statusEl.textContent = ''; }
+  function setBusy(on) {
+    busy = on;
+    [refreshBtn, seedBtn, clearBtn].forEach(function (b) { b.disabled = on; });
+  }
+
+  function errorFor(r) {
+    if (r.status === 401) return 'ADMIN_KEY incorrecta.';
+    if (r.status === 503) return 'El servidor no tiene ADMIN_KEY configurada.';
+    if (r.status === 429) return 'Demasiados intentos. Espera unos minutos.';
+    return 'El servidor respondió ' + r.status + '.';
+  }
+  function request(path, options, key) {
+    options = options || {};
+    options.headers = { 'Accept': 'application/json', 'X-Aural-Admin': key };
+    if (options.body) options.headers['Content-Type'] = 'application/json';
+    return fetch(path, options).then(function (r) {
+      if (!r.ok) throw new Error(errorFor(r));
+      return r.json();
+    }, function () {
+      throw new Error('No se pudo conectar con el servidor.');
     });
   }
-  function listInto(listEl, items, isSong) {
+
+  function rankInto(listEl, items, isSong) {
     listEl.textContent = '';
     if (!items || !items.length) {
-      listEl.appendChild(el('li', 'stats-empty', 'Sin votos todavía.'));
+      listEl.appendChild(el('li', 'empty', 'Sin votos todavía.'));
       return;
     }
-    items.forEach(function (item) {
+    var max = Math.max.apply(null, items.map(function (i) { return num(i.votos); })) || 1;
+    items.forEach(function (item, idx) {
       var li = el('li');
-      var label = isSong
-        ? (item.titulo || '') + (item.artista ? ' — ' + item.artista : '')
-        : (item.artista || '');
-      li.appendChild(el('span', 'stats-name', label));
-      li.appendChild(el('span', 'stats-votes',
-        num(item.votos) === 1 ? '1 voto' : num(item.votos) + ' votos'));
+      var top = el('div', 'rank-top');
+      top.appendChild(el('span', 'rank-num', String(idx + 1)));
+      var name = el('span', 'rank-name', isSong ? (item.titulo || '') : (item.artista || ''));
+      if (isSong && item.artista) name.appendChild(el('small', null, item.artista));
+      top.appendChild(name);
+      top.appendChild(el('span', 'votes', num(item.votos) === 1 ? '1 voto' : num(item.votos) + ' votos'));
+      li.appendChild(top);
+      var bar = el('div', 'bar');
+      var fill = el('i');
+      fill.style.width = Math.max(6, Math.round(num(item.votos) / max * 100)) + '%';
+      bar.appendChild(fill);
+      li.appendChild(bar);
       listEl.appendChild(li);
     });
   }
 
   function render(data) {
-    totalsInto(document.getElementById('statsTotals'), [
-      ['Activos hoy', num(data.activos_hoy)],
-      ['Activos 7 días', num(data.activos_7d)],
-      ['Activos 30 días', num(data.activos_30d)],
-      ['Pings hoy', num(data.pings_hoy)],
-      ['Votos recibidos hoy', num(data.votos_recibidos_hoy)],
-      ['Umbral público', num(data.umbral_publico)]
-    ]);
+    setText('kpiHoy', String(num(data.activos_hoy)));
+    setText('kpi7d', String(num(data.activos_7d)));
+    setText('kpi30d', String(num(data.activos_30d)));
+    setText('kpiPings', String(num(data.pings_hoy)));
+    setText('kpiVotos', String(num(data.votos_recibidos_hoy)));
+    setText('kpiUmbral', String(num(data.umbral_publico)));
+
+    rankInto(document.getElementById('topSongs'), data.top_canciones, true);
+    rankInto(document.getElementById('topArtists'), data.top_artistas, false);
+
     var d = data.descartados || {};
     var dh = data.descartados_hoy || {};
-    document.getElementById('statsDiscards').textContent =
-      'Descartados (30 días / hoy): canal no-release ' + num(d.canal) + ' / ' + num(dh.canal) +
-      ' · formato ' + num(d.formato) + ' / ' + num(dh.formato) +
-      ' · versión vieja ' + num(d.version) + ' / ' + num(dh.version) +
-      ' · rate limit ' + num(d.rate_limit) + ' / ' + num(dh.rate_limit) + '.';
+    var rows = document.getElementById('discardRows');
+    rows.textContent = '';
+    [
+      ['Canal no-release (la prueba no cuenta)', d.canal, dh.canal],
+      ['Formato inválido', d.formato, dh.formato],
+      ['Versión vieja', d.version, dh.version],
+      ['Rate limit', d.rate_limit, dh.rate_limit]
+    ].forEach(function (row) {
+      var item = el('div', 'row-item');
+      item.appendChild(el('span', 'what', row[0]));
+      var nums = el('span', 'nums');
+      nums.appendChild(el('b', null, String(num(row[1]))));
+      nums.appendChild(el('span', null, ' en 30 días · ' + num(row[2]) + ' hoy'));
+      item.appendChild(nums);
+      rows.appendChild(item);
+    });
+
     var installs = Array.isArray(data.instalaciones_hoy) ? data.instalaciones_hoy : [];
-    document.getElementById('statsInstalls').textContent = installs.length
-      ? 'Instalaciones de hoy (hash recortado): ' + installs.map(function (i) {
-          return i.hash8 + ' (v' + num(i.version_code) + ')';
-        }).join(', ') + '.'
-      : 'Instalaciones de hoy: ninguna todavía.';
-    listInto(document.getElementById('statsSongs'), data.top_canciones, true);
-    listInto(document.getElementById('statsArtists'), data.top_artistas, false);
+    var chips = document.getElementById('installChips');
+    chips.textContent = '';
+    installs.forEach(function (i) {
+      var chip = el('span', 'chip');
+      chip.appendChild(el('b', null, String(i.hash8 || '')));
+      chip.appendChild(document.createTextNode(' · v' + num(i.version_code)));
+      chips.appendChild(chip);
+    });
+    document.getElementById('installEmpty').hidden = installs.length > 0;
+
     var test = data.test || {};
-    totalsInto(document.getElementById('statsTestTotals'), [
-      ['Activos hoy (test)', num(test.activos_hoy)],
-      ['Pings hoy (test)', num(test.pings_hoy)],
-      ['Votos hoy (test)', num(test.votos_recibidos_hoy)]
-    ]);
-    listInto(document.getElementById('statsTestSongs'), test.top_canciones, true);
-    listInto(document.getElementById('statsTestArtists'), test.top_artistas, false);
-    results.hidden = false;
+    setText('testHoy', String(num(test.activos_hoy)));
+    setText('testPings', String(num(test.pings_hoy)));
+    setText('testVotos', String(num(test.votos_recibidos_hoy)));
+    rankInto(document.getElementById('testSongs'), test.top_canciones, true);
+    rankInto(document.getElementById('testArtists'), test.top_artistas, false);
+
+    updatedEl.textContent = '';
+    updatedEl.appendChild(document.createTextNode('Día de referencia (La Habana): '));
+    updatedEl.appendChild(el('b', null, data.fecha_hoy || '—'));
+    updatedEl.appendChild(document.createElement('br'));
+    updatedEl.appendChild(document.createTextNode(
+      'Actualizado a las ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + '.'));
   }
 
-  function request(path, options) {
-    var key = keyEl.value || window.__auralAdminKey || '';
-    if (!key) {
-      setMsg('Escribe tu ADMIN_KEY primero.', false);
-      keyEl.focus();
-      return Promise.resolve(null);
-    }
-    options = options || {};
-    options.headers = { 'Accept': 'application/json', 'X-Aural-Admin': key };
-    if (options.body) options.headers['Content-Type'] = 'application/json';
-    return fetch(path, options).then(function (r) {
-      if (r.status === 401) throw new Error('ADMIN_KEY incorrecta.');
-      if (r.status === 503) throw new Error('El servidor no tiene ADMIN_KEY configurada.');
-      if (r.status === 429) throw new Error('Demasiados intentos. Espera unos minutos.');
-      if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
-      return r.json();
-    }).catch(function (err) {
-      setMsg(err && err.message ? err.message : 'No se pudo conectar.', false);
-      return null;
-    });
-  }
-
-  function load() {
-    setMsg('Cargando…', true);
-    return request('/stats/admin').then(function (data) {
-      if (!data) return;
+  function load(quiet) {
+    if (!adminKey || busy) return Promise.resolve();
+    setBusy(true);
+    if (!quiet) setStatus('loading', 'Cargando estadísticas…');
+    return request('/stats/admin', null, adminKey).then(function (data) {
       render(data);
-      setMsg('Actualizado. Día de referencia (La Habana): ' + (data.fecha_hoy || '') + '.', true);
-    });
+      hideStatus();
+    }).catch(function (err) {
+      setStatus('bad', err.message);
+    }).then(function () { setBusy(false); });
   }
+
   function testAction(accion, doneText) {
-    setMsg('Un momento…', true);
-    return request('/stats/test', {
-      method: 'POST',
-      body: JSON.stringify({ accion: accion })
-    }).then(function (data) {
-      if (!data) return;
-      setMsg(doneText, true);
-      load();
+    if (!adminKey || busy) return;
+    setBusy(true);
+    setStatus('loading', accion === 'sembrar' ? 'Sembrando datos de prueba…' : 'Borrando datos de prueba…');
+    request('/stats/test', { method: 'POST', body: JSON.stringify({ accion: accion }) }, adminKey)
+      .then(function () {
+        setBusy(false);
+        return load(true).then(function () { setStatus('ok', doneText); });
+      })
+      .catch(function (err) {
+        setBusy(false);
+        setStatus('bad', err.message);
+      });
+  }
+
+  function unlock(key, data) {
+    adminKey = key;
+    document.body.classList.remove('locked');
+    gateMsg.textContent = '';
+    if (data) { render(data); hideStatus(); }
+    else load();
+  }
+  function lock() {
+    adminKey = '';
+    document.body.classList.add('locked');
+    gatePass.value = '';
+    gateMsg.textContent = '';
+    hideStatus();
+    updatedEl.textContent = '';
+    ['kpiHoy','kpi7d','kpi30d','kpiPings','kpiVotos','kpiUmbral','testHoy','testPings','testVotos']
+      .forEach(function (id) { setText(id, '—'); });
+    ['topSongs','topArtists','testSongs','testArtists','discardRows','installChips']
+      .forEach(function (id) { document.getElementById(id).textContent = ''; });
+    gatePass.focus();
+  }
+
+  function tryUnlock() {
+    var key = gatePass.value;
+    if (!key) { gateMsg.textContent = 'Escribe tu ADMIN_KEY.'; gatePass.focus(); return; }
+    gateBtn.disabled = true;
+    gateBtn.textContent = 'Comprobando…';
+    gateMsg.textContent = '';
+    request('/stats/admin', null, key).then(function (data) {
+      gatePass.value = '';
+      unlock(key, data);
+    }).catch(function (err) {
+      gatePass.value = '';
+      gateMsg.textContent = err.message;
+      gatePass.focus();
+    }).then(function () {
+      gateBtn.disabled = false;
+      gateBtn.textContent = 'Entrar';
     });
   }
 
-  document.getElementById('statsLoad').addEventListener('click', load);
-  keyEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(); });
-  document.getElementById('statsSeed').addEventListener('click', function () {
-    testAction('sembrar', 'Datos de prueba sembrados (12 instalaciones ficticias).');
+  gateBtn.addEventListener('click', tryUnlock);
+  gatePass.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryUnlock(); });
+  refreshBtn.addEventListener('click', function () { load(); });
+  seedBtn.addEventListener('click', function () {
+    testAction('sembrar', 'Datos de prueba sembrados: 12 instalaciones ficticias. Lo público no cambió.');
   });
-  document.getElementById('statsClear').addEventListener('click', function () {
+  clearBtn.addEventListener('click', function () {
     if (!window.confirm('¿Borrar todos los datos de prueba (es_test)? Lo público no se toca.')) return;
     testAction('borrar', 'Datos de prueba borrados.');
   });
-  // Al bloquear la página, la clave y los resultados se van con ella.
-  var lockBtn = document.getElementById('lockBtn');
-  if (lockBtn) lockBtn.addEventListener('click', function () {
-    keyEl.value = '';
-    results.hidden = true;
-    setMsg('', true);
-  });
+  document.getElementById('lockBtn').addEventListener('click', lock);
+  gatePass.focus();
 })();
 </script>
 </body>

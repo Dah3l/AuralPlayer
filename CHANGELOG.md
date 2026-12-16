@@ -4,6 +4,7 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- El panel de administración web queda solo con las estadísticas: fuera todo lo de códigos de activación que ya no se usa, y la vista se rehace como un dashboard elegante de tarjetas —activos de hoy, la semana y el mes, votos, descartados, rankings e instalaciones de hoy— con los datos de prueba en su tarjeta aparte para sembrarlos y borrarlos. La puerta sigue entrando solo con tu ADMIN_KEY.
 - La página de administración web entra solo con tu ADMIN_KEY, la misma del DJ: la puerta la comprueba contra el servidor y esa misma clave sirve para las estadísticas, quedando puesta sola tras entrar. La contraseña vieja de la página ya no vale en ningún sitio.
 - La página de administración también abre sin escribir la extensión: /admin entra igual que /admin.html, y lo mismo /activar, /novedades y /privacidad.
 - Estadísticas anónimas con interruptor en Ajustes → Privacidad: una vez al día, solo en la versión normal, se envía un código aleatorio de la instalación, la versión y la canción más escuchada de ayer. Sin nombre, sin cuenta, sin ubicación y sin historial; la versión de prueba no cuenta. La web y Estadísticas enseñan «Tendencias en Aural» solo con datos agregados.
