@@ -136,6 +136,9 @@ data class JamPlayerSnapshot(
     val bufferedMs: Long = 0L,
     val playWhenReady: Boolean = false,
     val isPlaying: Boolean = false,
+    /** Velocidad real al tomar la foto: la posición se
+     *  extrapola con ella (micro-velocidad de sincronía). */
+    val playbackSpeed: Float = 1f,
     val isBuffering: Boolean = false,
     val playbackState: Int = Player.STATE_IDLE,
     val currentVideoId: String? = null,
@@ -1774,6 +1777,25 @@ class PlaybackManager(private val context: Context) {
         publishState()
     }
 
+    /**
+     * Micro-velocidad de sincronía Jam (solo en sesión,
+     * 0,98-1,02): corrige deriva pequeña sin saltos.
+     * Media3 mantiene el tono (Sonic), así que ±1 % no se
+     * oye como cambio de velocidad. La llama el puente en
+     * Main; fuera de sesión no hace nada.
+     */
+    fun jamSetSyncSpeed(speed: Float) {
+        if (!jamMode) return
+        controller?.setPlaybackSpeed(
+            speed.coerceIn(0.98f, 1.02f)
+        )
+    }
+
+    /** Velocidad normal al entrar/salir de sesión. Main. */
+    fun resetPlaybackSpeed() {
+        controller?.setPlaybackSpeed(1f)
+    }
+
     fun toggleShuffle() {
         if (jamMode) return
         val c = controller ?: return
@@ -1921,6 +1943,7 @@ class PlaybackManager(private val context: Context) {
             bufferedMs = c.bufferedPosition.coerceAtLeast(0L),
             playWhenReady = c.playWhenReady,
             isPlaying = c.isPlaying,
+            playbackSpeed = c.playbackParameters.speed,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             playbackState = c.playbackState,
             // Id de la sala aunque la pista suene en local: sin
@@ -2039,6 +2062,8 @@ class PlaybackManager(private val context: Context) {
                         bufferedMs = it.bufferedPosition.coerceAtLeast(0L),
                         playWhenReady = it.playWhenReady,
                         isPlaying = it.isPlaying,
+                        playbackSpeed =
+                            it.playbackParameters.speed,
                         isBuffering =
                             it.playbackState == Player.STATE_BUFFERING,
                         playbackState = it.playbackState,

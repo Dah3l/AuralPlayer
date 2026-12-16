@@ -1447,6 +1447,11 @@ internal data class SongMenuCapabilities(
     val isStationSession: Boolean,
     val canDownload: Boolean,
     val canEditLocalFile: Boolean,
+    /** «Agregar letra» en Now Playing: archivo local y
+     *  también canción online fuera de sesión (buscar la
+     *  letra en línea es justo lo útil en ellas; la
+     *  unificación del menú la había dejado solo local). */
+    val canSearchLyrics: Boolean,
     val canShareFile: Boolean,
     val canChangeSpeed: Boolean,
     val showPlaylist: Boolean,
@@ -1498,6 +1503,10 @@ internal fun songMenuCapabilities(
         canDownload = isOnline && !downloaded &&
             !isRadioStationSong,
         canEditLocalFile = canEditLocalFile,
+        canSearchLyrics = song != null &&
+            !song.isPodcastEpisode &&
+            !isRadioStationSong && !inSession &&
+            (isLocalFile || isOnline),
         canShareFile = canEditLocalFile &&
             song?.uri?.startsWith(
                 "http", ignoreCase = true

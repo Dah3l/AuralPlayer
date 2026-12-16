@@ -2776,7 +2776,7 @@ private fun NowPlayingMenu(
                 }
             )
         }
-        if (caps.canEditLocalFile) {
+        if (caps.canSearchLyrics) {
         DropdownMenuItem(
             text = { Text("Agregar letra") },
             leadingIcon = { Icon(Icons.Rounded.MusicNote, null) },

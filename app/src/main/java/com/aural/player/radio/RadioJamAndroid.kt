@@ -411,6 +411,12 @@ class AndroidJamBridge(
         mainHandler.post { viewModel.playback.jamSeekTo(positionMs) }
     }
 
+    override fun setSyncSpeed(speed: Float) {
+        mainHandler.post {
+            viewModel.playback.jamSetSyncSpeed(speed)
+        }
+    }
+
     override fun currentVideoId(): String? =
         viewModel.playback.jamSnapshot.value.currentVideoId
 
@@ -424,8 +430,9 @@ class AndroidJamBridge(
             snapshot.updatedAtMs > 0L
         ) {
             snapshot.positionMs +
-                (System.currentTimeMillis() -
-                    snapshot.updatedAtMs).coerceIn(0L, 1_000L)
+                ((System.currentTimeMillis() -
+                    snapshot.updatedAtMs).coerceIn(0L, 1_000L) *
+                    snapshot.playbackSpeed).toLong()
         } else {
             snapshot.positionMs
         }
@@ -488,6 +495,12 @@ class AndroidJamBridge(
         viewModel.playback.consumeJamUserSeek()
 
     override fun setJamActive(active: Boolean) {
+        // En sesión manda el directo a velocidad normal
+        // (la micro de sincronía la pone el controlador);
+        // al salir, fuera cualquier micro heredada.
+        mainHandler.post {
+            viewModel.playback.resetPlaybackSpeed()
+        }
         if (!active) {
             // Fuera de sesión no quedan marcas de precarga: una
             // pista que hoy sonó local puede ir online mañana y
