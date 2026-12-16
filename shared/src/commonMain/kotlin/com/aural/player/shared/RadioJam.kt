@@ -273,7 +273,17 @@ data class JamDiagnostic(
      * esta sesión aún no entró; el último error dice qué
      * camino falló si ninguno entró.
      */
-    val connectionPath: String? = null
+    val connectionPath: String? = null,
+    /** Deriva con signo en ms: posición local − esperada. */
+    val driftMs: Long = 0L,
+    /** Offset de reloj aplicado (servidor − local), en ms. */
+    val clockOffsetMs: Long = 0L,
+    /** Mejor RTT de la ventana de reloj; null sin muestra. */
+    val bestRttMs: Long? = null,
+    /** Micro-velocidad de sincronía aplicada (1 = normal). */
+    val syncSpeed: Float = 1f,
+    /** Edad del ancla real del que manda; null sin ancla. */
+    val anchorAgeMs: Long? = null
 )
 
 /** Cómo se resolvió el stream de una pista (diagnóstico). */
@@ -762,6 +772,57 @@ class RadioJamController(
     private var driftStreak: Int = 0
     private var driftStreakSign: Int = 0
 
+    // Ancla real de quien manda (2026-12-16): el anfitrión
+    // local / comandante online reporta su posición REAL
+    // cada ~4 s y el servidor la reenvía como sync_anchor.
+    // El invitado/oyente calcula la esperada desde ahí, no
+    // desde la línea teórica: la teoría no conoce la
+    // latencia de arranque del que manda y perseguirla
+    // dejaba ~1 s clavado entre teléfonos. Sin ancla fresca
+    // (cliente viejo al mando, estación) manda la teórica.
+    @Volatile
+    private var anchorTrackId: String? = null
+    @Volatile
+    private var anchorPositionMs: Long = 0L
+    /** Instante de captura en reloj del servidor. */
+    @Volatile
+    private var anchorServerMs: Long = 0L
+    @Volatile
+    private var anchorPlaying: Boolean = false
+    @Volatile
+    private var anchorReceivedLocalMs: Long = 0L
+    /** Último envío de ancla propio (freno 4 s). */
+    @Volatile
+    private var lastAnchorSentMs: Long = 0L
+    /** Pista+arranque ya alineados al entrar (una vez). */
+    private var initialAlignKey: String? = null
+
+    private fun clearAnchor() {
+        anchorTrackId = null
+        anchorPlaying = false
+        anchorReceivedLocalMs = 0L
+    }
+
+    private fun storeAnchor(payload: JsonObject) {
+        val trackId = payload.str("track_id") ?: return
+        val position = payload.long("position_ms") ?: return
+        val serverMs = payload.long("server_time_ms") ?: return
+        // Ancla vieja reenviada en un sync_state: no es
+        // referencia de nada, la fresca llega en ~4 s.
+        if (serverNowMs() - serverMs > 15_000L) return
+        anchorTrackId = trackId
+        anchorPositionMs = position.coerceAtLeast(0L)
+        anchorServerMs = serverMs
+        anchorPlaying = payload.bool("is_playing") ?: true
+        anchorReceivedLocalMs = nowMs()
+    }
+
+    /** Ancla usable para esta pista: fresca y sonando. */
+    private fun freshAnchorFor(trackId: String?): Boolean =
+        trackId != null && anchorTrackId == trackId &&
+            anchorPlaying && anchorReceivedLocalMs > 0L &&
+            nowMs() - anchorReceivedLocalMs < 15_000L
+
     private fun hasFreshClockSample(): Boolean {
         if (localHostTransport != null) return false
         val windowMs = if (endpointOverride != null) {
@@ -780,6 +841,9 @@ class RadioJamController(
         lastDriftSeekMs = 0L
         driftStreak = 0
         driftStreakSign = 0
+        clearAnchor()
+        lastAnchorSentMs = 0L
+        initialAlignKey = null
     }
 
     /** Aplica micro-velocidad solo si cambia de verdad. */
@@ -4099,7 +4163,12 @@ class RadioJamController(
                 }
             }
             "sync_state" -> applySyncState(payload)
+            "sync_anchor" -> storeAnchor(payload)
             "sync_playback" -> {
+                // Acción nueva de la sala (seek/pausa/cambio):
+                // el ancla anterior ya no describe esta
+                // reproducción; la siguiente llega en ~4 s.
+                clearAnchor()
                 val playbackObj = (payload["playback"] as? JsonObject) ?: payload
                 // Eco propio: actor_id soy yo; applyPlayback ya no
                 // toca nada si lo local coincide con lo esperado.
@@ -4887,6 +4956,9 @@ class RadioJamController(
                 }
             }
             applyPlayback(playback, force = true)
+            playbackObj.obj("sync_anchor")?.let {
+                storeAnchor(it)
+            }
         }
         // Sala + anfitrión confirmados por este sync: si un
         // «Empezar Jam» esperaba, sus pistas salen ahora.
@@ -5975,7 +6047,25 @@ class RadioJamController(
                         ?: previous.resolutionMs,
                     resolutionSource = lastResolutionSource
                         ?: previous.resolutionSource,
-                    connectionPath = previous.connectionPath
+                    connectionPath = previous.connectionPath,
+                    driftMs = bridge.currentPositionMs() -
+                        expectedPositionMs(playback),
+                    clockOffsetMs = serverOffsetMs,
+                    bestRttMs = if (
+                        bestClockRttMs == Long.MAX_VALUE
+                    ) {
+                        null
+                    } else {
+                        bestClockRttMs
+                    },
+                    syncSpeed = syncSpeed,
+                    anchorAgeMs = if (
+                        anchorReceivedLocalMs > 0L
+                    ) {
+                        nowMs() - anchorReceivedLocalMs
+                    } else {
+                        null
+                    }
                 )
             )
         }
@@ -5996,6 +6086,15 @@ class RadioJamController(
             else pos.coerceAtLeast(0L)
         if (!playback.isPlaying) {
             return clamp(playback.positionMs)
+        }
+        // Ancla real de quien manda: su posición de verdad
+        // más el tiempo desde la captura en reloj del
+        // servidor. Es la referencia del invitado/oyente;
+        // la teórica de abajo solo manda sin ancla fresca.
+        if (freshAnchorFor(playback.track?.id)) {
+            val elapsed = (serverNowMs() - anchorServerMs)
+                .coerceAtLeast(0L)
+            return clamp(anchorPositionMs + elapsed)
         }
         // Posición normalizada al recibir: avanza con el reloj
         // local desde el ancla de recepción (en cuenta atrás el
@@ -6268,6 +6367,34 @@ class RadioJamController(
             return
         }
 
+        // Quien manda reporta su posición real cada ~4 s
+        // (ancla sync_anchor): el invitado se alinea a lo
+        // que el anfitrión/comandante oye de verdad, no a
+        // la línea teórica. Fuera de la puerta de acciones,
+        // con su propio freno; en estación no (radio
+        // intacta) y solo sonando estable.
+        // Solo el anfitrión reporta: un co-anfitrión se
+        // alinea al ancla como un invitado más, y dos
+        // anclas peleando serían peor que ninguna.
+        if (state.isHost && !isStation && playback.isPlaying &&
+            bridge.isPlaying() && localId == track.id &&
+            nowMs() - lastAnchorSentMs >= 4_000L
+        ) {
+            lastAnchorSentMs = nowMs()
+            val anchorPayload = buildJsonObject {
+                put("track_id", track.id)
+                put(
+                    "position_ms",
+                    bridge.currentPositionMs()
+                )
+                put("captured_server_ms", serverNowMs())
+                put("is_playing", true)
+            }
+            scope.launch {
+                sendEnvelope("sync_anchor", anchorPayload)
+            }
+        }
+
         // Deriva fina con micro-velocidad (forma óptima:
         // reloj medido + arranque programado + corregir
         // sonando una pizca más rápido/lento, sin saltos).
@@ -6296,8 +6423,38 @@ class RadioJamController(
             val nearEnd = track.durationMs > 0L &&
                 expected >= track.durationMs - 3_000L
             val deadBandMs = if (isLocalGuest) 80L else 150L
+            // Con ancla real el seek sí cierra el desfase:
+            // 400 ms local / 600 ms online, persistente y
+            // dentro de buffer (antes 900/1200 dejaban ~1 s
+            // estable toda la canción).
             val seekThresholdMs =
-                if (isLocalGuest) 900L else 1_200L
+                if (isLocalGuest) 400L else 600L
+            // Alineación inicial única: unos segundos tras
+            // el arranque, con ancla fresca y deriva estable
+            // >250 ms, un salto dentro de buffer y a sonar
+            // parejo el resto de la pista.
+            val alignKey = track.id + ":" +
+                playback.startsAtMs
+            if (initialAlignKey != alignKey &&
+                freshAnchorFor(track.id) &&
+                nowMs() - playback.anchorLocalMs > 2_000L
+            ) {
+                if (drift <= 250L || nearEnd) {
+                    initialAlignKey = alignKey
+                } else if (
+                    expected <= bridge.bufferedPositionMs()
+                ) {
+                    initialAlignKey = alignKey
+                    lastDriftSeekMs = nowMs()
+                    resetSyncSpeed()
+                    bridge.seekTo(expected)
+                    updateDiagnostic(
+                        lastAction = "alineación inicial " +
+                            "al ancla (${drift} ms)"
+                    )
+                    return
+                }
+            }
             when {
                 nearEnd || drift <= deadBandMs ->
                     resetSyncSpeed()
@@ -6326,7 +6483,7 @@ class RadioJamController(
                     // Mientras se confirma la persistencia,
                     // micro-velocidad a tope suave.
                     applySyncSpeed(
-                        1f - sign * 0.012f
+                        1f - sign * 0.02f
                     )
                 }
                 else -> {
@@ -6339,8 +6496,8 @@ class RadioJamController(
                     val sign =
                         if (signedDrift > 0L) 1 else -1
                     val deviation = (
-                        0.004f + drift / 50_000f
-                        ).coerceAtMost(0.012f)
+                        0.006f + drift / 25_000f
+                        ).coerceAtMost(0.02f)
                     applySyncSpeed(1f - sign * deviation)
                 }
             }

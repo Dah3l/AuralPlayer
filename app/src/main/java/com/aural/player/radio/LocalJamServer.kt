@@ -163,6 +163,11 @@ class LocalJamServer(
     private var anchorServerTimeMs = nowMs()
     private var startsAtMs = 0L
     private var revision = 0L
+    /** Ancla real del anfitrión (sync_anchor): su posición
+     *  de verdad, para que el invitado se alinee a ella y
+     *  no a la línea teórica. Null sin ancla fresca. */
+    private var syncAnchor: JSONObject? = null
+    private var lastAnchorAtMs = 0L
     private val queue = mutableListOf<JSONObject>()
 
     private class PendingStart(
@@ -1103,6 +1108,10 @@ class LocalJamServer(
             .put("action", action ?: JSONObject.NULL)
             .put("actor_id", actorId ?: JSONObject.NULL)
             .put("pending_start", pendingStartPayload())
+            .put(
+                "sync_anchor",
+                syncAnchor ?: JSONObject.NULL
+            )
     }
 
     private fun typingPayload(exceptClientId: String?): JSONArray {
@@ -1481,6 +1490,7 @@ class LocalJamServer(
                 }
                 "playback_action" ->
                     handlePlaybackAction(conn, payload)
+                "sync_anchor" -> handleSyncAnchor(conn, payload)
                 "track_ready" -> handleTrackReady(conn, payload)
                 "queue_update" -> handleQueueUpdate(conn, payload)
                 "grant_host" -> handleGrantHost(conn, payload)
@@ -1510,6 +1520,69 @@ class LocalJamServer(
                 )
             }
         }
+    }
+
+    /**
+     * Ancla real del anfitrión: solo él (en proceso, nunca
+     * por socket), solo con la pista actual sonando. Se
+     * guarda, se difunde a los invitados sin tocar
+     * revisiones ni cola, y re-ancla la línea del servidor
+     * a su posición real: la alarma de fin de pista pasa
+     * a caer cuando el anfitrión oye el final, no ~1 s
+     * antes según la teoría. Freno propio de 2 s, exceso
+     * se descarta en silencio.
+     */
+    private fun handleSyncAnchor(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (conn.clientId != hostId || !conn.isInProcess) {
+            return
+        }
+        val current = track ?: return
+        if (!isPlaying || pendingStart != null) return
+        if (payload.optString("track_id") !=
+            current.optString("id")
+        ) {
+            return
+        }
+        val now = nowMs()
+        if (now - lastAnchorAtMs < 2_000L) return
+        val captured = payload.optLong(
+            "captured_server_ms", now
+        )
+        var position = payload.optLong("position_ms", -1L)
+        if (position < 0L) return
+        // Posición al recibir: la captura viaja en reloj
+        // del servidor (el del propio anfitrión).
+        if (captured in (now - 10_000L)..(now + 1_000L)) {
+            position += maxOf(0L, now - captured)
+        }
+        val duration = current.optLong("duration_ms", 0L)
+        if (duration > 0L) {
+            position = minOf(position, duration)
+        }
+        // Un ancla disparatada contra la teoría no manda:
+        // seek/pausa reales llegan por playback_action.
+        if (kotlin.math.abs(
+                position - positionMsLocked()
+            ) > 10_000L
+        ) {
+            return
+        }
+        lastAnchorAtMs = now
+        basePositionMs = position
+        anchorServerTimeMs = now
+        startsAtMs = 0L
+        val anchor = JSONObject()
+            .put("track_id", current.optString("id"))
+            .put("position_ms", position)
+            .put("server_time_ms", now)
+            .put("is_playing", true)
+            .put("actor_id", conn.clientId)
+        syncAnchor = anchor
+        scheduleAlarmLocked()
+        broadcast("sync_anchor", anchor, except = conn)
     }
 
     private fun handleCreateRoom(

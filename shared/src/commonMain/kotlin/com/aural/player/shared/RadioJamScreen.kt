@@ -3531,15 +3531,37 @@ private fun LazyListScope.jamDiagnosticTab(
             )
             JamDiagnosticRow(
                 "Posición",
-                "${diag.positionMs / 1000}s"
+                "${diag.positionMs} ms"
             )
             JamDiagnosticRow(
                 "Esperada",
-                "${diag.expectedMs / 1000}s"
+                "${diag.expectedMs} ms"
+            )
+            JamDiagnosticRow(
+                "Deriva",
+                "${if (diag.driftMs > 0) "+" else ""}" +
+                    "${diag.driftMs} ms"
+            )
+            JamDiagnosticRow(
+                "Reloj",
+                "offset ${diag.clockOffsetMs} ms" +
+                    (diag.bestRttMs?.let {
+                        " · RTT $it ms"
+                    } ?: "")
+            )
+            JamDiagnosticRow(
+                "Velocidad sync",
+                "x${diag.syncSpeed}"
+            )
+            JamDiagnosticRow(
+                "Ancla del anfitrión",
+                diag.anchorAgeMs?.let {
+                    "hace $it ms"
+                } ?: "sin ancla"
             )
             JamDiagnosticRow(
                 "Buffer",
-                "${diag.bufferedMs / 1000}s"
+                "${diag.bufferedMs} ms"
             )
             JamDiagnosticRow(
                 "Resolución",
