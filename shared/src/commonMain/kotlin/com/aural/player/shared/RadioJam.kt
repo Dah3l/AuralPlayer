@@ -583,6 +583,13 @@ class RadioJamController(
     private var endpointOverride: String? = null
     @Volatile
     private var localInviteText: String? = null
+    /** Código de confirmación Jam local tecleado/escaneado:
+     *  viaja solo en el join_room local, nunca a internet.
+     *  Tras entrar, el anfitrión reconoce este equipo y la
+     *  reconexión no lo vuelve a pedir aunque el código
+     *  haya rotado para la siguiente persona. */
+    @Volatile
+    private var localPin: String? = null
     /** La sesión local ya recibió sync_state alguna vez. */
     @Volatile
     private var localEverSynced: Boolean = false
@@ -826,6 +833,18 @@ class RadioJamController(
     }
 
     fun setNotice(text: String?) = update { it.copy(notice = text) }
+
+    /**
+     * Jam local, anfitrión: el código de confirmación rotó
+     * (entró un invitado nuevo o venció) y la invitación que
+     * se enseña en la sala —QR incluido— pasa a la nueva sin
+     * tocar la sesión. Fuera de Jam local no hace nada.
+     */
+    fun updateLocalInviteText(text: String) {
+        if (endpointOverride == null) return
+        localInviteText = text
+        update { it.copy(localInviteText = text) }
+    }
 
     /**
      * Anota la última acción de sala en el diagnóstico sin tocar
@@ -1507,6 +1526,7 @@ class RadioJamController(
     private fun clearLocalEndpoint() {
         endpointOverride = null
         localInviteText = null
+        localPin = null
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
@@ -1532,6 +1552,7 @@ class RadioJamController(
         displayName = name.trim().ifBlank { "Invitado" }
         endpointOverride = wsUrl
         localInviteText = inviteText
+        localPin = null
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
@@ -1558,11 +1579,13 @@ class RadioJamController(
         wsUrl: String,
         code: String,
         name: String,
-        inviteText: String
+        inviteText: String,
+        pin: String? = null
     ) {
         displayName = name.trim().ifBlank { "Invitado" }
         endpointOverride = wsUrl
         localInviteText = inviteText
+        localPin = pin?.trim()?.takeIf { it.isNotEmpty() }
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
@@ -2270,6 +2293,11 @@ class RadioJamController(
                 put("code", current.code)
                 put("name", displayName)
                 put("client_id", clientId)
+                // Solo Jam local: confirmación de 4 cifras.
+                // En internet localPin es siempre null.
+                if (endpointOverride != null) {
+                    localPin?.let { put("local_pin", it) }
+                }
             })
             is Intent.Create -> sendEnvelope("create_room", buildJsonObject {
                 put("name", displayName)
@@ -4280,6 +4308,16 @@ class RadioJamController(
                             "anfitrión. Revisa el código de " +
                             "su pantalla o escanea su QR."
                     )
+                    return
+                }
+                // Confirmación local rechazada: terminal con
+                // el mensaje del anfitrión, sin reintentar en
+                // bucle contra su servidor (quemaría intentos).
+                if (endpointOverride != null &&
+                    (code == "local_pin_invalid" ||
+                        code == "local_pin_locked")
+                ) {
+                    exitLocalRoom(message)
                     return
                 }
                 val retryMs = payload.long("retry_after_ms")

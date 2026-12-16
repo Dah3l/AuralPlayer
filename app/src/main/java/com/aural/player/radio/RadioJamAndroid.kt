@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -504,6 +506,24 @@ fun RadioJamAndroidScreen(
     // de MainActivity mientras el chat está visible.
     var chatVisible by remember { mutableStateOf(false) }
     var chatBackRequest by remember { mutableStateOf(0) }
+    // Jam local «Cerca de ti»: escucha anuncios UDP solo
+    // mientras el lobby está abierto (fuera de sala); al
+    // entrar o salir de la pantalla se apaga y se olvida.
+    val jamState by viewModel.radioJam.state.collectAsState()
+    val nearbyScanner = remember {
+        LocalJamNearbyScanner(context)
+    }
+    val nearbyRooms by nearbyScanner.rooms.collectAsState()
+    LaunchedEffect(jamState.inRoom) {
+        if (jamState.inRoom) {
+            nearbyScanner.stop()
+        } else {
+            nearbyScanner.start()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { nearbyScanner.stop() }
+    }
     androidx.activity.compose.BackHandler(
         enabled = chatVisible
     ) {
@@ -601,6 +621,12 @@ fun RadioJamAndroidScreen(
         },
         onJoinLocalJam = { invite, name ->
             LocalJamHost.join(viewModel.radioJam, invite, name)
+        },
+        nearbyLocalRooms = nearbyRooms,
+        onJoinNearbyLocalJam = { room, pin, name ->
+            LocalJamHost.joinNearby(
+                viewModel.radioJam, room, pin, name
+            )
         },
         pendingLocalJoin = pendingLocalInvite,
         onConsumePendingLocalJoin = {

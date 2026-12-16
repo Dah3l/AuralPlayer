@@ -37,6 +37,14 @@
 //   nombrar co-anfitrión para mandar la reproducción.
 // - Se escucha solo en la IP de la red local y en loopback,
 //   nunca en la interfaz de datos móviles.
+// - Entrar exige el código de confirmación de 4 cifras que
+//   enseña la pantalla del anfitrión (local_pin en join_room,
+//   solo local; internet no lo conoce). El anuncio «Cerca de
+//   ti» nunca lo lleva. Rota al entrar un invitado nuevo y
+//   cada 10 min; quien ya entró reconecta por su identidad
+//   sin volver a teclearlo. Intentos fallidos por IP: 5 y
+//   bloqueo de 2 min, para que la WiFi compartida no sea
+//   una puerta abierta ni un campo de fuerza bruta.
 package com.aural.player.radio
 
 import org.json.JSONArray
@@ -50,6 +58,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -78,6 +87,10 @@ private const val LOCAL_MAX_CONNECTIONS = 32
 /** Gracia si el socket del anfitrión se cae sin salir: si su
  *  cliente no reentra en este plazo, la sala se cierra. */
 private const val LOCAL_HOST_GRACE_MS = 10_000L
+/** Confirmación de entrada: vigencia e intentos por IP. */
+private const val LOCAL_PIN_TTL_MS = 10 * 60_000L
+private const val LOCAL_PIN_MAX_FAILURES = 5
+private const val LOCAL_PIN_LOCK_MS = 2 * 60_000L
 
 /**
  * Servidor Jam local de una sala. [onRoomEnded] se llama una
@@ -89,7 +102,10 @@ class LocalJamServer(
     val roomCode: String,
     roomName: String,
     mode: String,
-    private val onRoomEnded: () -> Unit
+    private val onRoomEnded: () -> Unit,
+    /** El código de confirmación rotó: la capa Android
+     *  refresca la invitación/QR que enseña el anfitrión. */
+    private val onPinChanged: (String) -> Unit = {}
 ) {
     private val lock = Any()
     private val scheduler: ScheduledExecutorService =
@@ -145,6 +161,49 @@ class LocalJamServer(
     private val chatByClientMsg = mutableMapOf<String, JSONObject>()
     private val typingUsers =
         mutableMapOf<String, Pair<String, Long>>()
+
+    // --- Confirmación de entrada (bajo [lock]) ---
+    private val pinRandom = SecureRandom()
+    private var currentPin: String = generatePin()
+    private var pinExpiresAtMs: Long = nowMs() + LOCAL_PIN_TTL_MS
+    private var pinFuture: ScheduledFuture<*>? = null
+    /** Equipos que ya confirmaron una vez: reconectan sin
+     *  código aunque haya rotado para la siguiente persona. */
+    private val authorizedClientIds = mutableSetOf<String>()
+    /** IP -> (fallos seguidos, bloqueada hasta). */
+    private val pinFailures =
+        mutableMapOf<String, Pair<Int, Long>>()
+
+    private fun generatePin(): String =
+        "%04d".format(pinRandom.nextInt(10_000))
+
+    /** Código vigente para enseñar en la pantalla anfitriona. */
+    fun confirmationPin(): String = synchronized(lock) {
+        rotatePinIfExpiredLocked()
+        currentPin
+    }
+
+    private fun rotatePinIfExpiredLocked() {
+        if (nowMs() >= pinExpiresAtMs) rotatePinLocked()
+    }
+
+    private fun rotatePinLocked() {
+        var next = generatePin()
+        while (next == currentPin) next = generatePin()
+        currentPin = next
+        pinExpiresAtMs = nowMs() + LOCAL_PIN_TTL_MS
+        runCatching { onPinChanged(currentPin) }
+    }
+
+    /** Datos públicos del anuncio «Cerca de ti»: sin PIN. */
+    fun announcementInfo(): Triple<String, String, Int> =
+        synchronized(lock) {
+            val people = participantsLocked()
+            val hostName = people.firstOrNull {
+                it.clientId == hostId
+            }?.name ?: ""
+            Triple(roomName, hostName, people.size)
+        }
 
     private fun nowMs(): Long = System.currentTimeMillis()
 
@@ -207,6 +266,16 @@ class LocalJamServer(
             },
             30, 30, TimeUnit.SECONDS
         )
+        // La confirmación caduca sola aunque nadie entre: la
+        // pantalla del anfitrión siempre enseña la vigente.
+        pinFuture = scheduler.scheduleWithFixedDelay(
+            {
+                synchronized(lock) {
+                    if (running) rotatePinIfExpiredLocked()
+                }
+            },
+            30, 30, TimeUnit.SECONDS
+        )
         return port
     }
 
@@ -250,6 +319,7 @@ class LocalJamServer(
             serverSockets.clear()
             alarmFuture?.cancel(false)
             hostGraceFuture?.cancel(false)
+            pinFuture?.cancel(false)
         }
         for (conn in toClose) conn.closeSocket()
         scheduler.shutdownNow()
@@ -450,6 +520,8 @@ class LocalJamServer(
         val queryRoom: String?,
         val queryCreate: Boolean
     ) {
+        val remoteIp: String =
+            socket.inetAddress?.hostAddress ?: "?"
         @Volatile var joined = false
         @Volatile var clientId: String? = null
         @Volatile var name: String = "Oyente"
@@ -1348,6 +1420,7 @@ class LocalJamServer(
             "collaborative"
         }
         hostId = clientId
+        authorizedClientIds.add(clientId)
         hostGraceFuture?.cancel(false)
         hostGraceFuture = null
         joinConnectionLocked(conn, clientId, payload)
@@ -1388,6 +1461,56 @@ class LocalJamServer(
             // la gracia de cierre.
             hostGraceFuture?.cancel(false)
             hostGraceFuture = null
+        }
+        // Confirmación: el anfitrión (loopback/identidad) y
+        // quien ya confirmó una vez entran directo; una
+        // persona nueva necesita las 4 cifras vigentes de
+        // la pantalla del anfitrión, con intentos limitados.
+        val alreadyKnown = conn.isLoopback ||
+            clientId == hostId ||
+            clientId in authorizedClientIds
+        if (!alreadyKnown) {
+            rotatePinIfExpiredLocked()
+            val remoteIp = conn.remoteIp
+            val failure = pinFailures[remoteIp]
+            if (failure != null &&
+                failure.second > nowMs()
+            ) {
+                sendError(
+                    conn, "local_pin_locked",
+                    "Demasiados intentos. Espera un par de " +
+                        "minutos y pide el código de " +
+                        "confirmación al anfitrión."
+                )
+                conn.sendClose(4008, "local_pin_locked")
+                return
+            }
+            val offered = cleanString(
+                payload.opt("local_pin"), 8
+            )
+            if (offered != currentPin) {
+                val failures = (failure?.first ?: 0) + 1
+                pinFailures[remoteIp] = if (
+                    failures >= LOCAL_PIN_MAX_FAILURES
+                ) {
+                    0 to (nowMs() + LOCAL_PIN_LOCK_MS)
+                } else {
+                    failures to 0L
+                }
+                sendError(
+                    conn, "local_pin_invalid",
+                    "Código de confirmación incorrecto. " +
+                        "Teclea las 4 cifras que enseña " +
+                        "la pantalla del anfitrión."
+                )
+                conn.sendClose(4008, "local_pin_invalid")
+                return
+            }
+            pinFailures.remove(remoteIp)
+            authorizedClientIds.add(clientId)
+            // Un solo uso por persona nueva: rota ya, para
+            // que el código dictado no sirva a un tercero.
+            rotatePinLocked()
         }
         joinConnectionLocked(conn, clientId, payload)
         send(conn, "sync_state", syncStatePayload(conn))

@@ -234,6 +234,11 @@ fun RadioJamScreen(
      */
     onCreateLocalJam: ((String, String, String) -> Unit)? = null,
     onJoinLocalJam: ((String, String) -> Unit)? = null,
+    /** Salas Jam local vistas en la red («Cerca de ti»). */
+    nearbyLocalRooms: List<LocalJamNearbyRoom> = emptyList(),
+    /** Entrar a una sala cercana con su confirmación. */
+    onJoinNearbyLocalJam:
+        ((LocalJamNearbyRoom, String, String) -> Unit)? = null,
     /** Invitación local que llegó por QR/enlace aural://jamlocal. */
     pendingLocalJoin: String? = null,
     onConsumePendingLocalJoin: () -> Unit = {}
@@ -250,6 +255,10 @@ fun RadioJamScreen(
     var lobbyJoin by remember { mutableStateOf(false) }
     var localJoin by remember { mutableStateOf(false) }
     var localInvite by remember { mutableStateOf("") }
+    var localRoomName by remember { mutableStateOf("") }
+    var localCreateMode by remember {
+        mutableStateOf("collaborative")
+    }
     var roomTab by remember { mutableStateOf(JamRoomTab.QUEUE) }
     // Reproductor contraído a mini-barra. Semántica: el botón
     // de contraer/expandir manda siempre y su decisión es
@@ -468,7 +477,7 @@ fun RadioJamScreen(
                         horizontal = 16.dp, vertical = 12.dp
                     ),
                     verticalArrangement =
-                        Arrangement.spacedBy(12.dp)
+                        Arrangement.spacedBy(16.dp)
                 ) {
                     jamStatusItems(
                         state, scheme, configured,
@@ -498,7 +507,18 @@ fun RadioJamScreen(
                             localInvite = it
                         },
                         onCreateLocalJam = onCreateLocalJam,
-                        onJoinLocalJam = onJoinLocalJam
+                        onJoinLocalJam = onJoinLocalJam,
+                        localRoomName = localRoomName,
+                        onLocalRoomNameChange = {
+                            localRoomName = it
+                        },
+                        localCreateMode = localCreateMode,
+                        onLocalCreateModeChange = {
+                            localCreateMode = it
+                        },
+                        nearbyLocalRooms = nearbyLocalRooms,
+                        onJoinNearbyLocalJam =
+                            onJoinNearbyLocalJam
                     )
                 }
             }
@@ -1572,9 +1592,17 @@ private fun LazyListScope.jamStatusItems(
 }
 
 /**
- * Lobby «Salas Jam» sin tarjetas: nombre discreto con avatar,
- * estaciones (PC) y crear/unirse con una sola acción primaria
- * por estado (el selector no repite el texto del botón).
+ * Lobby «Salas Jam» por apartados (2026-12-15, captura de
+ * Dahel: todo mezclado en una columna con tres botones
+ * primarios seguidos). Arriba el nombre; debajo, dos
+ * apartados separados con su aire —Jam en línea y Jam
+ * local—, cada uno con su crear/unirse, sus campos y UNA
+ * sola acción principal. Los selectores van suaves
+ * (primaryContainer) para que el único rojo de cada
+ * apartado sea su botón. En local, unirse es tocar la
+ * sala en «Cerca de ti» y teclear el código de
+ * confirmación del anfitrión; QR/invitación pegada queda
+ * de respaldo discreto.
  */
 private fun LazyListScope.jamLobbyItems(
     state: RadioJamState,
@@ -1598,29 +1626,26 @@ private fun LazyListScope.jamLobbyItems(
     localInvite: String = "",
     onLocalInviteChange: (String) -> Unit = {},
     onCreateLocalJam: ((String, String, String) -> Unit)? = null,
-    onJoinLocalJam: ((String, String) -> Unit)? = null
+    onJoinLocalJam: ((String, String) -> Unit)? = null,
+    localRoomName: String = "",
+    onLocalRoomNameChange: (String) -> Unit = {},
+    localCreateMode: String = "collaborative",
+    onLocalCreateModeChange: (String) -> Unit = {},
+    nearbyLocalRooms: List<LocalJamNearbyRoom> = emptyList(),
+    onJoinNearbyLocalJam:
+        ((LocalJamNearbyRoom, String, String) -> Unit)? = null
 ) {
     // Nombre visible: fila discreta, sin tarjeta ni título.
     item(key = "name") {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             JamAvatar(name.ifBlank { "?" })
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                AuralTextField(
-                    value = name,
-                    onValueChange = { onNameChange(it) },
-                    placeholder = "Tu nombre",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "Así te verán en la sala",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        start = 4.dp, top = 6.dp
-                    )
-                )
-            }
+            AuralTextField(
+                value = name,
+                onValueChange = { onNameChange(it) },
+                placeholder = "Tu nombre en la sala",
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 
@@ -1688,20 +1713,27 @@ private fun LazyListScope.jamLobbyItems(
         }
     }
 
-    // Crear o unirse: selector compacto y una acción primaria.
-    item(key = "lobby") {
-        Column {
+    // Apartado 1: Jam en línea.
+    item(key = "lobby-online") {
+        JamCard {
+            JamSectionTitle(
+                title = "Jam en línea",
+                subtitle = "Con internet, estéis donde estéis"
+            )
+            Spacer(Modifier.height(16.dp))
             Row {
                 JamChoice(
                     label = "Nueva sala",
                     selected = !lobbyJoin,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onCard = true
                 ) { onLobbyJoinChange(false) }
                 Spacer(Modifier.width(8.dp))
                 JamChoice(
                     label = "Tengo un código",
                     selected = lobbyJoin,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onCard = true
                 ) { onLobbyJoinChange(true) }
             }
             Spacer(Modifier.height(16.dp))
@@ -1719,19 +1751,21 @@ private fun LazyListScope.jamLobbyItems(
                         selected =
                             createMode == "collaborative",
                         modifier = Modifier.weight(1f),
-                        icon = AuralIcons.People
+                        icon = AuralIcons.People,
+                        onCard = true
                     ) { onCreateModeChange("collaborative") }
                     Spacer(Modifier.width(8.dp))
                     JamChoice(
                         label = "Solo anfitrión",
                         selected = createMode == "host_only",
                         modifier = Modifier.weight(1f),
-                        icon = AuralIcons.Crown
+                        icon = AuralIcons.Crown,
+                        onCard = true
                     ) { onCreateModeChange("host_only") }
                 }
                 Text(
                     if (createMode == "collaborative") {
-                        "Todos pueden añadir canciones a la cola."
+                        "Todos pueden añadir canciones."
                     } else {
                         "Solo tú decides qué suena."
                     },
@@ -1801,53 +1835,78 @@ private fun LazyListScope.jamLobbyItems(
         }
     }
 
-    // Jam local: misma WiFi o hotspot del anfitrión, sin
-    // servidor de internet. Solo donde la plataforma la
-    // ofrece (Android); reutiliza nombre, nombre de sala y
-    // modo de arriba para no duplicar campos.
+    // Apartado 2: Jam local, mismo lugar sin internet.
+    // Solo donde la plataforma la ofrece (Android). Campos
+    // propios: nada se comparte con el apartado en línea.
     val createLocalJam = onCreateLocalJam
     val joinLocalJam = onJoinLocalJam
     if (createLocalJam != null && joinLocalJam != null) {
         item(key = "local-jam") {
-            Column {
-                Text(
-                    "Jam local",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface
+            JamCard {
+                JamSectionTitle(
+                    title = "Jam local",
+                    subtitle = "Mismo lugar, sin internet"
                 )
-                Text(
-                    "Para escuchar juntos en el mismo lugar, " +
-                        "sin internet",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        top = 4.dp, bottom = 12.dp
-                    )
-                )
+                Spacer(Modifier.height(16.dp))
                 Row {
                     JamChoice(
                         label = "Crear aquí",
                         selected = !localJoin,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onCard = true
                     ) { onLocalJoinChange(false) }
                     Spacer(Modifier.width(8.dp))
                     JamChoice(
                         label = "Unirme",
                         selected = localJoin,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onCard = true
                     ) { onLocalJoinChange(true) }
                 }
                 Spacer(Modifier.height(16.dp))
                 if (!localJoin) {
+                    AuralTextField(
+                        value = localRoomName,
+                        onValueChange = onLocalRoomNameChange,
+                        placeholder = "Nombre de la sala",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row {
+                        JamChoice(
+                            label = "Colaborativa",
+                            selected = localCreateMode ==
+                                "collaborative",
+                            modifier = Modifier.weight(1f),
+                            icon = AuralIcons.People,
+                            onCard = true
+                        ) {
+                            onLocalCreateModeChange(
+                                "collaborative"
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        JamChoice(
+                            label = "Solo anfitrión",
+                            selected = localCreateMode ==
+                                "host_only",
+                            modifier = Modifier.weight(1f),
+                            icon = AuralIcons.Crown,
+                            onCard = true
+                        ) {
+                            onLocalCreateModeChange("host_only")
+                        }
+                    }
                     Text(
-                        "Tu teléfono hace de anfitrión. Al " +
-                            "crear verás un QR y un código " +
-                            "para que entren los demás.",
+                        "Tu teléfono hace de anfitrión y la " +
+                            "sala aparecerá sola en los " +
+                            "teléfonos de tu WiFi o de tu " +
+                            "punto de acceso.",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(
-                            start = 4.dp, bottom = 16.dp
+                            start = 4.dp, top = 8.dp,
+                            bottom = 16.dp
                         )
                     )
                     Button(
@@ -1856,7 +1915,8 @@ private fun LazyListScope.jamLobbyItems(
                                 name.trim().ifBlank { "Invitado" }
                             )
                             createLocalJam(
-                                roomName, createMode, name
+                                localRoomName, localCreateMode,
+                                name
                             )
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -1870,46 +1930,249 @@ private fun LazyListScope.jamLobbyItems(
                         )
                     }
                 } else {
-                    AuralTextField(
-                        value = localInvite,
-                        onValueChange = onLocalInviteChange,
-                        placeholder =
-                            "IP:puerto y código del anfitrión",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        "Teclea lo que enseña su pantalla o " +
-                            "escanea su QR con la cámara del " +
-                            "teléfono. Deben estar en la misma " +
-                            "WiFi o conectados a su punto de " +
-                            "acceso.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            start = 4.dp, top = 8.dp,
-                            bottom = 16.dp
-                        )
-                    )
-                    Button(
-                        enabled = localInvite.isNotBlank(),
-                        onClick = {
+                    LocalJamNearbyJoin(
+                        scheme = scheme,
+                        rooms = nearbyLocalRooms,
+                        localInvite = localInvite,
+                        onLocalInviteChange =
+                            onLocalInviteChange,
+                        onJoinNearby = { room, pin ->
+                            onNameConfirmed(
+                                name.trim().ifBlank { "Invitado" }
+                            )
+                            onJoinNearbyLocalJam?.invoke(
+                                room, pin, name
+                            )
+                        },
+                        onJoinInvite = {
                             onNameConfirmed(
                                 name.trim().ifBlank { "Invitado" }
                             )
                             joinLocalJam(localInvite, name)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                    ) {
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Título de apartado del lobby: nombre y una línea, sin
+ *  texto explicativo de más. */
+@Composable
+private fun JamSectionTitle(title: String, subtitle: String) {
+    val scheme = MaterialTheme.colorScheme
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface
+        )
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+/**
+ * Unirse en local sin teclear IP ni puerto: salas vistas en
+ * la red, tocar una y teclear el código de confirmación de
+ * 4 cifras del anfitrión. El respaldo QR/invitación pegada
+ * vive plegado debajo, discreto.
+ */
+@Composable
+private fun LocalJamNearbyJoin(
+    scheme: ColorScheme,
+    rooms: List<LocalJamNearbyRoom>,
+    localInvite: String,
+    onLocalInviteChange: (String) -> Unit,
+    onJoinNearby: (LocalJamNearbyRoom, String) -> Unit,
+    onJoinInvite: () -> Unit
+) {
+    var selectedKey by remember { mutableStateOf<String?>(null) }
+    var pin by remember { mutableStateOf("") }
+    var showManual by remember { mutableStateOf(false) }
+    val selected = rooms.firstOrNull { it.key == selectedKey }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Cerca de ti",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        CircularProgressIndicator(Modifier.size(16.dp))
+    }
+    Spacer(Modifier.height(10.dp))
+    if (rooms.isEmpty()) {
+        Text(
+            "Buscando salas en tu red… Debes estar en la " +
+                "misma WiFi que el anfitrión o conectado " +
+                "a su punto de acceso.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant
+        )
+    } else {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (room in rooms) {
+                val isSelected = room.key == selectedKey
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) {
+                                scheme.primary
+                            } else {
+                                scheme.outlineVariant
+                            },
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            selectedKey = room.key
+                            pin = ""
+                        }
+                        .padding(
+                            horizontal = 14.dp, vertical = 12.dp
+                        )
+                ) {
+                    JamAvatar(
+                        room.hostName.ifBlank { room.roomName }
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "Entrar a la Jam local",
+                            room.roomName,
                             style = MaterialTheme.typography
-                                .labelLarge,
-                            fontWeight = FontWeight.Bold
+                                .titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            buildString {
+                                if (room.hostName.isNotBlank()) {
+                                    append("de ")
+                                    append(room.hostName)
+                                    append(" · ")
+                                }
+                                append(room.listeners)
+                                append(
+                                    if (room.listeners == 1) {
+                                        " en sala"
+                                    } else {
+                                        " en sala"
+                                    }
+                                )
+                            },
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (isSelected) {
+                        Icon(
+                            AuralIcons.Check,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
+        }
+    }
+    if (selected != null) {
+        Spacer(Modifier.height(16.dp))
+        AuralTextField(
+            value = pin,
+            onValueChange = { input ->
+                pin = input.filter { it.isDigit() }.take(4)
+            },
+            placeholder = "Código de confirmación",
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword,
+                imeAction = ImeAction.Done
+            )
+        )
+        Text(
+            "Las 4 cifras que enseña la pantalla del " +
+                "anfitrión.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = 4.dp, top = 8.dp, bottom = 16.dp
+            )
+        )
+        Button(
+            enabled = pin.length == 4,
+            onClick = { onJoinNearby(selected, pin) },
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 52.dp)
+        ) {
+            Text(
+                "Entrar a «${selected.roomName}»",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    TextButton(
+        onClick = { showManual = !showManual },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            if (showManual) {
+                "Ocultar invitación"
+            } else {
+                "¿No aparece? Escanea su QR o pega la invitación"
+            },
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
+    if (showManual) {
+        AuralTextField(
+            value = localInvite,
+            onValueChange = onLocalInviteChange,
+            placeholder = "Invitación del anfitrión",
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            "Escanea el QR con la cámara del teléfono o " +
+                "pega aquí la invitación que te pasen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = 4.dp, top = 8.dp, bottom = 12.dp
+            )
+        )
+        OutlinedButton(
+            enabled = localInvite.isNotBlank(),
+            onClick = onJoinInvite,
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 52.dp)
+        ) {
+            Text(
+                "Entrar con la invitación",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -1946,9 +2209,11 @@ private fun LazyListScope.jamQueueTab(
     val canAdd = !stationView && state.canAddToQueue
     val canManage = !stationView && state.canControl &&
         reorderState != null
-    // Invitación Jam local: QR para escanear con la cámara
-    // del sistema y texto para dictar/teclear. Solo en sala
-    // local; en internet la invitación sigue siendo el enlace.
+    // Invitación Jam local: la sala ya se anuncia sola en
+    // «Cerca de ti»; aquí manda el código de confirmación
+    // vigente (rota al entrar alguien nuevo y la tarjeta se
+    // refresca sola) y el QR queda de atajo con la
+    // confirmación incluida. Solo en sala local.
     val localInviteText = state.localInviteText
     if (!stationView && state.isLocal &&
         localInviteText != null
@@ -1956,9 +2221,11 @@ private fun LazyListScope.jamQueueTab(
         item(key = "local-invite") {
             JamCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val qrText = parseLocalJamInvite(
+                    val invite = parseLocalJamInvite(
                         localInviteText
-                    )?.qrText ?: localInviteText
+                    )
+                    val qrText = invite?.qrText
+                        ?: localInviteText
                     JamQrCode(
                         text = qrText,
                         modifier = Modifier.size(112.dp)
@@ -1973,8 +2240,10 @@ private fun LazyListScope.jamQueueTab(
                             color = scheme.onSurface
                         )
                         Text(
-                            "Que escaneen este QR con la " +
-                                "cámara o tecleen:",
+                            "Tu sala ya aparece en «Cerca " +
+                                "de ti». Que toquen tu sala " +
+                                "y tecleen este código, o " +
+                                "escaneen el QR:",
                             style = MaterialTheme.typography
                                 .bodySmall,
                             color = scheme.onSurfaceVariant,
@@ -1982,6 +2251,21 @@ private fun LazyListScope.jamQueueTab(
                                 top = 4.dp, bottom = 8.dp
                             )
                         )
+                        val pin = invite?.pin
+                        if (pin != null) {
+                            Text(
+                                pin,
+                                style = MaterialTheme.typography
+                                    .displaySmall.copy(
+                                        fontFamily =
+                                            FontFamily.Monospace,
+                                        letterSpacing = 6.sp
+                                    ),
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.primary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
                         Row(
                             verticalAlignment =
                                 Alignment.CenterVertically,
@@ -1995,7 +2279,7 @@ private fun LazyListScope.jamQueueTab(
                             Text(
                                 localInviteText,
                                 style = MaterialTheme.typography
-                                    .titleMedium.copy(
+                                    .bodySmall.copy(
                                         fontFamily =
                                             FontFamily.Monospace
                                     ),
@@ -4534,24 +4818,30 @@ private fun JamChoice(
     selected: Boolean,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    // Sobre tarjeta del lobby: seleccionado suave
+    // (primaryContainer) para que el único primary fuerte
+    // del apartado sea su botón de acción.
+    onCard: Boolean = false,
     onClick: () -> Unit
 ) {
     // Mismo chip de periodo de Estadísticas: píldora, seleccionado
     // en primary/onPrimary, resto surfaceContainerLow. Con icono
     // opcional (gente/corona en el modo de sala).
     val scheme = MaterialTheme.colorScheme
-    val contentColor = if (selected) {
-        scheme.onPrimary
-    } else {
-        scheme.onSurfaceVariant
+    val contentColor = when {
+        selected && onCard -> scheme.onPrimaryContainer
+        selected -> scheme.onPrimary
+        else -> scheme.onSurfaceVariant
     }
     Box(
         modifier.clip(RoundedCornerShape(50))
             .background(
-                if (selected) {
-                    scheme.primary
-                } else {
-                    scheme.surfaceContainerLow
+                when {
+                    selected && onCard ->
+                        scheme.primaryContainer
+                    selected -> scheme.primary
+                    onCard -> scheme.surfaceContainerHigh
+                    else -> scheme.surfaceContainerLow
                 }
             )
             .heightIn(min = 40.dp)

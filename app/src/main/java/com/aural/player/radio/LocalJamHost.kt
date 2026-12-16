@@ -1,12 +1,14 @@
 // Jam local en Android: levantar el servidor del anfitrión,
 // detectar la IP correcta de la red local y unir invitados.
 //
-// NSD/mDNS queda fuera de v1 a propósito: muchos routers lo
-// filtran y en teléfonos viejos da guerra; el código/QR (con
-// escaneo por la cámara del sistema, sin permiso de cámara en
-// la app) funciona igual en WiFi compartida y en hotspot.
-// Si algún día sale limpio, «Salas cerca de ti» se añade encima
-// de esta misma invitación sin cambiar el protocolo.
+// Descubrimiento «Cerca de ti» por broadcast UDP propio
+// (LocalJamDiscovery): el invitado ve la sala en la app y
+// solo teclea el código de confirmación de 4 cifras de la
+// pantalla del anfitrión; nadie busca IP ni puerto. El
+// código/QR queda de respaldo (cámara del sistema, sin
+// permiso de cámara en la app) y lleva la confirmación
+// incluida. NSD/mDNS se descartó: en hotspot y routers
+// caseros el multicast se filtra en muchos Android.
 package com.aural.player.radio
 
 import android.content.Context
@@ -34,6 +36,7 @@ import java.security.SecureRandom
 object LocalJamHost {
 
     private var server: LocalJamServer? = null
+    private var announcer: LocalJamAnnouncer? = null
     private var controllerRef: WeakReference<RadioJamController>? =
         null
     private var appContext: Context? = null
@@ -58,6 +61,8 @@ object LocalJamHost {
         controllerRef = WeakReference(controller)
         // Una sala local anterior que quedara viva se cierra
         // antes de abrir otra (nunca dos servidores).
+        announcer?.stop()
+        announcer = null
         server?.closeRoom()
         server = null
 
@@ -71,15 +76,29 @@ object LocalJamHost {
             return
         }
         val code = generateRoomCode()
+        // La invitación enseñada se reconstruye cuando el
+        // código de confirmación rota (puerto ya conocido).
+        var boundPort = 0
         val newServer = LocalJamServer(
             roomCode = code,
             roomName = roomName,
             mode = mode,
             onRoomEnded = {
                 // El anfitrión salió o no reentró: fuera
-                // notificación y servidor.
+                // anuncio, notificación y servidor.
+                announcer?.stop()
+                announcer = null
                 server = null
                 appContext?.let { stopService(it) }
+            },
+            onPinChanged = { pin ->
+                if (boundPort != 0) {
+                    controller.updateLocalInviteText(
+                        LocalJamInvite(
+                            lanIp, boundPort, code, pin
+                        ).typedText
+                    )
+                }
             }
         )
         val port = try {
@@ -100,7 +119,18 @@ object LocalJamHost {
             return
         }
         server = newServer
-        val invite = LocalJamInvite(lanIp, port, code)
+        boundPort = port
+        val invite = LocalJamInvite(
+            lanIp, port, code, newServer.confirmationPin()
+        )
+        // Anuncio «Cerca de ti» mientras la sala viva: sin
+        // código de confirmación, solo sala/anfitrión/oyentes.
+        announcer = LocalJamAnnouncer(
+            context = app,
+            code = code,
+            port = port,
+            info = { newServer.announcementInfo() }
+        ).also { it.start() }
         startService(app, code)
         controller.createLocalRoom(
             wsUrl = "ws://127.0.0.1:$port/ws",
@@ -126,15 +156,14 @@ object LocalJamHost {
             controller.setNotice(
                 if (looksLikeLocalJamInvite(inviteText)) {
                     "Esa invitación local no se entiende. " +
-                        "Copia tal cual lo que enseña el " +
-                        "anfitrión: IP:puerto y código, " +
-                        "por ejemplo 192.168.1.5:47821 ABC123."
+                        "Mejor toca la sala en «Cerca de " +
+                        "ti» y teclea el código de " +
+                        "confirmación del anfitrión, o " +
+                        "escanea su QR con la cámara."
                 } else {
-                    "En Jam local el código solo no basta: " +
-                        "hace falta la IP del anfitrión. " +
-                        "Teclea lo que enseña su pantalla " +
-                        "(IP:puerto y código) o escanea su " +
-                        "QR con la cámara."
+                    "Esa no es una invitación local. " +
+                        "Toca la sala en «Cerca de ti» o " +
+                        "escanea el QR del anfitrión."
                 }
             )
             return
@@ -143,7 +172,32 @@ object LocalJamHost {
             wsUrl = invite.wsUrl,
             code = invite.code,
             name = name,
-            inviteText = invite.typedText
+            inviteText = invite.typedText,
+            pin = invite.pin
+        )
+    }
+
+    /**
+     * Unirse a una sala vista en «Cerca de ti»: la app ya
+     * sabe IP/puerto/código por el anuncio; la persona solo
+     * tecleó el código de confirmación del anfitrión.
+     */
+    fun joinNearby(
+        controller: RadioJamController,
+        room: com.aural.player.shared.LocalJamNearbyRoom,
+        pin: String,
+        name: String
+    ) {
+        val invite = LocalJamInvite(
+            room.host, room.port, room.code,
+            pin.trim().takeIf { it.isNotEmpty() }
+        )
+        controller.joinLocalRoom(
+            wsUrl = invite.wsUrl,
+            code = invite.code,
+            name = name,
+            inviteText = invite.typedText,
+            pin = invite.pin
         )
     }
 
@@ -159,6 +213,8 @@ object LocalJamHost {
             // (el servidor avisa a los invitados y se apaga).
             controller.leaveRoom()
         } else {
+            announcer?.stop()
+            announcer = null
             server?.closeRoom()
             server = null
         }
