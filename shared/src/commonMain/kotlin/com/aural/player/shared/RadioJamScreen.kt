@@ -2331,26 +2331,6 @@ private fun LazyListScope.jamQueueTab(
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)
                 )
-                if (state.connection !=
-                    JamConnection.CONNECTED
-                ) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        verticalAlignment =
-                            Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Entrando a tu sala…",
-                            style = MaterialTheme.typography
-                                .bodySmall,
-                            color = scheme.onSurfaceVariant
-                        )
-                    }
-                }
                 Spacer(Modifier.height(16.dp))
                 // Código de confirmación: lo que se dicta,
                 // grande y centrado, sin competir con el QR.

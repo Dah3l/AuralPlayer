@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -521,6 +522,19 @@ fun newJamClientId(): String {
 }
 
 /**
+ * Transporte en proceso del anfitrión Jam local (lógica
+ * Zapya/ShareMe): el servidor vive en el mismo teléfono y el
+ * controlador le entrega sus sobres llamando directo, sin
+ * WebSocket contra sí mismo. Lo implementa la capa Android
+ * sobre su servidor local; los sobres de vuelta entran por
+ * [RadioJamController.receiveLocalHostEnvelope]. Solo el
+ * invitado descubre la sala y se une por red.
+ */
+fun interface LocalJamHostTransport {
+    fun sendEnvelope(text: String)
+}
+
+/**
  * Cliente Radio/Jam: conexión WebSocket con reconexión y backoff,
  * sincronía de reproducción, pausa local del oyente con vuelta
  * al directo (el salto del oyente sí se deshace), salas privadas
@@ -614,6 +628,47 @@ class RadioJamController(
      * propio «Cerca de ti» como si fuera un invitado.
      */
     var onLocalSessionEnded: (() -> Unit)? = null
+
+    /**
+     * Anfitrión Jam local en proceso: transporte y generación
+     * de su sesión. Con transporte presente no hay socket, ni
+     * bucle de conexión, ni presupuesto de búsqueda: la sala
+     * es real y CONNECTED desde el gesto de crear.
+     */
+    @Volatile
+    private var localHostTransport: LocalJamHostTransport? = null
+    @Volatile
+    private var localHostGeneration: Long = -1L
+    /** Bandeja serial de sobres del servidor local: se
+     *  procesan en orden, como llegaban por el socket. */
+    private var localHostInbox: Channel<String>? = null
+    private var localHostInboxJob: Job? = null
+
+    /** Identidad de este equipo, para registrar al anfitrión
+     *  local en su propio servidor antes de crear la sesión. */
+    fun localClientId(): String = clientId
+
+    /** Hay camino de envío vivo: socket o anfitrión local. */
+    private fun hasTransport(): Boolean =
+        session.value != null || localHostTransport != null
+
+    /**
+     * Sobre del servidor local para el anfitrión. Lo llama la
+     * capa Android en orden; aquí se encola y se procesa en
+     * serie por el mismo handleMessage de siempre, atado a la
+     * generación de ESTA sesión: un sobre tardío de una sala
+     * anterior no resucita nada.
+     */
+    fun receiveLocalHostEnvelope(text: String) {
+        val generation = localHostGeneration
+        if (localHostTransport == null ||
+            generation != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return
+        }
+        localHostInbox?.trySend(text)
+    }
 
     /**
      * Generación de sesión: cada connect() y cada leaveRoom()
@@ -1170,8 +1225,8 @@ class RadioJamController(
                 delay(minOf(waitMs, 50L))
                 continue
             }
-            if (session.value == null) {
-                // Sin socket (reconectando): la acción espera
+            if (!hasTransport()) {
+                // Sin camino (reconectando): la acción espera
                 // en la puerta, no se pierde en un envío vacío.
                 delay(200L)
                 continue
@@ -1543,24 +1598,45 @@ class RadioJamController(
     }
 
     /**
-     * Crear Jam local: el servidor ya escucha en este teléfono
-     * (lo levanta la capa Android) y este cliente entra como
-     * uno más por loopback, con el código ya generado para el
-     * QR. Mismo camino que una sala de internet: create_room
-     * confirma anfitrión y la reconexión reentra por código.
-     * [inviteText] es la invitación con la IP de la red local
-     * que se enseña dentro de la sala.
+     * Crear Jam local como anfitrión en proceso (lógica
+     * Zapya/ShareMe): el servidor ya escucha en este teléfono
+     * (lo levanta la capa Android) y el anfitrión ya está
+     * registrado en él como participante. Aquí NO se abre
+     * socket contra uno mismo ni corre el bucle de conexión:
+     * la sala es real y CONNECTED en el mismo gesto, sin
+     * presupuesto de 20 s ni «Buscando al anfitrión» jamás
+     * para quien la creó —también con VPN activa, que puede
+     * bloquear hasta 127.0.0.1—. Los sobres salen por
+     * [transport] y vuelven por [receiveLocalHostEnvelope],
+     * por el mismo handleMessage, la misma puerta de
+     * acciones y el mismo tick de siempre. La capa Android
+     * pide el sync inicial al servidor justo después de esta
+     * llamada. [inviteText] es la invitación con la IP de la
+     * red local que se enseña dentro de la sala.
      */
     fun createLocalRoom(
-        wsUrl: String,
+        transport: LocalJamHostTransport,
         code: String,
         roomName: String,
         mode: String,
         name: String,
         inviteText: String
     ) {
+        // Sesión anterior fuera primero (si era otro Jam
+        // local de anfitrión, su leave_room cierra aquella
+        // sala y apaga su servidor; nunca dos a la vez).
+        val hadSession = wantConnected.value ||
+            session.value != null ||
+            localHostTransport != null ||
+            connectionJob?.isActive == true
+        if (hadSession) {
+            teardownSession()
+        }
         displayName = name.trim().ifBlank { "Invitado" }
-        endpointOverride = wsUrl
+        // Marcador de sesión local: el resto del controlador
+        // distingue local/internet por endpointOverride. No
+        // es una dirección y nunca se conecta a ella.
+        endpointOverride = "local://host"
         localInviteText = inviteText
         localPin = null
         localEverSynced = false
@@ -1574,23 +1650,34 @@ class RadioJamController(
         } else {
             "collaborative"
         }
-        switchTo(
-            Intent.Create(cleanRoomName, cleanMode, cleanCode)
-        )
-        // El anfitrión ENTRA en su sala en el mismo gesto,
-        // sin esperar al sync por loopback: la pantalla de
-        // sala se pinta ya como anfitrión con la invitación
-        // y el código de confirmación visibles, y el sync
-        // que llega detrás confirma/reemplaza este estado.
-        // Antes, hasta que el sync entraba, el anfitrión se
-        // quedaba en el lobby viendo su propia sala anunciada
-        // en «Cerca de ti» como un invitado más y sin código
-        // de 4 dígitos en pantalla (reporte de Dahel). Si la
-        // conexión muere de verdad, el presupuesto local
-        // saca con aviso y apaga el servidor (exitLocalRoom).
+        intent = Intent.Join(cleanCode)
+        wantConnected.value = true
+        val generation = ++sessionGeneration.value
+        localHostTransport = transport
+        localHostGeneration = generation
+        val inbox = Channel<String>(Channel.UNLIMITED)
+        localHostInbox = inbox
+        localHostInboxJob = scope.launch {
+            for (text in inbox) {
+                if (generation != sessionGeneration.value ||
+                    !wantConnected.value
+                ) {
+                    break
+                }
+                try {
+                    handleMessage(text, generation)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    recordError("mensaje local", e)
+                }
+            }
+        }
+        bridge.setJamActive(true)
         update {
             it.copy(
-                connection = JamConnection.CONNECTING,
+                connection = JamConnection.CONNECTED,
+                displayName = displayName,
                 room = JamRoom(
                     code = cleanCode,
                     name = cleanRoomName,
@@ -1609,11 +1696,17 @@ class RadioJamController(
                 selfRole = "host",
                 isLocal = true,
                 localInviteText = inviteText,
-                notice = null
+                notice = null,
+                diagnostic = it.diagnostic.copy(
+                    connectionPath = "local"
+                )
             )
         }
+        startPing(generation)
+        startTick(generation)
         recordRoomAction(
-            "Jam local → anfitrión dentro de su sala $cleanCode"
+            "Jam local → anfitrión dentro de su sala " +
+                "$cleanCode (en proceso, sin socket)"
         )
     }
 
@@ -1781,7 +1874,9 @@ class RadioJamController(
      */
     private fun switchTo(newIntent: Intent) {
         val hadSession = wantConnected.value ||
-            session.value != null || connectionJob?.isActive == true
+            session.value != null ||
+            localHostTransport != null ||
+            connectionJob?.isActive == true
         if (hadSession) {
             teardownSession()
         }
@@ -1794,8 +1889,15 @@ class RadioJamController(
         sessionGeneration.value++
         wantConnected.value = false
         val current = session.value
+        val hostTransport = localHostTransport
         val hadRoom = _state.value.room != null
         session.value = null
+        localHostTransport = null
+        localHostGeneration = -1L
+        localHostInbox?.close()
+        localHostInbox = null
+        localHostInboxJob?.cancel()
+        localHostInboxJob = null
         playbackJob?.cancel()
         playbackJob = null
         playGeneration++
@@ -1856,6 +1958,20 @@ class RadioJamController(
                 runCatching { current.close() }
             }
         }
+        if (hostTransport != null) {
+            // Anfitrión local que sale o cambia de sala: su
+            // leave_room en proceso termina la sala para los
+            // invitados con aviso y apaga el servidor, igual
+            // que salir por socket. Fuera del hilo de UI: el
+            // servidor espera un respiro al avisar.
+            scope.launch {
+                runCatching {
+                    hostTransport.sendEnvelope(
+                        envelope("leave_room", buildJsonObject { })
+                    )
+                }
+            }
+        }
         update {
             it.copy(
                 connection = JamConnection.CONNECTING,
@@ -1891,7 +2007,7 @@ class RadioJamController(
         // salida como última acción de sala.
         if (hadRoom) {
             recordRoomAction(
-                if (current != null) {
+                if (current != null || hostTransport != null) {
                     "leave_room → enviado"
                 } else {
                     "leave_room → sin sesión, salida local"
@@ -2385,7 +2501,7 @@ class RadioJamController(
     private fun startPing(generation: Long) {
         pingJob?.cancel()
         pingJob = scope.launch {
-            while (wantConnected.value && session.value != null &&
+            while (wantConnected.value && hasTransport() &&
                 generation == sessionGeneration.value
             ) {
                 sendEnvelope("ping", buildJsonObject { })
@@ -2438,7 +2554,7 @@ class RadioJamController(
 
     /** Manda el primer pendiente si no hay uno en vuelo. */
     private fun flushChatOutbox() {
-        if (session.value == null || chatInFlightId != null) {
+        if (!hasTransport() || chatInFlightId != null) {
             return
         }
         val next = _state.value.chat
@@ -5693,7 +5809,7 @@ class RadioJamController(
     private fun startTick(generation: Long) {
         tickJob?.cancel()
         tickJob = scope.launch {
-            while (wantConnected.value && session.value != null &&
+            while (wantConnected.value && hasTransport() &&
                 generation == sessionGeneration.value
             ) {
                 delay(500L)
@@ -6167,6 +6283,15 @@ class RadioJamController(
         }.toString()
 
     private suspend fun sendEnvelope(type: String, payload: JsonObject) {
+        // Anfitrión Jam local: directo al servidor en proceso,
+        // sin red. El resto, por el socket de siempre.
+        val hostTransport = localHostTransport
+        if (hostTransport != null) {
+            runCatching {
+                hostTransport.sendEnvelope(envelope(type, payload))
+            }
+            return
+        }
         val current = session.value ?: return
         runCatching { current.send(Frame.Text(envelope(type, payload))) }
     }

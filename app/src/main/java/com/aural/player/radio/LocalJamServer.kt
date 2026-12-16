@@ -30,13 +30,18 @@
 //   anfitrión cierra o la app muere, la sala termina y los
 //   invitados reciben room_closed (o se les cae el socket y su
 //   presupuesto de reconexión los saca con aviso).
-// - create_room solo se acepta desde loopback: el anfitrión se
-//   conecta a su propio servidor como un cliente más, y nadie
-//   de la red puede quedarse con el rol de anfitrión.
+// - El anfitrión NO se conecta a su propio servidor por red
+//   (lógica Zapya/ShareMe): es un participante registrado al
+//   crear la sala y habla con el servidor en proceso, por
+//   callback en memoria. Solo el invitado descubre la sala y
+//   se une por WebSocket. Así el anfitrión entra al instante
+//   aunque una VPN bloquee hasta la conexión a 127.0.0.1, y
+//   nadie de la red puede quedarse con su rol: create_room
+//   por socket se rechaza siempre.
 // - El anfitrión no se traspasa (es este teléfono); sí puede
 //   nombrar co-anfitrión para mandar la reproducción.
-// - Se escucha solo en la IP de la red local y en loopback,
-//   nunca en la interfaz de datos móviles.
+// - Se escucha solo en la IP de la red local, nunca en
+//   loopback ni en la interfaz de datos móviles.
 // - Entrar exige el código de confirmación de 4 cifras que
 //   enseña la pantalla del anfitrión (local_pin en join_room,
 //   solo local; internet no lo conoce). El anuncio «Cerca de
@@ -84,9 +89,6 @@ private const val LOCAL_PENDING_MANUAL_MS = 12_000L
 private const val LOCAL_PENDING_AUTO_MS = 6_000L
 private const val LOCAL_PENDING_RELEASE_COUNTDOWN_MS = 800L
 private const val LOCAL_MAX_CONNECTIONS = 32
-/** Gracia si el socket del anfitrión se cae sin salir: si su
- *  cliente no reentra en este plazo, la sala se cierra. */
-private const val LOCAL_HOST_GRACE_MS = 10_000L
 /** Confirmación de entrada: vigencia e intentos por IP. */
 private const val LOCAL_PIN_TTL_MS = 10 * 60_000L
 private const val LOCAL_PIN_MAX_FAILURES = 5
@@ -94,14 +96,22 @@ private const val LOCAL_PIN_LOCK_MS = 2 * 60_000L
 
 /**
  * Servidor Jam local de una sala. [onRoomEnded] se llama una
- * sola vez cuando la sala termina por sí misma (anfitrión que
- * sale o no reentra tras caerse), para que la capa Android
+ * sola vez cuando la sala termina por sí misma (el
+ * anfitrión sale), para que la capa Android
  * apague el servicio en primer plano.
  */
 class LocalJamServer(
     val roomCode: String,
     roomName: String,
     mode: String,
+    /** Identidad y nombre del anfitrión: queda registrado
+     *  como participante desde el arranque, sin socket. */
+    private val hostClientId: String,
+    private val hostName: String,
+    /** Sobres del servidor para el anfitrión, en orden y en
+     *  un hilo propio: el controlador los procesa igual que
+     *  si llegaran por WebSocket, pero sin red de por medio. */
+    private val onHostEnvelope: (String) -> Unit,
     private val onRoomEnded: () -> Unit,
     /** El código de confirmación rotó: la capa Android
      *  refresca la invitación/QR que enseña el anfitrión. */
@@ -121,7 +131,11 @@ class LocalJamServer(
     private val serverSockets = mutableListOf<ServerSocket>()
     private val connections = mutableSetOf<ClientConnection>()
     private var alarmFuture: ScheduledFuture<*>? = null
-    private var hostGraceFuture: ScheduledFuture<*>? = null
+    /** Participante anfitrión en proceso (sin socket). */
+    private var hostConnection: ClientConnection? = null
+    private var hostAttached = false
+    /** Cierre ya en marcha: avisar/apagar una sola vez. */
+    private var ending = false
 
     /** Puerto real en escucha (tras [start]). */
     @Volatile
@@ -195,6 +209,75 @@ class LocalJamServer(
         runCatching { onPinChanged(currentPin) }
     }
 
+    /**
+     * Registra al anfitrión como participante (bajo [lock]):
+     * presente en la lista, en el anuncio y en la espera de
+     * arranque desde el primer momento, sin conexión fantasma
+     * que pueda caerse. Idempotente.
+     */
+    private fun ensureHostConnectionLocked(): ClientConnection {
+        hostConnection?.let { return it }
+        val clientId = validClientId(hostClientId)
+        hostId = clientId
+        authorizedClientIds.add(clientId)
+        val conn = ClientConnection(
+            socket = null,
+            input = null,
+            output = null,
+            queryRoom = roomCode,
+            queryCreate = false,
+            deliverText = onHostEnvelope
+        )
+        conn.joined = true
+        conn.clientId = clientId
+        conn.name = cleanName(hostName)
+        conn.joinedAtMs = nowMs()
+        connections.add(conn)
+        hostConnection = conn
+        conn.startWriter()
+        return conn
+    }
+
+    /**
+     * El controlador anfitrión ya está escuchando: se le
+     * entrega room_created + sync_state en proceso, igual que
+     * antes le llegaban por el socket loopback, pero sin red.
+     * La capa Android lo llama justo tras crear la sesión en
+     * el controlador, para que ningún sobre se pierda.
+     */
+    fun attachHost() {
+        synchronized(lock) {
+            if (!running) return
+            val conn = ensureHostConnectionLocked()
+            if (hostAttached) {
+                send(conn, "sync_state", syncStatePayload(conn))
+                return
+            }
+            hostAttached = true
+            send(
+                conn, "room_created",
+                JSONObject()
+                    .put("code", roomCode)
+                    .put("room", roomPayload())
+            )
+            send(conn, "sync_state", syncStatePayload(conn))
+            broadcastUserJoined(conn)
+        }
+    }
+
+    /**
+     * Entrada en proceso del anfitrión: sus mensajes
+     * (playback_action, queue_update, chat, leave_room…)
+     * entran por la misma lógica que los de un invitado.
+     */
+    fun hostSend(text: String) {
+        val conn = synchronized(lock) {
+            if (!running) return
+            ensureHostConnectionLocked()
+        }
+        handleMessage(conn, text)
+    }
+
     /** Datos públicos del anuncio «Cerca de ti»: sin PIN. */
     fun announcementInfo(): Triple<String, String, Int> =
         synchronized(lock) {
@@ -208,8 +291,8 @@ class LocalJamServer(
     private fun nowMs(): Long = System.currentTimeMillis()
 
     /**
-     * Empieza a escuchar en [bindAddresses] (IP local +
-     * loopback). Puerto fijo preferido; si está ocupado se
+     * Empieza a escuchar en [bindAddresses] (solo la IP
+     * local). Puerto fijo preferido; si está ocupado se
      * prueba el siguiente y, en último caso, uno libre: el
      * puerto real queda en [port] y va en la invitación.
      */
@@ -248,6 +331,7 @@ class LocalJamServer(
             }
             if (lastError != null) throw lastError
             running = true
+            ensureHostConnectionLocked()
         }
         for (serverSocket in serverSockets) {
             thread(name = "jam-local-accept", isDaemon = true) {
@@ -288,7 +372,8 @@ class LocalJamServer(
     fun closeRoom(message: String = "El anfitrión cerró la sala.") {
         val targets: List<ClientConnection>
         synchronized(lock) {
-            if (!running) return
+            if (!running || ending) return
+            ending = true
             targets = connections.filter {
                 it.joined && it.clientId != hostId
             }
@@ -318,7 +403,6 @@ class LocalJamServer(
             }
             serverSockets.clear()
             alarmFuture?.cancel(false)
-            hostGraceFuture?.cancel(false)
             pinFuture?.cancel(false)
         }
         for (conn in toClose) conn.closeSocket()
@@ -411,7 +495,6 @@ class LocalJamServer(
                 socket = socket,
                 input = input,
                 output = output,
-                isLoopback = socket.inetAddress.isLoopbackAddress,
                 queryRoom = query["room"]?.uppercase(),
                 queryCreate = query["create"] == "1"
             )
@@ -513,15 +596,18 @@ class LocalJamServer(
     // ----------------------------------------------------------
 
     private inner class ClientConnection(
-        val socket: Socket,
-        val input: InputStream,
-        private val output: OutputStream,
-        val isLoopback: Boolean,
+        val socket: Socket?,
+        val input: InputStream?,
+        private val output: OutputStream?,
         val queryRoom: String?,
-        val queryCreate: Boolean
+        val queryCreate: Boolean,
+        /** Solo anfitrión en proceso: entrega de sobres en
+         *  memoria, sin socket ni frames. Null = invitado. */
+        private val deliverText: ((String) -> Unit)? = null
     ) {
+        val isInProcess: Boolean get() = deliverText != null
         val remoteIp: String =
-            socket.inetAddress?.hostAddress ?: "?"
+            socket?.inetAddress?.hostAddress ?: "local"
         @Volatile var joined = false
         @Volatile var clientId: String? = null
         @Volatile var name: String = "Oyente"
@@ -531,6 +617,9 @@ class LocalJamServer(
         var lastTypingAtMs = 0L
 
         private val outbox = LinkedBlockingQueue<ByteArray>(64)
+        /** Cola del anfitrión: sin tope, perder un sync por
+         *  llenarla sería peor que acumular unos sobres. */
+        private val textOutbox = LinkedBlockingQueue<String>()
         @Volatile private var closed = false
         @Volatile private var writerThread: Thread? = null
 
@@ -539,13 +628,26 @@ class LocalJamServer(
                 name = "jam-local-writer", isDaemon = true
             ) {
                 try {
-                    while (!closed) {
-                        val frame = outbox.take()
-                        // Mismo cerrojo que sendClose: los
-                        // frames nunca se entrelazan.
-                        synchronized(output) {
-                            output.write(frame)
-                            output.flush()
+                    val deliver = deliverText
+                    if (deliver != null) {
+                        // Anfitrión en proceso: sobres en orden
+                        // por callback, mismo orden que por
+                        // socket. Un fallo del controlador no
+                        // mata la sala ni al resto.
+                        while (!closed) {
+                            val text = textOutbox.take()
+                            runCatching { deliver(text) }
+                        }
+                    } else {
+                        val out = output ?: return@thread
+                        while (!closed) {
+                            val frame = outbox.take()
+                            // Mismo cerrojo que sendClose: los
+                            // frames nunca se entrelazan.
+                            synchronized(out) {
+                                out.write(frame)
+                                out.flush()
+                            }
                         }
                     }
                 } catch (_: Exception) {
@@ -557,18 +659,29 @@ class LocalJamServer(
         }
 
         fun enqueueText(text: String) {
-            enqueueFrame(buildFrame(0x1, text.toByteArray(Charsets.UTF_8)))
+            if (isInProcess) {
+                if (!closed) textOutbox.offer(text)
+            } else {
+                enqueueFrame(
+                    buildFrame(0x1, text.toByteArray(Charsets.UTF_8))
+                )
+            }
         }
 
         fun sendPing() {
-            enqueueFrame(buildFrame(0x9, ByteArray(0)))
+            if (!isInProcess) {
+                enqueueFrame(buildFrame(0x9, ByteArray(0)))
+            }
         }
 
         fun sendPong(payload: ByteArray) {
-            enqueueFrame(buildFrame(0xA, payload))
+            if (!isInProcess) {
+                enqueueFrame(buildFrame(0xA, payload))
+            }
         }
 
         fun sendClose(code: Int, reason: String) {
+            val out = output ?: return
             val reasonBytes = reason.toByteArray(Charsets.UTF_8)
                 .copyOf(minOf(60, reason.length))
             val payload = ByteArray(2 + reasonBytes.size)
@@ -576,10 +689,10 @@ class LocalJamServer(
             payload[1] = code.toByte()
             reasonBytes.copyInto(payload, 2)
             // El close va directo, sin cola: tras él se cierra.
-            synchronized(output) {
+            synchronized(out) {
                 runCatching {
-                    output.write(buildFrame(0x8, payload))
-                    output.flush()
+                    out.write(buildFrame(0x8, payload))
+                    out.flush()
                 }
             }
         }
@@ -596,7 +709,7 @@ class LocalJamServer(
             if (closed) return
             closed = true
             writerThread?.interrupt()
-            runCatching { socket.close() }
+            runCatching { socket?.close() }
         }
     }
 
@@ -627,7 +740,7 @@ class LocalJamServer(
 
     /** Bucle de frames RFC 6455 de una conexión. */
     private fun readFrames(conn: ClientConnection) {
-        val input = conn.input
+        val input = conn.input ?: return
         var fragmentOpcode = -1
         val fragment = ByteArrayOutputStream()
         while (running) {
@@ -1374,64 +1487,15 @@ class LocalJamServer(
         conn: ClientConnection,
         payload: JSONObject
     ) {
-        if (conn.joined) {
-            sendError(
-                conn, "already_joined",
-                "Ya estás dentro de una sala en esta conexión."
-            )
-            return
-        }
-        // Solo el propio teléfono anfitrión crea su sala.
-        if (!conn.isLoopback) {
-            sendError(
-                conn, "forbidden_local_create",
-                "La sala local la crea el teléfono anfitrión. " +
-                    "Únete con su código."
-            )
-            conn.sendClose(4003, "forbidden_local_create")
-            return
-        }
-        val clientId = validClientId(payload.opt("client_id"))
-        if (hostId != null && hostId != clientId) {
-            sendError(
-                conn, "room_exists",
-                "Esa sala local ya tiene anfitrión."
-            )
-            return
-        }
-        val requestedCode = cleanString(
-            payload.opt("code"), 8
-        ).uppercase().ifBlank {
-            conn.queryRoom ?: roomCode
-        }
-        if (requestedCode != roomCode) {
-            sendError(
-                conn, "room_mismatch",
-                "Esta conexión es para la sala $roomCode."
-            )
-            return
-        }
-        roomName = cleanString(
-            payload.opt("room_name"), LOCAL_MAX_ROOM_NAME
-        ).ifBlank { roomName }
-        mode = if (payload.optString("mode") == "host_only") {
-            "host_only"
-        } else {
-            "collaborative"
-        }
-        hostId = clientId
-        authorizedClientIds.add(clientId)
-        hostGraceFuture?.cancel(false)
-        hostGraceFuture = null
-        joinConnectionLocked(conn, clientId, payload)
-        send(
-            conn, "room_created",
-            JSONObject()
-                .put("code", roomCode)
-                .put("room", roomPayload())
+        // La sala ya existe y su anfitrión está registrado en
+        // proceso: por socket nadie crea ni se queda el rol,
+        // ni desde la red ni desde otra app del teléfono.
+        sendError(
+            conn, "forbidden_local_create",
+            "La sala local la crea el teléfono anfitrión. " +
+                "Únete con su código."
         )
-        send(conn, "sync_state", syncStatePayload(conn))
-        broadcastUserJoined(conn)
+        conn.sendClose(4003, "forbidden_local_create")
     }
 
     private fun handleJoinRoom(
@@ -1457,18 +1521,21 @@ class LocalJamServer(
         }
         val clientId = validClientId(payload.opt("client_id"))
         if (clientId == hostId) {
-            // El anfitrión reentra tras reconectar: cancela
-            // la gracia de cierre.
-            hostGraceFuture?.cancel(false)
-            hostGraceFuture = null
+            // El anfitrión vive en proceso y nunca entra por
+            // socket: quien reclame su identidad por red es
+            // un impostor, fuera sin tocar su participación.
+            sendError(
+                conn, "forbidden_local_host",
+                "Esa identidad es la del anfitrión."
+            )
+            conn.sendClose(4003, "forbidden_local_host")
+            return
         }
-        // Confirmación: el anfitrión (loopback/identidad) y
-        // quien ya confirmó una vez entran directo; una
-        // persona nueva necesita las 4 cifras vigentes de
-        // la pantalla del anfitrión, con intentos limitados.
-        val alreadyKnown = conn.isLoopback ||
-            clientId == hostId ||
-            clientId in authorizedClientIds
+        // Confirmación: quien ya confirmó una vez entra
+        // directo; una persona nueva necesita las 4 cifras
+        // vigentes de la pantalla del anfitrión, con
+        // intentos limitados.
+        val alreadyKnown = clientId in authorizedClientIds
         if (!alreadyKnown) {
             rotatePinIfExpiredLocked()
             val remoteIp = conn.remoteIp
@@ -1526,7 +1593,8 @@ class LocalJamServer(
         payload: JSONObject
     ) {
         val previous = connections.firstOrNull {
-            it !== conn && it.joined && it.clientId == clientId
+            it !== conn && !it.isInProcess &&
+                it.joined && it.clientId == clientId
         }
         if (previous != null) {
             previous.joined = false
@@ -1576,8 +1644,7 @@ class LocalJamServer(
 
     /**
      * Salida por desconexión (la llama el hilo lector al
-     * morir el socket). El anfitrión tiene gracia para
-     * reentrar; si no vuelve, la sala se cierra.
+     * morir el socket del invitado).
      */
     private fun handleDeparture(
         conn: ClientConnection,
@@ -1646,28 +1713,19 @@ class LocalJamServer(
         if (!explicitLeave && hostId == clientId &&
             !stillPresent && running
         ) {
-            // Socket del anfitrión caído sin salir: gracia
-            // para que su cliente reentre (loopback); si no,
-            // la sala se cierra y los invitados reciben el
-            // aviso en vez de quedarse colgados.
-            hostGraceFuture?.cancel(false)
-            hostGraceFuture = scheduler.schedule(
-                {
-                    synchronized(lock) {
-                        val hostBack = participantsLocked()
-                            .any { it.clientId == hostId }
-                        if (running && !hostBack) {
-                            endRoomFromHostLocked()
-                        }
-                    }
-                },
-                LOCAL_HOST_GRACE_MS, TimeUnit.MILLISECONDS
-            )
+            // El anfitrión en proceso no se cae por red: si
+            // su participación desaparece sin salir, la sala
+            // termina y los invitados reciben el aviso en vez
+            // de quedarse colgados. Sin gracia ni reconexión:
+            // no hay socket que pueda volver.
+            endRoomFromHostLocked()
         }
     }
 
     /** Fin de la sala por el anfitrión: aviso y apagado. */
     private fun endRoomFromHostLocked() {
+        if (ending) return
+        ending = true
         val targets = connections.filter {
             it.joined && it.clientId != hostId
         }

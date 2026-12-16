@@ -17,6 +17,7 @@ import android.net.wifi.WifiManager
 import androidx.core.content.ContextCompat
 import com.aural.player.shared.LOCAL_JAM_DEFAULT_PORT
 import com.aural.player.shared.LocalJamInvite
+import com.aural.player.shared.LocalJamHostTransport
 import com.aural.player.shared.RadioJamController
 import com.aural.player.shared.isPrivateLanIpv4
 import com.aural.player.shared.looksLikeLocalJamInvite
@@ -49,9 +50,11 @@ object LocalJamHost {
 
     /**
      * Crea la Jam local: detecta la IP de WiFi/hotspot, levanta
-     * el servidor y entra como anfitrión por loopback con el
-     * mismo controlador de siempre. Los errores salen como
-     * aviso con salida, nunca en silencio.
+     * el servidor con el anfitrión ya registrado como
+     * participante y entra en su sala en proceso, sin socket
+     * contra sí mismo (lógica Zapya/ShareMe). Solo los
+     * invitados se unen por red. Los errores salen como aviso
+     * con salida, nunca en silencio.
      */
     fun create(
         context: Context,
@@ -80,14 +83,23 @@ object LocalJamHost {
         // La invitación enseñada se reconstruye cuando el
         // código de confirmación rota (puerto ya conocido).
         var boundPort = 0
-        val newServer = LocalJamServer(
+        lateinit var newServer: LocalJamServer
+        newServer = LocalJamServer(
             roomCode = code,
             roomName = roomName,
             mode = mode,
+            hostClientId = controller.localClientId(),
+            hostName = name,
+            onHostEnvelope = { text ->
+                controller.receiveLocalHostEnvelope(text)
+            },
             onRoomEnded = {
-                // El anfitrión salió o no reentró: fuera
-                // anuncio, notificación y servidor.
-                stopHosting()
+                // El anfitrión salió: fuera anuncio,
+                // notificación y servidor. Solo si este
+                // servidor sigue siendo el vigente: el fin
+                // tardío de una sala anterior no apaga la
+                // nueva.
+                if (server === newServer) stopHosting()
             },
             onPinChanged = { pin ->
                 if (boundPort != 0) {
@@ -100,10 +112,12 @@ object LocalJamHost {
             }
         )
         val port = try {
+            // Solo la IP local: el anfitrión ya no entra por
+            // loopback y nadie más debe poder hablar con el
+            // servidor desde dentro del teléfono.
             newServer.start(
                 bindAddresses = listOf(
-                    InetAddress.getByName(lanIp),
-                    InetAddress.getLoopbackAddress()
+                    InetAddress.getByName(lanIp)
                 ),
                 preferredPort = LOCAL_JAM_DEFAULT_PORT
             )
@@ -131,18 +145,26 @@ object LocalJamHost {
             info = { newServer.announcementInfo() }
         ).also { it.start() }
         startService(app, code)
-        // Si la sesión del anfitrión termina (salida o
-        // presupuesto agotado sin sync), servidor, anuncio
-        // y notificación se apagan con ella.
-        controller.onLocalSessionEnded = { stopHosting() }
+        // Si la sesión del anfitrión termina, servidor,
+        // anuncio y notificación se apagan con ella. Solo si
+        // este servidor sigue vigente (una sala nueva no se
+        // apaga por el fin de la anterior).
+        controller.onLocalSessionEnded = {
+            if (server === newServer) stopHosting()
+        }
         controller.createLocalRoom(
-            wsUrl = "ws://127.0.0.1:$port/ws",
+            transport = LocalJamHostTransport { text ->
+                newServer.hostSend(text)
+            },
             code = code,
             roomName = roomName,
             mode = mode,
             name = name,
             inviteText = invite.typedText
         )
+        // Ya dentro como anfitrión: el servidor entrega el
+        // sync inicial en proceso, sin pasar por la red.
+        newServer.attachHost()
     }
 
     /**
