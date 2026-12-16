@@ -5875,10 +5875,11 @@ class RadioJamController(
                 // desfase de la suelta; con starts_at
                 // reciente basta >120 ms para entrar en
                 // la esperada.
+                val sinceReleaseMs =
+                    serverNowMs() - playback.startsAtMs
                 val resumeRelease = playback.isPlaying &&
                     playback.startsAtMs > 0L &&
-                    serverNowMs() - playback.startsAtMs in
-                    0L..15_000L
+                    (sinceReleaseMs in 0L..15_000L)
                 if (playback.isPlaying &&
                     drift > if (resumeRelease) 120L else 1500L &&
                     expected <= bridge.bufferedPositionMs()
