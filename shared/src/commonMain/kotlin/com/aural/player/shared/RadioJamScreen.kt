@@ -320,6 +320,9 @@ fun RadioJamScreen(
         onChatVisibleChange(
             state.inRoom && roomTab == JamRoomTab.CHAT
         )
+        if (roomTab != JamRoomTab.CHAT) {
+            controller.setChatTyping(false)
+        }
     }
     DisposableEffect(Unit) {
         onDispose { onChatVisibleChange(false) }
@@ -366,7 +369,10 @@ fun RadioJamScreen(
                     togglePlayerCollapsed()
                 },
                 chatText = chatText,
-                onChatTextChange = { chatText = it },
+                onChatTextChange = {
+                    chatText = it
+                    controller.setChatTyping(it.isNotBlank())
+                },
                 replyTo = replyTo,
                 onReplyTo = { replyTo = it },
                 chatCooldownLeftSec = chatCooldownLeftSec,
@@ -394,7 +400,10 @@ fun RadioJamScreen(
                     togglePlayerCollapsed()
                 },
                 chatText = chatText,
-                onChatTextChange = { chatText = it },
+                onChatTextChange = {
+                    chatText = it
+                    controller.setChatTyping(it.isNotBlank())
+                },
                 replyTo = replyTo,
                 onReplyTo = { replyTo = it },
                 chatCooldownLeftSec = chatCooldownLeftSec,
@@ -625,6 +634,13 @@ private fun ColumnScope.JamRadioView(
         chatListState = chatListState,
         active = roomTab == JamRoomTab.CHAT
     )
+    JamChatPaginationEffect(
+        state = state,
+        controller = controller,
+        chatListState = chatListState,
+        statusItemCount = statusItemCount,
+        active = roomTab == JamRoomTab.CHAT
+    )
     LazyColumn(
         state = if (roomTab == JamRoomTab.CHAT) {
             chatListState
@@ -651,7 +667,7 @@ private fun ColumnScope.JamRadioView(
                 onSearchMode = onSearchMode
             )
             JamRoomTab.CHAT -> jamChatTab(
-                state, scheme
+                state, scheme, controller
             ) { onReplyTo(it) }
             JamRoomTab.PEOPLE -> jamPeopleTab(
                 state, scheme, controller
@@ -672,6 +688,7 @@ private fun ColumnScope.JamRadioView(
             replyTo = replyTo,
             onReplyTo = onReplyTo,
             chatCooldownLeftSec = chatCooldownLeftSec,
+            typingLabel = jamTypingLabel(state),
             onSend = {
                 controller.sendChat(chatText, replyTo?.id)
                 onChatTextChange("")
@@ -901,6 +918,13 @@ private fun ColumnScope.JamRoomView(
         chatListState = chatListState,
         active = roomTab == JamRoomTab.CHAT
     )
+    JamChatPaginationEffect(
+        state = state,
+        controller = controller,
+        chatListState = chatListState,
+        statusItemCount = statusItemCount,
+        active = roomTab == JamRoomTab.CHAT
+    )
     LazyColumn(
         state = if (roomTab == JamRoomTab.CHAT) {
             chatListState
@@ -927,7 +951,7 @@ private fun ColumnScope.JamRoomView(
                 onSearchMode = onSearchMode
             )
             JamRoomTab.CHAT -> jamChatTab(
-                state, scheme
+                state, scheme, controller
             ) { onReplyTo(it) }
             JamRoomTab.PEOPLE -> jamPeopleTab(
                 state, scheme, controller
@@ -946,6 +970,7 @@ private fun ColumnScope.JamRoomView(
             replyTo = replyTo,
             onReplyTo = onReplyTo,
             chatCooldownLeftSec = chatCooldownLeftSec,
+            typingLabel = jamTypingLabel(state),
             onSend = {
                 controller.sendChat(chatText, replyTo?.id)
                 onChatTextChange("")
@@ -1101,6 +1126,66 @@ private fun JamChatImeAutoScroll(
     }
 }
 
+/**
+ * Etiqueta «está escribiendo»: uno con nombre, dos o más
+ * sin nombres, como pidió Dahel. Expirados fuera.
+ */
+private fun jamTypingLabel(state: RadioJamState): String? {
+    val now = SystemDates.nowEpochMillis()
+    val users = state.typingUsers.filter {
+        it.expiresAtMs > now && it.id != state.selfId
+    }
+    return when {
+        users.isEmpty() -> null
+        users.size == 1 ->
+            "${users.first().name} está escribiendo…"
+        else -> "Varias personas están escribiendo…"
+    }
+}
+
+/**
+ * Al llegar arriba del chat se pide la página anterior
+ * del historial (solo tras haber estado abajo una vez,
+ * para no pedirla en el primer pintado antes del scroll
+ * inicial al último mensaje).
+ */
+@Composable
+private fun JamChatPaginationEffect(
+    state: RadioJamState,
+    controller: RadioJamController,
+    chatListState: LazyListState,
+    statusItemCount: Int,
+    active: Boolean
+) {
+    val latestState by rememberUpdatedState(state)
+    LaunchedEffect(active, chatListState) {
+        if (!active) return@LaunchedEffect
+        var seenBottom = false
+        snapshotFlow {
+            val info = chatListState.layoutInfo
+            Triple(
+                info.visibleItemsInfo.firstOrNull()?.index
+                    ?: 0,
+                info.visibleItemsInfo.lastOrNull()?.index
+                    ?: 0,
+                info.totalItemsCount
+            )
+        }.distinctUntilChanged()
+            .collect { (first, last, total) ->
+                if (total > 0 && last >= total - 4) {
+                    seenBottom = true
+                }
+                if (seenBottom && total > 0 &&
+                    first <= statusItemCount + 2 &&
+                    latestState.chatHasMore &&
+                    !latestState.chatLoadingOlder
+                ) {
+                    controller.requestOlderChat()
+                }
+            }
+    }
+}
+
 /** Barra de chat fija abajo, solo en la pestaña Chat. */
 @Composable
 private fun JamChatComposer(
@@ -1109,6 +1194,7 @@ private fun JamChatComposer(
     replyTo: JamChatMessage?,
     onReplyTo: (JamChatMessage?) -> Unit,
     chatCooldownLeftSec: Long,
+    typingLabel: String? = null,
     onSend: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1128,6 +1214,21 @@ private fun JamChatComposer(
             )
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+        // Fila de altura fija sobre el campo: la lista no
+        // salta cuando alguien empieza o deja de escribir.
+        Box(
+            Modifier.fillMaxWidth().height(20.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                typingLabel ?: "",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
         replyTo?.let { target ->
             Row(
                 Modifier.fillMaxWidth()
@@ -1803,6 +1904,7 @@ private fun LazyListScope.jamQueueTab(
 private fun LazyListScope.jamChatTab(
     state: RadioJamState,
     scheme: ColorScheme,
+    controller: RadioJamController,
     onReplyTo: (JamChatMessage) -> Unit
 ) {
     if (state.chat.isEmpty()) {
@@ -1829,9 +1931,9 @@ private fun LazyListScope.jamChatTab(
 }
     itemsIndexed(
         state.chat,
-        key = { index, message ->
-            "chat-$index-${message.id}"
-        }
+        // Llave estable por id: al anteponer historial la
+        // lista no salta de sitio.
+        key = { _, message -> "chat-${message.id}" }
     ) { index, message ->
         val replyTarget = state.chat
             .firstOrNull { it.id == message.replyTo }
@@ -1912,11 +2014,19 @@ private fun LazyListScope.jamChatTab(
                             horizontal = 12.dp, vertical = 9.dp
                         )
                 ) {
-                    if (replyTarget != null) {
+                    if (message.replyTo != null) {
                         JamQuoteBlock(
-                            name = replyTarget.userName
-                                .ifBlank { "Invitado" },
-                            text = replyTarget.text,
+                            name = replyTarget?.userName
+                                ?.ifBlank { "Invitado" }
+                                ?: "Chat",
+                            text = if (
+                                replyTarget == null ||
+                                replyTarget.deleted
+                            ) {
+                                "Mensaje eliminado"
+                            } else {
+                                replyTarget.text
+                            },
                             textColor = if (mine) {
                                 scheme.onPrimaryContainer
                             } else {
@@ -1926,17 +2036,23 @@ private fun LazyListScope.jamChatTab(
                         Spacer(Modifier.height(6.dp))
                     }
                     Text(
-                        message.text,
+                        if (message.deleted) {
+                            "Mensaje eliminado"
+                        } else {
+                            message.text
+                        },
                         style = MaterialTheme.typography
                             .bodyMedium,
-                        color = if (mine) {
-                            scheme.onPrimaryContainer
-                        } else {
-                            scheme.onSurface
+                        color = when {
+                            message.deleted ->
+                                scheme.onSurfaceVariant
+                            mine ->
+                                scheme.onPrimaryContainer
+                            else -> scheme.onSurface
                         }
                     )
                 }
-                if (!mine) {
+                if (!mine && !message.deleted) {
                     // Responder es el icono al lado de la
                     // burbuja, no tocar el mensaje.
                     Spacer(Modifier.width(6.dp))
@@ -1955,6 +2071,76 @@ private fun LazyListScope.jamChatTab(
                         )
                     }
                 }
+                if (state.adminAuthed &&
+                    state.room?.isStation == true &&
+                    !message.deleted && !message.pending
+                ) {
+                    var confirmDelete by remember(message.id) {
+                        mutableStateOf(false)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = { confirmDelete = true },
+                        modifier = Modifier.size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                scheme.surfaceContainerLow
+                            )
+                    ) {
+                        Icon(
+                            AuralIcons.Trash,
+                            "Borrar mensaje",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (confirmDelete) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                confirmDelete = false
+                            },
+                            title = {
+                                Text("Borrar mensaje")
+                            },
+                            text = {
+                                Text(
+                                    "Se borra del historial " +
+                                        "de la emisora para " +
+                                        "todos."
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmDelete = false
+                                        controller
+                                            .deleteChatMessage(
+                                                message.id
+                                            )
+                                    }
+                                ) { Text("Borrar") }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmDelete = false
+                                    }
+                                ) { Text("Cancelar") }
+                            }
+                        )
+                    }
+                }
+                }
+                if (message.pending) {
+                    Text(
+                        "Enviando…",
+                        style = MaterialTheme.typography
+                            .labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = 4.dp, vertical = 2.dp
+                        )
+                    )
                 }
             }
             if (mine) {

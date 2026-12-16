@@ -102,7 +102,23 @@ data class JamChatMessage(
     val userName: String = "",
     val text: String,
     val replyTo: String? = null,
-    val serverTimeMs: Long = 0L
+    val serverTimeMs: Long = 0L,
+    /** Secuencia del servidor (paginación); 0 = aún sin eco. */
+    val seq: Long = 0L,
+    /** UUID de envío: idempotencia y eco optimista. */
+    val clientMsgId: String? = null,
+    /** Borrado suave de moderación: se pinta «Mensaje eliminado». */
+    val deleted: Boolean = false,
+    /** En la bandeja de salida, esperando eco del servidor. */
+    val pending: Boolean = false
+)
+
+/** Quien está escribiendo ahora (efímero, expira solo). */
+data class JamTypingUser(
+    val id: String,
+    val name: String,
+    /** Expiración en reloj local (epoch ms). */
+    val expiresAtMs: Long
 )
 
 /** Sala (permanente de radio o privada Jam). */
@@ -209,6 +225,11 @@ data class RadioJamState(
      * compositor del chat.
      */
     val chatCooldownUntilMs: Long = 0L,
+    /** «Está escribiendo» de los demás (sin uno mismo). */
+    val typingUsers: List<JamTypingUser> = emptyList(),
+    /** Queda historial anterior por paginar hacia arriba. */
+    val chatHasMore: Boolean = false,
+    val chatLoadingOlder: Boolean = false,
     /**
      * Hay pista anterior de la sesión guardada en el controlador
      * (para el botón anterior de quien manda; en radio DJ la
@@ -430,6 +451,15 @@ class RadioJamController(
     /** Último sync_state/room_created recibido (epoch ms): el
      *  backoff solo se resetea tras conexión estable de verdad. */
     private val lastSyncStateAtMs = MutableStateFlow(0L)
+
+    // Chat bloque 6: bandeja de salida idempotente, typing
+    // propio con heartbeat y paginación de historial.
+    private var chatRoomCode: String? = null
+    private var chatInFlightId: String? = null
+    private var chatRetryJob: Job? = null
+    private var chatHistoryJob: Job? = null
+    private var selfTyping: Boolean = false
+    private var typingJob: Job? = null
 
     private var lastRecordedError: String? = null
     private var lastRecordedErrorAtMs: Long = 0L
@@ -1361,6 +1391,15 @@ class RadioJamController(
         pendingJamStartJob?.cancel()
         pendingJamStartJob = null
         clearOptimistic()
+        selfTyping = false
+        typingJob?.cancel()
+        typingJob = null
+        chatInFlightId = null
+        chatRetryJob?.cancel()
+        chatRetryJob = null
+        chatHistoryJob?.cancel()
+        chatHistoryJob = null
+        chatRoomCode = null
         lastServerPlayback = null
         localPauseForSleepTimer = false
         clearGate()
@@ -1393,6 +1432,9 @@ class RadioJamController(
                 participants = emptyList(),
                 playback = JamPlayback(),
                 chat = emptyList(),
+                typingUsers = emptyList(),
+                chatHasMore = false,
+                chatLoadingOlder = false,
                 selfId = null,
                 selfRole = "listener",
                 stationMode = null,
@@ -1628,20 +1670,231 @@ class RadioJamController(
     // Acciones del cliente
     // ----------------------------------------------------------
 
+    /**
+     * Envía al chat con eco optimista y bandeja de salida:
+     * el mensaje se pinta ya como pendiente con su
+     * client_msg_id y sale en orden, uno esperando eco del
+     * siguiente. Si el socket está caído o el servidor
+     * frena por cooldown, se reintenta al reconectar o al
+     * vencer el freno; el servidor deduplica por
+     * (cliente, client_msg_id), así que llega una sola vez.
+     * Nunca se pierde en silencio limpiando el campo.
+     */
     fun sendChat(text: String, replyTo: String? = null) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        // El chat NO va por la puerta de reproducción: tiene
-        // su propio cooldown de servidor, si lo hay. Solo se
-        // anota el intent para atribuir un cooldown de chat
-        // sin bloquearlo por acciones de reproducción.
+        val state = _state.value
+        if (state.room == null) {
+            setNotice("Entra a una sala para escribir en el chat.")
+            return
+        }
+        val clientMsgId = newJamClientId()
+        val message = JamChatMessage(
+            id = "local-$clientMsgId",
+            userId = state.selfId ?: clientId,
+            userName = displayName.ifBlank {
+                state.displayName.ifBlank { "Invitado" }
+            },
+            text = clean,
+            replyTo = replyTo,
+            serverTimeMs = nowMs(),
+            clientMsgId = clientMsgId,
+            pending = true
+        )
+        update {
+            it.copy(chat = (it.chat + message).takeLast(600))
+        }
+        setChatTyping(false)
+        flushChatOutbox()
+    }
+
+    /** Manda el primer pendiente si no hay uno en vuelo. */
+    private fun flushChatOutbox() {
+        if (session.value == null || chatInFlightId != null) {
+            return
+        }
+        val next = _state.value.chat
+            .firstOrNull { it.pending } ?: return
+        val clientMsgId = next.clientMsgId ?: return
+        chatInFlightId = clientMsgId
         lastIntentKind = "chat"
         lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("send_chat", buildJsonObject {
-                put("text", clean)
-                if (replyTo != null) put("reply_to", replyTo)
+                put("text", next.text)
+                next.replyTo?.let { put("reply_to", it) }
+                put("client_msg_id", clientMsgId)
             })
+        }
+        // Sin eco en 6 s (socket caído a mitad): se reenvía
+        // el mismo client_msg_id, el servidor deduplica.
+        chatRetryJob?.cancel()
+        chatRetryJob = scope.launch {
+            delay(6_000L)
+            if (chatInFlightId == clientMsgId) {
+                chatInFlightId = null
+                flushChatOutbox()
+            }
+        }
+    }
+
+    /** Reintenta la bandeja tras [delayMs] (cooldown). */
+    private fun scheduleChatFlush(delayMs: Long) {
+        chatRetryJob?.cancel()
+        chatRetryJob = scope.launch {
+            delay(delayMs.coerceAtLeast(0L))
+            flushChatOutbox()
+        }
+    }
+
+    /** Fuera pendientes (muteado/vacío): el aviso ya lo dice. */
+    private fun dropPendingChat() {
+        chatInFlightId = null
+        chatRetryJob?.cancel()
+        chatRetryJob = null
+        update { state ->
+            state.copy(
+                chat = state.chat.filter { !it.pending }
+            )
+        }
+    }
+
+    /**
+     * «Está escribiendo» propio: true al pasar de vacío a
+     * texto con heartbeat cada 3 s; false al vaciar, enviar
+     * o salir de la pestaña. Fuera de la puerta de
+     * reproducción y del cooldown de chat.
+     */
+    fun setChatTyping(typing: Boolean) {
+        if (typing == selfTyping) return
+        if (typing && _state.value.room == null) return
+        selfTyping = typing
+        typingJob?.cancel()
+        typingJob = null
+        sendTyping(typing)
+        if (typing) {
+            typingJob = scope.launch {
+                while (selfTyping && wantConnected.value) {
+                    delay(3_000L)
+                    if (selfTyping) sendTyping(true)
+                }
+            }
+        }
+    }
+
+    private fun sendTyping(typing: Boolean) {
+        scope.launch {
+            sendEnvelope("chat_typing", buildJsonObject {
+                put("typing", typing)
+            })
+        }
+    }
+
+    /**
+     * Página anterior del historial al llegar arriba del
+     * scroll: pide antes del seq más viejo conocido y al
+     * llegar se antepone deduplicando por id.
+     */
+    fun requestOlderChat() {
+        val state = _state.value
+        if (!state.chatHasMore || state.chatLoadingOlder) {
+            return
+        }
+        val oldestSeq = state.chat
+            .filter { it.seq > 0L }
+            .minOfOrNull { it.seq } ?: return
+        update { it.copy(chatLoadingOlder = true) }
+        scope.launch {
+            sendEnvelope(
+                "chat_history_request",
+                buildJsonObject {
+                    put("before_seq", oldestSeq)
+                    put("limit", 50)
+                }
+            )
+        }
+        chatHistoryJob?.cancel()
+        chatHistoryJob = scope.launch {
+            delay(6_000L)
+            update { it.copy(chatLoadingOlder = false) }
+        }
+    }
+
+    /** Borra un mensaje del historial (solo admin estación). */
+    fun deleteChatMessage(messageId: String) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope("admin_moderate", buildJsonObject {
+                put("action", "delete_message")
+                put("message_id", messageId)
+            })
+        }
+    }
+
+    /**
+     * Fusiona mensajes entrantes con los que ya hay, por id
+     * y por client_msg_id (el eco sustituye al optimista).
+     * Al reconectar no se reemplaza la lista perdiendo lo
+     * paginado ni lo pendiente de la bandeja.
+     */
+    private fun mergeChat(
+        existing: List<JamChatMessage>,
+        incoming: List<JamChatMessage>
+    ): List<JamChatMessage> {
+        val byId = LinkedHashMap<String, JamChatMessage>()
+        existing.forEach { byId[it.id] = it }
+        incoming.forEach { message ->
+            val optimistic = byId.values.firstOrNull {
+                it.pending &&
+                    message.clientMsgId != null &&
+                    it.clientMsgId == message.clientMsgId
+            }
+            if (optimistic != null) {
+                byId.remove(optimistic.id)
+            }
+            byId[message.id] = message
+        }
+        return byId.values.sortedWith(
+            compareBy<JamChatMessage> {
+                if (it.seq > 0L) 0 else 1
+            }.thenBy { it.seq }
+                .thenBy { it.serverTimeMs }
+        ).takeLast(600)
+    }
+
+    /** typing del servidor a reloj local, sin uno mismo. */
+    private fun parseTypingUsers(
+        array: JsonArray?,
+        selfId: String?
+    ): List<JamTypingUser>? {
+        array ?: return null
+        val now = nowMs()
+        return array.mapNotNull { element ->
+            val obj = element as? JsonObject
+                ?: return@mapNotNull null
+            val id = obj.str("user_id") ?: obj.str("id")
+                ?: return@mapNotNull null
+            if (id == selfId) return@mapNotNull null
+            if (obj.bool("typing") == false) {
+                return@mapNotNull null
+            }
+            val serverExpires = obj.long("expires_at_ms")
+                ?: 0L
+            val localExpires = if (serverExpires > 0L) {
+                now + (serverExpires - serverNowMs())
+            } else {
+                now + 4_000L
+            }
+            if (localExpires <= now) {
+                return@mapNotNull null
+            }
+            JamTypingUser(
+                id = id,
+                name = obj.str("user_name")
+                    ?: obj.str("name") ?: "Invitado",
+                expiresAtMs = localExpires
+            )
         }
     }
 
@@ -2774,7 +3027,9 @@ class RadioJamController(
                     ?: payload.obj("participant")?.str("id") ?: return
                 update { state ->
                     state.copy(
-                        participants = state.participants.filter { it.id != userId }
+                        participants = state.participants.filter { it.id != userId },
+                        typingUsers = state.typingUsers
+                            .filter { it.id != userId }
                     )
                 }
             }
@@ -2782,12 +3037,97 @@ class RadioJamController(
                 val message = parseChat(
                     payload.obj("message") ?: payload
                 ) ?: return
+                if (message.clientMsgId != null &&
+                    message.clientMsgId == chatInFlightId
+                ) {
+                    chatInFlightId = null
+                    chatRetryJob?.cancel()
+                    chatRetryJob = null
+                }
                 update { state ->
-                    if (state.chat.any { it.id == message.id }) {
-                        state
-                    } else {
-                        state.copy(chat = (state.chat + message).takeLast(200))
+                    state.copy(
+                        chat = mergeChat(
+                            state.chat, listOf(message)
+                        ),
+                        typingUsers = state.typingUsers
+                            .filter {
+                                it.id != message.userId
+                            }
+                    )
+                }
+                flushChatOutbox()
+            }
+            "chat_typing" -> {
+                val userId = payload.str("user_id")
+                    ?: payload.str("id") ?: return
+                if (userId == _state.value.selfId) return
+                val typing = payload.bool("typing") ?: true
+                update { state ->
+                    val others = state.typingUsers
+                        .filter {
+                            it.id != userId &&
+                                it.expiresAtMs > nowMs()
+                        }
+                    state.copy(
+                        typingUsers = if (typing) {
+                            val serverExpires =
+                                payload.long("expires_at_ms")
+                                    ?: 0L
+                            val localExpires =
+                                if (serverExpires > 0L) {
+                                    nowMs() +
+                                        (serverExpires -
+                                            serverNowMs())
+                                } else {
+                                    nowMs() + 4_000L
+                                }
+                            others + JamTypingUser(
+                                id = userId,
+                                name = payload
+                                    .str("user_name")
+                                    ?: payload.str("name")
+                                    ?: "Invitado",
+                                expiresAtMs = localExpires
+                            )
+                        } else {
+                            others
+                        }
+                    )
+                }
+            }
+            "chat_history" -> {
+                val messages = (payload["messages"]
+                    as? JsonArray)?.mapNotNull { element ->
+                    (element as? JsonObject)?.let { obj ->
+                        parseChat(obj)
                     }
+                } ?: emptyList()
+                chatHistoryJob?.cancel()
+                chatHistoryJob = null
+                update { state ->
+                    state.copy(
+                        chat = mergeChat(state.chat, messages),
+                        chatHasMore = payload
+                            .bool("has_more") ?: false,
+                        chatLoadingOlder = false
+                    )
+                }
+            }
+            "chat_message_deleted" -> {
+                val messageId = payload.str("message_id")
+                    ?: payload.str("id") ?: return
+                update { state ->
+                    state.copy(
+                        chat = state.chat.map { message ->
+                            if (message.id == messageId) {
+                                message.copy(
+                                    deleted = true, text = ""
+                                )
+                            } else {
+                                message
+                            }
+                        }
+                    )
                 }
             }
             "host_changed", "cohost_changed" -> {
@@ -2897,6 +3237,16 @@ class RadioJamController(
                 if (targetId != null) {
                     update { state ->
                         state.copy(
+                            typingUsers = if (
+                                action == "mute" ||
+                                action == "kick"
+                            ) {
+                                state.typingUsers.filter {
+                                    it.id != targetId
+                                }
+                            } else {
+                                state.typingUsers
+                            },
                             participants = state.participants.map {
                                 if (it.id == targetId) {
                                     it.copy(
@@ -2948,16 +3298,32 @@ class RadioJamController(
                             )
                         }
                     }
-                    "chat" -> update {
-                        it.copy(
-                            chatCooldownUntilMs =
-                                nowMs() + retryMs,
-                            notice = message,
-                            diagnostic = it.diagnostic.copy(
-                                lastRoomAction =
-                                    "cooldown de chat: $message"
+                    "chat" -> {
+                        // Con bandeja de salida el freno se
+                        // absorbe reintentando, sin cartel:
+                        // el mensaje pendiente ya se ve en
+                        // el chat como «Enviando…».
+                        val hasPending = _state.value.chat
+                            .any { it.pending }
+                        if (hasPending) {
+                            chatInFlightId = null
+                            scheduleChatFlush(retryMs + 150L)
+                        }
+                        update {
+                            it.copy(
+                                chatCooldownUntilMs =
+                                    nowMs() + retryMs,
+                                notice = if (hasPending) {
+                                    it.notice
+                                } else {
+                                    message
+                                },
+                                diagnostic = it.diagnostic.copy(
+                                    lastRoomAction =
+                                        "cooldown de chat: $message"
+                                )
                             )
-                        )
+                        }
                     }
                     "mode" -> {
                         val pendingTarget = pendingModeTarget
@@ -3054,6 +3420,11 @@ class RadioJamController(
                         }
                     }
                 }
+                if (attribution == "chat" &&
+                    (code == "muted" || code == "empty_chat")
+                ) {
+                    dropPendingChat()
+                }
                 when {
                     code == "unauthorized" -> {
                         adminKey = null
@@ -3126,6 +3497,27 @@ class RadioJamController(
                 }
             )
         }
+        // Chat: fusión por id/client_msg_id dentro de la
+        // misma sala (reconexión no pierde lo paginado ni
+        // la bandeja); sala distinta, lista nueva.
+        val incomingChat = chat?.mapNotNull {
+            (it as? JsonObject)?.let { obj -> parseChat(obj) }
+        }
+        val sameChatRoom = room?.code != null &&
+            room.code == chatRoomCode
+        if (room?.code != null) chatRoomCode = room.code
+        val mergedChat = when {
+            incomingChat == null -> _state.value.chat
+            sameChatRoom -> mergeChat(
+                _state.value.chat, incomingChat
+            )
+            else -> mergeChat(emptyList(), incomingChat)
+        }
+        val typingUsers = parseTypingUsers(
+            payload["typing"] as? JsonArray, selfId
+        ) ?: _state.value.typingUsers.filter {
+            it.expiresAtMs > nowMs()
+        }
         update { state ->
             state.copy(
                 room = room,
@@ -3135,9 +3527,15 @@ class RadioJamController(
                 stationMode = stationMode,
                 stationList = stationList ?: state.stationList,
                 adminAuthed = isAdmin ?: state.adminAuthed,
-                chat = chat?.mapNotNull {
-                    (it as? JsonObject)?.let { obj -> parseChat(obj) }
-                } ?: state.chat,
+                chat = mergedChat,
+                typingUsers = typingUsers,
+                chatHasMore = payload.bool("chat_has_more")
+                    ?: if (incomingChat == null) {
+                        state.chatHasMore
+                    } else {
+                        false
+                    },
+                chatLoadingOlder = false,
                 notice = null
             )
         }
@@ -3165,6 +3563,10 @@ class RadioJamController(
         // Sala + anfitrión confirmados por este sync: si un
         // «Empezar Jam» esperaba, sus pistas salen ahora.
         maybeFirePendingJamStart()
+        // Bandeja de chat: lo pendiente de antes de la
+        // reconexión sale ahora (idempotente en servidor).
+        chatInFlightId = null
+        flushChatOutbox()
     }
 
     /**
@@ -4529,15 +4931,19 @@ class RadioJamController(
     }
 
     private fun parseChat(obj: JsonObject): JamChatMessage? {
-        val text = obj.str("text") ?: return null
+        val deleted = obj.bool("deleted") ?: false
+        val text = obj.str("text") ?: if (deleted) "" else return null
         return JamChatMessage(
             id = obj.str("id") ?: "${obj.str("user_id")}-${obj.long("server_time_ms")}-$text",
             userId = obj.str("sender_id") ?: obj.str("user_id") ?: "",
             userName = obj.str("sender_name") ?: obj.str("user_name")
                 ?: obj.str("name") ?: "",
-            text = text,
+            text = if (deleted) "" else text,
             replyTo = obj.str("reply_to"),
-            serverTimeMs = obj.long("server_time_ms") ?: obj.long("ts") ?: 0L
+            serverTimeMs = obj.long("server_time_ms") ?: obj.long("ts") ?: 0L,
+            seq = obj.long("seq") ?: 0L,
+            clientMsgId = obj.str("client_msg_id"),
+            deleted = deleted
         )
     }
 
