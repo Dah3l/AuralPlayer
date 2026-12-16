@@ -1645,8 +1645,7 @@ internal fun SongActionsSheet(
             ) {
                 try {
                     val path = lrcMap[song.id]
-                        ?: return@withContext
-                            emptyList<String>()
+                        ?: return@withContext emptyList<String>()
                     com.aural.player.data.LrcParser
                         .parse(
                             java.io.File(path).readText()
@@ -2112,15 +2111,18 @@ internal fun SongActionsSheet(
                         ) {
                             try {
                                 val path = lrcMap[song.id]
-                                    ?: return@withContext
-                                        emptyList()
+                                    ?: return@withContext emptyList<
+                                        com.aural.player.data.LrcLine
+                                    >()
                                 com.aural.player.data
                                     .LrcParser.parse(
                                         java.io.File(path)
                                             .readText()
                                     )
                             } catch (e: Exception) {
-                                emptyList()
+                                emptyList<
+                                    com.aural.player.data.LrcLine
+                                >()
                             }
                         }
                     videoLines = lines
