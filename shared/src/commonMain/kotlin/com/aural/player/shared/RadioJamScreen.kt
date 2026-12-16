@@ -1106,13 +1106,17 @@ private fun JamChatImeAutoScroll(
     active: Boolean
 ) {
     val density = LocalDensity.current
+    // WindowInsets.ime es un getter @Composable: se lee aquí,
+    // en contexto composable, y el objeto (snapshot) se observa
+    // dentro de snapshotFlow sin recomponer.
+    val imeInsets = WindowInsets.ime
     val latestChatSize by rememberUpdatedState(chatSize)
     val latestStatusCount by
         rememberUpdatedState(statusItemCount)
     LaunchedEffect(active, chatListState) {
         if (!active) return@LaunchedEffect
         snapshotFlow {
-            WindowInsets.ime.getBottom(density) > 0
+            imeInsets.getBottom(density) > 0
         }.distinctUntilChanged().collect { imeOpen ->
             if (!imeOpen || latestChatSize == 0) {
                 return@collect
