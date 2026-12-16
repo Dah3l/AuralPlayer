@@ -316,7 +316,7 @@ class LocalJamServer(
         preferredPort: Int
     ): Int {
         synchronized(lock) {
-            check(!running) { "Jam local ya está en marcha" }
+            check(!running) { "Aural Party local ya está en marcha" }
             val candidates = listOf(
                 preferredPort, preferredPort + 1,
                 preferredPort + 2, 0
@@ -1509,7 +1509,7 @@ class LocalJamServer(
                 "revoke_host" -> handleRevokeHost(conn, payload)
                 "transfer_host" -> sendError(
                     conn, "local_no_transfer",
-                    "En Jam local el anfitrión es el teléfono " +
+                    "En Aural Party local el anfitrión es el teléfono " +
                         "que creó la sala y no se puede " +
                         "traspasar. Puedes nombrar " +
                         "co-anfitrión."
@@ -1524,7 +1524,7 @@ class LocalJamServer(
                 "station_list_delete", "station_list_get",
                 "station_list_activate" -> sendError(
                     conn, "not_available_local",
-                    "Eso no existe en Jam local."
+                    "Eso no existe en Aural Party local."
                 )
                 else -> sendError(
                     conn, "unknown_type",
@@ -1559,7 +1559,7 @@ class LocalJamServer(
             return
         }
         val now = nowMs()
-        if (now - lastAnchorAtMs < 2_000L) return
+        if (now - lastAnchorAtMs < 1_500L) return
         val captured = payload.optLong(
             "captured_server_ms", now
         )

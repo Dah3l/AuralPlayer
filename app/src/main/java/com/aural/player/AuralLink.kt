@@ -77,7 +77,7 @@ object AuralLink {
         } else {
             buildJamDeepLink(clean)
         }
-        return "🎧 Entra a mi sala Jam en AuralPlayer. " +
+        return "🎧 Entra a mi sala Aural Party en AuralPlayer. " +
             "Código: $clean · $link"
     }
 

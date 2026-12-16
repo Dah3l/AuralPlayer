@@ -1902,7 +1902,7 @@ class RadioJamController(
         resetSyncSpeed()
         startTick(generation)
         recordRoomAction(
-            "Jam local → anfitrión dentro de su sala " +
+            "Aural Party local → anfitrión dentro de su sala " +
                 "$cleanCode (en proceso, sin socket)"
         )
     }
@@ -1966,15 +1966,26 @@ class RadioJamController(
     ) {
         if (tracks.isEmpty()) {
             setNotice(
-                "No hay canciones para empezar el Jam."
+                "No hay canciones para empezar el Aural Party."
             )
             return
         }
         createRoom(roomName, mode, name)
-        // Tras switchTo/connect la generación ya es la de la
-        // sesión nueva: las pendientes se atan a ella. Si el
-        // sync hubiera llegado ya (carrera imposible en la
-        // práctica, pero barata de cubrir), se disparan aquí.
+        queuePendingJamStart(tracks, summary)
+    }
+
+    /**
+     * Pistas pendientes de una sala recién creada (online
+     * o local): se atan a la generación actual y se
+     * disparan cuando el sync confirme sala + anfitrión
+     * (en local ya lo está en el gesto de crear). Si no
+     * se confirma en 30 s, aviso y no entran a otra sala.
+     */
+    fun queuePendingJamStart(
+        tracks: List<JamTrack>,
+        summary: String? = null
+    ) {
+        if (tracks.isEmpty()) return
         val pending = PendingJamStart(
             tracks = tracks,
             summary = summary,
@@ -1992,7 +2003,7 @@ class RadioJamController(
                 pendingJamStart = null
                 pendingJamStartJob = null
                 setNotice(
-                    "No se pudo crear la sala Jam: el servidor " +
+                    "No se pudo crear la sala Aural Party: el servidor " +
                         "no la confirmó y las " +
                         "${pending.tracks.size} canciones no " +
                         "se añadieron. Inténtalo de nuevo."
@@ -2052,7 +2063,7 @@ class RadioJamController(
         pendingJamStartJob?.cancel()
         pendingJamStartJob = null
         setNotice(
-            "No se pudo crear la sala Jam: $message " +
+            "No se pudo crear la sala Aural Party: $message " +
                 "Las ${pending.tracks.size} canciones no " +
                 "se añadieron."
         )
@@ -2646,7 +2657,7 @@ class RadioJamController(
                 notice = notice
             )
         }
-        recordRoomAction("Jam local → salida: $notice")
+        recordRoomAction("Aural Party local → salida: $notice")
         // Si éramos el anfitrión, Android apaga servidor,
         // anuncio y notificación: la sala muerta no se sigue
         // anunciando en «Cerca de ti».
@@ -2728,7 +2739,7 @@ class RadioJamController(
                         put("client_time_ms", nowMs())
                     })
                     clockSent++
-                    delay(if (clockSent < 10) 1_000L else 3_000L)
+                    delay(if (clockSent < 10) 1_000L else 2_000L)
                 } else {
                     val state = _state.value
                     val roomActive = state.room != null &&
@@ -6642,7 +6653,8 @@ class RadioJamController(
         // anclas peleando serían peor que ninguna.
         if (state.isHost && !isStation && playback.isPlaying &&
             bridge.isPlaying() && localId == track.id &&
-            nowMs() - lastAnchorSentMs >= 4_000L
+            nowMs() - lastAnchorSentMs >=
+            (if (state.isLocal) 2_000L else 4_000L)
         ) {
             lastAnchorSentMs = nowMs()
             val anchorPayload = buildJsonObject {
@@ -6686,13 +6698,13 @@ class RadioJamController(
             val drift = abs(signedDrift)
             val nearEnd = track.durationMs > 0L &&
                 expected >= track.durationMs - 3_000L
-            val deadBandMs = if (isLocalGuest) 80L else 150L
+            val deadBandMs = if (isLocalGuest) 50L else 150L
             // Con ancla real el seek sí cierra el desfase:
             // 400 ms local / 600 ms online, persistente y
             // dentro de buffer (antes 900/1200 dejaban ~1 s
             // estable toda la canción).
             val seekThresholdMs =
-                if (isLocalGuest) 400L else 600L
+                if (isLocalGuest) 300L else 600L
             // Alineación inicial única por suelta: clave
             // por pista+revisión+starts_at, así se rearma
             // en cada cambio, reanudación y suelta, no
@@ -6708,10 +6720,11 @@ class RadioJamController(
                 playback.revision + ":" +
                 playback.startsAtMs
             val alignThresholdMs =
-                if (isLocalGuest) 120L else 250L
+                if (isLocalGuest) 90L else 250L
             if (initialAlignKey != alignKey &&
                 freshAnchorFor(track.id) &&
-                nowMs() - playback.anchorLocalMs > 2_000L
+                nowMs() - playback.anchorLocalMs >
+                (if (isLocalGuest) 1_200L else 2_000L)
             ) {
                 when {
                     nearEnd -> {
@@ -6769,8 +6782,13 @@ class RadioJamController(
                         driftStreakSign = sign
                         driftStreak = 1
                     }
-                    if (driftStreak >= 3 &&
-                        nowMs() - lastDriftSeekMs >= 10_000L
+                    val streakNeeded =
+                        if (isLocalGuest) 2 else 3
+                    val seekCooldownMs =
+                        if (isLocalGuest) 6_000L else 10_000L
+                    if (driftStreak >= streakNeeded &&
+                        nowMs() - lastDriftSeekMs >=
+                        seekCooldownMs
                     ) {
                         lastDriftSeekMs = nowMs()
                         resetSyncSpeed()
@@ -6796,9 +6814,13 @@ class RadioJamController(
                     // corrección de tono de Media3.
                     val sign =
                         if (signedDrift > 0L) 1 else -1
-                    val deviation = (
-                        0.006f + drift / 25_000f
-                        ).coerceAtMost(0.02f)
+                    val deviation = if (isLocalGuest) {
+                        (0.008f + drift / 18_000f)
+                            .coerceAtMost(0.02f)
+                    } else {
+                        (0.006f + drift / 25_000f)
+                            .coerceAtMost(0.02f)
+                    }
                     applySyncSpeed(1f - sign * deviation)
                 }
             }

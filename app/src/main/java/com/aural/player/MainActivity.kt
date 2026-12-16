@@ -595,6 +595,94 @@ private fun AuralApp(viewModel: AuralViewModel,
         .collectAsStateWithLifecycle()
     jamStartUi?.let { jamStart ->
         when {
+            jamStart.chooseCreateMode -> {
+                // Sin sala activa (o sala nueva elegida):
+                // online o local antes de resolver nada.
+                AlertDialog(
+                    onDismissRequest = {
+                        viewModel.cancelJamStart()
+                    },
+                    title = { Text("Empezar Aural Party") },
+                    text = {
+                        Column {
+                            Text(
+                                "«${jamStart.chooseTitle ?: ""}»" +
+                                    if (jamStart
+                                            .chooseSongCount > 1
+                                    ) {
+                                        " (${jamStart.chooseSongCount} canciones)"
+                                    } else {
+                                        ""
+                                    } +
+                                    ": ¿cómo lo empezamos?"
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    viewModel
+                                        .chooseCreateJamOnline()
+                                },
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Aural Party online",
+                                    modifier = Modifier
+                                        .fillMaxWidth(),
+                                    fontWeight =
+                                        FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                "Cada quien desde donde esté; " +
+                                    "las canciones se buscan " +
+                                    "en línea.",
+                                style = MaterialTheme
+                                    .typography.bodySmall,
+                                color = MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    viewModel
+                                        .chooseCreateJamLocal()
+                                },
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Aural Party local",
+                                    modifier = Modifier
+                                        .fillMaxWidth(),
+                                    fontWeight =
+                                        FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                "Misma WiFi o punto de " +
+                                    "acceso; tus canciones " +
+                                    "suenan tal cual desde " +
+                                    "tu teléfono.",
+                                style = MaterialTheme
+                                    .typography.bodySmall,
+                                color = MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant
+                            )
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.cancelJamStart()
+                            }
+                        ) { Text("Cancelar") }
+                    }
+                )
+            }
             jamStart.chooseRoomName != null -> {
                 // Selector de destino (bloque 5): sala
                 // actual con permiso o Jam nuevo.
@@ -602,7 +690,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onDismissRequest = {
                         viewModel.cancelJamStart()
                     },
-                    title = { Text("Jam") },
+                    title = { Text("Aural Party") },
                     text = {
                         Column {
                             Text(
@@ -683,7 +771,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    "Empezar Jam nuevo",
+                                    "Empezar Aural Party nuevo",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                 )
@@ -705,12 +793,12 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onDismissRequest = {
                         viewModel.cancelJamStart()
                     },
-                    title = { Text("Empezar Jam") },
+                    title = { Text("Empezar Aural Party") },
                     text = {
                         Text(
                             "Ya estás en " +
                                 "«${jamStart.confirmLeaveFrom}». " +
-                                "Al empezar este Jam saldrás " +
+                                "Al empezar este Aural Party saldrás " +
                                 "de la actual. ¿Seguir?"
                         )
                     },
@@ -733,7 +821,7 @@ private fun AuralApp(viewModel: AuralViewModel,
             jamStart.preparingTitle != null -> {
                 AlertDialog(
                     onDismissRequest = {},
-                    title = { Text("Empezar Jam") },
+                    title = { Text("Empezar Aural Party") },
                     text = {
                         Column {
                             Row(
@@ -780,7 +868,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onDismissRequest = {
                         viewModel.clearJamStartMessage()
                     },
-                    title = { Text("Empezar Jam") },
+                    title = { Text("Empezar Aural Party") },
                     text = { Text(jamStart.message ?: "") },
                     confirmButton = {
                         TextButton(

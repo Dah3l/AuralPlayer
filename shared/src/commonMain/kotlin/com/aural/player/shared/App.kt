@@ -708,7 +708,7 @@ fun App(
                             },
                             onShareInvite = { code ->
                                 actions.copyText(
-                                    "Entra a mi sala Jam en AuralPlayer. " +
+                                    "Entra a mi sala Aural Party en AuralPlayer. " +
                                         "Código: $code · aural://jam?code=$code"
                                 )
                                 showNotice("Invitación copiada")

@@ -172,7 +172,7 @@ private fun DetailHeader(
     /** «Empezar Jam» con esta colección (álbumes y playlists). */
     onStartJam: (() -> Unit)? = null,
     /** «Jam» si hay selector de destino; si no, «Empezar Jam». */
-    jamLabel: String = "Empezar Jam",
+    jamLabel: String = "Empezar Aural Party",
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -514,9 +514,9 @@ fun DetailScreen(
         jamStateForLabel.room?.isStation != true &&
         jamStateForLabel.canAddToQueue
     ) {
-        "Jam"
+        "Aural Party"
     } else {
-        "Empezar Jam"
+        "Empezar Aural Party"
     }
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val downloadedOnlineMedia by viewModel.downloadedOnlineMedia

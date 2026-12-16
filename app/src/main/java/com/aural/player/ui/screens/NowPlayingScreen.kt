@@ -635,7 +635,7 @@ fun NowPlayingScreen(
                                     "Radio Aural · " +
                                         jamRoom.name.ifBlank { jamRoom.code }
                                 } else {
-                                    "Jam · " +
+                                    "Aural Party · " +
                                         jamRoom.name.ifBlank { jamRoom.code }
                                 },
                                 style = MaterialTheme.typography.labelSmall,
@@ -2606,9 +2606,9 @@ private fun NowPlayingMenu(
                 text = {
                     Text(
                         if (caps.canChooseJamDestination) {
-                            "Jam"
+                            "Aural Party"
                         } else {
-                            "Empezar Jam"
+                            "Empezar Aural Party"
                         }
                     )
                 },
@@ -3415,7 +3415,7 @@ private fun NowPlayingCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ShareSheet(
+internal fun ShareSheet(
     title: String,
     artist: String,
     coverUri: String?,

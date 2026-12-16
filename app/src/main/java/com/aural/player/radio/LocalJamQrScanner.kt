@@ -98,7 +98,7 @@ fun LocalJamQrScanner(
                     currentOnScanned(text)
                     true
                 } else {
-                    hint = "Ese QR no es de una Jam local. " +
+                    hint = "Ese QR no es de un Aural Party local. " +
                         "Apunta al QR del anfitrión."
                     false
                 }

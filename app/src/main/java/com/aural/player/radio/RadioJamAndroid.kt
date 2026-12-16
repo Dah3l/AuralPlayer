@@ -547,7 +547,7 @@ private fun copyToClipboard(context: Context, text: String): Boolean {
     ) as? ClipboardManager ?: return false
     return runCatching {
         clipboard.setPrimaryClip(
-            ClipData.newPlainText("Aural Jam", text)
+            ClipData.newPlainText("Aural Party", text)
         )
     }.isSuccess
 }
@@ -672,7 +672,7 @@ fun RadioJamAndroidScreen(
             val shared = runCatching {
                 context.startActivity(
                     Intent.createChooser(
-                        intent, "Invitar a la sala Jam"
+                        intent, "Invitar a la sala Aural Party"
                     )
                 )
             }.isSuccess

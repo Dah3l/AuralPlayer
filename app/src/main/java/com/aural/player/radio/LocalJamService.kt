@@ -63,11 +63,11 @@ class LocalJamService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Jam local",
+                    "Aural Party local",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
                     description =
-                        "Sala Jam local activa en este teléfono"
+                        "Sala Aural Party local activa en este teléfono"
                     setShowBadge(false)
                 }
             )
@@ -98,7 +98,7 @@ class LocalJamService : Service() {
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_aural)
-            .setContentTitle("Jam local activa")
+            .setContentTitle("Aural Party local activa")
             .setContentText(text)
             .setContentIntent(openIntent)
             .setOngoing(true)

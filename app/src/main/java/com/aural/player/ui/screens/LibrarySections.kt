@@ -10,6 +10,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1603,6 +1604,72 @@ internal fun SongActionsSheet(
     ) {
         showPlaylists = false
     }
+    // Compartir completo (como en Now Playing): la misma
+    // hoja con archivo, Aural link, Aural Card,
+    // «escuchando ahora» y Aural Short, no solo el link.
+    var showShareSheet by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var showCardSheet by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var cardLines by remember(song.id) {
+        mutableStateOf<List<String>>(emptyList())
+    }
+    var cardLinkDefaultOn by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var showVideoSheet by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var videoLines by remember(song.id) {
+        mutableStateOf<
+            List<com.aural.player.data.LrcLine>
+        >(emptyList())
+    }
+    var videoWithLink by remember(song.id) {
+        mutableStateOf(false)
+    }
+    val lrcMap by viewModel.displayedLrcMap
+        .collectAsStateWithLifecycle()
+    val shareCustomCovers by viewModel.customCovers
+        .collectAsStateWithLifecycle()
+    val lyricOffsetMap by viewModel.lyricOffsetMap
+        .collectAsStateWithLifecycle()
+    val shareScope = rememberCoroutineScope()
+    val themeAccent = MaterialTheme.colorScheme.primary
+    val openCardSheet: (Boolean) -> Unit = { withLink ->
+        shareScope.launch {
+            val lines = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO
+            ) {
+                try {
+                    val path = lrcMap[song.id]
+                        ?: return@withContext
+                            emptyList<String>()
+                    com.aural.player.data.LrcParser
+                        .parse(
+                            java.io.File(path).readText()
+                        )
+                        .map { it.text }
+                        .filter { it.isNotBlank() }
+                } catch (e: Exception) {
+                    emptyList<String>()
+                }
+            }
+            if (lines.isEmpty()) {
+                android.widget.Toast.makeText(
+                    appContext,
+                    "No se pudo leer la letra",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                cardLines = lines
+                cardLinkDefaultOn = withLink
+                showCardSheet = true
+            }
+        }
+    }
     if (showNewPlaylist) {
         NewPlaylistDialog(
             onDismiss = { showNewPlaylist = false },
@@ -1806,9 +1873,9 @@ internal fun SongActionsSheet(
                             label = if (
                                 caps.canChooseJamDestination
                             ) {
-                                "Jam"
+                                "Aural Party"
                             } else {
-                                "Empezar Jam"
+                                "Empezar Aural Party"
                             },
                             tint = MaterialTheme.colorScheme
                                 .primary,
@@ -1865,34 +1932,8 @@ internal fun SongActionsSheet(
                     }
                     OnlineMenuRow(
                         icon = AuralIcons.Share,
-                        label = "Compartir Aural link",
-                        onClick = {
-                            val link = com.aural.player
-                                .AuralLink.shareText(
-                                    song,
-                                    customMetadata[song.id]
-                                )
-                            val shareIntent = android.content
-                                .Intent(
-                                    android.content.Intent
-                                        .ACTION_SEND
-                                ).apply {
-                                    type = "text/plain"
-                                    putExtra(
-                                        android.content.Intent
-                                            .EXTRA_TEXT,
-                                        link
-                                    )
-                                }
-                            appContext.startActivity(
-                                android.content.Intent
-                                    .createChooser(
-                                        shareIntent,
-                                        "Compartir Aural link"
-                                    )
-                            )
-                            onDismiss()
-                        }
+                        label = "Compartir",
+                        onClick = { showShareSheet = true }
                     )
                     Spacer(Modifier.height(24.dp))
                 }
@@ -1965,6 +2006,175 @@ internal fun SongActionsSheet(
                 }
             }
         }
+    }
+    if (showShareSheet) {
+        ShareSheet(
+            title = song.title,
+            artist = song.artist,
+            coverUri = shareCustomCovers[song.id]
+                ?: song.albumArtUri,
+            hasLrc = lrcMap.containsKey(song.id),
+            onShareFile = {
+                showShareSheet = false
+                val shareIntent = android.content.Intent(
+                    android.content.Intent.ACTION_SEND
+                ).apply {
+                    type = "audio/*"
+                    putExtra(
+                        android.content.Intent.EXTRA_STREAM,
+                        android.net.Uri.parse(song.uri)
+                    )
+                    addFlags(
+                        android.content.Intent
+                            .FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                appContext.startActivity(
+                    android.content.Intent.createChooser(
+                        shareIntent, "Compartir canción"
+                    )
+                )
+            },
+            onShareLink = {
+                showShareSheet = false
+                val shareIntent = android.content.Intent(
+                    android.content.Intent.ACTION_SEND
+                ).apply {
+                    type = "text/plain"
+                    putExtra(
+                        android.content.Intent.EXTRA_TEXT,
+                        com.aural.player.AuralLink
+                            .shareText(
+                                song,
+                                customMetadata[song.id]
+                            )
+                    )
+                }
+                appContext.startActivity(
+                    android.content.Intent.createChooser(
+                        shareIntent, "Compartir Aural link"
+                    )
+                )
+            },
+            onShareCard = { withLink ->
+                showShareSheet = false
+                openCardSheet(withLink)
+            },
+            onShareNowPlaying = { withLink ->
+                showShareSheet = false
+                shareScope.launch {
+                    try {
+                        val cover = loadCardCoverBitmap(
+                            appContext,
+                            shareCustomCovers[song.id]
+                                ?: song.albumArtUri
+                        )
+                        val bitmap = captureCard(appContext) {
+                            NowPlayingCardContent(
+                                title = song.title,
+                                artist = song.artist,
+                                coverBitmap = cover,
+                                accentColor = themeAccent
+                            )
+                        }
+                        shareCardImage(
+                            context = appContext,
+                            bitmap = bitmap,
+                            fileName = "aural-escuchando.png",
+                            chooserTitle =
+                                "Compartir escuchando ahora",
+                            extraText = if (withLink) {
+                                com.aural.player.AuralLink
+                                    .shareText(
+                                        song,
+                                        customMetadata[song.id]
+                                    )
+                            } else {
+                                null
+                            }
+                        )
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(
+                            appContext,
+                            "No se pudo compartir",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onShareVideo = { withLink ->
+                showShareSheet = false
+                videoWithLink = withLink
+                shareScope.launch {
+                    val lines =
+                        kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.Dispatchers.IO
+                        ) {
+                            try {
+                                val path = lrcMap[song.id]
+                                    ?: return@withContext
+                                        emptyList()
+                                com.aural.player.data
+                                    .LrcParser.parse(
+                                        java.io.File(path)
+                                            .readText()
+                                    )
+                            } catch (e: Exception) {
+                                emptyList()
+                            }
+                        }
+                    videoLines = lines
+                    showVideoSheet = true
+                }
+            },
+            showFile = caps.canShareFile,
+            onDismiss = { showShareSheet = false }
+        )
+    }
+    if (showCardSheet) {
+        LyricCardSheet(
+            title = song.title,
+            artist = song.artist,
+            coverUri = shareCustomCovers[song.id]
+                ?: song.albumArtUri,
+            lines = cardLines,
+            onDismiss = { showCardSheet = false },
+            linkText = com.aural.player.AuralLink
+                .shareText(song, customMetadata[song.id]),
+            linkDefaultOn = cardLinkDefaultOn
+        )
+    }
+    if (showVideoSheet) {
+        LyricVideoSheet(
+            title = song.title,
+            artist = song.artist,
+            coverUri = shareCustomCovers[song.id]
+                ?: song.albumArtUri,
+            lines = videoLines,
+            activeIndex = -1,
+            audioUri = song.uri,
+            isOnlineStream = song.isOnlineStream,
+            durationMs = song.durationMs,
+            offsetMs = lyricOffsetMap[song.id] ?: 0,
+            currentPositionMs = {
+                viewModel.currentPositionMs()
+            },
+            isPlaying = false,
+            onSeek = {},
+            onTogglePlay = {},
+            onOpenLyricCard = {
+                showVideoSheet = false
+                openCardSheet(false)
+            },
+            onDismiss = { showVideoSheet = false },
+            shareText = if (videoWithLink) {
+                com.aural.player.AuralLink.shareText(
+                    song, customMetadata[song.id]
+                )
+            } else {
+                null
+            }
+        )
     }
 }
 

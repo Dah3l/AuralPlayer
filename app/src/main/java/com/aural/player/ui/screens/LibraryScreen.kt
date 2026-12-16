@@ -1193,7 +1193,9 @@ fun LibraryScreen(
                             },
                             onOpenPodcastsTab = {
                                 onTabSelected(tabOrder.indexOf("podcasts"))
-                            }
+                            },
+                            viewModel = viewModel,
+                            onOpenRadioJam = onOpenRadioJam
                         )
 
                         "songs" -> if (searchOnline) {
@@ -1821,7 +1823,7 @@ fun LibraryScreen(
             IconButton(onClick = onOpenRadioJam) {
                 Icon(
                     Icons.Rounded.Groups,
-                    contentDescription = "Salas Jam",
+                    contentDescription = "Aural Party",
                     tint = Color(0xFF2ED3B7)
                 )
             }
@@ -2008,7 +2010,7 @@ fun LibraryScreen(
                 SelectionActionButton(
                     modifier = Modifier.weight(1f),
                     icon = com.aural.player.shared.AuralIcons.People,
-                    label = "Jam",
+                    label = "Aural Party",
                     enabled = selectedIds.isNotEmpty(),
                     tint = MaterialTheme.colorScheme.primary,
                     onClick = {
@@ -2588,7 +2590,9 @@ private fun HomeTab(
     onPlayPodcastContinue: () -> Unit = {},
     onOpenPodcastsTab: () -> Unit = {},
     isChristmas: Boolean = false,
-    isCurrent: Boolean = true
+    isCurrent: Boolean = true,
+    viewModel: AuralViewModel? = null,
+    onOpenRadioJam: () -> Unit = {}
 ) {
     val homeListState = rememberLazyListState()
     // Punto 14: el odómetro dispara apenas la tarjeta asoma por encima
@@ -2694,6 +2698,18 @@ private fun HomeTab(
                 onStop = onStopDjSession,
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
             )
+        }
+        // Radio Aural en Inicio: CUBA e INTERNACIONAL con
+        // su estado en vivo y entrada directa, la misma
+        // tarjeta de la pestaña Emisoras.
+        if (viewModel != null) {
+            item(key = "aural_stations") {
+                AuralStationsHeader(
+                    viewModel = viewModel,
+                    onOpenRadioJam = onOpenRadioJam,
+                    active = isCurrent
+                )
+            }
         }
         // Emisoras para ti: mis emisoras + sugerencias. Sin
         // conexión no aparece (son streams en vivo).
@@ -3742,7 +3758,8 @@ private fun PermissionRequiredState(
 @Composable
 private fun AuralStationsHeader(
     viewModel: AuralViewModel,
-    onOpenRadioJam: () -> Unit
+    onOpenRadioJam: () -> Unit,
+    active: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
     val jamState by viewModel.radioJam.state.collectAsStateWithLifecycle()
@@ -3750,7 +3767,8 @@ private fun AuralStationsHeader(
     val configured = com.aural.player.shared.radioJamConfigured()
     // Refresco periódico mientras la pestaña está visible:
     // oyentes y lo que suena no quedan viejos en la tarjeta.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         // Toque anti-sueño a Render en segundo plano: el puente
         // despierta mientras se miran las tarjetas, sin bloquear
         // la UI ni enseñar error si falla (bloque A4).

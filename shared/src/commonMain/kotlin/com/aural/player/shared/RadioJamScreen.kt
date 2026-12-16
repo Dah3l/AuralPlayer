@@ -471,7 +471,7 @@ fun RadioJamScreen(
                     title = if (showStations) {
                         "Radio Aural"
                     } else {
-                        "Salas Jam"
+                        "Aural Party"
                     },
                     subtitle = if (showStations) {
                         "Escucha lo mismo, al mismo tiempo"
@@ -820,7 +820,7 @@ private fun ColumnScope.JamRoomView(
     val localInviteText = state.localInviteText
     var showLocalQr by remember { mutableStateOf(false) }
     JamHeader(
-        title = room.name.ifBlank { "Sala Jam" },
+        title = room.name.ifBlank { "Sala Aural Party" },
         subtitle = (if (state.isLocal) "Local · " else "") +
             (if (room.isCollaborative) {
                 "Colaborativa"
@@ -1329,15 +1329,14 @@ private fun JamChatComposer(
             .background(scheme.surface)
             // El teclado empuja el compositor (y la lista se
             // acorta): nunca tapa el campo ni el último
-            // mensaje. El inset IME ya incluye la barra de
-            // navegación y el envoltorio Android ya la suma
-            // con navigationBarsPadding(): excluirla aquí
-            // evita el hueco doble entre campo y teclado.
-            // En PC es no-op.
-            .windowInsetsPadding(
-                WindowInsets.ime
-                    .exclude(WindowInsets.navigationBars)
-            )
+            // mensaje. Inset IME COMPLETO, sin excluir la
+            // barra de navegación: excluyéndola, en el
+            // teléfono de Dahel el borde inferior del campo
+            // y el botón de enviar quedaban escondidos bajo
+            // el teclado por justo esa altura. Si sobra un
+            // hueco de barra de gestos sobre el teclado, es
+            // preferible a un campo cortado. En PC es no-op.
+            .windowInsetsPadding(WindowInsets.ime)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Fila de altura fija sobre el campo: la lista no
@@ -1713,14 +1712,14 @@ private fun LazyListScope.jamLobbyItems(
         item(key = "lobby-pills") {
             Row {
                 JamChoice(
-                    label = "Jam online",
+                    label = "Aural Party online",
                     selected = !localTab,
                     modifier = Modifier.weight(1f)
                         .heightIn(min = 48.dp)
                 ) { onLocalTabChange(false) }
                 Spacer(Modifier.width(8.dp))
                 JamChoice(
-                    label = "Jam local",
+                    label = "Aural Party local",
                     selected = localTab,
                     modifier = Modifier.weight(1f)
                         .heightIn(min = 48.dp)
@@ -1801,7 +1800,7 @@ private fun LazyListScope.jamLobbyItems(
                 title = if (localAvailable) {
                     "Con internet"
                 } else {
-                    "Jam en línea"
+                    "Aural Party en línea"
                 },
                 subtitle = "Estéis donde estéis"
             )
@@ -2012,7 +2011,7 @@ private fun LazyListScope.jamLobbyItems(
                             .heightIn(min = 52.dp)
                     ) {
                         Text(
-                            "Crear Jam local",
+                            "Crear Aural Party local",
                             style = MaterialTheme.typography
                                 .labelLarge,
                             fontWeight = FontWeight.Bold
@@ -3613,7 +3612,7 @@ private fun LocalJamQrDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                "QR de tu Jam local",
+                "QR de tu Aural Party local",
                 fontWeight = FontWeight.Bold
             )
         },
@@ -3696,9 +3695,9 @@ private fun JamHeader(
         Modifier.fillMaxWidth()
             .height(
                 if (roomCode != null || localPin != null) {
-                    136.dp
+                    112.dp
                 } else {
-                    104.dp
+                    84.dp
                 }
             )
             .clip(
@@ -3714,8 +3713,8 @@ private fun JamHeader(
             modifier = Modifier.fillMaxSize()
         )
         Row(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            Modifier.fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -3728,7 +3727,7 @@ private fun JamHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = scheme.onBackground,
                         maxLines = 1,
@@ -3748,7 +3747,7 @@ private fun JamHeader(
                         Text(
                             localPin,
                             style = MaterialTheme.typography
-                                .titleLarge.copy(
+                                .titleMedium.copy(
                                     fontFamily =
                                         FontFamily.Monospace,
                                     letterSpacing = 6.sp
@@ -3792,7 +3791,7 @@ private fun JamHeader(
                         Text(
                             roomCode,
                             style = MaterialTheme.typography
-                                .titleLarge.copy(
+                                .titleMedium.copy(
                                     fontFamily = FontFamily.Monospace,
                                     letterSpacing = 3.sp
                                 ),

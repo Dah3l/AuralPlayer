@@ -1176,6 +1176,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
          *  según permiso de añadir. */
         val chooseCanPlayDirect: Boolean = false,
         val chooseCanAddQueue: Boolean = false,
+        /** Selector online/local al crear sala nueva. */
+        val chooseCreateMode: Boolean = false,
         /** Título mientras se resuelve, o null. */
         val preparingTitle: String? = null,
         val preparingDone: Int = 0,
@@ -1202,7 +1204,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Destino de la petición Jam (bloque 5). */
     private enum class JamDestination {
-        NEW_ROOM, CURRENT_QUEUE, CURRENT_PLAY
+        NEW_ROOM, NEW_LOCAL, CURRENT_QUEUE, CURRENT_PLAY
     }
 
     private class JamStartRequest(
@@ -1401,24 +1403,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             return
         }
-        val currentState = radioJam.state.value
-        val toLocalRoom = currentState.isLocal &&
-            currentState.room != null &&
-            currentState.room?.isStation != true &&
-            currentState.canAddToQueue
-        if (!com.aural.player.shared.radioJamConfigured() &&
-            !toLocalRoom
-        ) {
-            _jamStartUi.value = JamStartUiState(
-                message = "El servidor de Radio Aural aún no " +
-                    "está configurado en esta versión."
-            )
-            return
-        }
+        // Sin servidor configurado solo se bloquea el
+        // camino online al elegirlo: el local no lo
+        // necesita y el selector va antes de resolver.
         if (request.items.isEmpty()) {
             _jamStartUi.value = JamStartUiState(
                 message = "«${request.title}» no tiene " +
-                    "canciones para el Jam."
+                    "canciones para el Aural Party."
             )
             return
         }
@@ -1435,7 +1426,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             pendingJamStartRequest = request
             _jamStartUi.value = JamStartUiState(
                 chooseRoomName = room.name
-                    .ifBlank { "tu sala Jam" },
+                    .ifBlank { "tu sala Aural Party" },
                 chooseQueueCount =
                     jamState.playback.queue.size,
                 chooseTitle = request.title,
@@ -1468,8 +1459,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
-        request.destination = JamDestination.NEW_ROOM
-        resolveJamRequest(request)
+        // Sin sala activa: elegir online o local antes
+        // de resolver nada (antes nacía online solo y
+        // buscaba equivalentes sin preguntar).
+        pendingJamStartRequest = request
+        _jamStartUi.value = JamStartUiState(
+            chooseCreateMode = true,
+            chooseTitle = request.title,
+            chooseSongCount = request.totalSongs
+        )
     }
 
     /** Selector: añadir a la sala actual (sin cortar lo que suena). */
@@ -1494,22 +1492,53 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         resolveJamRequest(request)
     }
 
-    /** Selector: empezar Jam nuevo (salir ya se eligió aquí). */
+    /** Selector: empezar Aural Party nuevo (salir ya se
+     *  eligió aquí); falta online o local. */
     fun chooseJamDestinationNew() {
         val request = pendingJamStartRequest ?: return
+        request.roomCode = null
+        _jamStartUi.value = JamStartUiState(
+            chooseCreateMode = true,
+            chooseTitle = request.title,
+            chooseSongCount = request.totalSongs
+        )
+    }
+
+    /** Confirmó salir de la sala/estación actual: a
+     *  elegir online o local. */
+    fun confirmJamStartLeave() {
+        val request = pendingJamStartRequest ?: return
+        _jamStartUi.value = JamStartUiState(
+            chooseCreateMode = true,
+            chooseTitle = request.title,
+            chooseSongCount = request.totalSongs
+        )
+    }
+
+    /** Crear la sala nueva online, como siempre. */
+    fun chooseCreateJamOnline() {
+        val request = pendingJamStartRequest ?: return
+        if (!com.aural.player.shared.radioJamConfigured()) {
+            pendingJamStartRequest = null
+            _jamStartUi.value = JamStartUiState(
+                message = "El servidor de Radio Aural aún no " +
+                    "está configurado en esta versión."
+            )
+            return
+        }
         pendingJamStartRequest = null
         _jamStartUi.value = null
         request.destination = JamDestination.NEW_ROOM
-        request.roomCode = null
         resolveJamRequest(request)
     }
 
-    /** Confirmó salir de la sala/estación actual: a resolver. */
-    fun confirmJamStartLeave() {
+    /** Crear la sala nueva local: las canciones del
+     *  dispositivo entran tal cual por la LAN. */
+    fun chooseCreateJamLocal() {
         val request = pendingJamStartRequest ?: return
         pendingJamStartRequest = null
         _jamStartUi.value = null
-        request.destination = JamDestination.NEW_ROOM
+        request.destination = JamDestination.NEW_LOCAL
         resolveJamRequest(request)
     }
 
@@ -1606,12 +1635,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // desde este teléfono, sin buscar en internet. En
         // Jam online (o sala nueva) se conserva la regla de
         // equivalente online de siempre.
-        val toLocalRoom = (request.destination ==
-            JamDestination.CURRENT_QUEUE ||
-            request.destination ==
-            JamDestination.CURRENT_PLAY) &&
-            radioJam.state.value.isLocal &&
-            radioJam.state.value.room?.isStation != true
+        val toLocalRoom = request.destination ==
+            JamDestination.NEW_LOCAL ||
+            ((request.destination ==
+                JamDestination.CURRENT_QUEUE ||
+                request.destination ==
+                JamDestination.CURRENT_PLAY) &&
+                radioJam.state.value.isLocal &&
+                radioJam.state.value.room?.isStation != true)
         val needsSearch = !toLocalRoom && request.items.any {
             it is JamStartItem.Local
         }
@@ -1673,7 +1704,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 _jamStartUi.value = JamStartUiState(
-                    message = "No se pudo preparar el Jam de " +
+                    message = "No se pudo preparar el Aural Party de " +
                         "«${request.title}»: " +
                         (e.message ?: "error inesperado")
                 )
@@ -1702,6 +1733,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             "«${request.title}» se encontró " +
                             "en línea, así que no entró nada " +
                             "a la sala."
+                    } else if (request.destination ==
+                        JamDestination.NEW_LOCAL
+                    ) {
+                        "Ninguna canción de " +
+                            "«${request.title}» se pudo " +
+                            "servir desde tu teléfono en " +
+                            "la red local, así que no se " +
+                            "creó la sala. Revisa la WiFi " +
+                            "o el punto de acceso."
                     } else {
                         "Ninguna canción de " +
                             "«${request.title}» se encontró " +
@@ -1735,17 +1775,53 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         "admite $jamStartMaxTracks canciones."
                 notFound > 0 ->
                     "${tracks.size} de ${request.totalSongs} " +
-                        "entraron; $notFound no se " +
-                        "encontraron en línea."
+                        "entraron; $notFound " +
+                        if (request.destination ==
+                            JamDestination.NEW_LOCAL
+                        ) {
+                            "no se pudieron servir desde " +
+                                "tu teléfono en la red local."
+                        } else {
+                            "no se encontraron en línea."
+                        }
                 truncated > 0 ->
                     "Entraron las primeras ${tracks.size} " +
                         "de ${request.totalSongs}: la sala " +
                         "admite $jamStartMaxTracks canciones."
                 else -> null
             }
+            if (request.destination ==
+                JamDestination.NEW_LOCAL
+            ) {
+                // Sala local nueva: este teléfono de
+                // anfitrión en proceso y las pistas como
+                // pendientes del controlador, que se
+                // disparan al confirmarse la sala (ya lo
+                // está en el mismo gesto). Si no hay red
+                // local, el aviso queda en la vista y no
+                // se crea nada online en silencio.
+                com.aural.player.radio.LocalJamHost.create(
+                    getApplication<Application>(),
+                    radioJam,
+                    request.title,
+                    "collaborative",
+                    userName.value ?: ""
+                )
+                val localState = radioJam.state.value
+                if (localState.isLocal &&
+                    localState.room != null &&
+                    localState.isHost
+                ) {
+                    radioJam.queuePendingJamStart(
+                        tracks, summary
+                    )
+                }
+                request.onOpenJam()
+                return@launch
+            }
             // Modo por defecto de crear sala hoy
             // (colaborativa; no hay último modo guardado) y
-            // nombre del perfil, como en la vista Jam.
+            // nombre del perfil, como en la vista Party.
             radioJam.createRoomWithQueue(
                 roomName = request.title,
                 mode = "collaborative",
@@ -1784,7 +1860,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
-        val roomName = room.name.ifBlank { "tu sala Jam" }
+        val roomName = room.name.ifBlank { "tu sala Aural Party" }
         if (!radioJam.playTrackNow(tracks.first())) {
             _jamStartUi.value = JamStartUiState(
                 message = "Ya no mandas en «$roomName», " +
@@ -1827,7 +1903,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (tracks.size == 1 && notFound == 0 &&
             request.totalSongs == 1
         ) {
-            playback.showMessage("Sonando en el Jam")
+            playback.showMessage("Sonando en el Aural Party")
         } else {
             _jamStartUi.value = JamStartUiState(
                 message = parts.joinToString(" ")
@@ -1865,7 +1941,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
-        val roomName = room.name.ifBlank { "tu sala Jam" }
+        val roomName = room.name.ifBlank { "tu sala Aural Party" }
         val space = (jamStartMaxTracks - 1 -
             jamState.playback.queue.size).coerceAtLeast(0)
         if (space == 0) {
@@ -1924,7 +2000,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             request.totalSongs == 1
         ) {
             playback.showMessage(
-                "Añadida a la lista del Jam"
+                "Añadida a la lista del Aural Party"
             )
         } else {
             _jamStartUi.value = JamStartUiState(
