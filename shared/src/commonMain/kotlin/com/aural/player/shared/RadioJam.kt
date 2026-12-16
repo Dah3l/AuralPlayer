@@ -606,6 +606,16 @@ class RadioJamController(
     private var localTerminalNotice: String? = null
 
     /**
+     * Jam local anfitrión: la sesión local terminó (salida
+     * terminal o el anfitrión salió antes de que el sync
+     * confirmara). La capa Android apaga servidor, anuncio
+     * «Cerca de ti» y notificación: sin esto la sala muerta
+     * seguía anunciándose y el anfitrión la veía en su
+     * propio «Cerca de ti» como si fuera un invitado.
+     */
+    var onLocalSessionEnded: (() -> Unit)? = null
+
+    /**
      * Generación de sesión: cada connect() y cada leaveRoom()
      * la suben. El bucle de conexión, handleMessage y el tick
      * comprueban la suya antes de tocar estado: un mensaje o
@@ -1556,16 +1566,54 @@ class RadioJamController(
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
+        val cleanCode = code.trim().uppercase()
+        val cleanRoomName = roomName.trim()
+            .ifBlank { "Sala de $displayName" }
+        val cleanMode = if (mode == "host_only") {
+            "host_only"
+        } else {
+            "collaborative"
+        }
         switchTo(
-            Intent.Create(
-                roomName.trim().ifBlank { "Sala de $displayName" },
-                if (mode == "host_only") {
-                    "host_only"
-                } else {
-                    "collaborative"
-                },
-                code.trim().uppercase()
+            Intent.Create(cleanRoomName, cleanMode, cleanCode)
+        )
+        // El anfitrión ENTRA en su sala en el mismo gesto,
+        // sin esperar al sync por loopback: la pantalla de
+        // sala se pinta ya como anfitrión con la invitación
+        // y el código de confirmación visibles, y el sync
+        // que llega detrás confirma/reemplaza este estado.
+        // Antes, hasta que el sync entraba, el anfitrión se
+        // quedaba en el lobby viendo su propia sala anunciada
+        // en «Cerca de ti» como un invitado más y sin código
+        // de 4 dígitos en pantalla (reporte de Dahel). Si la
+        // conexión muere de verdad, el presupuesto local
+        // saca con aviso y apaga el servidor (exitLocalRoom).
+        update {
+            it.copy(
+                connection = JamConnection.CONNECTING,
+                room = JamRoom(
+                    code = cleanCode,
+                    name = cleanRoomName,
+                    mode = cleanMode,
+                    hostId = clientId,
+                    listeners = 1
+                ),
+                participants = listOf(
+                    JamParticipant(
+                        id = clientId,
+                        name = displayName,
+                        role = "host"
+                    )
+                ),
+                selfId = clientId,
+                selfRole = "host",
+                isLocal = true,
+                localInviteText = inviteText,
+                notice = null
             )
+        }
+        recordRoomAction(
+            "Jam local → anfitrión dentro de su sala $cleanCode"
         )
     }
 
@@ -1590,6 +1638,14 @@ class RadioJamController(
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
         switchTo(Intent.Join(code.trim().uppercase()))
+        // Estado local visible desde el gesto (antes solo
+        // llegaba con el sync o al cerrar otra sesión).
+        update {
+            it.copy(
+                isLocal = true,
+                localInviteText = inviteText
+            )
+        }
     }
 
     /**
@@ -1854,6 +1910,10 @@ class RadioJamController(
      * sin depender del job de conexión cancelado.
      */
     fun leaveRoom() {
+        // Anfitrión local que sale (también antes del sync):
+        // su servidor y su anuncio se apagan con él.
+        val wasLocalHost = _state.value.isLocal &&
+            _state.value.isHost
         teardownSession()
         intent = null
         adminKey = null
@@ -1867,6 +1927,9 @@ class RadioJamController(
                     JamConnection.UNCONFIGURED
                 }
             )
+        }
+        if (wasLocalHost) {
+            runCatching { onLocalSessionEnded?.invoke() }
         }
         refreshStations()
     }
@@ -2267,6 +2330,10 @@ class RadioJamController(
             )
         }
         recordRoomAction("Jam local → salida: $notice")
+        // Si éramos el anfitrión, Android apaga servidor,
+        // anuncio y notificación: la sala muerta no se sigue
+        // anunciando en «Cerca de ti».
+        runCatching { onLocalSessionEnded?.invoke() }
     }
 
     /**

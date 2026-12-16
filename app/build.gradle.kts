@@ -199,6 +199,13 @@ dependencies {
     // ---- Realtime BPM Analyzer (tempo para la Mezcla DJ, sin dependencias) ----
     implementation("io.github.dlepaux:realtime-bpm-analyzer:6.3.0")
 
+    // ---- Escáner QR de Jam local: solo el núcleo ZXing
+    // (~0,6 MB sin minificar), sin CameraX ni ML Kit: la
+    // cámara va por Camera2 del sistema y la decodificación
+    // por esta librería. Funciona sin internet y en
+    // teléfonos viejos (minSdk 26). ----
+    implementation("com.google.zxing:core:3.5.3")
+
     // Traducción de letras: en línea desde shared
     // (OnlineLyricsTranslator), sin ML Kit ni modelos.
 

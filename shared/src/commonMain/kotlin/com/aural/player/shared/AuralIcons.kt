@@ -785,6 +785,59 @@ object AuralIcons {
         }
     }.build()
 
+    /** Código QR (invitar/escanear en Jam local): tres
+     *  esquinas de posicionamiento y puntos, mismo trazo. */
+    val QrCode: ImageVector = ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(4f, 4f)
+            lineTo(10f, 4f)
+            lineTo(10f, 10f)
+            lineTo(4f, 10f)
+            close()
+            moveTo(14f, 4f)
+            lineTo(20f, 4f)
+            lineTo(20f, 10f)
+            lineTo(14f, 10f)
+            close()
+            moveTo(4f, 14f)
+            lineTo(10f, 14f)
+            lineTo(10f, 20f)
+            lineTo(4f, 20f)
+            close()
+            moveTo(14f, 14f)
+            lineTo(17f, 14f)
+            moveTo(20f, 14f)
+            lineTo(20f, 17f)
+            moveTo(14f, 20f)
+            lineTo(17f, 20f)
+            moveTo(20f, 20f)
+            lineTo(20f, 20f)
+        }
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(6.2f, 6.2f)
+            lineTo(7.8f, 6.2f)
+            lineTo(7.8f, 7.8f)
+            lineTo(6.2f, 7.8f)
+            close()
+            moveTo(16.2f, 6.2f)
+            lineTo(17.8f, 6.2f)
+            lineTo(17.8f, 7.8f)
+            lineTo(16.2f, 7.8f)
+            close()
+            moveTo(6.2f, 16.2f)
+            lineTo(7.8f, 16.2f)
+            lineTo(7.8f, 17.8f)
+            lineTo(6.2f, 17.8f)
+            close()
+        }
+    }.build()
+
     /** Avión de papel (enviar en el chat). */
     val Send: ImageVector = ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
         path(

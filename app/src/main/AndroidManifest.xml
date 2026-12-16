@@ -17,6 +17,11 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Jam local «Cerca de ti»: recibir el anuncio UDP de salas en la red local (permiso normal, sin prompt) -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Jam local: escanear el QR del anfitrión dentro de la app.
+         El permiso se pide solo al tocar «Escanear QR». -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera"
+        android:required="false" />
 
     <!-- Permiso de notificación multimedia (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

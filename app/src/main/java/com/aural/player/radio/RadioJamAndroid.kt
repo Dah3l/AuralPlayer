@@ -10,7 +10,12 @@ package com.aural.player.radio
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -513,7 +518,29 @@ fun RadioJamAndroidScreen(
     val nearbyScanner = remember {
         LocalJamNearbyScanner(context)
     }
-    val nearbyRooms by nearbyScanner.rooms.collectAsState()
+    val nearbyRoomsRaw by nearbyScanner.rooms.collectAsState()
+    // La sala que este teléfono anuncia como anfitrión
+    // nunca sale en su propio «Cerca de ti».
+    val nearbyRooms = nearbyRoomsRaw.filter {
+        it.code != LocalJamHost.hostingCode
+    }
+    // Escáner QR en la app: permiso solo al tocar el botón.
+    var showQrScanner by remember { mutableStateOf(false) }
+    var qrScanName by remember { mutableStateOf("") }
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showQrScanner = true
+        } else {
+            viewModel.radioJam.setNotice(
+                "Sin permiso de cámara no se puede " +
+                    "escanear. Puedes entrar tocando la " +
+                    "sala en «Cerca de ti» y tecleando " +
+                    "el código del anfitrión."
+            )
+        }
+    }
     LaunchedEffect(jamState.inRoom) {
         if (jamState.inRoom) {
             nearbyScanner.stop()
@@ -628,10 +655,34 @@ fun RadioJamAndroidScreen(
                 viewModel.radioJam, room, pin, name
             )
         },
+        onScanLocalJamQr = { name ->
+            qrScanName = name
+            val granted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                showQrScanner = true
+            } else {
+                cameraPermission.launch(
+                    Manifest.permission.CAMERA
+                )
+            }
+        },
         pendingLocalJoin = pendingLocalInvite,
         onConsumePendingLocalJoin = {
             viewModel.clearPendingLocalJam()
         }
     )
+    if (showQrScanner) {
+        LocalJamQrScanner(
+            onScanned = { text ->
+                showQrScanner = false
+                LocalJamHost.join(
+                    viewModel.radioJam, text, qrScanName
+                )
+            },
+            onClose = { showQrScanner = false }
+        )
+    }
     }
 }

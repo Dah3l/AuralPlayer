@@ -37,6 +37,10 @@ object LocalJamHost {
 
     private var server: LocalJamServer? = null
     private var announcer: LocalJamAnnouncer? = null
+    /** Código de la sala que este teléfono anuncia, si es
+     *  anfitrión: su propio «Cerca de ti» nunca la enseña. */
+    var hostingCode: String? = null
+        private set
     private var controllerRef: WeakReference<RadioJamController>? =
         null
     private var appContext: Context? = null
@@ -61,10 +65,7 @@ object LocalJamHost {
         controllerRef = WeakReference(controller)
         // Una sala local anterior que quedara viva se cierra
         // antes de abrir otra (nunca dos servidores).
-        announcer?.stop()
-        announcer = null
-        server?.closeRoom()
-        server = null
+        stopHosting()
 
         val lanIp = detectLanIpv4(app)
         if (lanIp == null) {
@@ -86,10 +87,7 @@ object LocalJamHost {
             onRoomEnded = {
                 // El anfitrión salió o no reentró: fuera
                 // anuncio, notificación y servidor.
-                announcer?.stop()
-                announcer = null
-                server = null
-                appContext?.let { stopService(it) }
+                stopHosting()
             },
             onPinChanged = { pin ->
                 if (boundPort != 0) {
@@ -119,6 +117,7 @@ object LocalJamHost {
             return
         }
         server = newServer
+        hostingCode = code
         boundPort = port
         val invite = LocalJamInvite(
             lanIp, port, code, newServer.confirmationPin()
@@ -132,6 +131,10 @@ object LocalJamHost {
             info = { newServer.announcementInfo() }
         ).also { it.start() }
         startService(app, code)
+        // Si la sesión del anfitrión termina (salida o
+        // presupuesto agotado sin sync), servidor, anuncio
+        // y notificación se apagan con ella.
+        controller.onLocalSessionEnded = { stopHosting() }
         controller.createLocalRoom(
             wsUrl = "ws://127.0.0.1:$port/ws",
             code = code,
@@ -168,6 +171,7 @@ object LocalJamHost {
             )
             return
         }
+        controller.onLocalSessionEnded = null
         controller.joinLocalRoom(
             wsUrl = invite.wsUrl,
             code = invite.code,
@@ -192,6 +196,7 @@ object LocalJamHost {
             room.host, room.port, room.code,
             pin.trim().takeIf { it.isNotEmpty() }
         )
+        controller.onLocalSessionEnded = null
         controller.joinLocalRoom(
             wsUrl = invite.wsUrl,
             code = invite.code,
@@ -199,6 +204,24 @@ object LocalJamHost {
             inviteText = invite.typedText,
             pin = invite.pin
         )
+    }
+
+    /**
+     * Apaga todo lo del anfitrión: anuncio «Cerca de ti»,
+     * servidor (avisando a los invitados fuera del hilo
+     * principal, que closeRoom espera un respiro) y
+     * notificación. Idempotente.
+     */
+    private fun stopHosting() {
+        announcer?.stop()
+        announcer = null
+        hostingCode = null
+        val oldServer = server
+        server = null
+        if (oldServer != null) {
+            Thread { oldServer.closeRoom() }.start()
+        }
+        appContext?.let { stopService(it) }
     }
 
     /** «Cerrar sala» de la notificación del anfitrión. */
@@ -213,10 +236,7 @@ object LocalJamHost {
             // (el servidor avisa a los invitados y se apaga).
             controller.leaveRoom()
         } else {
-            announcer?.stop()
-            announcer = null
-            server?.closeRoom()
-            server = null
+            stopHosting()
         }
         stopService(context)
     }

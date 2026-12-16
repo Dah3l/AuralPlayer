@@ -239,6 +239,13 @@ fun RadioJamScreen(
     /** Entrar a una sala cercana con su confirmación. */
     onJoinNearbyLocalJam:
         ((LocalJamNearbyRoom, String, String) -> Unit)? = null,
+    /**
+     * Escáner QR dentro de la app (solo Android): recibe el
+     * nombre visible; la plataforma pide permiso de cámara
+     * en ese momento y al leer el QR del anfitrión entra
+     * directo. Null en PC: el botón ni se enseña.
+     */
+    onScanLocalJamQr: ((String) -> Unit)? = null,
     /** Invitación local que llegó por QR/enlace aural://jamlocal. */
     pendingLocalJoin: String? = null,
     onConsumePendingLocalJoin: () -> Unit = {}
@@ -254,6 +261,10 @@ fun RadioJamScreen(
     var createMode by remember { mutableStateOf("collaborative") }
     var lobbyJoin by remember { mutableStateOf(false) }
     var localJoin by remember { mutableStateOf(false) }
+    // Pills del lobby: Jam online / Jam local, cada una
+    // enseña solo lo suyo (pedido de Dahel: nada de todo
+    // en una misma columna).
+    var lobbyLocalTab by remember { mutableStateOf(false) }
     var localInvite by remember { mutableStateOf("") }
     var localRoomName by remember { mutableStateOf("") }
     var localCreateMode by remember {
@@ -327,6 +338,7 @@ fun RadioJamScreen(
         val invite = pendingLocalJoin ?: return@LaunchedEffect
         localInvite = invite
         localJoin = true
+        lobbyLocalTab = true
         onConsumePendingLocalJoin()
         val joinLocal = onJoinLocalJam
         if (name.isNotBlank() && joinLocal != null) {
@@ -518,7 +530,12 @@ fun RadioJamScreen(
                         },
                         nearbyLocalRooms = nearbyLocalRooms,
                         onJoinNearbyLocalJam =
-                            onJoinNearbyLocalJam
+                            onJoinNearbyLocalJam,
+                        localTab = lobbyLocalTab,
+                        onLocalTabChange = {
+                            lobbyLocalTab = it
+                        },
+                        onScanLocalJamQr = onScanLocalJamQr
                     )
                 }
             }
@@ -1633,7 +1650,10 @@ private fun LazyListScope.jamLobbyItems(
     onLocalCreateModeChange: (String) -> Unit = {},
     nearbyLocalRooms: List<LocalJamNearbyRoom> = emptyList(),
     onJoinNearbyLocalJam:
-        ((LocalJamNearbyRoom, String, String) -> Unit)? = null
+        ((LocalJamNearbyRoom, String, String) -> Unit)? = null,
+    localTab: Boolean = false,
+    onLocalTabChange: (Boolean) -> Unit = {},
+    onScanLocalJamQr: ((String) -> Unit)? = null
 ) {
     // Nombre visible: fila discreta, sin tarjeta ni título.
     item(key = "name") {
@@ -1649,9 +1669,33 @@ private fun LazyListScope.jamLobbyItems(
         }
     }
 
+    val localAvailable = onCreateLocalJam != null &&
+        onJoinLocalJam != null
+    // Dos pills arriba: «Jam online» y «Jam local». Cada
+    // una muestra solo la información de ese Jam.
+    if (localAvailable) {
+        item(key = "lobby-pills") {
+            Row {
+                JamChoice(
+                    label = "Jam online",
+                    selected = !localTab,
+                    modifier = Modifier.weight(1f)
+                        .heightIn(min = 48.dp)
+                ) { onLocalTabChange(false) }
+                Spacer(Modifier.width(8.dp))
+                JamChoice(
+                    label = "Jam local",
+                    selected = localTab,
+                    modifier = Modifier.weight(1f)
+                        .heightIn(min = 48.dp)
+                ) { onLocalTabChange(true) }
+            }
+        }
+    }
+
     // Estaciones siempre abiertas (en Android viven
     // fijas en Emisoras; aquí solo en PC).
-    if (showStations) {
+    if (showStations && !localTab) {
         item(key = "stations-title") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1713,12 +1757,17 @@ private fun LazyListScope.jamLobbyItems(
         }
     }
 
-    // Apartado 1: Jam en línea.
+    // Pill Jam online: crear o entrar con código.
+    if (!localTab || !localAvailable) {
     item(key = "lobby-online") {
         JamCard {
             JamSectionTitle(
-                title = "Jam en línea",
-                subtitle = "Con internet, estéis donde estéis"
+                title = if (localAvailable) {
+                    "Con internet"
+                } else {
+                    "Jam en línea"
+                },
+                subtitle = "Estéis donde estéis"
             )
             Spacer(Modifier.height(16.dp))
             Row {
@@ -1835,17 +1884,21 @@ private fun LazyListScope.jamLobbyItems(
         }
     }
 
-    // Apartado 2: Jam local, mismo lugar sin internet.
-    // Solo donde la plataforma la ofrece (Android). Campos
-    // propios: nada se comparte con el apartado en línea.
+    }
+
+    // Pill Jam local: mismo lugar, sin internet. Solo
+    // donde la plataforma la ofrece (Android). Campos
+    // propios: nada se comparte con la pill online.
     val createLocalJam = onCreateLocalJam
     val joinLocalJam = onJoinLocalJam
-    if (createLocalJam != null && joinLocalJam != null) {
+    if (localTab && createLocalJam != null &&
+        joinLocalJam != null
+    ) {
         item(key = "local-jam") {
             JamCard {
                 JamSectionTitle(
-                    title = "Jam local",
-                    subtitle = "Mismo lugar, sin internet"
+                    title = "Mismo lugar",
+                    subtitle = "Sin internet, en la misma WiFi"
                 )
                 Spacer(Modifier.height(16.dp))
                 Row {
@@ -1949,6 +2002,15 @@ private fun LazyListScope.jamLobbyItems(
                                 name.trim().ifBlank { "Invitado" }
                             )
                             joinLocalJam(localInvite, name)
+                        },
+                        onScanQr = onScanLocalJamQr?.let { scan ->
+                            {
+                                onNameConfirmed(
+                                    name.trim()
+                                        .ifBlank { "Invitado" }
+                                )
+                                scan(name)
+                            }
                         }
                     )
                 }
@@ -1991,13 +2053,37 @@ private fun LocalJamNearbyJoin(
     localInvite: String,
     onLocalInviteChange: (String) -> Unit,
     onJoinNearby: (LocalJamNearbyRoom, String) -> Unit,
-    onJoinInvite: () -> Unit
+    onJoinInvite: () -> Unit,
+    onScanQr: (() -> Unit)? = null
 ) {
     var selectedKey by remember { mutableStateOf<String?>(null) }
     var pin by remember { mutableStateOf("") }
     var showManual by remember { mutableStateOf(false) }
     val selected = rooms.firstOrNull { it.key == selectedKey }
 
+    // Escáner dentro de la app: apuntar al QR del
+    // anfitrión y entrar, sin salir a la cámara del
+    // sistema. El permiso se pide solo al tocarlo.
+    if (onScanQr != null) {
+        OutlinedButton(
+            onClick = onScanQr,
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 52.dp)
+        ) {
+            Icon(
+                AuralIcons.QrCode,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Escanear QR del anfitrión",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Cerca de ti",
@@ -2141,7 +2227,7 @@ private fun LocalJamNearbyJoin(
             if (showManual) {
                 "Ocultar invitación"
             } else {
-                "¿No aparece? Escanea su QR o pega la invitación"
+                "¿No aparece? Pega la invitación"
             },
             style = MaterialTheme.typography.labelLarge
         )
@@ -2154,8 +2240,7 @@ private fun LocalJamNearbyJoin(
             modifier = Modifier.fillMaxWidth()
         )
         Text(
-            "Escanea el QR con la cámara del teléfono o " +
-                "pega aquí la invitación que te pasen.",
+            "Pega aquí la invitación que te pasen.",
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(
@@ -2208,94 +2293,188 @@ private fun LazyListScope.jamQueueTab(
     val queue = displayQueue
     val canAdd = !stationView && state.canAddToQueue
     val canManage = !stationView && state.canControl &&
-        reorderState != null
-    // Invitación Jam local: la sala ya se anuncia sola en
-    // «Cerca de ti»; aquí manda el código de confirmación
-    // vigente (rota al entrar alguien nuevo y la tarjeta se
-    // refresca sola) y el QR queda de atajo con la
-    // confirmación incluida. Solo en sala local.
+    // Invitación Jam local, solo en la pantalla del
+    // anfitrión (el invitado no ve el código vigente: rota
+    // para la siguiente persona). El código de 4 dígitos
+    // queda visible y grande; el QR NO está siempre en la
+    // sala: vive tras el botón «Ver QR», que abre su modal
+    // (corrección de Dahel). La sala se anuncia sola en
+    // «Cerca de ti» de la misma WiFi/hotspot.
     val localInviteText = state.localInviteText
-    if (!stationView && state.isLocal &&
+    if (!stationView && state.isLocal && state.isHost &&
         localInviteText != null
     ) {
         item(key = "local-invite") {
+            val invite = parseLocalJamInvite(localInviteText)
+            val pin = invite?.pin
+            var showQr by remember { mutableStateOf(false) }
             JamCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val invite = parseLocalJamInvite(
-                        localInviteText
+                    Text(
+                        "Invitar a tu Jam local",
+                        style = MaterialTheme.typography
+                            .titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
                     )
-                    val qrText = invite?.qrText
-                        ?: localInviteText
-                    JamQrCode(
-                        text = qrText,
-                        modifier = Modifier.size(112.dp)
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Jam local",
-                            style = MaterialTheme.typography
-                                .titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onSurface
+                    JamBadge("Misma WiFi")
+                }
+                Text(
+                    "Tu sala ya aparece en «Cerca de ti» " +
+                        "de quienes estén en tu misma WiFi " +
+                        "o conectados a tu punto de " +
+                        "acceso. Que toquen tu sala y " +
+                        "tecleen este código:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                if (state.connection !=
+                    JamConnection.CONNECTED
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            Modifier.size(16.dp)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            "Tu sala ya aparece en «Cerca " +
-                                "de ti». Que toquen tu sala " +
-                                "y tecleen este código, o " +
-                                "escaneen el QR:",
+                            "Entrando a tu sala…",
                             style = MaterialTheme.typography
                                 .bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                top = 4.dp, bottom = 8.dp
-                            )
+                            color = scheme.onSurfaceVariant
                         )
-                        val pin = invite?.pin
-                        if (pin != null) {
-                            Text(
-                                pin,
-                                style = MaterialTheme.typography
-                                    .displaySmall.copy(
-                                        fontFamily =
-                                            FontFamily.Monospace,
-                                        letterSpacing = 6.sp
-                                    ),
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.primary
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                // Código de confirmación: lo que se dicta,
+                // grande y centrado, sin competir con el QR.
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        pin ?: localInviteText,
+                        style = MaterialTheme.typography
+                            .displayMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 8.sp
+                            ),
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Row {
+                    OutlinedButton(
+                        onClick = { showQr = true },
+                        modifier = Modifier.weight(1f)
+                            .heightIn(min = 52.dp)
+                    ) {
+                        Icon(
+                            AuralIcons.QrCode,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Ver QR",
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = { onCopy(localInviteText) },
+                        modifier = Modifier.weight(1f)
+                            .heightIn(min = 52.dp)
+                    ) {
+                        Icon(
+                            AuralIcons.Copy,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Copiar invitación",
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            if (showQr) {
+                AlertDialog(
+                    onDismissRequest = { showQr = false },
+                    title = {
+                        Text(
+                            "QR de tu Jam local",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            JamQrCode(
+                                text = invite?.qrText
+                                    ?: localInviteText,
+                                modifier = Modifier.size(240.dp)
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                "Que lo escaneen desde Aural " +
+                                    "en la misma WiFi: entra " +
+                                    "directo, sin teclear " +
+                                    "el código.",
+                                style = MaterialTheme.typography
+                                    .bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            if (pin != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    pin,
+                                    style = MaterialTheme
+                                        .typography.titleLarge
+                                        .copy(
+                                            fontFamily =
+                                                FontFamily
+                                                    .Monospace,
+                                            letterSpacing = 6.sp
+                                        ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.primary
+                                )
+                            }
                         }
-                        Row(
-                            verticalAlignment =
-                                Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onCopy(localInviteText)
-                                }
-                                .padding(vertical = 2.dp)
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { showQr = false }
                         ) {
                             Text(
-                                localInviteText,
-                                style = MaterialTheme.typography
-                                    .bodySmall.copy(
-                                        fontFamily =
-                                            FontFamily.Monospace
-                                    ),
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.primary
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Icon(
-                                AuralIcons.Copy,
-                                "Copiar invitación local",
-                                tint = scheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                "Cerrar",
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
-                }
+                )
             }
         }
     }
