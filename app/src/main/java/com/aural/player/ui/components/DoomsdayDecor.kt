@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -54,9 +55,12 @@ private val DoomGold = Color(0xFFD9B45B)
 private val BoltColor = Color(0xFF9FE8FF)
 
 // ---------------------------------------------------------------------------
-// LOGO «AURAL» ESTILO AVENGERS (espacio 320x100): la A con anillo
-// abierto y flecha como la referencia de Dahel, y URAL en letras
-// bloque inclinadas del mismo estilo, en el color del tema.
+// LOGO «AURAL» ESTILO AVENGERS: retícula única para las cinco
+// letras — misma altura de caja (64), mismo grosor de trazo (13),
+// misma inclinación (0,15) y anchos parejos (46, la L 42) — para
+// que se vean simétricas como en la fuente de Dahel. La A lleva
+// su anillo abierto y la barra convertida en flecha, fiel a su
+// referencia, sin salirse de la retícula.
 // ---------------------------------------------------------------------------
 
 private fun DrawScope.poly(pts: List<Offset>, color: Color) {
@@ -68,88 +72,114 @@ private fun DrawScope.poly(pts: List<Offset>, color: Color) {
     drawPath(p, color)
 }
 
+/** Letra en la retícula: [pts] en caja local 0..64 de alto,
+ *  [ox] su origen; la inclinación es la misma para todas. */
 private fun DrawScope.letter(
     pts: List<Pair<Float, Float>>,
     ox: Float,
     color: Color
 ) {
-    // Inclinación estilo Avengers: arriba desplazado a la derecha.
     poly(
-        pts.map { (x, y) -> Offset(ox + x + (89f - y) * 0.16f, y + 11f) },
+        pts.map { (x, y) ->
+            Offset(ox + x + (64f - y) * 0.15f, y + 18f)
+        },
         color
     )
 }
 
 private fun DrawScope.drawAuralWordmark(color: Color, hole: Color) {
-    // Anillo abierto de la A.
-    drawArc(
-        color = color,
-        startAngle = -58f,
-        sweepAngle = 296f,
-        useCenter = false,
-        topLeft = Offset(8f, 14f),
-        size = Size(72f, 72f),
-        style = Stroke(width = 7f)
+    // Anillo abierto de la A, con la misma inclinación que las
+    // letras para que no se despegue del conjunto.
+    val ring = Path()
+    var deg = -48f
+    while (deg <= 235f) {
+        val rad = deg * 3.1415927f / 180f
+        val lx = 24f + cos(rad) * 34f
+        val ly = 32f + sin(rad) * 34f
+        val pt = Offset(
+            26f + lx + (64f - ly) * 0.15f, ly + 18f
+        )
+        if (deg == -48f) ring.moveTo(pt.x, pt.y)
+        else ring.lineTo(pt.x, pt.y)
+        deg += 4f
+    }
+    drawPath(
+        ring, color,
+        style = Stroke(width = 6f, cap = StrokeCap.Round)
     )
-    // La A: pata izquierda larga inclinada, derecha vertical y
-    // barra convertida en flecha hacia la derecha.
-    poly(
-        listOf(
-            Offset(52f, 4f), Offset(66f, 4f), Offset(66f, 52f),
-            Offset(76f, 62f), Offset(66f, 72f), Offset(66f, 84f),
-            Offset(52f, 84f), Offset(52f, 70f), Offset(34f, 70f),
-            Offset(22f, 96f), Offset(6f, 96f), Offset(40f, 4f)
-        ),
-        color
-    )
-    poly(
-        listOf(Offset(52f, 36f), Offset(52f, 60f), Offset(38f, 60f)),
-        hole
-    )
-    // URAL bloque inclinado.
+    // La A: pata izquierda diagonal, derecha vertical de 13 y
+    // barra de 13 convertida en flecha hacia la derecha.
     letter(
         listOf(
-            0f to 0f, 14f to 0f, 14f to 52f, 17f to 64f, 29f to 64f,
-            32f to 52f, 32f to 0f, 46f to 0f, 46f to 56f, 37f to 78f,
-            9f to 78f, 0f to 56f
-        ), 92f, color
+            30f to 0f, 45f to 0f, 45f to 34f, 50f to 38f,
+            54f to 46f, 50f to 54f, 45f to 54f, 45f to 64f,
+            32f to 64f, 32f to 52f, 19f to 52f, 11f to 64f,
+            -1f to 64f
+        ), 26f, color
     )
     letter(
-        listOf(
-            0f to 0f, 34f to 0f, 46f to 11f, 46f to 34f, 35f to 46f,
-            47f to 78f, 30f to 78f, 20f to 48f, 14f to 48f, 14f to 78f,
-            0f to 78f
-        ), 148f, color
+        listOf(32f to 18f, 32f to 39f, 22f to 39f), 26f, hole
     )
     letter(
         listOf(
-            14f to 13f, 31f to 13f, 33f to 20f, 33f to 33f, 14f to 33f
-        ), 148f, hole
+            20f to 52f, 32f to 52f, 32f to 64f, 15f to 64f
+        ), 26f, hole
+    )
+    // U: patas de 13 y fondo biselado simétrico.
+    letter(
+        listOf(
+            0f to 0f, 13f to 0f, 13f to 44f, 18f to 51f,
+            28f to 51f, 33f to 44f, 33f to 0f, 46f to 0f,
+            46f to 46f, 36f to 64f, 10f to 64f, 0f to 46f
+        ), 96f, color
+    )
+    // R: panza de 13 y pata diagonal.
+    letter(
+        listOf(
+            0f to 0f, 33f to 0f, 46f to 10f, 46f to 30f,
+            36f to 40f, 46f to 64f, 31f to 64f, 20f to 42f,
+            13f to 42f, 13f to 64f, 0f to 64f
+        ), 150f, color
     )
     letter(
         listOf(
-            17f to 0f, 31f to 0f, 47f to 78f, 32f to 78f, 28f to 57f,
-            15f to 57f, 10f to 78f, -4f to 78f
+            13f to 13f, 31f to 13f, 33f to 17f, 33f to 25f,
+            30f to 29f, 13f to 29f
+        ), 150f, hole
+    )
+    // A: ápice plano del ancho del trazo y barra de 13.
+    letter(
+        listOf(
+            16f to 0f, 30f to 0f, 46f to 64f, 32f to 64f,
+            28f to 48f, 18f to 48f, 14f to 64f, 0f to 64f
         ), 204f, color
     )
     letter(
-        listOf(21f to 30f, 26f to 46f, 16f to 46f), 204f, hole
+        listOf(23f to 20f, 28f to 35f, 18f to 35f), 204f, hole
     )
+    // L: pata de 13 y pie biselado.
     letter(
         listOf(
-            0f to 0f, 15f to 0f, 15f to 62f, 45f to 62f, 38f to 78f,
-            0f to 78f
-        ), 260f, color
+            0f to 0f, 13f to 0f, 13f to 51f, 42f to 51f,
+            35f to 64f, 0f to 64f
+        ), 258f, color
     )
 }
 
-/** Logo «Aural» estilo Avengers para la cabecera del Inicio. */
+/** Logo «Aural» estilo Avengers para la cabecera del Inicio.
+ *  El contenido ocupa x 21..300, y 18..82 en su espacio; se
+ *  escala y centra para llenar el hueco que le den. */
 @Composable
 fun DoomsdayWordmark(modifier: Modifier = Modifier, color: Color, hole: Color) {
     Canvas(modifier) {
-        val s = minOf(size.width / 320f, size.height / 100f)
-        scale(s, s, pivot = Offset.Zero) {
-            drawAuralWordmark(color, hole)
+        val s = minOf(size.width / 279f, size.height / 64f)
+        translate(
+            left = (size.width - 279f * s) / 2f - 21f * s,
+            top = (size.height - 64f * s) / 2f - 18f * s
+        ) {
+            scale(s, s, pivot = Offset.Zero) {
+                drawAuralWordmark(color, hole)
+            }
         }
     }
 }
@@ -407,65 +437,50 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
 }
 
 // ---------------------------------------------------------------------------
-// SLIDER TELARAÑA: banda más ancha, hilo principal que crece con
-// la canción, hilos secundarios con periodo constante pero no
-// simétricos (anchuras y caídas irregulares, como una telaraña
-// real) y telaraña pequeña y elegante en la punta.
+// SLIDER TELARAÑA: banda del mismo ancho que la barra normal
+// del tema por defecto (8 dp), hilo principal que crece con la
+// canción e hilos secundarios de periodo constante pero no
+// simétricos (caídas y aperturas irregulares, como una
+// telaraña real). La punta lleva el icono Spider-Man de Dahel.
 // ---------------------------------------------------------------------------
 
-private fun DrawScope.drawWebFan(cx: Float, cy: Float, r: Float, color: Color) {
-    val angles = listOf(-72f, -38f, -8f, 24f, 52f, 78f)
-    angles.forEach { deg ->
-        val rad = deg * 3.1415927f / 180f
-        drawLine(
-            color, Offset(cx, cy),
-            Offset(cx + cos(rad) * r, cy + sin(rad) * r),
-            strokeWidth = 1.8f, cap = StrokeCap.Round
-        )
-    }
-    listOf(0.42f, 0.7f, 1f).forEach { f ->
-        val pts = angles.map { deg ->
-            val rad = deg * 3.1415927f / 180f
-            Offset(cx + cos(rad) * r * f, cy + sin(rad) * r * f)
-        }
-        val p = Path().apply {
-            moveTo(pts[0].x, pts[0].y)
-            for (i in 1 until pts.size) {
-                val prev = pts[i - 1]
-                val cur = pts[i]
-                val mid = Offset(
-                    (prev.x + cur.x) / 2f * 0.9f + cx * 0.1f,
-                    (prev.y + cur.y) / 2f * 0.9f + cy * 0.1f
-                )
-                quadraticBezierTo(mid.x, mid.y, cur.x, cur.y)
-            }
-        }
-        drawPath(p, color, style = Stroke(width = 1.5f, cap = StrokeCap.Round))
-    }
-}
-
-/** Punta del slider: telaraña pequeña con centro plateado. */
+/** Punta del slider: el icono Spider-Man de la imagen de Dahel
+ *  (fondo recortado, ojos intactos), decodificado una vez. */
 @Composable
-fun DoomsdayWebThumb(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(34.dp)) {
-        val cx = size.width * 0.32f
-        val cy = size.height / 2f
-        drawWebFan(cx, cy, size.minDimension * 0.48f, Color(0xFFE8F2E8))
-        drawCircle(DoomSilver, size.minDimension * 0.11f, Offset(cx, cy))
-        drawCircle(DoomGreen, size.minDimension * 0.055f, Offset(cx, cy))
+fun DoomsdaySpideyThumb(modifier: Modifier = Modifier) {
+    val bitmap = remember { doomsdaySpideyBitmap() }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            modifier = modifier.size(34.dp)
+        )
+    } else {
+        Canvas(modifier.size(34.dp)) {
+            drawCircle(
+                Color(0xFFC8102E), size.minDimension * 0.42f,
+                Offset(size.width / 2f, size.height / 2f)
+            )
+        }
     }
 }
 
 // Irregularidad fija de la telaraña: mismo periodo, pero cada
-// tramo cae y se abre distinto, como hilos reales.
-private val WebSag = floatArrayOf(9f, 13f, 7f, 12f, 8f, 14f, 7f, 11f)
-private val WebSpread = floatArrayOf(1f, 0.72f, 1.18f, 0.84f, 1.1f, 0.76f, 1.22f, 0.9f)
+// tramo cae y se abre distinto, como hilos reales. La caída va
+// como fracción de la media banda para no salirse de los 8 dp.
+private val WebSag = floatArrayOf(
+    0.72f, 0.95f, 0.58f, 0.88f, 0.66f, 1f, 0.6f, 0.82f
+)
+private val WebSpread = floatArrayOf(
+    1f, 0.72f, 1.18f, 0.84f, 1.1f, 0.76f, 1.22f, 0.9f
+)
 
 private fun DrawScope.drawWebBand(
     fromX: Float,
     toX: Float,
     cy: Float,
-    amp: Float,
+    maxOffset: Float,
+    period: Float,
     color: Color,
     mainWidth: Float
 ) {
@@ -477,23 +492,29 @@ private fun DrawScope.drawWebBand(
     )
     // Tramos de periodo constante con caída irregular: arcos que
     // cuelgan alternando arriba/abajo y radios hacia el centro.
-    val period = 34f
     var x = fromX
     var i = 0
     while (x < toX - 4f) {
         val nx = minOf(x + period, toX)
-        val sag = WebSag[i % WebSag.size] * amp
+        val sag = WebSag[i % WebSag.size] * maxOffset
         val spread = WebSpread[i % WebSpread.size]
         val dir = if (i % 2 == 0) -1f else 1f
         val midX = (x + nx) / 2f
-        // Arco exterior que cuelga.
+        // Arco exterior que cuelga (el control va al doble para
+        // que la curva llegue a la caída pedida).
         val arc = Path().apply {
             moveTo(x, cy)
-            quadraticBezierTo(midX, cy + dir * sag * 2f * spread, nx, cy)
+            quadraticBezierTo(
+                midX,
+                cy + dir * sag * 2f * spread.coerceAtMost(1f),
+                nx, cy
+            )
         }
         drawPath(
-            arc, color.copy(alpha = 0.8f),
-            style = Stroke(width = mainWidth * 0.45f, cap = StrokeCap.Round)
+            arc, color.copy(alpha = 0.85f),
+            style = Stroke(
+                width = mainWidth * 0.45f, cap = StrokeCap.Round
+            )
         )
         // Arco interior, más pegado al hilo.
         val arc2 = Path().apply {
@@ -504,14 +525,19 @@ private fun DrawScope.drawWebBand(
             )
         }
         drawPath(
-            arc2, color.copy(alpha = 0.55f),
-            style = Stroke(width = mainWidth * 0.34f, cap = StrokeCap.Round)
+            arc2, color.copy(alpha = 0.6f),
+            style = Stroke(
+                width = mainWidth * 0.34f, cap = StrokeCap.Round
+            )
         )
-        // Radio diagonal asimétrico hacia el arco.
+        // Radio diagonal asimétrico hacia el arco, sin salirse
+        // de la banda.
+        val radioY = (cy + dir * sag * spread)
+            .coerceIn(cy - maxOffset, cy + maxOffset)
         drawLine(
-            color.copy(alpha = 0.65f),
+            color.copy(alpha = 0.7f),
             Offset(midX, cy),
-            Offset(midX + (spread - 1f) * 16f, cy + dir * sag * spread),
+            Offset(midX + (spread - 1f) * period * 0.5f, radioY),
             strokeWidth = mainWidth * 0.36f, cap = StrokeCap.Round
         )
         x = nx
@@ -520,42 +546,34 @@ private fun DrawScope.drawWebBand(
 }
 
 /**
- * Pista como telaraña que crece con la canción. En [mini] (mini
- * reproductor) la banda es compacta pero visible a todo el
- * ancho: lo no recorrido también lleva hilos tenues y la punta
- * lleva su telaraña, para que se adopte de verdad.
+ * Pista como telaraña que crece con la canción, en una banda
+ * de 8 dp: el mismo ancho que la barra normal del tema por
+ * defecto. Solo vive en el reproductor grande; el
+ * mini-reproductor queda normal como en los demás temas.
  */
 @Composable
 fun DoomsdayWebTrack(
     fraction: Float,
     modifier: Modifier = Modifier,
     activeColor: Color = Color(0xFFE8F2E8),
-    inactiveColor: Color = Color(0xFF7A8F7E),
-    mini: Boolean = false
+    inactiveColor: Color = Color(0xFF647446)
 ) {
-    Canvas(
-        modifier.fillMaxWidth().height(if (mini) 24.dp else 36.dp)
-    ) {
+    Canvas(modifier.fillMaxWidth().height(8.dp)) {
         val cy = size.height / 2f
         val f = fraction.coerceIn(0f, 1f)
         val tipX = (size.width * f).coerceIn(0f, size.width)
-        val amp = if (mini) 0.62f else 1f
-        // Banda por recorrer.
+        val mainWidth = size.height * 0.26f
+        val maxOffset = (size.height - mainWidth) / 2f
+        val period = 14.dp.toPx()
+        // Banda por recorrer, en Dingley de la paleta.
         drawWebBand(
-            tipX, size.width, cy, amp,
-            inactiveColor.copy(alpha = if (mini) 0.75f else 0.5f),
-            if (mini) 2.6f else 3f
+            tipX, size.width, cy, maxOffset, period,
+            inactiveColor.copy(alpha = 0.75f), mainWidth * 0.8f
         )
-        // Banda recorrida, más ancha y luminosa.
+        // Banda recorrida, hilo claro como telaraña de verdad.
         drawWebBand(
-            0f, tipX, cy, amp, activeColor,
-            if (mini) 3.6f else 4.6f
+            0f, tipX, cy, maxOffset, period,
+            activeColor, mainWidth
         )
-        if (mini && tipX > 2f) {
-            drawWebFan(
-                tipX, cy, size.height * 0.46f, activeColor
-            )
-            drawCircle(DoomSilver, 3.2f, Offset(tipX, cy))
-        }
     }
 }

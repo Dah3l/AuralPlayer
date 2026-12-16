@@ -114,7 +114,7 @@ import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.ChristmasSnowflake
-import com.aural.player.ui.components.DoomsdayWebThumb
+import com.aural.player.ui.components.DoomsdaySpideyThumb
 import com.aural.player.ui.components.DoomsdayWebTrack
 import com.aural.player.ui.components.HalloweenGhosts
 import com.aural.player.ui.components.formatDuration
@@ -1888,8 +1888,8 @@ fun NowPlayingScreen(
                 ),
                 thumb = {
                     if (isDoomsdayTheme) {
-                        // Punta de telaraña pequeña y elegante.
-                        DoomsdayWebThumb()
+                        // Punta con el icono Spider-Man de Dahel.
+                        DoomsdaySpideyThumb()
                     } else if (isChristmasTheme) {
                         // Bolita como copo de nieve en Navidad.
                         Box(
@@ -1920,8 +1920,8 @@ fun NowPlayingScreen(
                         (sliderState.valueRange.endInclusive - sliderState.valueRange.start)
                     } else 0f
                     if (isDoomsdayTheme) {
-                        // Hilo de telaraña que crece con la
-                        // canción, con hilitos alrededor.
+                        // Telaraña del mismo ancho que la barra
+                        // normal, que crece con la canción.
                         DoomsdayWebTrack(fraction = fraction)
                     } else Box(
                         modifier = Modifier

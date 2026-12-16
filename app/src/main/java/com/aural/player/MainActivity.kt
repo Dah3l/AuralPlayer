@@ -2636,8 +2636,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onTogglePlay = viewModel.playback::togglePlayPause,
                     customCoverUri = playerState.currentSong?.let { customCovers[it.id] },
                     customMetadata = playerState.currentSong?.let { customMetadata[it.id] },
-                    christmas = splashChristmas,
-                    doomsday = splashDoomsday
+                    christmas = splashChristmas
                 )
             }
         }
