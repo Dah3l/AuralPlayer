@@ -2946,10 +2946,10 @@ class RadioJamController(
      * sale la última. Quien la sugirió se conserva si ya
      * venía en la cola; si no, eres tú.
      */
-    fun playTrackNow(track: JamTrack) {
+    fun playTrackNow(track: JamTrack): Boolean {
         // Con optimismo local, un oyente no puede mover su
         // reproductor por esta vía: solo quien manda.
-        if (!_state.value.canControl) return
+        if (!_state.value.canControl) return false
         bridge.clearFailedVideoId()
         failedHandledKey = null
         val suggested = if (track.suggestedBy.isNullOrBlank()) {
@@ -2991,6 +2991,7 @@ class RadioJamController(
                 }
             )
         )
+        return true
     }
 
     fun hostPlayPause(playing: Boolean) {

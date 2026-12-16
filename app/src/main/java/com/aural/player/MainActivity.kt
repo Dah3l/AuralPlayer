@@ -37,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.background
@@ -615,21 +617,63 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     ": ¿a dónde va?"
                             )
                             Spacer(Modifier.height(8.dp))
-                            TextButton(
-                                onClick = {
-                                    viewModel
-                                        .chooseJamDestinationCurrent()
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "Añadir a " +
-                                        "«${jamStart.chooseRoomName}»" +
-                                        " (${jamStart.chooseQueueCount} en cola)",
-                                    modifier = Modifier
-                                        .fillMaxWidth(),
-                                    fontWeight = FontWeight.Bold
-                                )
+                            // Dos variantes en sala activa
+                            // según permiso: reproducir
+                            // directamente solo quien manda;
+                            // añadir a la cola según permiso
+                            // de añadir.
+                            if (jamStart.chooseCanPlayDirect) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel
+                                            .chooseJamDestinationPlayDirect()
+                                    },
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PlayArrow,
+                                        null
+                                    )
+                                    Spacer(
+                                        Modifier.size(8.dp)
+                                    )
+                                    Text(
+                                        "Reproducir directamente en " +
+                                            "«${jamStart.chooseRoomName}»",
+                                        modifier = Modifier
+                                            .fillMaxWidth(),
+                                        fontWeight =
+                                            FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (jamStart.chooseCanAddQueue) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel
+                                            .chooseJamDestinationCurrent()
+                                    },
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PlaylistAdd,
+                                        null
+                                    )
+                                    Spacer(
+                                        Modifier.size(8.dp)
+                                    )
+                                    Text(
+                                        "Añadir a la cola de " +
+                                            "«${jamStart.chooseRoomName}»" +
+                                            " (${jamStart.chooseQueueCount} en cola)",
+                                        modifier = Modifier
+                                            .fillMaxWidth(),
+                                        fontWeight =
+                                            FontWeight.Bold
+                                    )
+                                }
                             }
                             TextButton(
                                 onClick = {

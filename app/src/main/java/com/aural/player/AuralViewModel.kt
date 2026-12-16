@@ -1171,6 +1171,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val chooseQueueCount: Int = 0,
         val chooseTitle: String? = null,
         val chooseSongCount: Int = 0,
+        /** Variantes en sala activa según permiso: reproducir
+         *  directamente solo quien manda; añadir a la cola
+         *  según permiso de añadir. */
+        val chooseCanPlayDirect: Boolean = false,
+        val chooseCanAddQueue: Boolean = false,
         /** Título mientras se resuelve, o null. */
         val preparingTitle: String? = null,
         val preparingDone: Int = 0,
@@ -1197,7 +1202,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Destino de la petición Jam (bloque 5). */
     private enum class JamDestination {
-        NEW_ROOM, CURRENT_QUEUE
+        NEW_ROOM, CURRENT_QUEUE, CURRENT_PLAY
     }
 
     private class JamStartRequest(
@@ -1420,9 +1425,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val jamState = radioJam.state.value
         val room = jamState.room
         if (room != null && !room.isStation &&
-            jamState.canAddToQueue
+            (jamState.canControl || jamState.canAddToQueue)
         ) {
-            // Selector de destino antes de resolver nada.
+            // Selector en sala activa antes de resolver:
+            // reproducir directamente (solo quien manda),
+            // añadir a la cola (permiso de añadir) o Jam
+            // nuevo. Sin ningún permiso no hay variantes:
+            // cae a confirmar salir y empezar nuevo.
             pendingJamStartRequest = request
             _jamStartUi.value = JamStartUiState(
                 chooseRoomName = room.name
@@ -1430,7 +1439,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 chooseQueueCount =
                     jamState.playback.queue.size,
                 chooseTitle = request.title,
-                chooseSongCount = request.totalSongs
+                chooseSongCount = request.totalSongs,
+                chooseCanPlayDirect = jamState.canControl,
+                chooseCanAddQueue = jamState.canAddToQueue
             )
             return
         }
@@ -1469,6 +1480,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         request.destination = JamDestination.CURRENT_QUEUE
         // Código capturado al elegir: al despachar se
         // revalida que sigue siendo la misma sala.
+        request.roomCode = radioJam.state.value.room?.code
+        resolveJamRequest(request)
+    }
+
+    /** Selector: reproducir directamente en la sala actual. */
+    fun chooseJamDestinationPlayDirect() {
+        val request = pendingJamStartRequest ?: return
+        pendingJamStartRequest = null
+        _jamStartUi.value = null
+        request.destination = JamDestination.CURRENT_PLAY
         request.roomCode = radioJam.state.value.room?.code
         resolveJamRequest(request)
     }
@@ -1585,8 +1606,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // desde este teléfono, sin buscar en internet. En
         // Jam online (o sala nueva) se conserva la regla de
         // equivalente online de siempre.
-        val toLocalRoom = request.destination ==
-            JamDestination.CURRENT_QUEUE &&
+        val toLocalRoom = (request.destination ==
+            JamDestination.CURRENT_QUEUE ||
+            request.destination ==
+            JamDestination.CURRENT_PLAY) &&
             radioJam.state.value.isLocal &&
             radioJam.state.value.room?.isStation != true
         val needsSearch = !toLocalRoom && request.items.any {
@@ -1658,7 +1681,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             }
             _jamStartUi.value = null
             val toCurrent = request.destination ==
-                JamDestination.CURRENT_QUEUE
+                JamDestination.CURRENT_QUEUE ||
+                request.destination ==
+                JamDestination.CURRENT_PLAY
             if (tracks.isEmpty()) {
                 // Sin crear sala, sin salir de la actual y
                 // sin añadir nada: aviso claro.
@@ -1683,6 +1708,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             "en línea, así que no se creó " +
                             "la sala."
                     }
+                )
+                return@launch
+            }
+            if (request.destination ==
+                JamDestination.CURRENT_PLAY
+            ) {
+                dispatchJamPlayDirect(
+                    request, tracks, notFound
                 )
                 return@launch
             }
@@ -1722,6 +1755,85 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             )
             request.onOpenJam()
         }
+    }
+
+    /**
+     * Reproducir directamente en la sala actual: revalidar
+     * al despachar (misma sala, no estación, sigue mandando
+     * quien eligió), primera pista ahora con change_track
+     * por la puerta y el resto a la cola hasta el hueco
+     * real. Si el permiso cayó, aborta con aviso: nunca
+     * crear sala ni salir en silencio como «fallback».
+     */
+    private fun dispatchJamPlayDirect(
+        request: JamStartRequest,
+        tracks: List<com.aural.player.shared.JamTrack>,
+        notFound: Int
+    ) {
+        val jamState = radioJam.state.value
+        val room = jamState.room
+        if (room == null || room.isStation ||
+            room.code != request.roomCode ||
+            !jamState.canControl ||
+            (tracks.any { it.isLocalFile } && !jamState.isLocal)
+        ) {
+            _jamStartUi.value = JamStartUiState(
+                message = "La sala cambió mientras se " +
+                    "preparaba «${request.title}», así que " +
+                    "no sonó nada ni se creó una sala nueva."
+            )
+            return
+        }
+        val roomName = room.name.ifBlank { "tu sala Jam" }
+        if (!radioJam.playTrackNow(tracks.first())) {
+            _jamStartUi.value = JamStartUiState(
+                message = "Ya no mandas en «$roomName», " +
+                    "así que no sonó nada de " +
+                    "«${request.title}»."
+            )
+            return
+        }
+        val space = (jamStartMaxTracks - 1 -
+            jamState.playback.queue.size).coerceAtLeast(0)
+        val rest = tracks.drop(1).take(space)
+        var queued = 0
+        for (track in rest) {
+            if (!radioJam.addToQueue(track)) break
+            queued++
+        }
+        val truncated = tracks.size - 1 - queued
+        val parts = mutableListOf<String>()
+        parts += "Sonando en «$roomName»."
+        if (queued > 0) {
+            parts += if (queued == 1) {
+                "1 canción más entró a la cola."
+            } else {
+                "$queued canciones más entraron a la cola."
+            }
+        }
+        if (notFound > 0) {
+            parts += if (jamState.isLocal) {
+                "$notFound no se pudieron servir desde " +
+                    "tu teléfono en la red local."
+            } else {
+                "$notFound no se encontraron en línea."
+            }
+        }
+        if (truncated > 0) {
+            parts += "$truncated quedaron fuera: la " +
+                "cola admite $jamStartMaxTracks canciones " +
+                "contando la que suena."
+        }
+        if (tracks.size == 1 && notFound == 0 &&
+            request.totalSongs == 1
+        ) {
+            playback.showMessage("Sonando en el Jam")
+        } else {
+            _jamStartUi.value = JamStartUiState(
+                message = parts.joinToString(" ")
+            )
+        }
+        request.onOpenJam()
     }
 
     /**
