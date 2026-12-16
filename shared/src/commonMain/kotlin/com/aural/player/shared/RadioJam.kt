@@ -5880,8 +5880,13 @@ class RadioJamController(
                 val resumeRelease = playback.isPlaying &&
                     playback.startsAtMs > 0L &&
                     (sinceReleaseMs in 0L..15_000L)
+                // Umbral en variable tipada: `drift > if (...)`
+                // sin paréntesis deja que el else se trague el
+                // `&&` siguiente y no compila.
+                val resumeThresholdMs: Long =
+                    if (resumeRelease) 120L else 1500L
                 if (playback.isPlaying &&
-                    drift > if (resumeRelease) 120L else 1500L &&
+                    drift > resumeThresholdMs &&
                     expected <= bridge.bufferedPositionMs()
                 ) {
                     bridge.resumeAt(expected)
