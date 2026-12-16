@@ -2844,192 +2844,163 @@ private fun LazyListScope.jamPeopleTab(
             "person-$index-${person.id}"
         }
     ) { _, person ->
-        Column(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp)
-        ) {
-                Row(
-                    verticalAlignment =
-                        Alignment.CenterVertically
-                ) {
-                    JamAvatar(person.name)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        person.name,
-                        style = MaterialTheme.typography
-                            .bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (state.playback.pendingStart !=
-                        null
-                    ) {
-                        if (person.id in
-                            state.startReadyIds
-                        ) {
-                            Icon(
-                                AuralIcons.Check,
-                                "Listo",
-                                tint = JamTeal,
-                                modifier =
-                                    Modifier.size(20.dp)
-                            )
-                        } else {
-                            CircularProgressIndicator(
-                                Modifier.size(18.dp),
-                                color = scheme.primary,
-                                strokeWidth = 2.dp
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    when {
-                        person.isHost ->
-                            JamBadge("ANFITRIÓN")
-                        person.isCohost ->
-                            JamBadge("CO-ANFITRIÓN")
-                        person.role == "admin" ->
-                            JamBadge("DJ")
-                    }
-                    if (person.muted) {
-                        Spacer(Modifier.width(6.dp))
-                        JamBadge("SILENCIADO")
-                    }
-                }
-                val isSelf =
-                    person.id == state.selfId
-                if (!isSelf && state.isHost &&
-                    !person.isHost
-                ) {
-                    Row {
-                        if (person.isCohost) {
-                            TextButton(
-                                onClick = {
-                                    controller
-                                        .revokeCohost(
-                                            person.id
-                                        )
-                                }
-                            ) {
-                                Text(
-                                    "Quitar " +
-                                        "co-anfitrión"
-                                )
-                            }
-                        } else {
-                            TextButton(
-                                onClick = {
-                                    controller
-                                        .grantCohost(
-                                            person.id
-                                        )
-                                }
-                            ) {
-                                Text(
-                                    "Hacer " +
-                                        "co-anfitrión"
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = {
-                                controller
-                                    .transferHost(
-                                        person.id
-                                    )
-                            }
-                        ) { Text("Pasar anfitrión") }
-                    }
-                }
-                if (!isSelf && state.canControl &&
-                    !person.isHost &&
-                    state.room?.isStation != true
-                ) {
-                    var confirmKick by remember(person.id) {
-                        mutableStateOf(false)
-                    }
-                    Row {
-                        TextButton(
-                            onClick = { confirmKick = true }
-                        ) { Text("Expulsar") }
-                    }
-                    if (confirmKick) {
-                        AlertDialog(
-                            onDismissRequest = {
-                                confirmKick = false
-                            },
-                            title = {
-                                Text(
-                                    "Expulsar a " +
-                                        person.name
-                                )
-                            },
-                            text = {
-                                Text(
-                                    "Saldrá de la sala con " +
-                                        "un aviso y no podrá " +
-                                        "volver a entrar " +
-                                        "mientras esta sala " +
-                                        "siga viva."
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        confirmKick = false
-                                        controller.kickUser(
-                                            person.id
-                                        )
-                                    }
-                                ) { Text("Expulsar") }
-                            },
-                            dismissButton = {
-                                TextButton(
-                                    onClick = {
-                                        confirmKick = false
-                                    }
-                                ) { Text("Cancelar") }
-                            }
+        // Cada persona es su tarjeta y sus únicas opciones
+        // viven dentro de ella, agrupadas con icono: co-
+        // anfitrión y expulsar. Nada de botones sueltos
+        // fuera ni de otras opciones de usuario en la lista.
+        var confirmKick by remember(person.id) {
+            mutableStateOf(false)
+        }
+        val isSelf = person.id == state.selfId
+        val inStation = state.room?.isStation == true
+        // Roles como hasta ahora: nombrar/quitar co-anfitrión
+        // solo el anfitrión; expulsar, quien manda (anfitrión
+        // o co-anfitrión en Party, DJ admin en estación).
+        // Nunca sobre uno mismo ni sobre el anfitrión.
+        val canToggleCohost = !isSelf && state.isHost &&
+            !person.isHost && !inStation
+        val canKick = !isSelf && !person.isHost &&
+            ((state.canControl && !inStation) ||
+                (state.adminAuthed && inStation))
+        JamCard {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                JamAvatar(person.name)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    person.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (state.playback.pendingStart != null) {
+                    if (person.id in state.startReadyIds) {
+                        Icon(
+                            AuralIcons.Check,
+                            "Listo",
+                            tint = JamTeal,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            Modifier.size(18.dp),
+                            color = scheme.primary,
+                            strokeWidth = 2.dp
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
                 }
-                if (!isSelf && state.adminAuthed &&
-                    state.room?.isStation == true
+                when {
+                    person.isHost -> JamBadge("ANFITRIÓN")
+                    person.isCohost ->
+                        JamBadge("CO-ANFITRIÓN")
+                    person.role == "admin" -> JamBadge("DJ")
+                }
+                if (person.muted) {
+                    Spacer(Modifier.width(6.dp))
+                    JamBadge("SILENCIADO")
+                }
+            }
+            if (canToggleCohost || canKick) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement =
+                        Arrangement.spacedBy(8.dp)
                 ) {
-                    Row {
-                        TextButton(
-                            onClick = {
-                                controller.adminModerate(
-                                    if (person.muted) {
-                                        "unmute"
-                                    } else {
-                                        "mute"
-                                    },
+                    if (canToggleCohost) {
+                        JamPersonAction(
+                            label = if (person.isCohost) {
+                                "Quitar co-anfitrión"
+                            } else {
+                                "Hacer co-anfitrión"
+                            },
+                            icon = AuralIcons.Crown,
+                            containerColor = if (
+                                person.isCohost
+                            ) {
+                                scheme.primary
+                            } else {
+                                scheme.primaryContainer
+                            },
+                            contentColor = if (
+                                person.isCohost
+                            ) {
+                                scheme.onPrimary
+                            } else {
+                                scheme.onPrimaryContainer
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (person.isCohost) {
+                                controller.revokeCohost(
+                                    person.id
+                                )
+                            } else {
+                                controller.grantCohost(
                                     person.id
                                 )
                             }
-                        ) {
-                            Text(
-                                if (person.muted) {
-                                    "Quitar silencio"
-                                } else {
-                                    "Silenciar"
-                                }
-                            )
                         }
-                        TextButton(
-                            onClick = {
-                                controller
-                                    .adminModerate(
-                                        "kick", person.id
-                                    )
+                    }
+                    if (canKick) {
+                        JamPersonAction(
+                            label = "Expulsar",
+                            icon = AuralIcons.Exit,
+                            containerColor =
+                                scheme.errorContainer,
+                            contentColor =
+                                scheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            // En estación el DJ expulsaba al
+                            // toque, como hasta ahora; en
+                            // Party se conserva la
+                            // confirmación existente.
+                            if (inStation) {
+                                controller.adminModerate(
+                                    "kick", person.id
+                                )
+                            } else {
+                                confirmKick = true
                             }
-                        ) { Text("Expulsar") }
+                        }
                     }
                 }
+            }
+        }
+        if (confirmKick) {
+            AlertDialog(
+                onDismissRequest = { confirmKick = false },
+                title = {
+                    Text("Expulsar a " + person.name)
+                },
+                text = {
+                    Text(
+                        "Saldrá de la sala con " +
+                            "un aviso y no podrá " +
+                            "volver a entrar " +
+                            "mientras esta sala " +
+                            "siga viva."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmKick = false
+                            controller.kickUser(person.id)
+                        }
+                    ) { Text("Expulsar") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { confirmKick = false }
+                    ) { Text("Cancelar") }
+                }
+            )
         }
     }
 }
@@ -5112,6 +5083,47 @@ private fun JamBadge(text: String) {
             fontWeight = FontWeight.Bold,
             color = scheme.onPrimaryContainer
         )
+    }
+}
+
+/**
+ * Acción de usuario dentro de su tarjeta en En sala:
+ * píldora con icono y etiqueta, mismo molde que los chips
+ * de la sala. Solo hay dos: co-anfitrión y expulsar.
+ */
+@Composable
+private fun JamPersonAction(
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.clip(RoundedCornerShape(999.dp))
+            .background(containerColor)
+            .heightIn(min = 42.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                icon, null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

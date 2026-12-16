@@ -1816,15 +1816,36 @@ fun LibraryScreen(
                         )
                     }
                 }
-            // Jam fijo junto a los tres puntitos, siempre visible;
-            // el indicador de descargas, cuando aparece, va a su
-            // izquierda sin solaparse. Icono de dos personas en
-            // teal, distinto al de descarga.
-            IconButton(onClick = onOpenRadioJam) {
+            // Aural Party fijo junto a los tres puntitos, siempre
+            // visible; el indicador de descargas, cuando aparece,
+            // va a su izquierda sin solaparse. El icono sigue el
+            // color del tema actual: con sala Party activa va
+            // relleno (fondo primary, icono onPrimary) y sin sala
+            // queda atenuado en ese mismo color.
+            val partyState by viewModel.radioJam.state
+                .collectAsStateWithLifecycle()
+            val partyActive =
+                partyState.room?.isStation == false
+            IconButton(
+                onClick = onOpenRadioJam,
+                modifier = if (partyActive) {
+                    Modifier.clip(CircleShape)
+                        .background(
+                            MaterialTheme.colorScheme.primary
+                        )
+                } else {
+                    Modifier
+                }
+            ) {
                 Icon(
                     Icons.Rounded.Groups,
                     contentDescription = "Aural Party",
-                    tint = Color(0xFF2ED3B7)
+                    tint = if (partyActive) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                            .copy(alpha = 0.45f)
+                    }
                 )
             }
             IconButton(onClick = { showGeneralMenu = true }) {
