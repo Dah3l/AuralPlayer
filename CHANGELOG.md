@@ -4,6 +4,7 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- La página de administración también abre sin escribir la extensión: /admin entra igual que /admin.html, y lo mismo /activar, /novedades y /privacidad.
 - La página de administración web ya no pide dos credenciales distintas: la misma contraseña con la que entras a la página sirve también para ver las estadísticas y sembrar o borrar datos de prueba, y queda puesta sola tras entrar, sin teclearla otra vez. La clave de DJ sigue valiendo igual.
 - Estadísticas anónimas con interruptor en Ajustes → Privacidad: una vez al día, solo en la versión normal, se envía un código aleatorio de la instalación, la versión y la canción más escuchada de ayer. Sin nombre, sin cuenta, sin ubicación y sin historial; la versión de prueba no cuenta. La web y Estadísticas enseñan «Tendencias en Aural» solo con datos agregados.
 - El icono de Aural Party del inicio sigue el color del tema: atenuado sin sala y relleno cuando hay Party activo. En sala, cada persona lleva en su tarjeta solo co-anfitrión y expulsar, con iconos.

@@ -7,7 +7,10 @@
  *
  * Qué hace, y nada más:
  *   1. Sirve la web estática tal cual desde ../docs (una sola fuente:
- *      el index.html del repo, con su og/JSON-LD intactos).
+ *      el index.html del repo, con su og/JSON-LD intactos). Las
+ *      páginas conocidas también abren sin .html (/admin, /activar,
+ *      /novedades, /privacidad, con o sin barra final): lista exacta,
+ *      no un comodín.
  *   2. GET /salud  -> 200 "ok" (despertador A5 + toque de la app A4).
  *   3. GET /rooms  -> proxy a Cloudflare con cache de 5 s en memoria.
  *   4. WS  /ws?room=CODIGO | /ws?create=1 -> puente WebSocket hacia
@@ -97,6 +100,21 @@ function serveStatic(req, res, pathname) {
     return sendText(res, 400, 'bad request');
   }
   if (rel === '/' || rel === '') rel = '/index.html';
+  // Páginas conocidas sin .html (Dahel teclea /admin): lista exacta,
+  // con o sin barra final. Nada de comodín: cualquier otra ruta sin
+  // extensión sigue 404, y las rutas exactas de arriba (/salud,
+  // /rooms, /stats/*, /ws) se resuelven antes de llegar aquí.
+  const PAGE_ALIASES = {
+    '/admin': '/admin.html',
+    '/activar': '/activar.html',
+    '/novedades': '/novedades.html',
+    '/privacidad': '/privacidad.html',
+  };
+  const aliasKey = rel.length > 1 && rel.endsWith('/')
+    ? rel.slice(0, -1) : rel;
+  if (Object.prototype.hasOwnProperty.call(PAGE_ALIASES, aliasKey)) {
+    rel = PAGE_ALIASES[aliasKey];
+  }
 
   // Sin directory traversal: la ruta resuelta debe quedar dentro de DOCS_DIR.
   const filePath = path.resolve(DOCS_DIR, '.' + rel);
