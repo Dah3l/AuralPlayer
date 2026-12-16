@@ -80,11 +80,11 @@
 <div id="gate">
   <div class="wrap gate-in">
     <h1>Acceso privado</h1>
-    <p class="sub">Esta página es solo para el admin de AuralPlayer. Escribe la contraseña para entrar.</p>
+    <p class="sub">Esta página es solo para el admin de AuralPlayer. Escribe tu ADMIN_KEY para entrar.</p>
     <div class="box">
-      <label for="gatePass">Contraseña</label>
+      <label for="gatePass">ADMIN_KEY</label>
       <div class="row">
-        <input type="password" id="gatePass" placeholder="Contraseña del admin" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <input type="password" id="gatePass" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button type="button" class="btn primary" id="gateBtn">Entrar</button>
       </div>
       <p class="msg bad" id="gateMsg"></p>
@@ -164,10 +164,10 @@
     <p class="msg ok" id="verifyMsg"></p>
   </div>
   <h2>3. Estadísticas anónimas</h2>
-  <p class="hint">Activos, descartados y rankings con umbral 1, más el bloque de datos de prueba. Sirve la misma contraseña con la que entraste a esta página (también vale la clave de DJ): si acabas de escribirla para entrar, ya queda puesta aquí y solo tienes que tocar «Ver estadísticas». Viaja solo en la cabecera <span class="mono">X-Aural-Admin</span>, no se guarda en la página, ni en la URL, ni en el navegador. Al bloquear o cerrar la pestaña se pierde.</p>
+  <p class="hint">Activos, descartados y rankings con umbral 1, más el bloque de datos de prueba. Sirve la misma ADMIN_KEY con la que entraste a esta página: ya queda puesta aquí y solo tienes que tocar «Ver estadísticas». Viaja solo en la cabecera <span class="mono">X-Aural-Admin</span>, no se guarda en la página, ni en la URL, ni en el navegador. Al bloquear o cerrar la pestaña se pierde.</p>
   <div class="field" style="margin-top: 12px;">
-    <label for="statsKey">Contraseña del admin o clave de DJ</label>
-    <input type="password" id="statsKey" placeholder="Contraseña del admin" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="statsKey">ADMIN_KEY</label>
+    <input type="password" id="statsKey" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false">
   </div>
   <div class="row" style="flex-wrap: wrap;">
     <button type="button" class="btn primary" id="statsLoad">Ver estadísticas</button>
@@ -326,49 +326,42 @@
 <script>
 (function () {
   'use strict';
-  // Solo el hash SHA-256 de la contraseña. La contraseña en texto plano
-  // nunca va en este archivo ni en el repo.
-  var GATE_HASH = 'e19127c00909840f063ea73db7e105f396b96e5099f946a69c2102231143c3cc';
-  var KEY = 'auralAdminUnlocked';
-  function unlock(pass) {
+  // La puerta valida contra el servidor con la ADMIN_KEY (secreto
+  // de Cloudflare): no hay ninguna credencial en este archivo.
+  // GET /stats/admin con la cabecera X-Aural-Admin responde 200 solo
+  // si la clave coincide; 401 si no, 503 si el servidor no tiene
+  // ADMIN_KEY configurada y 429 si hay demasiados intentos.
+  function unlock(key) {
     // Solo en memoria de esta pestaña, para no pedirla dos veces en
     // Estadísticas. Nunca en sessionStorage/localStorage ni en la URL;
     // al bloquear se borra (ver lock()).
-    window.__auralAdminPass = pass || '';
+    window.__auralAdminKey = key || '';
     document.body.classList.remove('locked');
-    try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
   }
   function lock() {
-    window.__auralAdminPass = '';
-    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    window.__auralAdminKey = '';
     document.body.classList.add('locked');
     var p = document.getElementById('gatePass');
     if (p) { p.value = ''; p.focus(); }
     var m = document.getElementById('gateMsg');
     if (m) m.textContent = '';
   }
-  function hex(buf) {
-    var bytes = new Uint8Array(buf), out = '';
-    for (var i = 0; i < bytes.length; i++) out += ('0' + bytes[i].toString(16)).slice(-2);
-    return out;
-  }
-  function same(a, b) {
-    if (a.length !== b.length) return false;
-    var d = 0;
-    for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    return d === 0;
-  }
   function tryUnlock() {
     var passEl = document.getElementById('gatePass');
     var msg = document.getElementById('gateMsg');
-    if (!window.crypto || !crypto.subtle) {
-      msg.textContent = 'Este navegador no permite comprobar la contraseña (se necesita HTTPS).';
-      return Promise.resolve();
-    }
-    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(passEl.value)).then(function (digest) {
-      if (same(hex(digest), GATE_HASH)) { msg.textContent = ''; unlock(passEl.value); }
-      else { msg.textContent = 'Contraseña incorrecta.'; passEl.value = ''; }
-    });
+    var key = passEl.value;
+    if (!key) { msg.textContent = 'Escribe tu ADMIN_KEY.'; passEl.focus(); return Promise.resolve(); }
+    msg.textContent = 'Comprobando…';
+    return fetch('/stats/admin', { headers: { 'Accept': 'application/json', 'X-Aural-Admin': key } })
+      .then(function (r) {
+        if (r.ok) { msg.textContent = ''; unlock(key); return; }
+        passEl.value = '';
+        if (r.status === 401) msg.textContent = 'ADMIN_KEY incorrecta.';
+        else if (r.status === 503) msg.textContent = 'El servidor no tiene ADMIN_KEY configurada.';
+        else if (r.status === 429) msg.textContent = 'Demasiados intentos. Espera unos minutos.';
+        else msg.textContent = 'El servidor respondió ' + r.status + '.';
+      })
+      .catch(function () { msg.textContent = 'No se pudo conectar con el servidor para comprobar la ADMIN_KEY.'; });
   }
   var btn = document.getElementById('gateBtn');
   if (btn) btn.addEventListener('click', tryUnlock);
@@ -379,18 +372,15 @@
   }
   var lockBtn = document.getElementById('lockBtn');
   if (lockBtn) lockBtn.addEventListener('click', lock);
-  try {
-    if (sessionStorage.getItem(KEY) === '1') unlock();
-  } catch (e) {}
 })();
 </script>
 <script>
 (function () {
   'use strict';
-  // Estadísticas anónimas: vale la contraseña del admin (la de la
+  // Estadísticas anónimas: vale solo la ADMIN_KEY (la misma de la
   // puerta de esta página, recordada solo en memoria de la pestaña
-  // tras entrar) o la clave de DJ. Viaja en la cabecera
-  // X-Aural-Admin; nunca en la URL ni en local/sessionStorage.
+  // tras entrar). Viaja en la cabecera X-Aural-Admin; nunca en la
+  // URL ni en local/sessionStorage.
   var keyEl = document.getElementById('statsKey');
   var msg = document.getElementById('statsMsg');
   var results = document.getElementById('statsResults');
@@ -471,9 +461,9 @@
   }
 
   function request(path, options) {
-    var key = keyEl.value || window.__auralAdminPass || '';
+    var key = keyEl.value || window.__auralAdminKey || '';
     if (!key) {
-      setMsg('Escribe la contraseña del admin primero.', false);
+      setMsg('Escribe tu ADMIN_KEY primero.', false);
       keyEl.focus();
       return Promise.resolve(null);
     }
@@ -481,7 +471,9 @@
     options.headers = { 'Accept': 'application/json', 'X-Aural-Admin': key };
     if (options.body) options.headers['Content-Type'] = 'application/json';
     return fetch(path, options).then(function (r) {
-      if (r.status === 401) throw new Error('Clave incorrecta o sin clave.');
+      if (r.status === 401) throw new Error('ADMIN_KEY incorrecta.');
+      if (r.status === 503) throw new Error('El servidor no tiene ADMIN_KEY configurada.');
+      if (r.status === 429) throw new Error('Demasiados intentos. Espera unos minutos.');
       if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
       return r.json();
     }).catch(function (err) {
