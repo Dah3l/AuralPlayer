@@ -36,11 +36,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,6 +79,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +90,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -94,6 +102,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
@@ -607,6 +616,12 @@ private fun ColumnScope.JamRadioView(
             }
         }
     }
+    JamChatImeAutoScroll(
+        chatSize = state.chat.size,
+        statusItemCount = statusItemCount,
+        chatListState = chatListState,
+        active = roomTab == JamRoomTab.CHAT
+    )
     LazyColumn(
         state = if (roomTab == JamRoomTab.CHAT) {
             chatListState
@@ -877,6 +892,12 @@ private fun ColumnScope.JamRoomView(
             }
         }
     }
+    JamChatImeAutoScroll(
+        chatSize = state.chat.size,
+        statusItemCount = statusItemCount,
+        chatListState = chatListState,
+        active = roomTab == JamRoomTab.CHAT
+    )
     LazyColumn(
         state = if (roomTab == JamRoomTab.CHAT) {
             chatListState
@@ -1028,6 +1049,55 @@ private fun JamQuoteBlock(
     }
 }
 
+/**
+ * Al abrir el teclado en el chat, si estabas abajo, el
+ * último mensaje se queda a la vista sobre el compositor
+ * (la lista se acorta al subir el campo); si estabas
+ * leyendo arriba, no se mueve nada. El inset se observa
+ * con snapshotFlow para no recomponer la sala en cada
+ * frame de la animación del teclado. En PC el inset IME
+ * es cero y esto nunca dispara.
+ */
+@Composable
+private fun JamChatImeAutoScroll(
+    chatSize: Int,
+    statusItemCount: Int,
+    chatListState: LazyListState,
+    active: Boolean
+) {
+    val density = LocalDensity.current
+    val latestChatSize by rememberUpdatedState(chatSize)
+    val latestStatusCount by
+        rememberUpdatedState(statusItemCount)
+    LaunchedEffect(active, chatListState) {
+        if (!active) return@LaunchedEffect
+        snapshotFlow {
+            WindowInsets.ime.getBottom(density) > 0
+        }.distinctUntilChanged().collect { imeOpen ->
+            if (!imeOpen || latestChatSize == 0) {
+                return@collect
+            }
+            val info = chatListState.layoutInfo
+            val lastVisible = info.visibleItemsInfo
+                .lastOrNull()?.index ?: 0
+            if (info.totalItemsCount == 0 ||
+                lastVisible >= info.totalItemsCount - 4
+            ) {
+                // Espera a que el teclado termine de subir
+                // y la lista de acortarse antes de fijar
+                // el final.
+                delay(280)
+                if (latestChatSize > 0) {
+                    chatListState.scrollToItem(
+                        latestStatusCount +
+                            latestChatSize - 1
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Barra de chat fija abajo, solo en la pestaña Chat. */
 @Composable
 private fun JamChatComposer(
@@ -1044,8 +1114,15 @@ private fun JamChatComposer(
             .background(scheme.surface)
             // El teclado empuja el compositor (y la lista se
             // acorta): nunca tapa el campo ni el último
-            // mensaje, que se mantiene al final al enviar.
-            .imePadding()
+            // mensaje. El inset IME ya incluye la barra de
+            // navegación y el envoltorio Android ya la suma
+            // con navigationBarsPadding(): excluirla aquí
+            // evita el hueco doble entre campo y teclado.
+            // En PC es no-op.
+            .windowInsetsPadding(
+                WindowInsets.ime
+                    .exclude(WindowInsets.navigationBars)
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         replyTo?.let { target ->
