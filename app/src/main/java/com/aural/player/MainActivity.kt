@@ -74,7 +74,7 @@ import com.aural.player.ui.screens.DAILY_PLAYLIST_ID
 import com.aural.player.ui.screens.RECENTLY_ADDED_ID
 import com.aural.player.ui.screens.LibraryScreen
 import com.aural.player.ui.screens.OnlineSongMenuSheet
-import com.aural.player.ui.screens.NewPlaylistDialog
+import com.aural.player.ui.screens.SongActionsSheet
 import com.aural.player.ui.screens.PodcastContinueScreen
 import com.aural.player.ui.screens.PodcastDetailScreen
 import com.aural.player.ui.screens.RadioStationDetailScreen
@@ -2656,54 +2656,27 @@ private fun AuralApp(viewModel: AuralViewModel,
 
     // ---- Menú contextual de canción: añadir a playlist / favoritos ----
     songMenuTarget?.let { song ->
-        SongMenuSheet(
+        // Menú único de canción (bloque 3): local y online
+        // registrada entran igual, con iconos; las
+        // capacidades deciden Descargar/Jam/Eliminar de la
+        // lista según origen y sesión.
+        SongActionsSheet(
             song = song,
             playlists = playlists,
-            isFavorite = favorites.contains(song.id),
+            viewModel = viewModel,
+            youTubeManager = youTubeManager,
             removeFromPlaylistId = songMenuPlaylistId,
-            onDismiss = {
-                songMenuTarget = null
-                songMenuPlaylistId = null
-            },
-            onToggleFavorite = {
-                viewModel.toggleFavorite(song.id)
-                songMenuTarget = null
-                songMenuPlaylistId = null
-            },
-            onShareAuralLink = {
-                val link = com.aural.player.AuralLink.shareText(song, customMetadata[song.id])
-                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(android.content.Intent.EXTRA_TEXT, link)
-                }
-                updateContext.startActivity(
-                    android.content.Intent.createChooser(shareIntent, "Compartir Aural link")
-                )
-                songMenuTarget = null
-                songMenuPlaylistId = null
-            },
-            onAddToPlaylist = { plId ->
-                viewModel.addToPlaylist(plId, song.id)
-                songMenuTarget = null
-                songMenuPlaylistId = null
-            },
-            onCreatePlaylistAndAdd = { name ->
-                viewModel.createPlaylistAndAdd(name, song.id)
-                songMenuTarget = null
-                songMenuPlaylistId = null
-            },
-            onEnqueue = {
-                viewModel.playback.enqueue(song)
-                songMenuTarget = null
-                songMenuPlaylistId = null
-            },
             onRemoveFromPlaylist = {
                 val pid = songMenuPlaylistId
                 if (pid == FAVORITES_ID) {
                     viewModel.toggleFavorite(song.id)
                 } else {
-                    pid?.let { viewModel.removeFromPlaylist(it, song.id) }
+                    pid?.let {
+                        viewModel.removeFromPlaylist(it, song.id)
+                    }
                 }
+            },
+            onDismiss = {
                 songMenuTarget = null
                 songMenuPlaylistId = null
             }
@@ -2843,96 +2816,4 @@ private fun CrashReportDialog(report: String, onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("Cerrar") }
         }
     )
-}
-
-/** Hoja inferior con acciones para una canción concreta. */
-@androidx.compose.material3.ExperimentalMaterial3Api
-@Composable
-private fun SongMenuSheet(
-    song: Song,
-    playlists: List<com.aural.player.data.Playlist>,
-    isFavorite: Boolean,
-    removeFromPlaylistId: String? = null,
-    onDismiss: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onShareAuralLink: () -> Unit = {},
-    onAddToPlaylist: (String) -> Unit,
-    onCreatePlaylistAndAdd: (String) -> Unit = {},
-    onEnqueue: () -> Unit,
-    onRemoveFromPlaylist: () -> Unit = {}
-) {
-    var showNewPlaylist by remember { mutableStateOf(false) }
-    if (showNewPlaylist) {
-        NewPlaylistDialog(
-            onDismiss = { showNewPlaylist = false },
-            onCreate = { name ->
-                showNewPlaylist = false
-                onCreatePlaylistAndAdd(name)
-            }
-        )
-    }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 4.dp),
-            maxLines = 1
-        )
-        TextButton(onClick = onEnqueue, modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)) {
-            Text("Añadir a la cola")
-        }
-        TextButton(onClick = onToggleFavorite, modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)) {
-            Text(if (isFavorite) "Quitar de favoritas" else "Marcar como favorita")
-        }
-        TextButton(onClick = onShareAuralLink, modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)) {
-            Text("Compartir Aural link")
-        }
-        if (removeFromPlaylistId != null) {
-            // Abierto desde una playlist: quitar de esta lista en vez de añadir a otra
-            TextButton(
-                onClick = onRemoveFromPlaylist,
-                modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-            ) {
-                Text("Eliminar de la lista")
-            }
-        } else {
-            Text(
-                "Añadir a playlist",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, top = 12.dp)
-            )
-            TextButton(
-                onClick = { showNewPlaylist = true },
-                modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-            ) {
-                Text(
-                    "Crear nueva lista",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                )
-            }
-            if (playlists.isEmpty()) {
-                Text(
-                    "No tienes playlists todavía. Crea la primera arriba.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp)
-                )
-            } else {
-                playlists.forEach { pl ->
-                    TextButton(
-                        onClick = { onAddToPlaylist(pl.id) },
-                        modifier = Modifier.align(Alignment.Start).padding(start = 12.dp)
-                    ) {
-                        Text(pl.name)
-                    }
-                }
-            }
-        }
-        Box(Modifier.padding(bottom = 24.dp)) {}
-    }
 }

@@ -664,6 +664,7 @@ fun NowPlayingScreen(
                         onSeek = onSeek,
                         onTogglePlay = onTogglePlay,
                         lyricsOpen = showLyrics,
+                        jamState = jamState,
                         showShareSheet = showShareSheet,
                         onShowShareSheetChange = { showShareSheet = it }
                     )
@@ -2266,8 +2267,13 @@ fun NowPlayingScreen(
 }
 
 /**
- * Menú de opciones del Now Playing: agregar a playlist, temporizador,
- * velocidad, compartir y eliminar de la cola.
+ * Menú de opciones del Now Playing: consume las mismas
+ * capacidades que el menú único de biblioteca
+ * ([songMenuCapabilities]) según origen y sesión Radio/Jam,
+ * sin reimplementar playlist/compartir por su cuenta en lo
+ * que a opciones se refiere. En online/Jam/radio fuera lo
+ * de archivo local; en emisora en vivo quedan temporizador,
+ * ecualizador, información y compartir.
  */
 @Composable
 private fun NowPlayingMenu(
@@ -2284,6 +2290,8 @@ private fun NowPlayingMenu(
     onSeek: (Long) -> Unit = {},
     onTogglePlay: () -> Unit = {},
     lyricsOpen: Boolean = false,
+    jamState: com.aural.player.shared.RadioJamState =
+        com.aural.player.shared.RadioJamState(),
     showShareSheet: Boolean = false,
     onShowShareSheetChange: (Boolean) -> Unit = {}
 ) {
@@ -2308,6 +2316,11 @@ private fun NowPlayingMenu(
     val ytDownloading by ytDownloadingFlow.collectAsStateWithLifecycle()
     val downloadedOnlineMedia by viewModel.downloadedOnlineMedia
         .collectAsStateWithLifecycle()
+    val caps = songMenuCapabilities(
+        song = song,
+        jamState = jamState,
+        downloadedOnlineMedia = downloadedOnlineMedia
+    )
     val ytDetailsFlow = remember(youTubeManager) {
         youTubeManager?.details
             ?: kotlinx.coroutines.flow.MutableStateFlow(
@@ -2570,15 +2583,21 @@ private fun NowPlayingMenu(
         onDismissRequest = onDismiss,
         modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
-        DropdownMenuItem(
-            text = { Text("Agregar a la lista de reproducción") },
-            leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
-            onClick = { onDismiss(); showPlaylists = true }
-        )
+        if (caps.showPlaylist) {
+            DropdownMenuItem(
+                text = {
+                    Text("Agregar a la lista de reproducción")
+                },
+                leadingIcon = {
+                    Icon(Icons.Rounded.PlaylistAdd, null)
+                },
+                onClick = { onDismiss(); showPlaylists = true }
+            )
+        }
         // «Descargar» solo mientras la canción no esté en el
         // dispositivo; al completarse la descarga, desaparece.
-        if (song != null && song.isOnline && youTubeManager != null &&
-            song.onlineVideoId?.let { it in downloadedOnlineMedia } != true
+        if (song != null && caps.canDownload &&
+            youTubeManager != null
         ) {
             val videoId = song.onlineVideoId
             val downloading = videoId != null && videoId in ytDownloading
@@ -2614,7 +2633,9 @@ private fun NowPlayingMenu(
                 }
             )
         }
-        if (song != null && song.isPodcastEpisode) {
+        if (song != null && song.isPodcastEpisode &&
+            !caps.inSession && !caps.isRadioStationSong
+        ) {
             val feedUrl = song.podcastFeedUrl
             val guid = song.podcastGuid
             val key = if (feedUrl != null && guid != null) {
@@ -2684,31 +2705,42 @@ private fun NowPlayingMenu(
                 showTimer = true
             }
         )
-        DropdownMenuItem(
-            text = { Text("Velocidad de reproducción") },
-            leadingIcon = { Icon(Icons.Rounded.Speed, null) },
-            onClick = { onDismiss(); showSpeed = true }
-        )
+        // Velocidad fuera en sesión: desincroniza de la sala
+        // (el slider del oyente ya va bloqueado; esto también).
+        if (caps.canChangeSpeed) {
+            DropdownMenuItem(
+                text = { Text("Velocidad de reproducción") },
+                leadingIcon = { Icon(Icons.Rounded.Speed, null) },
+                onClick = { onDismiss(); showSpeed = true }
+            )
+        }
         DropdownMenuItem(
             text = { Text("Ecualizador") },
             leadingIcon = { Icon(Icons.Rounded.Tune, null) },
             onClick = { onDismiss(); onOpenEqualizer() }
         )
-        DropdownMenuItem(
-            text = { Text("Cambiar portada") },
-            leadingIcon = { Icon(Icons.Rounded.Image, null) },
-            onClick = { onDismiss(); showCoverPicker = true }
-        )
+        if (caps.canEditLocalFile) {
+            DropdownMenuItem(
+                text = { Text("Cambiar portada") },
+                leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                onClick = { onDismiss(); showCoverPicker = true }
+            )
+        }
         DropdownMenuItem(
             text = { Text("Información de la canción") },
             leadingIcon = { Icon(Icons.Rounded.Info, null) },
             onClick = { onDismiss(); onShowSongInfo() }
         )
-        DropdownMenuItem(
-            text = { Text("Editar información") },
-            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-            onClick = { onDismiss(); showEditMetadata = true }
-        )
+        if (caps.canEditLocalFile) {
+            DropdownMenuItem(
+                text = { Text("Editar información") },
+                leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                onClick = {
+                    onDismiss(); showEditMetadata = true
+                }
+            )
+        }
+        if (caps.canEditLocalFile) {
         DropdownMenuItem(
             text = { Text("Agregar letra") },
             leadingIcon = { Icon(Icons.Rounded.MusicNote, null) },
@@ -2723,30 +2755,57 @@ private fun NowPlayingMenu(
                 }
             }
         )
+        }
         DropdownMenuItem(
             text = { Text("Compartir") },
             leadingIcon = { Icon(Icons.Rounded.Share, null) },
             onClick = { onDismiss(); onShowShareSheetChange(true) }
         )
-        DropdownMenuItem(
-            text = { Text("Eliminar de la cola") },
-            leadingIcon = { Icon(Icons.Rounded.RemoveCircleOutline, null) },
-            onClick = {
-                onDismiss()
-                song?.let { s ->
-                    val idx = state.queue.indexOfFirst { it.id == s.id }
-                    if (idx >= 0) onRemoveFromQueue(idx)
+        // Eliminar de la cola: en Jam quita de la cola de la
+        // SALA (updateQueue) y solo quien manda; en radio no
+        // sale; fuera de sesión, la cola local de siempre.
+        if (caps.canRemoveFromQueue) {
+            DropdownMenuItem(
+                text = { Text("Eliminar de la cola") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.RemoveCircleOutline, null
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    if (caps.inSession) {
+                        val roomQueue = jamState.playback.queue
+                        if (caps.roomQueueIndex in
+                            roomQueue.indices
+                        ) {
+                            viewModel.radioJam.updateQueue(
+                                roomQueue.filterIndexed {
+                                        index, _ ->
+                                    index != caps.roomQueueIndex
+                                }
+                            )
+                        }
+                    } else {
+                        song?.let { s ->
+                            val idx = state.queue
+                                .indexOfFirst { it.id == s.id }
+                            if (idx >= 0) {
+                                onRemoveFromQueue(idx)
+                            }
+                        }
+                    }
                 }
-            }
-        )
-        // «Eliminar canción» solo si el archivo está en el
-        // dispositivo: en streaming no hay nada que borrar.
+            )
+        }
+        // «Eliminar canción» solo sobre el archivo local y
+        // fuera de sesión: en online/Jam/radio fuera, aunque
+        // exista copia descargada emparejada.
         val downloadedMediaId = song?.onlineVideoId?.let {
             downloadedOnlineMedia[it]
         }
-        if (song != null &&
-            ((!song.isOnlineStream && !song.isPodcastEpisode) ||
-                downloadedMediaId != null)
+        if (song != null && caps.canEditLocalFile &&
+            !song.isPodcastEpisode
         ) {
             DropdownMenuItem(
                 text = { Text("Eliminar canción", color = MaterialTheme.colorScheme.error) },
@@ -2816,6 +2875,7 @@ private fun NowPlayingMenu(
                 }
             },
             showNowPlayingDot = FeatureKeys.SHARE_NOW_PLAYING !in seenFeatures,
+            showFile = caps.canShareFile,
             onDismiss = { onShowShareSheetChange(false) }
         )
     }
@@ -3063,6 +3123,13 @@ private fun NowPlayingMenu(
                         }
                         HorizontalDivider()
                     }
+                    // En sesión el temporizador es pausa local
+                    // por minutos, nunca difundir; «al terminar
+                    // la canción/lista» es de la cola local y
+                    // en sala no sale.
+                    if (!caps.inSession &&
+                        !caps.isRadioStationSong
+                    ) {
                     TextButton(
                         onClick = {
                             viewModel.setStopMode(com.aural.player.playback.StopMode.SONG)
@@ -3081,6 +3148,7 @@ private fun NowPlayingMenu(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Al terminar la lista", modifier = Modifier.fillMaxWidth())
+                    }
                     }
                     if (sleepMinutes != null || stopMode != null) {
                         HorizontalDivider()
@@ -3239,14 +3307,25 @@ private fun SongInfoDialog(
                 SongInfoRow("Artista", artist.ifBlank { "Artista desconocido" })
                 SongInfoRow("Álbum", album.ifBlank { "—" })
                 SongInfoRow("Duración", formatDuration(song.durationMs))
-                SongInfoRow(
-                    "Tempo",
-                    if (bpm != null) "${bpm.toInt()} BPM" else "Sin analizar todavía"
-                )
-                SongInfoRow("Formato", formatText)
-                SongInfoRow("Calidad", qualityText)
-                SongInfoRow("Tamaño", sizeText)
-                SongInfoRow("Carpeta", song.folderPath.ifBlank { "—" })
+                // En online/radio no hay archivo: sin formato,
+                // calidad, tamaño ni carpeta vacíos.
+                if (!song.isOnline && !song.isRadioStation) {
+                    SongInfoRow(
+                        "Tempo",
+                        if (bpm != null) {
+                            "${bpm.toInt()} BPM"
+                        } else {
+                            "Sin analizar todavía"
+                        }
+                    )
+                    SongInfoRow("Formato", formatText)
+                    SongInfoRow("Calidad", qualityText)
+                    SongInfoRow("Tamaño", sizeText)
+                    SongInfoRow(
+                        "Carpeta",
+                        song.folderPath.ifBlank { "—" }
+                    )
+                }
             }
         },
         confirmButton = {
@@ -3311,6 +3390,7 @@ private fun ShareSheet(
     onShareNowPlaying: (withLink: Boolean) -> Unit,
     onShareVideo: (withLink: Boolean) -> Unit = {},
     showNowPlayingDot: Boolean = false,
+    showFile: Boolean = true,
     onDismiss: () -> Unit
 ) {
     var cardWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -3350,15 +3430,20 @@ private fun ShareSheet(
             Spacer(Modifier.height(16.dp))
             // Cada acción de compartir en su propia tarjeta (la de
             // interruptor lleva su fila dentro de la misma tarjeta).
-            NowPlayingCard {
-                ShareRow(
-                    icon = Icons.Rounded.Audiotrack,
-                    title = "Compartir archivo",
-                    subtitle = "Envía el archivo de audio",
-                    onClick = onShareFile
-                )
+            // «Compartir archivo» solo con archivo local:
+            // en online/Jam/radio quedan link, Card,
+            // «escuchando ahora» y Aural Short.
+            if (showFile) {
+                NowPlayingCard {
+                    ShareRow(
+                        icon = Icons.Rounded.Audiotrack,
+                        title = "Compartir archivo",
+                        subtitle = "Envía el archivo de audio",
+                        onClick = onShareFile
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(12.dp))
             NowPlayingCard {
                 ShareRow(
                     icon = Icons.Rounded.Link,

@@ -1390,7 +1390,7 @@ internal fun StreamingNoticeDialog(viewModel: AuralViewModel) {
 }
 
 /**
- * Fila de acción del menú online: icono a la izquierda y
+ * Fila de acción del menú único de canción: icono a la izquierda y
  * texto, todo el ancho tocable, mismo lenguaje que el resto
  * de menús. [tint] pinta icono y texto (primario para la
  * acción destacada); sin él, contraste automático del tema.
@@ -1429,42 +1429,151 @@ private fun OnlineMenuRow(
     }
 }
 
-/** Menú ⋮ de una canción online: el mismo en búsqueda y en el detalle. */
+/**
+ * Capacidades del menú de canción, calculadas en UN solo
+ * sitio para el menú único de biblioteca ([SongActionsSheet])
+ * y el menú del Now Playing: qué opciones tienen sentido
+ * según el origen (local, online, emisora en vivo) y la
+ * sesión Radio/Jam. Fuera en online/Jam/radio lo propio de
+ * archivo local (eliminar, editar, portada, letra,
+ * compartir archivo); en sesión fuera también velocidad
+ * (desincroniza) y la cola local (manda la de la sala).
+ */
+internal data class SongMenuCapabilities(
+    val isOnline: Boolean,
+    val isLocalFile: Boolean,
+    val isRadioStationSong: Boolean,
+    val inSession: Boolean,
+    val isStationSession: Boolean,
+    val canDownload: Boolean,
+    val canEditLocalFile: Boolean,
+    val canShareFile: Boolean,
+    val canChangeSpeed: Boolean,
+    val showPlaylist: Boolean,
+    val showFavoriteAndQueue: Boolean,
+    val canAddToJamQueue: Boolean,
+    val canRemoveFromQueue: Boolean,
+    /** Índice en la cola de la sala Jam, -1 si no está. */
+    val roomQueueIndex: Int,
+    val removeFromPlaylistId: String?
+)
+
+internal fun songMenuCapabilities(
+    song: Song?,
+    jamState: com.aural.player.shared.RadioJamState,
+    downloadedOnlineMedia: Map<String, Long>,
+    removeFromPlaylistId: String? = null
+): SongMenuCapabilities {
+    val isRadioStationSong = song?.isRadioStation == true
+    val isOnline = song?.onlineVideoId != null
+    val downloaded = song?.onlineVideoId?.let {
+        it in downloadedOnlineMedia
+    } == true
+    val inSession = jamState.inRoom
+    val isStationSession = jamState.room?.isStation == true
+    val isLocalFile = song != null && !isOnline &&
+        !isRadioStationSong
+    // Editar/portada/letra/eliminar/compartir archivo solo
+    // sobre el archivo local y fuera de sesión: en Jam, si
+    // suena el archivo local emparejado, actuarían sobre el
+    // archivo real en plena sesión.
+    val canEditLocalFile = isLocalFile && !inSession
+    val roomQueueIndex = if (inSession && !isStationSession) {
+        jamState.playback.queue.indexOfFirst {
+            it.id == song?.onlineVideoId
+        }
+    } else {
+        -1
+    }
+    return SongMenuCapabilities(
+        isOnline = isOnline,
+        isLocalFile = isLocalFile,
+        isRadioStationSong = isRadioStationSong,
+        inSession = inSession,
+        isStationSession = isStationSession,
+        canDownload = isOnline && !downloaded &&
+            !isRadioStationSong,
+        canEditLocalFile = canEditLocalFile,
+        canShareFile = canEditLocalFile &&
+            song?.uri?.startsWith(
+                "http", ignoreCase = true
+            ) != true,
+        canChangeSpeed = !inSession && !isRadioStationSong,
+        showPlaylist = !isRadioStationSong,
+        showFavoriteAndQueue = !isRadioStationSong,
+        // En radio esta acción no sale nunca (la lista de la
+        // estación se edita desde la pestaña DJ), ni con
+        // admin: canAddToQueue es true para el admin de
+        // estación y antes se colaba aquí.
+        canAddToJamQueue = inSession && !isStationSession &&
+            jamState.canAddToQueue && isOnline,
+        // Eliminar de la cola: fuera de sesión, la cola
+        // local; en Jam, solo quien manda y solo si la
+        // canción está en la cola de la sala (se quita de
+        // ahí, no de la local); en radio no sale.
+        canRemoveFromQueue = when {
+            isRadioStationSong || isStationSession -> false
+            inSession -> jamState.canControl &&
+                roomQueueIndex >= 0
+            else -> song != null
+        },
+        roomQueueIndex = roomQueueIndex,
+        removeFromPlaylistId = removeFromPlaylistId
+    )
+}
+
+/**
+ * Menú único de canción en Android (local, online, Jam y
+ * radio): el renovado con iconos y subpágina de playlists,
+ * para todas. Recibe un [Song] ya normalizado (la online
+ * registrada ya es Song con onlineVideoId e id estable) y
+ * pinta según [songMenuCapabilities]: la local no enseña
+ * Descargar y gana Compartir Aural link y, por contexto,
+ * Eliminar de la lista; la online registrada abierta desde
+ * una playlist ya no cae en un menú local sin Descargar ni
+ * Jam. [downloadResult] conserva el resultado original
+ * para descargar con su álbum heredado; sin él se reconstruye
+ * desde la canción.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun OnlineSongMenuSheet(
-    result: com.aural.player.youtube.YTResult,
+internal fun SongActionsSheet(
+    song: Song,
     playlists: List<Playlist>,
     viewModel: AuralViewModel,
-    youTubeManager: YouTubeManager?,
+    youTubeManager: YouTubeManager? = null,
+    downloadResult: com.aural.player.youtube.YTResult? = null,
     onDownloaded: ((com.aural.player.youtube.YTResult, Long) -> Unit)? = null,
+    removeFromPlaylistId: String? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     val appContext = LocalContext.current
-    // Favorito online: el id estable se resuelve al abrir el
-    // menú para pintar Agregar/Quitar según el estado real.
-    var onlineSongId by remember(result.videoId) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(result.videoId) {
-        onlineSongId = viewModel.registerOnlineSong(result).id
-    }
-    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
-    val isFavorite = onlineSongId?.let { favorites.contains(it) } == true
-    var showDownloadQuality by remember(result.videoId) {
-        mutableStateOf(false)
-    }
-    var showNewPlaylist by remember(result.videoId) {
-        mutableStateOf(false)
-    }
-    // «Añadir a la lista del Jam» solo si la sala lo permite
-    // (quien manda o todos en colaborativa; en radio y sin
-    // sala la opción ni aparece).
+    val favorites by viewModel.favorites
+        .collectAsStateWithLifecycle()
+    val isFavorite = favorites.contains(song.id)
+    val customMetadata by viewModel.customMetadata
+        .collectAsStateWithLifecycle()
+    val downloadedOnlineMedia by viewModel
+        .downloadedOnlineMedia.collectAsStateWithLifecycle()
     val jamState by viewModel.radioJam.state
         .collectAsStateWithLifecycle()
+    val caps = songMenuCapabilities(
+        song = song,
+        jamState = jamState,
+        downloadedOnlineMedia = downloadedOnlineMedia,
+        removeFromPlaylistId = removeFromPlaylistId
+    )
+    var showDownloadQuality by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var showNewPlaylist by remember(song.id) {
+        mutableStateOf(false)
+    }
     // Playlists en subpágina de la misma hoja: la principal
     // se va a un lado y la de playlists entra, y atrás
     // vuelve sin cerrar la hoja.
-    var showPlaylists by remember(result.videoId) {
+    var showPlaylists by remember(song.id) {
         mutableStateOf(false)
     }
     androidx.activity.compose.BackHandler(
@@ -1478,14 +1587,28 @@ internal fun OnlineSongMenuSheet(
             onCreate = { name ->
                 showNewPlaylist = false
                 onDismiss()
-                scope.launch {
-                    val song = viewModel.registerOnlineSong(result)
-                    viewModel.createPlaylistAndAdd(name, song.id)
-                }
+                viewModel.createPlaylistAndAdd(name, song.id)
             }
         )
     }
-    if (showDownloadQuality) {
+    val effectiveDownloadResult = downloadResult
+        ?: song.onlineVideoId?.let { videoId ->
+            com.aural.player.youtube.YTResult(
+                videoId = videoId,
+                title = song.title,
+                artist = song.artist,
+                durationSec = (song.durationMs / 1000L)
+                    .coerceAtLeast(0L),
+                thumbnailUrl = song.albumArtUri,
+                thumbnailLargeUrl = song.albumArtLargeUri
+                    ?: song.albumArtUri,
+                album = song.album.takeIf { it.isNotBlank() }
+            )
+        }
+    if (showDownloadQuality &&
+        effectiveDownloadResult != null
+    ) {
+        val result = effectiveDownloadResult
         val generalQuality by viewModel.downloadQuality
             .collectAsStateWithLifecycle()
         DownloadQualityDialog(
@@ -1508,17 +1631,22 @@ internal fun OnlineSongMenuSheet(
                         } else {
                             result
                         }
-                        onDownloaded?.invoke(effectiveResult, mediaId)
+                        onDownloaded?.invoke(
+                            effectiveResult, mediaId
+                        )
                         viewModel.addDownloadToPlaylist(
                             fileName, mediaId, effectiveResult,
                             tagsEmbedded
                         )
                         if (!tagsEmbedded) {
-                            viewModel.applyYouTubeMetadataFallback(
-                                mediaId, result.title, result.artist,
-                                result.thumbnailUrl,
-                                effectiveAlbum ?: result.album ?: ""
-                            )
+                            viewModel
+                                .applyYouTubeMetadataFallback(
+                                    mediaId, result.title,
+                                    result.artist,
+                                    result.thumbnailUrl,
+                                    effectiveAlbum
+                                        ?: result.album ?: ""
+                                )
                         }
                         android.widget.Toast.makeText(
                             appContext,
@@ -1573,13 +1701,14 @@ internal fun OnlineSongMenuSheet(
                     )
                 }
             },
-            label = "menu-online-paginas"
+            label = "menu-cancion-paginas"
         ) { playlistsPage ->
             if (!playlistsPage) {
                 Column {
                     Text(
-                        text = result.title,
-                        style = MaterialTheme.typography.titleLarge,
+                        text = song.title,
+                        style = MaterialTheme.typography
+                            .titleLarge,
                         modifier = Modifier.padding(
                             start = 24.dp, top = 8.dp,
                             end = 24.dp, bottom = 8.dp
@@ -1587,78 +1716,86 @@ internal fun OnlineSongMenuSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    OnlineMenuRow(
-                        icon = if (isFavorite) {
-                            AuralIcons.Favorite
-                        } else {
-                            AuralIcons.FavoriteBorder
-                        },
-                        label = if (isFavorite) {
-                            "Quitar de Favoritas"
-                        } else {
-                            "Agregar a Favoritas"
-                        },
-                        onClick = {
-                            onDismiss()
-                            viewModel.toggleFavoriteOnline(result)
-                        }
-                    )
-                    OnlineMenuRow(
-                        icon = AuralIcons.SkipNext,
-                        label = "Reproducir siguiente",
-                        onClick = {
-                            onDismiss()
-                            scope.launch {
-                                viewModel.enqueueOnlineSong(
-                                    viewModel.registerOnlineSong(
-                                        result
-                                    ),
-                                    next = true
-                                )
+                    if (caps.showFavoriteAndQueue) {
+                        OnlineMenuRow(
+                            icon = if (isFavorite) {
+                                AuralIcons.Favorite
+                            } else {
+                                AuralIcons.FavoriteBorder
+                            },
+                            label = if (isFavorite) {
+                                "Quitar de Favoritas"
+                            } else {
+                                "Agregar a Favoritas"
+                            },
+                            onClick = {
+                                onDismiss()
+                                viewModel.toggleFavorite(song.id)
                             }
-                        }
-                    )
-                    OnlineMenuRow(
-                        icon = AuralIcons.QueueMusic,
-                        label = "Añadir a la cola",
-                        onClick = {
-                            onDismiss()
-                            scope.launch {
-                                viewModel.enqueueOnlineSong(
-                                    viewModel.registerOnlineSong(
-                                        result
-                                    ),
-                                    next = false
-                                )
+                        )
+                    }
+                    // En sesión la cola local no manda: fuera
+                    // Reproducir siguiente/Añadir a la cola, la
+                    // vía es la lista del Jam.
+                    if (caps.showFavoriteAndQueue &&
+                        !caps.inSession
+                    ) {
+                        OnlineMenuRow(
+                            icon = AuralIcons.SkipNext,
+                            label = "Reproducir siguiente",
+                            onClick = {
+                                onDismiss()
+                                if (caps.isOnline) {
+                                    viewModel.enqueueOnlineSong(
+                                        song, next = true
+                                    )
+                                } else {
+                                    viewModel.playback
+                                        .enqueueNext(song)
+                                }
                             }
-                        }
-                    )
-                    if (jamState.canAddToQueue) {
+                        )
+                        OnlineMenuRow(
+                            icon = AuralIcons.QueueMusic,
+                            label = "Añadir a la cola",
+                            onClick = {
+                                onDismiss()
+                                if (caps.isOnline) {
+                                    viewModel.enqueueOnlineSong(
+                                        song, next = false
+                                    )
+                                } else {
+                                    viewModel.playback
+                                        .enqueue(song)
+                                }
+                            }
+                        )
+                    }
+                    if (caps.canAddToJamQueue) {
                         OnlineMenuRow(
                             icon = AuralIcons.People,
                             label = "Añadir a la lista del Jam",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme
+                                .primary,
                             bold = true,
                             onClick = {
                                 // Por la puerta de acciones, con
-                                // los datos que ya trae el
-                                // resultado: sin resolver nada.
+                                // los datos de la canción ya
+                                // normalizada: sin resolver nada.
                                 viewModel.radioJam.addToQueue(
                                     com.aural.player.shared
                                         .JamTrack(
-                                            id = result.videoId,
-                                            title = result.title,
-                                            artist = result.artist,
-                                            album = result.album
-                                                ?: "",
-                                            coverUrl =
-                                                result
-                                                    .thumbnailLargeUrl
-                                                    ?: result
-                                                        .thumbnailUrl,
-                                            durationMs =
-                                                result.durationSec *
-                                                    1000L,
+                                            id = song
+                                                .onlineVideoId
+                                                ?: return@OnlineMenuRow,
+                                            title = song.title,
+                                            artist = song.artist,
+                                            album = song.album,
+                                            coverUrl = song
+                                                .albumArtLargeUri
+                                                ?: song.albumArtUri,
+                                            durationMs = song
+                                                .durationMs,
                                             source = "youtube"
                                         )
                                 )
@@ -1672,15 +1809,74 @@ internal fun OnlineSongMenuSheet(
                             }
                         )
                     }
+                    if (caps.canDownload &&
+                        youTubeManager != null
+                    ) {
+                        OnlineMenuRow(
+                            icon = AuralIcons.Download,
+                            label = "Descargar",
+                            onClick = {
+                                showDownloadQuality = true
+                            }
+                        )
+                    }
+                    if (caps.showPlaylist &&
+                        caps.removeFromPlaylistId == null
+                    ) {
+                        OnlineMenuRow(
+                            icon = AuralIcons.PlaylistAdd,
+                            label = "Guardar en playlist",
+                            onClick = { showPlaylists = true }
+                        )
+                    }
+                    if (caps.removeFromPlaylistId != null) {
+                        OnlineMenuRow(
+                            icon = AuralIcons.Trash,
+                            label = "Eliminar de la lista",
+                            tint = MaterialTheme.colorScheme.error,
+                            onClick = {
+                                onDismiss()
+                                if (onRemoveFromPlaylist != null) {
+                                    onRemoveFromPlaylist()
+                                } else {
+                                    viewModel.removeFromPlaylist(
+                                        caps.removeFromPlaylistId,
+                                        song.id
+                                    )
+                                }
+                            }
+                        )
+                    }
                     OnlineMenuRow(
-                        icon = AuralIcons.Download,
-                        label = "Descargar",
-                        onClick = { showDownloadQuality = true }
-                    )
-                    OnlineMenuRow(
-                        icon = AuralIcons.PlaylistAdd,
-                        label = "Guardar en playlist",
-                        onClick = { showPlaylists = true }
+                        icon = AuralIcons.Share,
+                        label = "Compartir Aural link",
+                        onClick = {
+                            val link = com.aural.player
+                                .AuralLink.shareText(
+                                    song,
+                                    customMetadata[song.id]
+                                )
+                            val shareIntent = android.content
+                                .Intent(
+                                    android.content.Intent
+                                        .ACTION_SEND
+                                ).apply {
+                                    type = "text/plain"
+                                    putExtra(
+                                        android.content.Intent
+                                            .EXTRA_TEXT,
+                                        link
+                                    )
+                                }
+                            appContext.startActivity(
+                                android.content.Intent
+                                    .createChooser(
+                                        shareIntent,
+                                        "Compartir Aural link"
+                                    )
+                            )
+                            onDismiss()
+                        }
                     )
                     Spacer(Modifier.height(24.dp))
                 }
@@ -1741,15 +1937,9 @@ internal fun OnlineSongMenuSheet(
                                     label = pl.name,
                                     onClick = {
                                         onDismiss()
-                                        scope.launch {
-                                            val song = viewModel
-                                                .registerOnlineSong(
-                                                    result
-                                                )
-                                            viewModel.addToPlaylist(
-                                                pl.id, song.id
-                                            )
-                                        }
+                                        viewModel.addToPlaylist(
+                                            pl.id, song.id
+                                        )
                                     }
                                 )
                             }
@@ -1759,6 +1949,39 @@ internal fun OnlineSongMenuSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * Menú ⋮ de una canción online (búsqueda y detalle): el
+ * YTResult se convierte una vez con registerOnlineSong a
+ * Song normalizada y entra en el menú único.
+ */
+@Composable
+internal fun OnlineSongMenuSheet(
+    result: com.aural.player.youtube.YTResult,
+    playlists: List<Playlist>,
+    viewModel: AuralViewModel,
+    youTubeManager: YouTubeManager?,
+    onDownloaded: ((com.aural.player.youtube.YTResult, Long) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    var song by remember(result.videoId) {
+        mutableStateOf<Song?>(null)
+    }
+    LaunchedEffect(result.videoId) {
+        song = viewModel.registerOnlineSong(result)
+    }
+    song?.let { normalized ->
+        SongActionsSheet(
+            song = normalized,
+            playlists = playlists,
+            viewModel = viewModel,
+            youTubeManager = youTubeManager,
+            downloadResult = result,
+            onDownloaded = onDownloaded,
+            onDismiss = onDismiss
+        )
     }
 }
 

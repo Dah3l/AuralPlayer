@@ -1534,9 +1534,25 @@ class RadioJamController(
      * canción cambia en el servidor no arranca en local.
      * Quien manda no entra aquí: su pausa es [hostPlayPause].
      */
-    fun pauseLocally() {
+    fun pauseLocally() = pauseLocallyInternal(
+        allowControl = false
+    )
+
+    /**
+     * Pausa local del temporizador de suspensión en sesión:
+     * nunca se difunde, también si quien manda lo usa (su
+     * pausa local, como la del oyente). «Volver al directo»
+     * reincorpora igual que al oyente.
+     */
+    fun pauseLocallyForSleepTimer() = pauseLocallyInternal(
+        allowControl = true
+    )
+
+    private fun pauseLocallyInternal(allowControl: Boolean) {
         val state = _state.value
-        if (!state.canPauseLocally || state.localPaused) return
+        if (state.localPaused) return
+        if (!allowControl && !state.canPauseLocally) return
+        if (allowControl && !state.inRoom) return
         if (!bridge.canPlayOnline) return
         if (state.playback.track == null ||
             !state.playback.isPlaying

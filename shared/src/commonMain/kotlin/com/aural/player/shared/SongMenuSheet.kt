@@ -1,13 +1,23 @@
-// Hoja inferior con acciones para una canción concreta, igual que la de
-// Android: título, añadir a la cola, favorita, compartir Aural link y la
-// lista de playlists directa para añadir. En PC vive dentro de la
-// ventana (velo + tarjeta inferior centrada, con entrada animada).
+// Hoja inferior con acciones para una canción concreta: el
+// mismo menú renovado de Android (filas icono+etiqueta y
+// playlists en subpágina), para que PC no derive. La canción
+// de PC es archivo local: sin Descargar, como la local de
+// Android; gana Compartir Aural link y, por contexto,
+// Eliminar de la lista. En PC vive dentro de la ventana
+// (velo + tarjeta inferior centrada, con entrada animada).
 package com.aural.player.shared
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,8 +29,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,8 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -53,8 +69,13 @@ fun SongMenuSheet(
     onRemoveFromPlaylist: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
-    var showCreateField by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
+    var showPlaylists by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var showCreateField by remember(song.id) {
+        mutableStateOf(false)
+    }
+    var newName by remember(song.id) { mutableStateOf("") }
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = true,
@@ -77,16 +98,27 @@ fun SongMenuSheet(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth(0.94f)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 20.dp, topEnd = 20.dp
+                        )
+                    )
                     .background(scheme.surface)
-                    .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 24.dp)
+                    .padding(
+                        start = 24.dp, end = 24.dp,
+                        top = 10.dp, bottom = 24.dp
+                    )
             ) {
                 // Tirador
                 Box(
                     Modifier.align(Alignment.CenterHorizontally)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(scheme.outline.copy(alpha = 0.6f))
-                        .padding(horizontal = 18.dp, vertical = 2.dp)
+                        .background(
+                            scheme.outline.copy(alpha = 0.6f)
+                        )
+                        .padding(
+                            horizontal = 18.dp, vertical = 2.dp
+                        )
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -97,85 +129,244 @@ fun SongMenuSheet(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                    text = listOf(song.artist, song.album)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(8.dp))
-                SheetAction("Añadir a la cola") { onEnqueue(); onDismiss() }
-                SheetAction(if (isFavorite) "Quitar de favoritas" else "Marcar como favorita") {
-                    onToggleFavorite(); onDismiss()
-                }
-                SheetAction("Compartir Aural link") { onShareAuralLink(); onDismiss() }
-                if (fromPlaylistId != null) {
-                    SheetAction("Eliminar de la lista", color = scheme.error) {
-                        onRemoveFromPlaylist(); onDismiss()
-                    }
-                } else {
-                    Text(
-                        "Añadir a playlist",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-                    )
-                    if (playlists.isEmpty()) {
-                        Text(
-                            "No tienes playlists todavía",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                AnimatedContent(
+                    targetState = showPlaylists,
+                    transitionSpec = {
+                        // Lateral igual que Android: 260 ms
+                        // por offset, sin recomponer la hoja
+                        // por frame. Al volver, inverso.
+                        val spec = tween<IntOffset>(
+                            durationMillis = 260,
+                            easing = FastOutSlowInEasing
                         )
-                    } else {
-                        playlists.forEach { playlist ->
-                            val contains = song.filePath in playlist.songPaths
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clickable(enabled = !contains) {
-                                        onAddToPlaylist(playlist.id)
-                                        onDismiss()
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        if (targetState) {
+                            ContentTransform(
+                                targetContentEnter =
+                                    slideInHorizontally(spec) {
+                                        it
+                                    },
+                                initialContentExit =
+                                    slideOutHorizontally(spec) {
+                                        -it
+                                    },
+                                sizeTransform =
+                                    SizeTransform(clip = true)
+                            )
+                        } else {
+                            ContentTransform(
+                                targetContentEnter =
+                                    slideInHorizontally(spec) {
+                                        -it
+                                    },
+                                initialContentExit =
+                                    slideOutHorizontally(spec) {
+                                        it
+                                    },
+                                sizeTransform =
+                                    SizeTransform(clip = true)
+                            )
+                        }
+                    },
+                    label = "menu-cancion-pc-paginas"
+                ) { playlistsPage ->
+                    if (!playlistsPage) {
+                        Column {
+                            SheetAction(
+                                icon = if (isFavorite) {
+                                    AuralIcons.Favorite
+                                } else {
+                                    AuralIcons.FavoriteBorder
+                                },
+                                label = if (isFavorite) {
+                                    "Quitar de Favoritas"
+                                } else {
+                                    "Agregar a Favoritas"
+                                }
                             ) {
-                                Text(
-                                    text = playlist.name,
-                                    color = scheme.primary,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (contains) {
-                                    Text("✓", color = scheme.primary)
+                                onToggleFavorite(); onDismiss()
+                            }
+                            SheetAction(
+                                icon = AuralIcons.QueueMusic,
+                                label = "Añadir a la cola"
+                            ) { onEnqueue(); onDismiss() }
+                            if (fromPlaylistId == null) {
+                                SheetAction(
+                                    icon = AuralIcons.PlaylistAdd,
+                                    label = "Guardar en playlist"
+                                ) { showPlaylists = true }
+                            } else {
+                                SheetAction(
+                                    icon = AuralIcons.Trash,
+                                    label = "Eliminar de la lista",
+                                    tint = scheme.error
+                                ) {
+                                    onRemoveFromPlaylist()
+                                    onDismiss()
                                 }
                             }
-                        }
-                    }
-                    if (showCreateField) {
-                        Spacer(Modifier.height(8.dp))
-                        TextField(
-                            value = newName,
-                            onValueChange = { newName = it },
-                            label = { Text("Nueva playlist") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { showCreateField = false; newName = "" }) {
-                                Text("Cancelar")
-                            }
-                            TextButton(
-                                enabled = newName.isNotBlank(),
-                                onClick = { onCreateAndAdd(newName.trim()); onDismiss() }
+                            SheetAction(
+                                icon = AuralIcons.Share,
+                                label = "Compartir Aural link"
                             ) {
-                                Text("Crear", color = scheme.primary)
+                                onShareAuralLink(); onDismiss()
                             }
                         }
                     } else {
-                        SheetAction("Nueva playlist…") { showCreateField = true }
+                        Column {
+                            Row(
+                                verticalAlignment =
+                                    Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        showPlaylists = false
+                                    }
+                                ) {
+                                    Icon(
+                                        AuralIcons.ArrowBack,
+                                        contentDescription = "Atrás",
+                                        tint = scheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    "Guardar en playlist",
+                                    style = MaterialTheme
+                                        .typography.titleLarge,
+                                    maxLines = 1,
+                                    overflow =
+                                        TextOverflow.Ellipsis
+                                )
+                            }
+                            if (playlists.isEmpty()) {
+                                Text(
+                                    "No tienes playlists todavía",
+                                    style = MaterialTheme
+                                        .typography.bodySmall,
+                                    color = scheme
+                                        .onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(vertical = 8.dp)
+                                )
+                            } else {
+                                playlists.forEach { playlist ->
+                                    val contains = song.filePath in
+                                        playlist.songPaths
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(
+                                                enabled = !contains
+                                            ) {
+                                                onAddToPlaylist(
+                                                    playlist.id
+                                                )
+                                                onDismiss()
+                                            }
+                                            .padding(
+                                                vertical = 14.dp
+                                            ),
+                                        verticalAlignment =
+                                            Alignment
+                                                .CenterVertically
+                                    ) {
+                                        Icon(
+                                            AuralIcons.QueueMusic,
+                                            contentDescription = null,
+                                            tint = scheme
+                                                .onSurfaceVariant,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                        )
+                                        Spacer(Modifier.width(16.dp))
+                                        Text(
+                                            text = playlist.name,
+                                            color = if (contains) {
+                                                scheme
+                                                    .onSurfaceVariant
+                                            } else {
+                                                scheme.onSurface
+                                            },
+                                            style = MaterialTheme
+                                                .typography.bodyLarge,
+                                            modifier = Modifier
+                                                .weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow
+                                                .Ellipsis
+                                        )
+                                        if (contains) {
+                                            Icon(
+                                                AuralIcons.Check,
+                                                contentDescription =
+                                                    "Ya está en la lista",
+                                                tint = scheme.primary,
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (showCreateField) {
+                                Spacer(Modifier.height(8.dp))
+                                TextField(
+                                    value = newName,
+                                    onValueChange = {
+                                        newName = it
+                                    },
+                                    label = {
+                                        Text("Nueva playlist")
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                ) {
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(
+                                        onClick = {
+                                            showCreateField = false
+                                            newName = ""
+                                        }
+                                    ) {
+                                        Text("Cancelar")
+                                    }
+                                    TextButton(
+                                        enabled = newName
+                                            .isNotBlank(),
+                                        onClick = {
+                                            onCreateAndAdd(
+                                                newName.trim()
+                                            )
+                                            onDismiss()
+                                        }
+                                    ) {
+                                        Text(
+                                            "Crear",
+                                            color = scheme.primary
+                                        )
+                                    }
+                                }
+                            } else {
+                                SheetAction(
+                                    icon = AuralIcons.Plus,
+                                    label = "Crear nueva lista",
+                                    tint = scheme.primary,
+                                    bold = true
+                                ) { showCreateField = true }
+                            }
+                        }
                     }
                 }
             }
@@ -183,21 +374,37 @@ fun SongMenuSheet(
     }
 }
 
+/** Fila icono+etiqueta del menú, mismo lenguaje que Android. */
 @Composable
 private fun SheetAction(
+    icon: ImageVector,
     label: String,
-    color: Color = MaterialTheme.colorScheme.primary,
+    tint: Color? = null,
+    bold: Boolean = false,
     onClick: () -> Unit
 ) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint ?: scheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(16.dp))
         Text(
-            text = label,
-            color = color,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.fillMaxWidth()
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = tint ?: scheme.onSurface,
+            fontWeight = if (bold) FontWeight.Bold else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

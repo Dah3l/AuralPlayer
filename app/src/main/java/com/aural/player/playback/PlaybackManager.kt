@@ -975,6 +975,14 @@ class PlaybackManager(private val context: Context) {
             // termina y pasa a la siguiente, o que vuelve a empezar).
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
             val c = controller ?: return
+            if (jamMode) {
+                // Parada programada de la cola local no actúa
+                // en sesión: ni pausa cruda que desincronice
+                // ni difusión. En sala el temporizador es la
+                // pausa local por minutos del ViewModel.
+                _stopMode.value = null
+                return
+            }
             when (_stopMode.value) {
                 StopMode.SONG -> {
                     // Queda en pausa al inicio de la siguiente canción.

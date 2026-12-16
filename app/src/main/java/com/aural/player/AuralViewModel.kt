@@ -5861,7 +5861,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _sleepTimerMinutes.value = minutes
         sleepTimerJob = viewModelScope.launch {
             kotlinx.coroutines.delay(minutes * 60_000L)
-            if (playerState.value.isPlaying) {
+            if (radioJam.state.value.inRoom) {
+                // En sesión el temporizador pausa solo en
+                // este teléfono, nunca difunde a la sala,
+                // mande quien mande.
+                radioJam.pauseLocallyForSleepTimer()
+            } else if (playerState.value.isPlaying ||
+                playback.playWhenReady()
+            ) {
                 playback.togglePlayPause()
             }
             _sleepTimerMinutes.value = null
