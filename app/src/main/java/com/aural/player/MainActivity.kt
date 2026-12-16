@@ -99,7 +99,6 @@ import com.aural.player.ui.components.UpdateAvailableDialog
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import com.aural.player.ui.components.SplashScreen
 import com.aural.player.ui.screens.OnboardingScreen
 import com.aural.player.data.OnboardingPrefs

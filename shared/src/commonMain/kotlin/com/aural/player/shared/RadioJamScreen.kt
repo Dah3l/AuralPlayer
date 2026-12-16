@@ -4155,9 +4155,7 @@ private fun JamPlayerArea(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onPlayQueue: () -> Unit,
-    onSeek: (Long) -> Unit,
-    sliderThumb: (@Composable () -> Unit)? = null,
-    sliderTrack: (@Composable (Float) -> Unit)? = null
+    onSeek: (Long) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
@@ -4381,7 +4379,9 @@ private fun JamNowPlaying(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onPlayQueue: () -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    sliderThumb: (@Composable () -> Unit)? = null,
+    sliderTrack: (@Composable (Float) -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     val track = state.playback.track
