@@ -297,6 +297,36 @@
   .phone .times{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}
   .phone .controls{display:flex;justify-content:center;align-items:center;gap:26px;margin-top:12px;font-size:22px;color:var(--txt)}
   .phone .play{width:56px;height:56px;border-radius:50%;background:var(--teal);color:#06231d;display:grid;place-items:center;font-size:23px;box-shadow:0 8px 24px rgba(46,211,183,.4)}
+
+  /* Radio Aural en vivo (bloque A3): misma identidad de la web. */
+  .radio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 860px; margin: 0 auto; }
+  .radio-card { background: rgba(255,255,255,.04); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 20px; text-align: left; }
+  .radio-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .radio-live { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); flex: none; animation: radio-pulse 1.8s ease-in-out infinite; }
+  @keyframes radio-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(46,211,183,.45); } 50% { box-shadow: 0 0 0 7px rgba(46,211,183,0); } }
+  @media (prefers-reduced-motion: reduce) { .radio-live { animation: none; } }
+  .radio-name { font-weight: 800; letter-spacing: .14em; font-size: 14px; }
+  .radio-listeners { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; }
+  .radio-now { display: flex; gap: 14px; align-items: center; min-height: 84px; }
+  .radio-cover-wrap { position: relative; width: 84px; height: 84px; flex: none; border-radius: 14px; background: rgba(46,211,183,.12); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .radio-cover-wrap svg { width: 34px; height: 34px; stroke: var(--teal); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .radio-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  .radio-cover.on { display: block; }
+  .radio-meta { min-width: 0; }
+  .radio-title { font-size: 17px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .radio-artist { color: var(--mut); font-size: 15px; overflow-wrap: anywhere; }
+  .radio-list { color: var(--mut); font-size: 13px; margin-top: 4px; }
+  .radio-bar { height: 5px; border-radius: 999px; background: rgba(255,255,255,.10); margin-top: 16px; overflow: hidden; }
+  .radio-bar i { display: block; height: 100%; width: 0; background: var(--teal); border-radius: 999px; }
+  .radio-times { display: flex; justify-content: space-between; color: var(--mut); font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .radio-status { text-align: center; color: var(--mut); font-size: 15px; margin-top: 18px; min-height: 23px; }
+  .radio-cta { text-align: center; margin-top: 8px; }
+  @media (max-width: 640px) {
+    .radio-grid { grid-template-columns: 1fr; }
+    .radio-card { padding: 18px; }
+    .radio-cover-wrap { width: 72px; height: 72px; }
+    .radio-now { min-height: 72px; }
+  }
 </style>
 </head>
 <body>
@@ -306,7 +336,7 @@
 <header>
   <div class="wrap head-in">
     <a class="brand" href="/"><img src="favicon.svg" alt=""> AuralPlayer</a>
-    <nav id="mainNav"><a href="#funciones">Funciones</a><a href="#se-ve">Cómo se ve</a><a href="#faq">FAQ</a><a href="#contacto">Contacto</a><a href="novedades.html">Novedades</a></nav>
+    <nav id="mainNav"><a href="#radio">Radio en vivo</a><a href="#funciones">Funciones</a><a href="#se-ve">Cómo se ve</a><a href="#faq">FAQ</a><a href="#contacto">Contacto</a><a href="novedades.html">Novedades</a></nav>
     <button class="menu-btn" id="menuBtn" aria-label="Abrir menú" aria-expanded="false">☰</button>
     <a class="btn primary head-cta" href="#inicio">Descargar</a>
   </div>
@@ -339,6 +369,16 @@
         <div class="controls"><span>⏮</span><span class="play">▶</span><span>⏭</span></div>
       </div>
     </div>
+
+
+  <section id="radio" class="reveal">
+    <div class="sec-ico sec-ico--note"><svg viewBox="0 0 24 24"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></div>
+    <h2>Radio Aural en vivo</h2>
+    <p class="sec-sub">Dos emisoras sonando ahora mismo, para todo el mundo a la vez. Entra y escucha lo mismo que los demás, en directo.</p>
+    <div class="radio-grid" id="radioGrid"></div>
+    <p class="radio-status" id="radioStatus">Cargando la radio en vivo…</p>
+    <div class="radio-cta"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Escúchala en AuralPlayer</a></div>
+  </section>
 
   <section id="funciones" class="reveal">
     <div class="sec-ico sec-ico--note"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
@@ -722,6 +762,150 @@ document.addEventListener('DOMContentLoaded', function () {
   var sec=0, prog=document.getElementById('heroProg'), cur=document.getElementById('heroCur');
   setInterval(function(){ sec=(sec+1)%205; prog.style.width=(sec/205*100)+'%';
     cur.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); },1000);
+})();
+</script>
+
+<script>
+// Radio Aural en vivo: datos de GET /rooms del propio puente (mismo
+// origen, sin CORS). Sondeo cada 18 s; la barra avanza en local entre
+// sondeos con position_ms/duration_ms de la respuesta. Si /rooms falla
+// se enseña un estado discreto y se reintenta; nunca rompe la página.
+// OJO: /rooms no trae cola ni siguiente canción; por eso se enseña
+// list_size («N canciones en la lista») en vez de inventar la siguiente.
+(function () {
+  var grid = document.getElementById('radioGrid');
+  var status = document.getElementById('radioStatus');
+  if (!grid || !status) return;
+  var STATIONS = ['CUBA', 'INTERNACIONAL'];
+  var state = {}; // code -> {pos, dur, playing, at}
+  var cards = {}; // code -> elementos
+  var gotData = false;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmt(ms) {
+    if (!isFinite(ms) || ms < 0) ms = 0;
+    var s = Math.floor(ms / 1000);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function buildCard(code) {
+    var card = el('article', 'radio-card');
+    var head = el('div', 'radio-head');
+    head.appendChild(el('span', 'radio-live'));
+    head.appendChild(el('span', 'radio-name', code));
+    var listeners = el('span', 'radio-listeners', '');
+    head.appendChild(listeners);
+    card.appendChild(head);
+
+    var now = el('div', 'radio-now');
+    var wrap = el('div', 'radio-cover-wrap');
+    wrap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+    var cover = el('img', 'radio-cover');
+    cover.alt = '';
+    cover.loading = 'lazy';
+    cover.referrerPolicy = 'no-referrer';
+    cover.addEventListener('error', function () { cover.classList.remove('on'); });
+    wrap.appendChild(cover);
+    now.appendChild(wrap);
+    var meta = el('div', 'radio-meta');
+    var title = el('div', 'radio-title', '—');
+    var artist = el('div', 'radio-artist', '');
+    var list = el('div', 'radio-list', '');
+    meta.appendChild(title); meta.appendChild(artist); meta.appendChild(list);
+    now.appendChild(meta);
+    card.appendChild(now);
+
+    var bar = el('div', 'radio-bar');
+    var fill = el('i');
+    bar.appendChild(fill);
+    card.appendChild(bar);
+    var times = el('div', 'radio-times');
+    var cur = el('span', null, '0:00');
+    var total = el('span', null, '0:00');
+    times.appendChild(cur); times.appendChild(total);
+    card.appendChild(times);
+
+    grid.appendChild(card);
+    cards[code] = { listeners: listeners, cover: cover, title: title,
+      artist: artist, list: list, fill: fill, cur: cur, total: total };
+  }
+  STATIONS.forEach(buildCard);
+
+  function render(room) {
+    var code = room && room.code;
+    if (!cards[code]) return;
+    var c = cards[code];
+    var np = room.now_playing || {};
+    var track = np.track || {};
+    c.title.textContent = track.title || 'Sin canción ahora';
+    c.artist.textContent = track.artist || '';
+    var n = typeof room.listeners === 'number' ? room.listeners : null;
+    c.listeners.textContent = n == null ? '' :
+      (n === 1 ? '1 oyendo ahora' : n + ' oyendo ahora');
+    var size = typeof room.list_size === 'number' ? room.list_size : null;
+    c.list.textContent = size == null ? '' :
+      (size === 1 ? '1 canción en la lista' : size + ' canciones en la lista');
+    if (track.cover_url && c.cover.getAttribute('src') !== track.cover_url) {
+      c.cover.classList.remove('on');
+      c.cover.onload = function () { c.cover.classList.add('on'); };
+      c.cover.src = track.cover_url;
+    } else if (!track.cover_url) {
+      c.cover.classList.remove('on');
+      c.cover.removeAttribute('src');
+    }
+    state[code] = {
+      pos: typeof np.position_ms === 'number' ? np.position_ms : 0,
+      dur: typeof track.duration_ms === 'number' ? track.duration_ms : 0,
+      playing: np.is_playing !== false,
+      at: Date.now()
+    };
+    tick();
+  }
+
+  function tick() {
+    STATIONS.forEach(function (code) {
+      var st = state[code], c = cards[code];
+      if (!st || !c) return;
+      var pos = st.pos + (st.playing ? Date.now() - st.at : 0);
+      if (st.dur > 0) pos = Math.min(pos, st.dur);
+      c.fill.style.width = st.dur > 0 ? (pos / st.dur * 100) + '%' : '0%';
+      c.cur.textContent = fmt(pos);
+      c.total.textContent = fmt(st.dur);
+    });
+  }
+  setInterval(tick, 500);
+
+  function poll() {
+    var nextIn = 18000;
+    fetch('/rooms', { headers: { 'Accept': 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('rooms ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        var rooms = (data && data.rooms) || [];
+        var seen = 0;
+        rooms.forEach(function (room) {
+          if (room && cards[room.code]) { render(room); seen++; }
+        });
+        if (!seen) throw new Error('sin estaciones');
+        gotData = true;
+        status.textContent = '';
+      })
+      .catch(function () {
+        nextIn = 15000;
+        status.textContent = gotData
+          ? 'Reconectando con la radio…'
+          : 'La radio está despertando…';
+      })
+      .then(function () { setTimeout(poll, nextIn); });
+  }
+  poll();
 })();
 </script>
 </body>

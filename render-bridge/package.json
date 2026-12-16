@@ -1,0 +1,1 @@
+{"description":"Puente Render de AuralPlayer: sirve la web de ../docs, GET /salud, GET /rooms y WS /ws hacia Cloudflare. Solo stdlib de Node, cero dependencias.","engines":{"node":">=18"},"main":"server.js","name":"aural-render-bridge","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}
