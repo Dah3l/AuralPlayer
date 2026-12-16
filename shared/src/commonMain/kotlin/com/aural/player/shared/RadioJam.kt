@@ -7,11 +7,13 @@
 // reimplementado desde la instrucción de Dahel (2026-12-10/14);
 // nada copiado de LastWave.
 //
-// La URL del servidor es UNA constante configurable:
-// [RADIO_JAM_WS_URL]. El Worker ya está desplegado por Dahel
-// (2026-12-14) y GET /rooms sale del mismo origen (wss -> https).
-// Si el servidor no responde, la pantalla lo dice claro y la app
-// sigue normal, sin crashear ni bloquear la reproducción local.
+// Dos caminos al mismo servidor (bloque A4, 2026-12-15): el
+// principal entra por la web de Aural en Render
+// ([RADIO_JAM_WS_URL], puente hacia Cloudflare, abre sin VPN) y
+// el de respaldo va directo al Worker de Cloudflare
+// ([RADIO_JAM_WS_FALLBACK_URL]). El protocolo no cambia: solo
+// cambia la dirección. Si ninguno responde, la pantalla lo dice
+// claro y la app sigue normal, sin bloquear lo local.
 package com.aural.player.shared
 
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -23,15 +25,19 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -46,31 +52,75 @@ import kotlinx.serialization.json.put
 import kotlin.math.abs
 
 /**
- * URL WebSocket del servidor de Radio/Jam (Cloudflare Workers,
- * desplegado por Dahel el 2026-12-14). Es el único sitio que hay
- * que tocar si cambia: las estaciones se piden por GET /rooms
- * derivado de este origen.
+ * Camino principal («vía web»): puente en la web de Aural en
+ * Render, que reenvía /ws y /rooms al Worker de Cloudflare.
+ * Es el que abre sin VPN en Cuba, así que siempre se prueba
+ * primero al entrar a una sala o estación.
  */
 const val RADIO_JAM_WS_URL: String =
+    "wss://auralplayer.onrender.com/ws"
+
+/**
+ * Camino de respaldo («vía directo»): el Worker de Cloudflare
+ * de siempre, sin puente. Solo se usa si el handshake por la
+ * web no completa, o si el camino que funcionó falla dos
+ * veces seguidas al reconectar.
+ */
+const val RADIO_JAM_WS_FALLBACK_URL: String =
     "wss://aural-radio-server.feisbucfalzo.workers.dev/ws"
 
-/** True si hay servidor configurado. */
-fun radioJamConfigured(): Boolean =
-    RADIO_JAM_WS_URL.startsWith("ws://") || RADIO_JAM_WS_URL.startsWith("wss://")
+/** Origen https del puente web (GET /rooms y GET /salud). */
+const val RADIO_JAM_WEB_HTTP_BASE: String =
+    "https://auralplayer.onrender.com"
 
-/** Origen https del servidor, derivado del wss configurado. */
-fun radioJamHttpBase(): String? {
-    if (!radioJamConfigured()) return null
-    val http = when {
-        RADIO_JAM_WS_URL.startsWith("wss://") ->
-            "https://" + RADIO_JAM_WS_URL.removePrefix("wss://")
-        else -> "http://" + RADIO_JAM_WS_URL.removePrefix("ws://")
-    }
-    // Fuera la ruta del socket (/ws): /rooms cuelga de la raíz.
-    val schemeEnd = http.indexOf("://") + 3
-    val pathStart = http.indexOf('/', schemeEnd)
-    return if (pathStart < 0) http else http.substring(0, pathStart)
+/** Origen https directo de Cloudflare (GET /rooms de respaldo). */
+const val RADIO_JAM_DIRECT_HTTP_BASE: String =
+    "https://aural-radio-server.feisbucfalzo.workers.dev"
+
+/** Plazo del handshake WS: Render despierto responde al
+ *  instante; dormido tarda ~1 min y no se espera mirando. */
+private const val RADIO_JAM_HANDSHAKE_TIMEOUT_MS: Long = 6_000L
+
+/** Plazo de cada intento GET /rooms (el cliente HTTP de
+ *  plataforma ya corta a 5 s; esto acota igual en PC). */
+private const val RADIO_JAM_ROOMS_TIMEOUT_MS: Long = 6_000L
+
+/** Freno del toque GET /salud al abrir Emisoras: abrir y
+ *  cerrar la pestaña no martilla Render. */
+private const val RADIO_JAM_WAKE_THROTTLE_MS: Long = 120_000L
+
+/** Camino de conexión a Radio/Jam, con su etiqueta visible. */
+private enum class RadioJamPath(
+    val label: String,
+    val wsUrl: String,
+    val httpBase: String
+) {
+    WEB("vía web", RADIO_JAM_WS_URL, RADIO_JAM_WEB_HTTP_BASE),
+    DIRECT(
+        "vía directo",
+        RADIO_JAM_WS_FALLBACK_URL,
+        RADIO_JAM_DIRECT_HTTP_BASE
+    );
+
+    fun other(): RadioJamPath =
+        if (this == WEB) DIRECT else WEB
 }
+
+/** True si hay servidor configurado (ambos caminos). */
+fun radioJamConfigured(): Boolean =
+    (RADIO_JAM_WS_URL.startsWith("ws://") ||
+        RADIO_JAM_WS_URL.startsWith("wss://")) &&
+        (RADIO_JAM_WS_FALLBACK_URL.startsWith("ws://") ||
+            RADIO_JAM_WS_FALLBACK_URL.startsWith("wss://"))
+
+/**
+ * Origen https DIRECTO del servidor (Cloudflare). Se mantiene
+ * así a propósito: lo usa el enlace de invitación /join/<código>
+ * y el puente de Render solo proxea /ws y /rooms, no /join.
+ * Las tarjetas piden /rooms por [RadioJamPath], web primero.
+ */
+fun radioJamHttpBase(): String? =
+    if (radioJamConfigured()) RADIO_JAM_DIRECT_HTTP_BASE else null
 
 /** Una canción del protocolo: el id es el videoId online. */
 data class JamTrack(
@@ -203,7 +253,14 @@ data class JamDiagnostic(
     /** Tiempo de resolución del stream de la pista actual. */
     val resolutionMs: Long? = null,
     /** De dónde salió el stream: caché, prefetch o resolución. */
-    val resolutionSource: String? = null
+    val resolutionSource: String? = null,
+    /**
+     * Camino por el que entró la conexión actual: «vía web»
+     * (puente Render) o «vía directo» (Cloudflare). Null si
+     * esta sesión aún no entró; el último error dice qué
+     * camino falló si ninguno entró.
+     */
+    val connectionPath: String? = null
 )
 
 /** Cómo se resolvió el stream de una pista (diagnóstico). */
@@ -511,6 +568,14 @@ class RadioJamController(
     /** Último sync_state/room_created recibido (epoch ms): el
      *  backoff solo se resetea tras conexión estable de verdad. */
     private val lastSyncStateAtMs = MutableStateFlow(0L)
+
+    /** Un solo refresco de estaciones en vuelo: el de 20 s, el
+     *  manual y el de salir de sala no se duplican. */
+    private val stationsRefreshing = MutableStateFlow(false)
+
+    /** Último toque GET /salud a Render (freno anti-martillo). */
+    @Volatile
+    private var lastWakeWebBridgeMs: Long = 0L
 
     // Chat bloque 6: bandeja de salida idempotente, typing
     // propio con heartbeat y paginación de historial.
@@ -1207,10 +1272,17 @@ class RadioJamController(
     // Estaciones (GET /rooms)
     // ----------------------------------------------------------
 
-    /** Refresca las estaciones permanentes con oyentes en vivo. */
+    /**
+     * Refresca las estaciones permanentes con oyentes en vivo.
+     * Primero GET /rooms por la web (puente Render, sin VPN) y
+     * si falla —error, timeout o respuesta vacía— por el
+     * directo de Cloudflare, dentro del mismo refresco. Un
+     * solo refresco en vuelo: si el anterior sigue, este se
+     * salta y el siguiente ciclo de 20 s lo reintenta, sin
+     * duplicar peticiones ni martillar ninguno de los dos.
+     */
     fun refreshStations() {
-        val base = radioJamHttpBase()
-        if (base == null) {
+        if (!radioJamConfigured()) {
             update {
                 it.copy(
                     connection = JamConnection.UNCONFIGURED,
@@ -1220,43 +1292,119 @@ class RadioJamController(
             }
             return
         }
+        if (!stationsRefreshing.compareAndSet(false, true)) {
+            return
+        }
         update { it.copy(loadingStations = true, stationsError = null) }
+        scope.launch {
+            try {
+                val web = fetchRooms(RadioJamPath.WEB)
+                val result = if (web.rooms?.isNotEmpty() == true) {
+                    web
+                } else {
+                    fetchRooms(RadioJamPath.DIRECT)
+                }
+                val rooms = result.rooms
+                when {
+                    rooms != null && rooms.isNotEmpty() -> update {
+                        it.copy(
+                            loadingStations = false,
+                            stations = rooms,
+                            stationsError = null
+                        )
+                    }
+                    // Algún camino respondió OK pero sin
+                    // estaciones: eso manda sobre el error del
+                    // otro camino, no es «sin conexión».
+                    rooms != null || web.rooms != null -> update {
+                        it.copy(
+                            loadingStations = false,
+                            stations = rooms ?: web.rooms.orEmpty(),
+                            stationsError = "El servidor no devolvió " +
+                                "estaciones todavía."
+                        )
+                    }
+                    else -> {
+                        val statusCode =
+                            result.statusCode ?: web.statusCode
+                        update {
+                            it.copy(
+                                loadingStations = false,
+                                stationsError = if (statusCode != null) {
+                                    "El servidor de radio no responde " +
+                                        "($statusCode). La app sigue normal."
+                                } else {
+                                    "Sin conexión con el servidor de " +
+                                        "radio. Revisa tu internet; tu " +
+                                        "música local sigue igual."
+                                }
+                            )
+                        }
+                    }
+                }
+            } finally {
+                stationsRefreshing.value = false
+            }
+        }
+    }
+
+    /** Resultado de un intento GET /rooms por un camino. */
+    private class RoomsFetch(
+        val rooms: List<JamRoom>?,
+        val statusCode: Int?
+    )
+
+    /**
+     * Un intento GET /rooms con plazo corto. rooms null =
+     * ese camino falló (timeout, red o HTTP no OK) y
+     * toca probar el otro; nunca lanza salvo cancelación real.
+     */
+    private suspend fun fetchRooms(path: RadioJamPath): RoomsFetch {
+        val client = createHttpClient()
+        try {
+            return withTimeoutOrNull(RADIO_JAM_ROOMS_TIMEOUT_MS) {
+                val response = client.get("${path.httpBase}/rooms")
+                if (response.status != HttpStatusCode.OK) {
+                    RoomsFetch(null, response.status.value)
+                } else {
+                    RoomsFetch(parseRooms(response.bodyAsText()), null)
+                }
+            } ?: RoomsFetch(null, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return RoomsFetch(null, null)
+        } finally {
+            client.close()
+        }
+    }
+
+    /**
+     * Toque anti-sueño al abrir Emisoras: GET /salud a Render
+     * en segundo plano para que el puente despierte mientras
+     * se miran las tarjetas. No bloquea UI, no enseña error
+     * si falla y lleva freno para no martillar al abrir y
+     * cerrar la pestaña. La petición ya despierta a Render
+     * aunque la respuesta tarde y el cliente corte a 5 s.
+     */
+    fun wakeWebBridge() {
+        val now = nowMs()
+        if (now - lastWakeWebBridgeMs <
+            RADIO_JAM_WAKE_THROTTLE_MS
+        ) {
+            return
+        }
+        lastWakeWebBridgeMs = now
         scope.launch {
             val client = createHttpClient()
             try {
-                val response = client.get("$base/rooms")
-                if (response.status != HttpStatusCode.OK) {
-                    update {
-                        it.copy(
-                            loadingStations = false,
-                            stationsError = "El servidor de radio no responde " +
-                                "(${response.status.value}). La app sigue normal."
-                        )
-                    }
-                    return@launch
-                }
-                val rooms = parseRooms(response.bodyAsText())
-                update {
-                    it.copy(
-                        loadingStations = false,
-                        stations = rooms,
-                        stationsError = if (rooms.isEmpty()) {
-                            "El servidor no devolvió estaciones todavía."
-                        } else {
-                            null
-                        }
-                    )
-                }
+                client.get("$RADIO_JAM_WEB_HTTP_BASE/salud")
+                    .bodyAsText()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                update {
-                    it.copy(
-                        loadingStations = false,
-                        stationsError = "Sin conexión con el servidor de radio. " +
-                            "Revisa tu internet; tu música local sigue igual."
-                    )
-                }
+                // Sin error visible a propósito: es solo un
+                // toque de despertar, no una acción del usuario.
             } finally {
                 client.close()
             }
@@ -1600,9 +1748,28 @@ class RadioJamController(
         // siempre se abre conexión nueva para la intención.
         wantConnected.value = true
         val generation = ++sessionGeneration.value
-        connectionJob?.cancel()
+        // El bucle anterior se cancela y se ESPERA dentro del
+        // nuevo antes del primer intento: nunca dos sockets
+        // vivos a la vez, ni siquiera cambiando de sala con un
+        // handshake aún en curso.
+        val previousJob = connectionJob
+        previousJob?.cancel()
         connectionJob = scope.launch {
+            previousJob?.join()
             var backoffMs = 1000L
+            // Camino de esta sesión (bloque A4): se entra siempre
+            // primero por la web. Si el handshake no completa,
+            // ese mismo ciclo cae al directo. Una conexión que
+            // ya entró y se cae reconecta por el camino que
+            // funcionó; solo si ese camino falla dos veces
+            // seguidas se prueba el otro, también en el mismo
+            // ciclo. El camino solo cambia ENTRE intentos, con
+            // el socket anterior ya cerrado: nunca con la sala
+            // sonando. Todo vive en variables del bucle, así que
+            // una sesión nueva (otra sala) vuelve a la web.
+            var preferredPath = RadioJamPath.WEB
+            var failuresOnPreferred = 0
+            var everEntered = false
             while (wantConnected.value &&
                 generation == sessionGeneration.value
             ) {
@@ -1616,88 +1783,82 @@ class RadioJamController(
                         displayName = displayName
                     )
                 }
-                val client = createRadioHttpClient()
-                val attemptStartMs = nowMs()
-                try {
-                    val socketUrl = when (val current = intent) {
-                        is Intent.Create -> "$RADIO_JAM_WS_URL?create=1"
-                        is Intent.Join ->
-                            "$RADIO_JAM_WS_URL?room=${current.code}"
-                        null -> RADIO_JAM_WS_URL
+                var cycleStable = false
+                var nextPath = preferredPath
+                // Máximo dos intentos por ciclo de reconexión:
+                // el preferido y, solo en los casos de arriba,
+                // el otro. Entre intentos no hay backoff; el
+                // backoff se aplica una vez al cerrar el ciclo.
+                while (wantConnected.value &&
+                    generation == sessionGeneration.value
+                ) {
+                    val path = nextPath
+                    val result = attemptSocket(generation, path)
+                    if (!wantConnected.value ||
+                        generation != sessionGeneration.value
+                    ) {
+                        break
                     }
-                    client.webSocket(urlString = socketUrl) {
-                        if (generation != sessionGeneration.value ||
-                            !wantConnected.value
-                        ) {
-                            // Salió mientras conectaba: no se
-                            // resucita la sesión anterior.
-                            return@webSocket
+                    // Backoff honesto: solo se resetea si esta
+                    // conexión recibió sync_state y se mantuvo
+                    // estable unos segundos. Resetear en el mero
+                    // handshake convertía cualquier muerte
+                    // inmediata en un bucle de ~2 s con
+                    // «Reconectando» eterno. Esa misma estabilidad
+                    // es la que confirma el camino: entró, sonó
+                    // y al caer se vuelve por él sin contar fallo.
+                    val syncAtMs = lastSyncStateAtMs.value
+                    val stable = result.entered &&
+                        syncAtMs > result.attemptStartMs &&
+                        nowMs() - syncAtMs >= 5000L
+                    if (stable) {
+                        cycleStable = true
+                        everEntered = true
+                        preferredPath = path
+                        failuresOnPreferred = 0
+                        break
+                    }
+                    if (!result.entered && !everEntered) {
+                        // Entrada nueva que aún no entró por
+                        // ningún camino: si la web no completó
+                        // el handshake, el directo se prueba ya,
+                        // en este ciclo. Si el directo tampoco
+                        // entra, el ciclo siguiente vuelve a
+                        // empezar por la web.
+                        if (path == RadioJamPath.WEB) {
+                            nextPath = RadioJamPath.DIRECT
+                            continue
                         }
-                        session.value = this
-                        bridge.setJamActive(true)
-                        update { it.copy(connection = JamConnection.CONNECTED) }
-                        sendIntent()
-                        // Re-autenticar admin tras reconectar (la clave
-                        // sigue solo en memoria de esta sesión).
-                        adminKey?.let { key ->
-                            sendEnvelope("admin_auth", buildJsonObject {
-                                put("admin_key", key)
-                            })
-                        }
-                        startPing(generation)
-                        startTick(generation)
-                        for (frame in incoming) {
-                            if (frame is Frame.Text) {
-                                // Blindaje: un error procesando un
-                                // mensaje se registra en el
-                                // diagnóstico, NUNCA tumba el socket.
-                                // Antes una excepción aquí mataba la
-                                // conexión en cada vuelta, se tragaba
-                                // en silencio y la sala se recargaba
-                                // cada ~2 s sin llegar a sonar.
-                                try {
-                                    handleMessage(
-                                        frame.readText(), generation
-                                    )
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    recordError("mensaje", e)
-                                }
-                            }
-                        }
+                        preferredPath = RadioJamPath.WEB
+                        failuresOnPreferred = 0
+                        break
                     }
-                } catch (e: CancellationException) {
-                    client.close()
-                    throw e
-                } catch (e: Exception) {
-                    // Servidor caído / sin red: se reintenta con
-                    // backoff sin bloquear nada de la app, pero la
-                    // causa queda anotada en el diagnóstico, no se
-                    // traga en silencio.
-                    if (generation == sessionGeneration.value) {
-                        recordError("conexión", e)
+                    // Entró pero cayó sin estabilizar, o ya había
+                    // entrado antes y este intento falló: cuenta
+                    // como fallo de ese camino. El primer fallo
+                    // reintenta el mismo camino tras el backoff;
+                    // el segundo seguido prueba el otro en este
+                    // mismo ciclo, y ese otro pasa a ser el
+                    // preferido con su cuenta desde uno.
+                    everEntered = true
+                    if (path == preferredPath) {
+                        failuresOnPreferred++
+                    } else {
+                        preferredPath = path
+                        failuresOnPreferred = 1
                     }
-                } finally {
-                    if (generation == sessionGeneration.value) {
-                        session.value = null
+                    if (failuresOnPreferred >= 2) {
+                        nextPath = path.other()
+                        continue
                     }
-                    client.close()
+                    break
                 }
                 if (!wantConnected.value ||
                     generation != sessionGeneration.value
                 ) {
                     break
                 }
-                // Backoff honesto: solo se resetea si esta
-                // conexión recibió sync_state y se mantuvo
-                // estable unos segundos. Resetear en el mero
-                // handshake convertía cualquier muerte inmediata
-                // en un bucle de ~2 s con «Reconectando» eterno.
-                val syncAtMs = lastSyncStateAtMs.value
-                if (syncAtMs > attemptStartMs &&
-                    nowMs() - syncAtMs >= 5000L
-                ) {
+                if (cycleStable) {
                     backoffMs = 1000L
                 }
                 update {
@@ -1710,6 +1871,171 @@ class RadioJamController(
                 backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
             }
         }
+    }
+
+    /** Resultado de un intento de socket por un camino. */
+    private class SocketAttempt(
+        val entered: Boolean,
+        val attemptStartMs: Long
+    )
+
+    /**
+     * Un intento de conexión por [path], de principio a fin:
+     * handshake con plazo de 6 s y, si entra, la sesión entera
+     * hasta que el socket muere. El plazo solo cubre el
+     * handshake: se espera la señal de «ya entró» con
+     * withTimeoutOrNull mientras el socket corre en un async
+     * hijo; si vence, se cancela ese hijo, se cierra su cliente
+     * (aborta el handshake en curso en OkHttp/CIO) y se espera
+     * su fin con join ANTES de devolver, así el intento de
+     * respaldo nunca convive con un socket zombie. Si el
+     * handshake falla rápido, la señal se completa en el
+     * finally del hijo y el error real sale por await sin
+     * esperar los 6 s. La cancelación de la sesión (salir o
+     * cambiar de sala) se propaga tal cual, sin convertirse
+     * en timeout ni en fallo de camino.
+     */
+    private suspend fun attemptSocket(
+        generation: Long,
+        path: RadioJamPath
+    ): SocketAttempt {
+        val client = createRadioHttpClient()
+        val attemptStartMs = nowMs()
+        var entered = false
+        // Vence el plazo justo cuando el handshake completaba:
+        // el bloque del socket lo comprueba al entrar y se
+        // cierra sin publicar sesión ni enviar la intención,
+        // para no crear una sala que el respaldo duplicaría.
+        val handshakeExpired = MutableStateFlow(false)
+        try {
+            coroutineScope {
+                val enteredSignal = CompletableDeferred<Unit>()
+                val socketJob = async {
+                    try {
+                        val socketUrl = when (val current = intent) {
+                            is Intent.Create ->
+                                "${path.wsUrl}?create=1"
+                            is Intent.Join ->
+                                "${path.wsUrl}?room=${current.code}"
+                            null -> path.wsUrl
+                        }
+                        client.webSocket(urlString = socketUrl) {
+                            if (generation !=
+                                sessionGeneration.value ||
+                                !wantConnected.value ||
+                                handshakeExpired.value
+                            ) {
+                                // Salió mientras conectaba (o el
+                                // plazo venció en el mismo
+                                // instante): no se resucita la
+                                // sesión ni se envía intención.
+                                return@webSocket
+                            }
+                            entered = true
+                            enteredSignal.complete(Unit)
+                            session.value = this
+                            bridge.setJamActive(true)
+                            update {
+                                it.copy(
+                                    connection =
+                                        JamConnection.CONNECTED,
+                                    diagnostic = it.diagnostic.copy(
+                                        connectionPath = path.label
+                                    )
+                                )
+                            }
+                            sendIntent()
+                            // Re-autenticar admin tras reconectar
+                            // (la clave sigue solo en memoria de
+                            // esta sesión).
+                            adminKey?.let { key ->
+                                sendEnvelope(
+                                    "admin_auth",
+                                    buildJsonObject {
+                                        put("admin_key", key)
+                                    }
+                                )
+                            }
+                            startPing(generation)
+                            startTick(generation)
+                            for (frame in incoming) {
+                                if (frame is Frame.Text) {
+                                    // Blindaje: un error procesando
+                                    // un mensaje se registra en el
+                                    // diagnóstico, NUNCA tumba el
+                                    // socket. Antes una excepción
+                                    // aquí mataba la conexión en
+                                    // cada vuelta, se tragaba en
+                                    // silencio y la sala se
+                                    // recargaba cada ~2 s sin llegar
+                                    // a sonar.
+                                    try {
+                                        handleMessage(
+                                            frame.readText(),
+                                            generation
+                                        )
+                                    } catch (
+                                        e: CancellationException
+                                    ) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        recordError("mensaje", e)
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        // Despierta la espera del handshake si el
+                        // socket murió antes de entrar: el error
+                        // real lo relanza await, sin esperar el
+                        // plazo entero por un fallo ya ocurrido.
+                        if (!enteredSignal.isCompleted) {
+                            enteredSignal.complete(Unit)
+                        }
+                    }
+                }
+                val handshakeDone = withTimeoutOrNull(
+                    RADIO_JAM_HANDSHAKE_TIMEOUT_MS
+                ) {
+                    enteredSignal.await()
+                } != null
+                if (!handshakeDone) {
+                    handshakeExpired.value = true
+                    socketJob.cancel()
+                    client.close()
+                    // Sin join no hay respaldo: el socket de
+                    // este intento tiene que estar muerto antes
+                    // de abrir el del otro camino.
+                    socketJob.join()
+                    if (generation == sessionGeneration.value) {
+                        recordError(
+                            "conexión ${path.label}",
+                            IllegalStateException(
+                                "handshake sin completar en 6 s"
+                            )
+                        )
+                    }
+                } else {
+                    socketJob.await()
+                }
+            }
+        } catch (e: CancellationException) {
+            client.close()
+            throw e
+        } catch (e: Exception) {
+            // Servidor caído / sin red / handshake rechazado: el
+            // bucle decide respaldo o backoff, pero la causa
+            // queda anotada con su camino, no se traga.
+            if (generation == sessionGeneration.value) {
+                recordError("conexión ${path.label}", e)
+            }
+        } finally {
+            if (generation == sessionGeneration.value) {
+                session.value = null
+            }
+            client.close()
+        }
+        return SocketAttempt(entered, attemptStartMs)
     }
 
     /**
@@ -4970,7 +5296,8 @@ class RadioJamController(
                     resolutionMs = lastResolutionMs
                         ?: previous.resolutionMs,
                     resolutionSource = lastResolutionSource
-                        ?: previous.resolutionSource
+                        ?: previous.resolutionSource,
+                    connectionPath = previous.connectionPath
                 )
             )
         }

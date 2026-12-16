@@ -2962,6 +2962,9 @@ private fun LazyListScope.jamDiagnosticTab(
                 "Reproductor", diag.playerState
             )
             JamDiagnosticRow(
+                "Camino", diag.connectionPath ?: "—"
+            )
+            JamDiagnosticRow(
                 "Generación",
                 diag.generation.toString()
             )

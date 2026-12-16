@@ -3751,6 +3751,10 @@ private fun AuralStationsHeader(
     // Refresco periódico mientras la pestaña está visible:
     // oyentes y lo que suena no quedan viejos en la tarjeta.
     LaunchedEffect(Unit) {
+        // Toque anti-sueño a Render en segundo plano: el puente
+        // despierta mientras se miran las tarjetas, sin bloquear
+        // la UI ni enseñar error si falla (bloque A4).
+        viewModel.radioJam.wakeWebBridge()
         while (true) {
             viewModel.radioJam.refreshStations()
             delay(20_000L)
