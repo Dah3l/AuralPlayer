@@ -2644,7 +2644,17 @@ class RadioJamController(
      * local (teardown) y deja el aviso visible en el lobby.
      * No refresca estaciones: sin internet solo añadiría ruido.
      */
-    private fun exitLocalRoom(notice: String) {
+    private fun exitLocalRoom(notice: String) =
+        exitRoomTerminal(notice)
+
+    /**
+     * Salida terminal de la sala con aviso claro y sin
+     * reconectar: expulsión, código que ya no sirve o sala
+     * local muerta. Pausa lo local (teardown), libera los
+     * controles y deja el aviso visible en el lobby.
+     */
+    private fun exitRoomTerminal(notice: String) {
+        val wasLocal = _state.value.isLocal
         teardownSession()
         intent = null
         adminKey = null
@@ -2657,7 +2667,8 @@ class RadioJamController(
                 notice = notice
             )
         }
-        recordRoomAction("Aural Party local → salida: $notice")
+        recordRoomAction("Aural Party → salida: $notice")
+        if (!wasLocal) refreshStations()
         // Si éramos el anfitrión, Android apaga servidor,
         // anuncio y notificación: la sala muerta no se sigue
         // anunciando en «Cerca de ti».
@@ -3891,6 +3902,33 @@ class RadioJamController(
         )
     }
 
+    /**
+     * Expulsa a una persona de la sala (solo quien manda:
+     * anfitrión o co-anfitrión; el servidor lo comprueba).
+     * El expulsado sale con aviso y su identidad queda
+     * vetada en esta sala, así que ni con el código nuevo
+     * reentra mientras la sala viva.
+     */
+    fun kickUser(userId: String) = hostAction("kick_user", userId)
+
+    /**
+     * Refresca el código de acceso: el anterior deja de
+     * servir para entrar (online el servidor emite uno
+     * nuevo y lo difunde; en local rota el código de 4
+     * cifras y quien no esté dentro necesitará el nuevo).
+     * Solo quien manda; el servidor lo comprueba.
+     */
+    fun refreshRoomCode() {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope(
+                "refresh_room_code",
+                buildJsonObject { }
+            )
+        }
+    }
+
     fun grantCohost(userId: String) = hostAction("grant_host", userId)
     fun transferHost(userId: String) = hostAction("transfer_host", userId)
     fun revokeCohost(userId: String) = hostAction("revoke_host", userId)
@@ -4669,8 +4707,9 @@ class RadioJamController(
                 if (targetId != null && targetId == _state.value.selfId &&
                     action == "kick"
                 ) {
-                    setNotice("Te han expulsado de la sala.")
-                    leaveRoom()
+                    exitRoomTerminal(
+                        "Te expulsaron de la sala."
+                    )
                     return
                 }
                 if (targetId != null) {
@@ -4686,7 +4725,14 @@ class RadioJamController(
                             } else {
                                 state.typingUsers
                             },
-                            participants = state.participants.map {
+                            participants = if (
+                                action == "kick"
+                            ) {
+                                state.participants.filter {
+                                    it.id != targetId
+                                }
+                            } else {
+                                state.participants.map {
                                 if (it.id == targetId) {
                                     it.copy(
                                         muted = when (action) {
@@ -4698,10 +4744,48 @@ class RadioJamController(
                                 } else {
                                     it
                                 }
+                                }
                             }
                         )
                     }
                 }
+            }
+            "room_code_changed" -> {
+                // Código de acceso refrescado por quien manda:
+                // el nuevo se pinta en la cabecera, se comparte
+                // como el de siempre y la reconexión entra por
+                // él; el anterior ya no sirve para entrar. En
+                // local el código de 4 cifras viaja solo a la
+                // pantalla del anfitrión (invitación/QR), aquí
+                // solo llega el aviso.
+                val newCode = payload.str("code")
+                    ?.trim()?.uppercase()
+                    ?.takeIf { it.isNotBlank() }
+                if (newCode != null &&
+                    endpointOverride == null
+                ) {
+                    intent = Intent.Join(newCode)
+                    update { state ->
+                        state.copy(
+                            room = state.room?.copy(
+                                code = newCode
+                            ),
+                            notice = "Código nuevo: " +
+                                "$newCode. El anterior " +
+                                "ya no sirve para entrar."
+                        )
+                    }
+                } else {
+                    setNotice(
+                        payload.str("message")
+                            ?: "Código de acceso " +
+                                "refrescado: el anterior " +
+                                "ya no sirve para entrar."
+                    )
+                }
+                recordRoomAction(
+                    "código de acceso refrescado"
+                )
             }
             "room_closed" -> {
                 // Jam local: el anfitrión cerró la sala (o su
@@ -4858,6 +4942,24 @@ class RadioJamController(
                             "anfitrión. Revisa el código de " +
                             "su pantalla o escanea su QR."
                     )
+                    return
+                }
+                // Expulsado: salida terminal con aviso, sin
+                // bucle de reconexión contra la misma sala.
+                if (code == "kicked") {
+                    exitRoomTerminal(
+                        "Te expulsaron de la sala."
+                    )
+                    return
+                }
+                // Código online que no existe o que ya no
+                // sirve tras un refresco: terminal con el
+                // mensaje del servidor, no reconectar en
+                // bucle con un código muerto.
+                if (endpointOverride == null &&
+                    code == "room_not_found"
+                ) {
+                    exitRoomTerminal(message)
                     return
                 }
                 // Confirmación local rechazada: terminal con

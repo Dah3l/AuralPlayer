@@ -2769,6 +2769,75 @@ private fun LazyListScope.jamPeopleTab(
             }
         }
     }
+    if (state.canControl && room != null && !room.isStation) {
+        item(key = "room-code-refresh") {
+            var confirmRefresh by remember {
+                mutableStateOf(false)
+            }
+            Column(
+                Modifier.padding(
+                    horizontal = 4.dp, vertical = 6.dp
+                )
+            ) {
+                TextButton(
+                    onClick = { confirmRefresh = true }
+                ) {
+                    Text("Refrescar código de acceso")
+                }
+                Text(
+                    if (state.isLocal) {
+                        "El código de 4 cifras cambia al " +
+                            "instante: quien tenga el " +
+                            "anterior no podrá entrar. " +
+                            "Los que ya están dentro " +
+                            "siguen dentro."
+                    } else {
+                        "La sala pasa a un código nuevo " +
+                            "y el anterior deja de servir " +
+                            "para entrar. Los que ya " +
+                            "están dentro siguen dentro; " +
+                            "comparte el código nuevo " +
+                            "con quien quieras invitar."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
+            if (confirmRefresh) {
+                AlertDialog(
+                    onDismissRequest = {
+                        confirmRefresh = false
+                    },
+                    title = {
+                        Text("Refrescar código de acceso")
+                    },
+                    text = {
+                        Text(
+                            "El código anterior dejará de " +
+                                "servir para entrar a la " +
+                                "sala. ¿Seguir?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmRefresh = false
+                                controller.refreshRoomCode()
+                            }
+                        ) { Text("Refrescar") }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                confirmRefresh = false
+                            }
+                        ) { Text("Cancelar") }
+                    }
+                )
+            }
+        }
+    }
     itemsIndexed(
         state.participants,
         key = { index, person ->
@@ -2873,6 +2942,58 @@ private fun LazyListScope.jamPeopleTab(
                                     )
                             }
                         ) { Text("Pasar anfitrión") }
+                    }
+                }
+                if (!isSelf && state.canControl &&
+                    !person.isHost &&
+                    state.room?.isStation != true
+                ) {
+                    var confirmKick by remember(person.id) {
+                        mutableStateOf(false)
+                    }
+                    Row {
+                        TextButton(
+                            onClick = { confirmKick = true }
+                        ) { Text("Expulsar") }
+                    }
+                    if (confirmKick) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                confirmKick = false
+                            },
+                            title = {
+                                Text(
+                                    "Expulsar a " +
+                                        person.name
+                                )
+                            },
+                            text = {
+                                Text(
+                                    "Saldrá de la sala con " +
+                                        "un aviso y no podrá " +
+                                        "volver a entrar " +
+                                        "mientras esta sala " +
+                                        "siga viva."
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmKick = false
+                                        controller.kickUser(
+                                            person.id
+                                        )
+                                    }
+                                ) { Text("Expulsar") }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmKick = false
+                                    }
+                                ) { Text("Cancelar") }
+                            }
+                        )
                     }
                 }
                 if (!isSelf && state.adminAuthed &&

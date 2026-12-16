@@ -198,6 +198,10 @@ class LocalJamServer(
     /** Equipos que ya confirmaron una vez: reconectan sin
      *  código aunque haya rotado para la siguiente persona. */
     private val authorizedClientIds = mutableSetOf<String>()
+
+    // Expulsados de esta sala: su identidad no reentra
+    // mientras la sala viva, ni con el código nuevo.
+    private val kickedClientIds = mutableSetOf<String>()
     /** IP -> (fallos seguidos, bloqueada hasta). */
     private val pinFailures =
         mutableMapOf<String, Pair<Int, Long>>()
@@ -1516,6 +1520,9 @@ class LocalJamServer(
                 )
                 "change_room_mode" ->
                     handleChangeRoomMode(conn, payload)
+                "kick_user" -> handleKickUser(conn, payload)
+                "refresh_room_code" ->
+                    handleRefreshRoomCode(conn)
                 "admin_auth", "admin_takeover", "admin_release",
                 "admin_moderate", "station_playlist_get",
                 "station_playlist_add", "station_playlist_remove",
@@ -1645,6 +1652,14 @@ class LocalJamServer(
             conn.sendClose(4003, "forbidden_local_host")
             return
         }
+        if (clientId in kickedClientIds) {
+            sendError(
+                conn, "kicked",
+                "Te expulsaron de esta sala."
+            )
+            conn.sendClose(4003, "kicked")
+            return
+        }
         // Confirmación: quien ya confirmó una vez entra
         // directo; una persona nueva necesita las 4 cifras
         // vigentes de la pantalla del anfitrión, con
@@ -1737,6 +1752,112 @@ class LocalJamServer(
                     participantsLocked().size
                 ),
             except = conn
+        )
+    }
+
+    /**
+     * Expulsa a una persona (solo quien manda: anfitrión o
+     * co-anfitrión). Sale con aviso claro, su identidad
+     * queda vetada en esta sala y pierde la autorización
+     * de reentrada sin código.
+     */
+    private fun handleKickUser(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        if (!isHostOrCohost(conn)) {
+            sendError(
+                conn, "forbidden",
+                "Solo quien manda puede expulsar."
+            )
+            return
+        }
+        val targetId = cleanString(
+            payload.opt("target_id"), 64
+        )
+        if (targetId.isEmpty() || targetId == hostId ||
+            targetId == conn.clientId
+        ) {
+            sendError(
+                conn, "invalid_target",
+                "Esa persona no se puede expulsar."
+            )
+            return
+        }
+        val target = connections.firstOrNull {
+            it.joined && it.clientId == targetId &&
+                !it.isInProcess
+        }
+        if (target == null) {
+            sendError(
+                conn, "user_not_found",
+                "Esa persona ya no está en la sala."
+            )
+            return
+        }
+        kickedClientIds.add(targetId)
+        authorizedClientIds.remove(targetId)
+        val targetName = target.name
+        sendError(
+            target, "kicked",
+            "Te expulsaron de la sala."
+        )
+        handleDepartureLocked(target, explicitLeave = false)
+        // Cierre con respiro: el aviso va en cola y el
+        // close directo no debe adelantarlo.
+        thread(name = "jam-local-kick", isDaemon = true) {
+            Thread.sleep(300L)
+            target.sendClose(4003, "kicked")
+            target.closeSocket()
+        }
+        broadcast(
+            "moderation",
+            JSONObject()
+                .put("action", "kick")
+                .put("target_id", targetId)
+                .put("target_name", targetName)
+                .put("actor_id", conn.clientId)
+        )
+    }
+
+    /**
+     * Refresca el código de acceso local (solo quien
+     * manda): las 4 cifras rotan ya —la pantalla y el QR
+     * del anfitrión se actualizan vía onPinChanged— y
+     * quien no esté dentro ahora necesitará el código
+     * nuevo; el anterior y cualquier invitación vieja
+     * dejan de servir. Los de dentro siguen dentro y
+     * pueden reconectar sin teclear nada.
+     */
+    private fun handleRefreshRoomCode(
+        conn: ClientConnection
+    ) {
+        if (!requireJoined(conn)) return
+        if (!isHostOrCohost(conn)) {
+            sendError(
+                conn, "forbidden",
+                "Solo quien manda puede refrescar " +
+                    "el código de acceso."
+            )
+            return
+        }
+        rotatePinLocked()
+        val present = connections
+            .filter { it.joined }
+            .mapNotNull { it.clientId }
+            .toSet()
+        authorizedClientIds.retainAll(present)
+        broadcast(
+            "room_code_changed",
+            JSONObject()
+                .put("local", true)
+                .put(
+                    "message",
+                    "Código de acceso refrescado: " +
+                        "el anterior ya no sirve " +
+                        "para entrar."
+                )
         )
     }
 
