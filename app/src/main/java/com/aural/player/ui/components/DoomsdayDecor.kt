@@ -266,7 +266,7 @@ private fun HeadBolts(headOnRight: Boolean, modifier: Modifier = Modifier) {
                     (rnd.nextFloat() - 0.5f) * reach * 0.35f
                 y += sin(ang) * reach * 0.28f +
                     (rnd.nextFloat() - 0.5f) * reach * 0.35f
-                lineTo(x, y)
+                p.lineTo(x, y)
             }
             drawPath(
                 p, BoltColor.copy(alpha = 0.85f),
