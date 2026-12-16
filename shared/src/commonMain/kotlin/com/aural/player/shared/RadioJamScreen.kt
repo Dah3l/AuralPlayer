@@ -488,7 +488,12 @@ fun RadioJamScreen(
         JamSearchDialog(
             title = when (mode) {
                 JamSearchMode.ADD_QUEUE -> "Añadir a la cola"
-                JamSearchMode.STATION_ADD -> "Añadir a la estación"
+                JamSearchMode.STATION_ADD ->
+                    "Añadir a «" +
+                        (state.stationLists.firstOrNull {
+                            it.id ==
+                                state.editingStationListId
+                        }?.name ?: "la estación") + "»"
             },
             searchTracks = searchTracks,
             onDismiss = { searchMode = null },
@@ -2418,25 +2423,33 @@ private fun LazyListScope.jamDjTab(
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(
                         onClick = {
+                            controller.requestStationLists()
                             controller
                                 .requestStationPlaylist()
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Recargar lista") }
+                    ) { Text("Recargar listas") }
                 }
             }
         }
     }
-    // Editor de lista: SOLO tras admin_auth válido.
+    // Listas guardadas + editor: SOLO tras admin_auth.
     if (state.adminAuthed) {
+        item(key = "station-lists") {
+            JamStationListsCard(state, scheme, controller)
+        }
         item(key = "station-list-title") {
             Row(
                 verticalAlignment =
                     Alignment.CenterVertically
             ) {
                 Text(
-                    "Lista de la estación " +
-                        "(${state.stationList.size})",
+                    "Editando «" +
+                        (state.stationLists.firstOrNull {
+                            it.id ==
+                                state.editingStationListId
+                        }?.name ?: "Principal") +
+                        "» (${state.stationList.size})",
                     style = MaterialTheme.typography
                         .titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -2461,7 +2474,17 @@ private fun LazyListScope.jamDjTab(
         }
         item(key = "station-list-note") {
             Text(
-                "Los cambios aplican desde la siguiente canción.",
+                if (
+                    state.editingStationListId != null &&
+                    state.editingStationListId ==
+                    state.activeStationListId
+                ) {
+                    "Está en el aire: los cambios aplican " +
+                        "desde la siguiente canción."
+                } else {
+                    "Borrador: no suena hasta que la " +
+                        "apliques desde arriba."
+                },
                 style = MaterialTheme.typography
                     .bodySmall,
                 color = scheme.onSurfaceVariant
@@ -2541,6 +2564,348 @@ private fun LazyListScope.jamDjTab(
                 }
             )
         }
+    }
+}
+
+/**
+ * Listas DJ guardadas de la estación: selector con
+ * insignia «En el aire», Nueva/Renombrar/Borrar y la
+ * acción primaria Aplicar (desde la siguiente, sin
+ * cortar) con su corte explícito «Aplicar ahora».
+ * Editar una lista no es estar en el aire.
+ */
+@Composable
+private fun JamStationListsCard(
+    state: RadioJamState,
+    scheme: ColorScheme,
+    controller: RadioJamController
+) {
+    var createOpen by remember { mutableStateOf(false) }
+    var createName by remember { mutableStateOf("") }
+    var createCopy by remember { mutableStateOf(true) }
+    var renameTarget by remember {
+        mutableStateOf<JamStationList?>(null)
+    }
+    var renameName by remember { mutableStateOf("") }
+    var deleteTarget by remember {
+        mutableStateOf<JamStationList?>(null)
+    }
+    var activateNowTarget by remember {
+        mutableStateOf<JamStationList?>(null)
+    }
+    JamCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Listas de la estación",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = {
+                    createName = ""
+                    createCopy = true
+                    createOpen = true
+                }
+            ) {
+                Icon(
+                    AuralIcons.Plus, null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Nueva")
+            }
+        }
+        if (state.stationLists.isEmpty()) {
+            Text(
+                "Cargando listas…",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        state.stationLists.forEach { list ->
+            val editing =
+                list.id == state.editingStationListId
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (editing) {
+                            scheme.primaryContainer
+                        } else {
+                            scheme.surfaceContainerLow
+                        }
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (editing) {
+                            scheme.primary
+                        } else {
+                            scheme.outlineVariant
+                        },
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        if (!editing) {
+                            controller
+                                .selectStationList(list.id)
+                        }
+                    }
+                    .padding(
+                        horizontal = 12.dp, vertical = 10.dp
+                    )
+            ) {
+                Row(
+                    verticalAlignment =
+                        Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
+                            Text(
+                                list.name,
+                                style = MaterialTheme
+                                    .typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (editing) {
+                                    scheme
+                                        .onPrimaryContainer
+                                } else {
+                                    scheme.onSurface
+                                },
+                                maxLines = 1,
+                                overflow =
+                                    TextOverflow.Ellipsis,
+                                modifier =
+                                    Modifier.weight(1f, false)
+                            )
+                            if (list.active) {
+                                Spacer(Modifier.width(8.dp))
+                                JamBadge("EN EL AIRE")
+                            }
+                        }
+                        Text(
+                            "${list.trackCount} canciones" +
+                                if (editing) {
+                                    " · editando"
+                                } else {
+                                    ""
+                                },
+                            style = MaterialTheme
+                                .typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            renameTarget = list
+                            renameName = list.name
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            AuralIcons.Pencil,
+                            "Renombrar lista",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { deleteTarget = list },
+                        enabled = !list.active,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            AuralIcons.Trash,
+                            "Borrar lista",
+                            tint = if (list.active) {
+                                scheme.onSurfaceVariant
+                                    .copy(alpha = 0.3f)
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (editing && !list.active) {
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        Button(
+                            onClick = {
+                                controller
+                                    .activateStationList(
+                                        list.id, now = false
+                                    )
+                            },
+                            enabled = list.trackCount > 0,
+                            modifier = Modifier.weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                AuralIcons.Play, null,
+                                modifier =
+                                    Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Aplicar")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                activateNowTarget = list
+                            },
+                            enabled = list.trackCount > 0,
+                            modifier = Modifier.weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) { Text("Aplicar ahora") }
+                    }
+                    Text(
+                        "Aplicar no corta la que suena: " +
+                            "la siguiente ya sale de " +
+                            "esta lista.",
+                        style = MaterialTheme
+                            .typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+    if (createOpen) {
+        AlertDialog(
+            onDismissRequest = { createOpen = false },
+            title = { Text("Nueva lista") },
+            text = {
+                Column {
+                    AuralTextField(
+                        value = createName,
+                        onValueChange = { createName = it },
+                        placeholder = "Nombre de la lista",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row {
+                        JamChoice(
+                            label = "Copiar la que suena",
+                            selected = createCopy,
+                            modifier = Modifier.weight(1f)
+                        ) { createCopy = true }
+                        Spacer(Modifier.width(8.dp))
+                        JamChoice(
+                            label = "Desde cero",
+                            selected = !createCopy,
+                            modifier = Modifier.weight(1f)
+                        ) { createCopy = false }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = createName.isNotBlank(),
+                    onClick = {
+                        createOpen = false
+                        controller.createStationList(
+                            createName, createCopy
+                        )
+                    }
+                ) { Text("Crear") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { createOpen = false }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+    renameTarget?.let { list ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Renombrar lista") },
+            text = {
+                AuralTextField(
+                    value = renameName,
+                    onValueChange = { renameName = it },
+                    placeholder = "Nombre de la lista",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = renameName.isNotBlank(),
+                    onClick = {
+                        renameTarget = null
+                        controller.renameStationList(
+                            list.id, renameName
+                        )
+                    }
+                ) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { renameTarget = null }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+    deleteTarget?.let { list ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Borrar «${list.name}»") },
+            text = {
+                Text(
+                    "Se borra la lista guardada con sus " +
+                        "${list.trackCount} canciones. " +
+                        "La que suena no se toca."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteTarget = null
+                        controller.deleteStationList(list.id)
+                    }
+                ) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { deleteTarget = null }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+    activateNowTarget?.let { list ->
+        AlertDialog(
+            onDismissRequest = { activateNowTarget = null },
+            title = { Text("Aplicar ahora") },
+            text = {
+                Text(
+                    "Corta la canción que suena y empieza " +
+                        "«${list.name}» desde la primera, " +
+                        "para todos los oyentes."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        activateNowTarget = null
+                        controller.activateStationList(
+                            list.id, now = true
+                        )
+                    }
+                ) { Text("Cortar y aplicar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { activateNowTarget = null }
+                ) { Text("Cancelar") }
+            }
+        )
     }
 }
 
@@ -3416,8 +3781,10 @@ private fun JamNowPlaying(
             // anterior ni llevas más de 3 s (reinicio).
             val canPrevious = expectedMs > 3_000L ||
                 state.hasPreviousTrack ||
-                (stationView && state.stationList.size > 1 &&
-                    state.stationList.any { it.id == track.id })
+                (stationView &&
+                    state.activeStationList.size > 1 &&
+                    state.activeStationList
+                        .any { it.id == track.id })
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth(),

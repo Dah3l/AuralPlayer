@@ -200,6 +200,16 @@ data class JamResolutionInfo(
     val source: String
 )
 
+/** Lista DJ guardada de una estación (solo la ve el admin). */
+data class JamStationList(
+    val id: String,
+    val name: String,
+    val trackCount: Int = 0,
+    val active: Boolean = false,
+    val revision: Long = 1L,
+    val updatedAtMs: Long = 0L
+)
+
 /** Estado completo que pinta la pantalla Radio/Jam. */
 data class RadioJamState(
     val connection: JamConnection = JamConnection.IDLE,
@@ -214,8 +224,20 @@ data class RadioJamState(
     val selfRole: String = "listener",
     /** auto / admin en estaciones permanentes; null en privadas. */
     val stationMode: String? = null,
-    /** Lista curada de la estación (solo llega con admin o en el sync). */
+    /**
+     * Lista de la estación EN EDICIÓN en la pestaña DJ
+     * (solo llega con admin): editar no es estar en el
+     * aire. La que suena es [activeStationList].
+     */
     val stationList: List<JamTrack> = emptyList(),
+    /** Lista en el aire (anterior/siguiente del DJ). */
+    val activeStationList: List<JamTrack> = emptyList(),
+    /** Listas guardadas de la estación (solo admin). */
+    val stationLists: List<JamStationList> = emptyList(),
+    val activeStationListId: String? = null,
+    val editingStationListId: String? = null,
+    /** Revisión de la lista en edición (anti-conflicto). */
+    val stationListRevision: Long = 0L,
     val adminAuthed: Boolean = false,
     val notice: String? = null,
     /**
@@ -1439,6 +1461,11 @@ class RadioJamController(
                 selfRole = "listener",
                 stationMode = null,
                 stationList = emptyList(),
+                activeStationList = emptyList(),
+                stationLists = emptyList(),
+                activeStationListId = null,
+                editingStationListId = null,
+                stationListRevision = 0L,
                 adminAuthed = false,
                 notice = null,
                 chatCooldownUntilMs = 0L,
@@ -2127,7 +2154,8 @@ class RadioJamController(
             return
         }
         val stationPrevious = if (state.room?.isStation == true) {
-            val list = state.stationList
+            val list = state.activeStationList
+                .ifEmpty { state.stationList }
             val index = list.indexOfFirst { it.id == current.id }
             if (index >= 0 && list.size > 1) {
                 list[(index - 1 + list.size) % list.size]
@@ -2389,7 +2417,8 @@ class RadioJamController(
         val stationNext = if (fromQueue == null &&
             stateAtTouch.room?.isStation == true
         ) {
-            val list = stateAtTouch.stationList
+            val list = stateAtTouch.activeStationList
+                .ifEmpty { stateAtTouch.stationList }
             val index = list.indexOfFirst {
                 it.id == stateAtTouch.playback.track?.id
             }
@@ -2581,7 +2610,7 @@ class RadioJamController(
         }
         val target = state.playback.queue
             .firstOrNull { it.id == videoId }
-            ?: state.stationList
+            ?: state.activeStationList
                 .firstOrNull { it.id == videoId }
         if (target != null) {
             playTrackNow(target)
@@ -2824,47 +2853,169 @@ class RadioJamController(
         }
     }
 
-    /** Pide la lista curada de la estación (solo admin). */
-    fun requestStationPlaylist() {
+    /**
+     * Pide una lista de la estación (solo admin): sin id,
+     * la que se está editando o la que suena.
+     */
+    fun requestStationPlaylist(listId: String? = null) {
+        val targetId = listId
+            ?: _state.value.editingStationListId
         lastIntentKind = "other"
         lastIntentAtMs = nowMs()
         scope.launch {
-            sendEnvelope("station_playlist_get", buildJsonObject { })
+            sendEnvelope("station_playlist_get", buildJsonObject {
+                targetId?.let { put("list_id", it) }
+            })
         }
     }
 
-    /** Añade un track completo a la lista de la estación (solo admin). */
+    /** Pide las listas guardadas de la estación (admin). */
+    fun requestStationLists() {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope("station_lists_get", buildJsonObject { })
+        }
+    }
+
+    /** Abre una lista en edición (no la pone al aire). */
+    fun selectStationList(listId: String) {
+        update { it.copy(editingStationListId = listId) }
+        requestStationPlaylist(listId)
+    }
+
+    /**
+     * Crea una lista guardada; [copyFromActive] la crea
+     * desde la que suena. Al llegar station_lists con
+     * created_list_id se abre en edición.
+     */
+    fun createStationList(
+        name: String,
+        copyFromActive: Boolean
+    ) {
+        val copyFrom = if (copyFromActive) {
+            _state.value.activeStationListId
+        } else {
+            null
+        }
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope("station_list_create", buildJsonObject {
+                put("name", name.trim())
+                copyFrom?.let {
+                    put("copy_from_list_id", it)
+                }
+            })
+        }
+    }
+
+    fun renameStationList(listId: String, name: String) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope("station_list_rename", buildJsonObject {
+                put("list_id", listId)
+                put("name", name.trim())
+            })
+        }
+    }
+
+    fun deleteStationList(listId: String) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope("station_list_delete", buildJsonObject {
+                put("list_id", listId)
+            })
+        }
+    }
+
+    /**
+     * Aplica una lista: [now] false = desde la siguiente
+     * canción sin cortar la que suena; true = corte del
+     * DJ a la primera con cuenta atrás.
+     */
+    fun activateStationList(listId: String, now: Boolean) {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        recordRoomAction(
+            "station_list_activate → " +
+                if (now) "ahora" else "desde la siguiente"
+        )
+        scope.launch {
+            sendEnvelope(
+                "station_list_activate",
+                buildJsonObject {
+                    put("list_id", listId)
+                    put(
+                        "mode",
+                        if (now) "now" else "next_track"
+                    )
+                }
+            )
+        }
+    }
+
+    /**
+     * Añade un track a la lista EN EDICIÓN (solo admin).
+     * Sin lista en edición conocida va sin list_id y el
+     * servidor lo mete en la activa, como antes.
+     */
     fun stationPlaylistAdd(track: JamTrack) {
+        val listId = _state.value.editingStationListId
         lastIntentKind = "other"
         lastIntentAtMs = nowMs()
         scope.launch {
             sendEnvelope("station_playlist_add", buildJsonObject {
                 put("track", trackToJson(track))
+                listId?.let { put("list_id", it) }
             })
         }
     }
 
-    /** Quita un videoId de la lista de la estación (solo admin). */
+    /** Quita un videoId de la lista en edición (admin). */
     fun stationPlaylistRemove(videoId: String) {
+        val listId = _state.value.editingStationListId
         lastIntentKind = "other"
         lastIntentAtMs = nowMs()
         scope.launch {
-            sendEnvelope("station_playlist_remove", buildJsonObject {
-                put("video_id", videoId)
-            })
+            sendEnvelope(
+                "station_playlist_remove",
+                buildJsonObject {
+                    put("video_id", videoId)
+                    listId?.let { put("list_id", it) }
+                }
+            )
         }
     }
 
-    /** Reordena la lista de la estación (solo admin). */
+    /**
+     * Reordena la lista en edición (solo admin) con su
+     * revisión base: si otro dispositivo la cambió, el
+     * servidor responde list_conflict + la lista fresca.
+     */
     fun stationPlaylistReorder(videoIds: List<String>) {
+        val state = _state.value
+        val listId = state.editingStationListId
+        val revision = state.stationListRevision
         lastIntentKind = "other"
         lastIntentAtMs = nowMs()
         scope.launch {
-            sendEnvelope("station_playlist_reorder", buildJsonObject {
-                put("video_ids", buildJsonArray {
-                    videoIds.forEach { add(JsonPrimitive(it)) }
-                })
-            })
+            sendEnvelope(
+                "station_playlist_reorder",
+                buildJsonObject {
+                    put("video_ids", buildJsonArray {
+                        videoIds.forEach {
+                            add(JsonPrimitive(it))
+                        }
+                    })
+                    listId?.let { put("list_id", it) }
+                    if (revision > 0L) {
+                        put("base_revision", revision)
+                    }
+                }
+            )
         }
     }
 
@@ -3206,21 +3357,112 @@ class RadioJamController(
                 clearLocalPauseIfCanControl()
             }
             "station_playlist" -> {
-                // Solo llega a conexiones admin: recibirla confirma
-                // que el admin_auth fue válido y abre el editor.
+                // Solo llega a conexiones admin: recibirla
+                // confirma que el admin_auth fue válido.
+                // Trae list_id/revision: solo pinta el
+                // editor si es la lista en edición (o aún
+                // no hay ninguna abierta); si es la activa,
+                // actualiza también la que suena.
                 val list = payload.trackList("tracks")
                     ?: payload.trackList("playlist")
                     ?: payload.trackList("list")
                     ?: payload.trackList("queue")
                     ?: emptyList()
-                update {
-                    it.copy(stationList = list, adminAuthed = true)
+                val listId = payload.str("list_id")
+                val isActive = payload.bool("active") ?: false
+                update { state ->
+                    val editingId =
+                        state.editingStationListId
+                    val forEditor = listId == null ||
+                        editingId == null ||
+                        listId == editingId
+                    state.copy(
+                        stationList = if (forEditor) {
+                            list
+                        } else {
+                            state.stationList
+                        },
+                        stationListRevision = if (forEditor) {
+                            payload.long("revision")
+                                ?: state.stationListRevision
+                        } else {
+                            state.stationListRevision
+                        },
+                        editingStationListId =
+                            editingId ?: listId,
+                        activeStationList = if (
+                            isActive || listId == null
+                        ) {
+                            list
+                        } else {
+                            state.activeStationList
+                        },
+                        activeStationListId = if (isActive) {
+                            listId
+                        } else {
+                            state.activeStationListId
+                        },
+                        adminAuthed = true
+                    )
                 }
                 clearLocalPauseIfCanControl()
+            }
+            "station_lists" -> {
+                val lists = (payload["lists"] as? JsonArray)
+                    ?.mapNotNull { element ->
+                        val obj = element as? JsonObject
+                            ?: return@mapNotNull null
+                        val id = obj.str("id")
+                            ?: return@mapNotNull null
+                        JamStationList(
+                            id = id,
+                            name = obj.str("name") ?: "",
+                            trackCount = (obj
+                                .long("track_count") ?: 0L)
+                                .toInt(),
+                            active = obj.bool("active")
+                                ?: false,
+                            revision = obj.long("revision")
+                                ?: 1L,
+                            updatedAtMs = obj
+                                .long("updated_at") ?: 0L
+                        )
+                    } ?: emptyList()
+                val activeId = payload
+                    .str("active_list_id")
+                    ?: lists.firstOrNull { it.active }?.id
+                val createdId = payload
+                    .str("created_list_id")
+                var openListId: String? = null
+                update { state ->
+                    val editingId = when {
+                        createdId != null -> createdId
+                        state.editingStationListId != null &&
+                            lists.any {
+                                it.id ==
+                                    state.editingStationListId
+                            } -> state.editingStationListId
+                        else -> activeId
+                    }
+                    if (editingId != null &&
+                        editingId !=
+                        state.editingStationListId
+                    ) {
+                        openListId = editingId
+                    }
+                    state.copy(
+                        stationLists = lists,
+                        activeStationListId = activeId,
+                        editingStationListId = editingId,
+                        adminAuthed = true
+                    )
+                }
+                openListId?.let { requestStationPlaylist(it) }
             }
             "admin_authenticated" -> {
                 update { it.copy(adminAuthed = true, notice = null) }
                 clearLocalPauseIfCanControl()
+                requestStationLists()
                 requestStationPlaylist()
             }
             "moderation" -> {
@@ -4554,7 +4796,8 @@ class RadioJamController(
             }
             val known = if (localId != null) {
                 playback.queue.firstOrNull { it.id == localId }
-                    ?: state.stationList.firstOrNull { it.id == localId }
+                    ?: state.activeStationList
+                        .firstOrNull { it.id == localId }
             } else {
                 null
             }
