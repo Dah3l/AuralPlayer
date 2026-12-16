@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Jam local: el invitado se conecta por ws:// a la IP privada
+  del anfitrión en la misma WiFi/hotspot. Sin dominio ni
+  certificado no hay TLS posible para esa IP, y Android no
+  permite declarar rangos privados (solo dominios/IP exactas,
+  que cambian en cada red), así que el cleartext se permite a
+  nivel base. Todo el tráfico de internet de Aural sigue
+  yendo por https/wss en el código; esto solo habilita el
+  socket local ws://192.168.x.x que el usuario teclea o
+  escanea del QR del anfitrión.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

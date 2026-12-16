@@ -19,6 +19,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +88,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -222,7 +225,18 @@ fun RadioJamScreen(
      * En PC quedan por defecto y manda la flecha de cabecera.
      */
     chatBackRequest: Int = 0,
-    onChatVisibleChange: (Boolean) -> Unit = {}
+    onChatVisibleChange: (Boolean) -> Unit = {},
+    /**
+     * Jam local (solo Android): crear levanta el servidor en
+     * este teléfono y unirse entra a la IP del anfitrión, con
+     * el mismo controlador. En PC quedan null y la entrada
+     * local ni se enseña.
+     */
+    onCreateLocalJam: ((String, String, String) -> Unit)? = null,
+    onJoinLocalJam: ((String, String) -> Unit)? = null,
+    /** Invitación local que llegó por QR/enlace aural://jamlocal. */
+    pendingLocalJoin: String? = null,
+    onConsumePendingLocalJoin: () -> Unit = {}
 ) {
     val state by controller.state.collectAsState()
     val scheme = MaterialTheme.colorScheme
@@ -234,6 +248,8 @@ fun RadioJamScreen(
     var roomName by remember { mutableStateOf("") }
     var createMode by remember { mutableStateOf("collaborative") }
     var lobbyJoin by remember { mutableStateOf(false) }
+    var localJoin by remember { mutableStateOf(false) }
+    var localInvite by remember { mutableStateOf("") }
     var roomTab by remember { mutableStateOf(JamRoomTab.QUEUE) }
     // Reproductor contraído a mini-barra. Semántica: el botón
     // de contraer/expandir manda siempre y su decisión es
@@ -296,6 +312,17 @@ fun RadioJamScreen(
         if (name.isNotBlank() && radioJamConfigured()) {
             onNameConfirmed(name.trim())
             controller.joinRoom(code, name)
+        }
+    }
+    LaunchedEffect(pendingLocalJoin) {
+        val invite = pendingLocalJoin ?: return@LaunchedEffect
+        localInvite = invite
+        localJoin = true
+        onConsumePendingLocalJoin()
+        val joinLocal = onJoinLocalJam
+        if (name.isNotBlank() && joinLocal != null) {
+            onNameConfirmed(name.trim())
+            joinLocal(invite, name)
         }
     }
     // Al entrar a una sala se empieza por la cola y con el
@@ -463,7 +490,15 @@ fun RadioJamScreen(
                         lobbyJoin = lobbyJoin,
                         onLobbyJoinChange = { lobbyJoin = it },
                         controller = controller,
-                        onNameConfirmed = onNameConfirmed
+                        onNameConfirmed = onNameConfirmed,
+                        localJoin = localJoin,
+                        onLocalJoinChange = { localJoin = it },
+                        localInvite = localInvite,
+                        onLocalInviteChange = {
+                            localInvite = it
+                        },
+                        onCreateLocalJam = onCreateLocalJam,
+                        onJoinLocalJam = onJoinLocalJam
                     )
                 }
             }
@@ -736,11 +771,12 @@ private fun ColumnScope.JamRoomView(
     val room = state.room ?: return
     JamHeader(
         title = room.name.ifBlank { "Sala Jam" },
-        subtitle = if (room.isCollaborative) {
-            "Colaborativa"
-        } else {
-            "Solo anfitrión"
-        } + " · ${state.participants.size} en la sala",
+        subtitle = (if (state.isLocal) "Local · " else "") +
+            (if (room.isCollaborative) {
+                "Colaborativa"
+            } else {
+                "Solo anfitrión"
+            }) + " · ${state.participants.size} en la sala",
         live = false,
         onBack = onBack,
         onLeave = { controller.leaveRoom() },
@@ -955,7 +991,8 @@ private fun ColumnScope.JamRoomView(
                 displayQueue = queueDisplay,
                 queueKeys = queueKeys,
                 reorderState = queueReorderState,
-                onSearchMode = onSearchMode
+                onSearchMode = onSearchMode,
+                onCopy = onCopy
             )
             JamRoomTab.CHAT -> jamChatTab(
                 state, scheme, controller
@@ -1555,7 +1592,13 @@ private fun LazyListScope.jamLobbyItems(
     lobbyJoin: Boolean,
     onLobbyJoinChange: (Boolean) -> Unit,
     controller: RadioJamController,
-    onNameConfirmed: (String) -> Unit
+    onNameConfirmed: (String) -> Unit,
+    localJoin: Boolean = false,
+    onLocalJoinChange: (Boolean) -> Unit = {},
+    localInvite: String = "",
+    onLocalInviteChange: (String) -> Unit = {},
+    onCreateLocalJam: ((String, String, String) -> Unit)? = null,
+    onJoinLocalJam: ((String, String) -> Unit)? = null
 ) {
     // Nombre visible: fila discreta, sin tarjeta ni título.
     item(key = "name") {
@@ -1732,9 +1775,18 @@ private fun LazyListScope.jamLobbyItems(
                         onNameConfirmed(
                             name.trim().ifBlank { "Invitado" }
                         )
-                        controller.joinRoom(
-                            extractJamCode(joinCode), name
-                        )
+                        val joinLocal = onJoinLocalJam
+                        if (joinLocal != null &&
+                            parseLocalJamInvite(joinCode) != null
+                        ) {
+                            // Pegó una invitación local en el
+                            // campo de internet: va a su camino.
+                            joinLocal(joinCode, name)
+                        } else {
+                            controller.joinRoom(
+                                extractJamCode(joinCode), name
+                            )
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                         .heightIn(min = 52.dp)
@@ -1744,6 +1796,118 @@ private fun LazyListScope.jamLobbyItems(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+        }
+    }
+
+    // Jam local: misma WiFi o hotspot del anfitrión, sin
+    // servidor de internet. Solo donde la plataforma la
+    // ofrece (Android); reutiliza nombre, nombre de sala y
+    // modo de arriba para no duplicar campos.
+    val createLocalJam = onCreateLocalJam
+    val joinLocalJam = onJoinLocalJam
+    if (createLocalJam != null && joinLocalJam != null) {
+        item(key = "local-jam") {
+            Column {
+                Text(
+                    "Jam local",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface
+                )
+                Text(
+                    "Para escuchar juntos en el mismo lugar, " +
+                        "sin internet",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        top = 4.dp, bottom = 12.dp
+                    )
+                )
+                Row {
+                    JamChoice(
+                        label = "Crear aquí",
+                        selected = !localJoin,
+                        modifier = Modifier.weight(1f)
+                    ) { onLocalJoinChange(false) }
+                    Spacer(Modifier.width(8.dp))
+                    JamChoice(
+                        label = "Unirme",
+                        selected = localJoin,
+                        modifier = Modifier.weight(1f)
+                    ) { onLocalJoinChange(true) }
+                }
+                Spacer(Modifier.height(16.dp))
+                if (!localJoin) {
+                    Text(
+                        "Tu teléfono hace de anfitrión. Al " +
+                            "crear verás un QR y un código " +
+                            "para que entren los demás.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            start = 4.dp, bottom = 16.dp
+                        )
+                    )
+                    Button(
+                        onClick = {
+                            onNameConfirmed(
+                                name.trim().ifBlank { "Invitado" }
+                            )
+                            createLocalJam(
+                                roomName, createMode, name
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                    ) {
+                        Text(
+                            "Crear Jam local",
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    AuralTextField(
+                        value = localInvite,
+                        onValueChange = onLocalInviteChange,
+                        placeholder =
+                            "IP:puerto y código del anfitrión",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "Teclea lo que enseña su pantalla o " +
+                            "escanea su QR con la cámara del " +
+                            "teléfono. Deben estar en la misma " +
+                            "WiFi o conectados a su punto de " +
+                            "acceso.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            start = 4.dp, top = 8.dp,
+                            bottom = 16.dp
+                        )
+                    )
+                    Button(
+                        enabled = localInvite.isNotBlank(),
+                        onClick = {
+                            onNameConfirmed(
+                                name.trim().ifBlank { "Invitado" }
+                            )
+                            joinLocalJam(localInvite, name)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                    ) {
+                        Text(
+                            "Entrar a la Jam local",
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -1775,12 +1939,82 @@ private fun LazyListScope.jamQueueTab(
     displayQueue: List<JamTrack>,
     queueKeys: List<Long>,
     reorderState: ReorderableLazyListState?,
-    onSearchMode: (JamSearchMode) -> Unit
+    onSearchMode: (JamSearchMode) -> Unit,
+    onCopy: (String) -> Unit = {}
 ) {
     val queue = displayQueue
     val canAdd = !stationView && state.canAddToQueue
     val canManage = !stationView && state.canControl &&
         reorderState != null
+    // Invitación Jam local: QR para escanear con la cámara
+    // del sistema y texto para dictar/teclear. Solo en sala
+    // local; en internet la invitación sigue siendo el enlace.
+    val localInviteText = state.localInviteText
+    if (!stationView && state.isLocal &&
+        localInviteText != null
+    ) {
+        item(key = "local-invite") {
+            JamCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val qrText = parseLocalJamInvite(
+                        localInviteText
+                    )?.qrText ?: localInviteText
+                    JamQrCode(
+                        text = qrText,
+                        modifier = Modifier.size(112.dp)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Jam local",
+                            style = MaterialTheme.typography
+                                .titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
+                        )
+                        Text(
+                            "Que escaneen este QR con la " +
+                                "cámara o tecleen:",
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                top = 4.dp, bottom = 8.dp
+                            )
+                        )
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onCopy(localInviteText)
+                                }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Text(
+                                localInviteText,
+                                style = MaterialTheme.typography
+                                    .titleMedium.copy(
+                                        fontFamily =
+                                            FontFamily.Monospace
+                                    ),
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                AuralIcons.Copy,
+                                "Copiar invitación local",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
     item(key = "queue-head") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -4224,6 +4458,41 @@ private fun JamDiagnosticRow(label: String, value: String) {
             color = scheme.onSurface,
             modifier = Modifier.weight(0.62f)
         )
+    }
+}
+
+/**
+ * QR de la invitación local (codificador propio, ver QrCode):
+ * fondo blanco y módulos negros siempre, con zona tranquila,
+ * para que cualquier cámara lo lea en claro y en oscuro.
+ */
+@Composable
+private fun JamQrCode(text: String, modifier: Modifier = Modifier) {
+    val matrix = remember(text) { qrCodeMatrix(text) }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .padding(12.dp)
+    ) {
+        if (matrix != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val cell = size.minDimension / matrix.size
+                for (y in 0 until matrix.size) {
+                    for (x in 0 until matrix.size) {
+                        if (matrix.isDark(x, y)) {
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(
+                                    x * cell, y * cell
+                                ),
+                                size = Size(cell, cell)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

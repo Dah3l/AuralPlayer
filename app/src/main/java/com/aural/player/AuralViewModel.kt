@@ -1124,6 +1124,24 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _pendingJamCode.value = null
     }
 
+    /**
+     * Invitación Jam local que llegó por QR/enlace
+     * aural://jamlocal (escaneado con la cámara del sistema):
+     * la pantalla entra a la sala del anfitrión con el nombre
+     * del perfil, igual que el código de internet.
+     */
+    private val _pendingLocalJam = MutableStateFlow<String?>(null)
+    val pendingLocalJam: StateFlow<String?> =
+        _pendingLocalJam.asStateFlow()
+
+    fun requestLocalJamJoin(invite: String) {
+        _pendingLocalJam.value = invite.trim()
+    }
+
+    fun clearPendingLocalJam() {
+        _pendingLocalJam.value = null
+    }
+
     // ------------------------------------------------------
     // Jam desde la biblioteca (parte 4 + puntos-2 bloque 5)
     //

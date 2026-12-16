@@ -299,6 +299,17 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleJamLinkIntent(intent: android.content.Intent?) {
         if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        // Jam local: QR del anfitrión escaneado con la cámara
+        // del sistema (aural://jamlocal?h=IP&p=puerto&c=CÓDIGO).
+        val data = intent.data
+        if (data?.scheme == "aural" && data.host == "jamlocal") {
+            val invite = com.aural.player.shared
+                .parseLocalJamInvite(data.toString())
+            if (invite != null) {
+                viewModel.requestLocalJamJoin(invite.typedText)
+            }
+            return
+        }
         val code = com.aural.player.AuralLink.parseJamCode(intent.data)
             ?: return
         // Sin pendingIslandHome: ese efecto cierra overlays y
@@ -540,6 +551,11 @@ private fun AuralApp(viewModel: AuralViewModel,
         .collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(pendingJamCode) {
         if (pendingJamCode != null) showRadioJamScreen = true
+    }
+    val pendingLocalJam by viewModel.pendingLocalJam
+        .collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(pendingLocalJam) {
+        if (pendingLocalJam != null) showRadioJamScreen = true
     }
     // v1.0.7: la isla pide ir al Home: Biblioteca visible y sin overlays
     // (ni Now Playing, ni Ajustes, ni Ecualizador) para que la pestaña

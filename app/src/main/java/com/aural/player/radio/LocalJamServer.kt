@@ -1,0 +1,2183 @@
+// Jam local: servidor de UNA sala Jam en el teléfono anfitrión.
+//
+// DECISIÓN DE TRANSPORTE (escrita aquí como pide la instrucción):
+// WebSocket RFC 6455 propio sobre java.net.ServerSocket, sin
+// dependencias nuevas. Ktor servidor CIO 3.6.1 (ktor-server-core
+// + ktor-server-cio + ktor-server-websockets + ktor-network)
+// metería varios cientos de KB/más de un MB en el APK —con la
+// minificación apagada en release entra entero— y un motor de
+// selectores pensado para servidores, para hablar JSON de texto
+// con unos pocos teléfonos en la misma WiFi. Una librería mínima
+// tipo Java-WebSocket sería otra dependencia que auditar. El
+// protocolo que hace falta es pequeño y conocido: handshake
+// HTTP, frames de texto con máscara de cliente, fragmentación,
+// ping/pong y close. Eso es lo que hay aquí, con topes de tamaño
+// y de conexiones, y cero peso en el APK. El cliente sigue
+// siendo el RadioJamController de siempre (Ktor cliente),
+// apuntando a ws://IP:puerto/ws: mismo protocolo, mismo camino.
+//
+// La lógica de sala replica la sala privada del servidor
+// Cloudflare (aural-radio-server): create/join, sync_state y
+// sync_playback con revisiones, cola, chat efímero con reply y
+// typing, cooldowns, cuenta atrás y arranque sincronizado
+// esperando listos con tope. Fuera de local v1: estaciones,
+// listas DJ, historial persistente, ADMIN_KEY y moderación.
+// El reloj del anfitrión es la referencia: server_time_ms sale
+// de System.currentTimeMillis() de este teléfono.
+//
+// Diferencias deliberadas con internet:
+// - Solo hay UNA sala y vive lo que vive este proceso: si el
+//   anfitrión cierra o la app muere, la sala termina y los
+//   invitados reciben room_closed (o se les cae el socket y su
+//   presupuesto de reconexión los saca con aviso).
+// - create_room solo se acepta desde loopback: el anfitrión se
+//   conecta a su propio servidor como un cliente más, y nadie
+//   de la red puede quedarse con el rol de anfitrión.
+// - El anfitrión no se traspasa (es este teléfono); sí puede
+//   nombrar co-anfitrión para mandar la reproducción.
+// - Se escucha solo en la IP de la red local y en loopback,
+//   nunca en la interfaz de datos móviles.
+package com.aural.player.radio
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+// Constantes espejo del servidor Cloudflare (sala privada).
+private const val LOCAL_MAX_NAME = 40
+private const val LOCAL_MAX_ROOM_NAME = 60
+private const val LOCAL_MAX_CHAT_TEXT = 500
+private const val LOCAL_CHAT_RING_LIMIT = 50
+private const val LOCAL_TYPING_TTL_MS = 4_000L
+private const val LOCAL_TYPING_MIN_INTERVAL_MS = 2_000L
+private const val LOCAL_QUEUE_LIMIT = 100
+private const val LOCAL_MAX_MESSAGE_BYTES = 262_144
+private const val LOCAL_CHAT_COOLDOWN_MS = 1_200L
+private const val LOCAL_PLAYBACK_COOLDOWN_MS = 700L
+private const val LOCAL_TRACK_COUNTDOWN_MS = 2_000L
+private const val LOCAL_PENDING_MANUAL_MS = 12_000L
+private const val LOCAL_PENDING_AUTO_MS = 6_000L
+private const val LOCAL_PENDING_RELEASE_COUNTDOWN_MS = 800L
+private const val LOCAL_MAX_CONNECTIONS = 32
+/** Gracia si el socket del anfitrión se cae sin salir: si su
+ *  cliente no reentra en este plazo, la sala se cierra. */
+private const val LOCAL_HOST_GRACE_MS = 10_000L
+
+/**
+ * Servidor Jam local de una sala. [onRoomEnded] se llama una
+ * sola vez cuando la sala termina por sí misma (anfitrión que
+ * sale o no reentra tras caerse), para que la capa Android
+ * apague el servicio en primer plano.
+ */
+class LocalJamServer(
+    val roomCode: String,
+    roomName: String,
+    mode: String,
+    private val onRoomEnded: () -> Unit
+) {
+    private val lock = Any()
+    private val scheduler: ScheduledExecutorService =
+        Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "jam-local-scheduler").apply {
+                isDaemon = true
+            }
+        }
+
+    @Volatile
+    private var running = false
+    private var endedNotified = false
+    private val serverSockets = mutableListOf<ServerSocket>()
+    private val connections = mutableSetOf<ClientConnection>()
+    private var alarmFuture: ScheduledFuture<*>? = null
+    private var hostGraceFuture: ScheduledFuture<*>? = null
+
+    /** Puerto real en escucha (tras [start]). */
+    @Volatile
+    var port: Int = 0
+        private set
+
+    // --- Estado de la sala (todo bajo [lock]) ---
+    private var roomName: String = cleanString(
+        roomName, LOCAL_MAX_ROOM_NAME
+    ).ifBlank { "Sala $roomCode" }
+    private var mode: String =
+        if (mode == "host_only") "host_only" else "collaborative"
+    private var hostId: String? = null
+    private var cohostId: String? = null
+
+    private var track: JSONObject? = null
+    private var isPlaying = false
+    private var basePositionMs = 0L
+    private var anchorServerTimeMs = nowMs()
+    private var startsAtMs = 0L
+    private var revision = 0L
+    private val queue = mutableListOf<JSONObject>()
+
+    private class PendingStart(
+        val startId: String,
+        val videoId: String,
+        val deadlineMs: Long,
+        val kind: String,
+        val expectedIds: MutableList<String>,
+        val readyIds: MutableList<String> = mutableListOf(),
+        val failedIds: MutableList<String> = mutableListOf()
+    )
+
+    private var pendingStart: PendingStart? = null
+    private val chatRing = mutableListOf<JSONObject>()
+    private var chatSeq = 0L
+    private val chatByClientMsg = mutableMapOf<String, JSONObject>()
+    private val typingUsers =
+        mutableMapOf<String, Pair<String, Long>>()
+
+    private fun nowMs(): Long = System.currentTimeMillis()
+
+    /**
+     * Empieza a escuchar en [bindAddresses] (IP local +
+     * loopback). Puerto fijo preferido; si está ocupado se
+     * prueba el siguiente y, en último caso, uno libre: el
+     * puerto real queda en [port] y va en la invitación.
+     */
+    fun start(
+        bindAddresses: List<InetAddress>,
+        preferredPort: Int
+    ): Int {
+        synchronized(lock) {
+            check(!running) { "Jam local ya está en marcha" }
+            val candidates = listOf(
+                preferredPort, preferredPort + 1,
+                preferredPort + 2, 0
+            ).distinct()
+            var lastError: IOException? = null
+            for (candidate in candidates) {
+                val opened = mutableListOf<ServerSocket>()
+                try {
+                    var chosenPort = candidate
+                    for (address in bindAddresses) {
+                        val socket = ServerSocket(
+                            chosenPort, 16, address
+                        )
+                        if (chosenPort == 0) {
+                            chosenPort = socket.localPort
+                        }
+                        opened.add(socket)
+                    }
+                    serverSockets.addAll(opened)
+                    port = chosenPort
+                    lastError = null
+                    break
+                } catch (e: IOException) {
+                    lastError = e
+                    opened.forEach { runCatching { it.close() } }
+                }
+            }
+            if (lastError != null) throw lastError
+            running = true
+        }
+        for (serverSocket in serverSockets) {
+            thread(name = "jam-local-accept", isDaemon = true) {
+                acceptLoop(serverSocket)
+            }
+        }
+        // Ping de protocolo cada 30 s: el cliente (OkHttp)
+        // responde pong solo y un invitado muerto se detecta
+        // al fallar la escritura, sin esperar al TCP.
+        scheduler.scheduleWithFixedDelay(
+            {
+                val targets = synchronized(lock) {
+                    connections.toList()
+                }
+                for (conn in targets) conn.sendPing()
+            },
+            30, 30, TimeUnit.SECONDS
+        )
+        return port
+    }
+
+    /**
+     * Cierre ordenado por el anfitrión: avisa a los invitados
+     * («El anfitrión cerró la sala») y apaga. El cliente del
+     * propio anfitrión no recibe el aviso: su salida la manda
+     * la capa Android (leaveRoom) en el mismo gesto.
+     */
+    fun closeRoom(message: String = "El anfitrión cerró la sala.") {
+        val targets: List<ClientConnection>
+        synchronized(lock) {
+            if (!running) return
+            targets = connections.filter {
+                it.joined && it.clientId != hostId
+            }
+        }
+        val text = envelope(
+            "room_closed",
+            JSONObject().put("message", message)
+        )
+        for (conn in targets) conn.enqueueText(text)
+        // Un respiro para que el aviso salga antes de cerrar
+        // los sockets; si no llega, el presupuesto del cliente
+        // invitado lo saca igual con el mismo mensaje.
+        Thread.sleep(250L)
+        stop()
+    }
+
+    /** Apaga sin avisar (la sala ya terminó o se sustituye). */
+    fun stop() {
+        val toClose: List<ClientConnection>
+        synchronized(lock) {
+            if (!running && serverSockets.isEmpty()) return
+            running = false
+            toClose = connections.toList()
+            connections.clear()
+            for (socket in serverSockets) {
+                runCatching { socket.close() }
+            }
+            serverSockets.clear()
+            alarmFuture?.cancel(false)
+            hostGraceFuture?.cancel(false)
+        }
+        for (conn in toClose) conn.closeSocket()
+        scheduler.shutdownNow()
+    }
+
+    private fun notifyRoomEndedOnce() {
+        val shouldNotify = synchronized(lock) {
+            if (endedNotified) {
+                false
+            } else {
+                endedNotified = true
+                true
+            }
+        }
+        if (shouldNotify) {
+            runCatching { onRoomEnded() }
+        }
+    }
+
+    // ----------------------------------------------------------
+    // Aceptación y handshake
+    // ----------------------------------------------------------
+
+    private fun acceptLoop(serverSocket: ServerSocket) {
+        while (running) {
+            val socket = try {
+                serverSocket.accept()
+            } catch (_: IOException) {
+                return // socket cerrado al parar
+            }
+            val accepted = synchronized(lock) {
+                if (connections.size >= LOCAL_MAX_CONNECTIONS) {
+                    false
+                } else {
+                    true
+                }
+            }
+            if (!accepted) {
+                runCatching { socket.close() }
+                continue
+            }
+            thread(name = "jam-local-client", isDaemon = true) {
+                serveConnection(socket)
+            }
+        }
+    }
+
+    private fun serveConnection(socket: Socket) {
+        var connection: ClientConnection? = null
+        try {
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
+            // Sin mensajes en 10 min (el cliente manda ping de
+            // aplicación cada 4 min) la conexión se da por
+            // muerta y el participante sale de la sala.
+            socket.soTimeout = 600_000
+            val input = BufferedInputStream(socket.getInputStream())
+            val output = socket.getOutputStream()
+            val request = readHttpRequest(input) ?: run {
+                socket.close()
+                return
+            }
+            val path = request.path.substringBefore('?')
+            if (request.method == "GET" && path == "/salud") {
+                writeHttpResponse(output, 200, "ok")
+                socket.close()
+                return
+            }
+            val upgrade = request.headers["upgrade"]
+                ?.lowercase() == "websocket"
+            val key = request.headers["sec-websocket-key"]
+            if (path != "/ws" || !upgrade || key.isNullOrBlank()) {
+                writeHttpResponse(output, 404, "no")
+                socket.close()
+                return
+            }
+            val accept = websocketAccept(key)
+            val handshake = "HTTP/1.1 101 Switching Protocols\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Sec-WebSocket-Accept: $accept\r\n\r\n"
+            output.write(handshake.toByteArray(Charsets.US_ASCII))
+            output.flush()
+
+            val query = parseQuery(
+                request.path.substringAfter('?', "")
+            )
+            val conn = ClientConnection(
+                socket = socket,
+                input = input,
+                output = output,
+                isLoopback = socket.inetAddress.isLoopbackAddress,
+                queryRoom = query["room"]?.uppercase(),
+                queryCreate = query["create"] == "1"
+            )
+            connection = conn
+            synchronized(lock) { connections.add(conn) }
+            conn.startWriter()
+            readFrames(conn)
+        } catch (_: Exception) {
+            // Socket caído o handshake roto: la limpieza de
+            // abajo saca al participante si había entrado.
+        } finally {
+            val conn = connection
+            if (conn != null) {
+                synchronized(lock) { connections.remove(conn) }
+                handleDeparture(conn, explicitLeave = false)
+                conn.closeSocket()
+            } else {
+                runCatching { socket.close() }
+            }
+        }
+    }
+
+    private class HttpRequest(
+        val method: String,
+        val path: String,
+        val headers: Map<String, String>
+    )
+
+    private fun readHttpRequest(input: InputStream): HttpRequest? {
+        val buffer = ByteArrayOutputStream()
+        var matched = 0
+        val terminator = byteArrayOf(13, 10, 13, 10)
+        while (buffer.size() < 16_384) {
+            val byte = input.read()
+            if (byte < 0) return null
+            buffer.write(byte)
+            matched = if (byte.toByte() == terminator[matched]) {
+                matched + 1
+            } else if (byte == 13) {
+                1
+            } else {
+                0
+            }
+            if (matched == 4) break
+        }
+        if (matched != 4) return null
+        val lines = buffer.toString(Charsets.US_ASCII.name())
+            .split("\r\n")
+        val first = lines.firstOrNull()?.split(' ')
+            ?: return null
+        if (first.size < 2) return null
+        val headers = mutableMapOf<String, String>()
+        for (line in lines.drop(1)) {
+            val name = line.substringBefore(':', "")
+                .trim().lowercase()
+            val value = line.substringAfter(':', "").trim()
+            if (name.isNotEmpty()) headers[name] = value
+        }
+        return HttpRequest(first[0], first[1], headers)
+    }
+
+    private fun writeHttpResponse(
+        output: OutputStream,
+        status: Int,
+        body: String
+    ) {
+        val reason = if (status == 200) "OK" else "Not Found"
+        val response = "HTTP/1.1 $status $reason\r\n" +
+            "Content-Type: text/plain; charset=utf-8\r\n" +
+            "Content-Length: ${body.length}\r\n" +
+            "Connection: close\r\n\r\n" + body
+        runCatching {
+            output.write(response.toByteArray(Charsets.UTF_8))
+            output.flush()
+        }
+    }
+
+    private fun websocketAccept(key: String): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(
+            (key.trim() +
+                "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+                .toByteArray(Charsets.US_ASCII)
+        )
+        return Base64.getEncoder().encodeToString(digest)
+    }
+
+    private fun parseQuery(query: String): Map<String, String> {
+        if (query.isEmpty()) return emptyMap()
+        return query.split('&').mapNotNull { pair ->
+            val name = pair.substringBefore('=', "")
+            val value = pair.substringAfter('=', "")
+            if (name.isEmpty()) null else name to value
+        }.toMap()
+    }
+
+    // ----------------------------------------------------------
+    // Conexión de un cliente: cola de escritura propia para que
+    // un invitado muerto nunca bloquee la sala al difundir.
+    // ----------------------------------------------------------
+
+    private inner class ClientConnection(
+        val socket: Socket,
+        val input: InputStream,
+        private val output: OutputStream,
+        val isLoopback: Boolean,
+        val queryRoom: String?,
+        val queryCreate: Boolean
+    ) {
+        @Volatile var joined = false
+        @Volatile var clientId: String? = null
+        @Volatile var name: String = "Oyente"
+        @Volatile var joinedAtMs: Long = 0L
+        var lastChatAtMs = 0L
+        var lastPlaybackAtMs = 0L
+        var lastTypingAtMs = 0L
+
+        private val outbox = LinkedBlockingQueue<ByteArray>(64)
+        @Volatile private var closed = false
+        @Volatile private var writerThread: Thread? = null
+
+        fun startWriter() {
+            writerThread = thread(
+                name = "jam-local-writer", isDaemon = true
+            ) {
+                try {
+                    while (!closed) {
+                        val frame = outbox.take()
+                        // Mismo cerrojo que sendClose: los
+                        // frames nunca se entrelazan.
+                        synchronized(output) {
+                            output.write(frame)
+                            output.flush()
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Escritura rota: se cierra y el lector
+                    // saca al participante.
+                    closeSocket()
+                }
+            }
+        }
+
+        fun enqueueText(text: String) {
+            enqueueFrame(buildFrame(0x1, text.toByteArray(Charsets.UTF_8)))
+        }
+
+        fun sendPing() {
+            enqueueFrame(buildFrame(0x9, ByteArray(0)))
+        }
+
+        fun sendPong(payload: ByteArray) {
+            enqueueFrame(buildFrame(0xA, payload))
+        }
+
+        fun sendClose(code: Int, reason: String) {
+            val reasonBytes = reason.toByteArray(Charsets.UTF_8)
+                .copyOf(minOf(60, reason.length))
+            val payload = ByteArray(2 + reasonBytes.size)
+            payload[0] = (code ushr 8).toByte()
+            payload[1] = code.toByte()
+            reasonBytes.copyInto(payload, 2)
+            // El close va directo, sin cola: tras él se cierra.
+            synchronized(output) {
+                runCatching {
+                    output.write(buildFrame(0x8, payload))
+                    output.flush()
+                }
+            }
+        }
+
+        private fun enqueueFrame(frame: ByteArray) {
+            if (closed) return
+            if (!outbox.offer(frame)) {
+                // No drena: fuera, antes de acumular sin límite.
+                closeSocket()
+            }
+        }
+
+        fun closeSocket() {
+            if (closed) return
+            closed = true
+            writerThread?.interrupt()
+            runCatching { socket.close() }
+        }
+    }
+
+    private fun buildFrame(opcode: Int, payload: ByteArray): ByteArray {
+        val header = ByteArrayOutputStream()
+        header.write(0x80 or opcode)
+        when {
+            payload.size < 126 -> header.write(payload.size)
+            payload.size <= 0xFFFF -> {
+                header.write(126)
+                header.write(payload.size ushr 8)
+                header.write(payload.size)
+            }
+            else -> {
+                header.write(127)
+                var shift = 56
+                while (shift >= 0) {
+                    header.write(
+                        (payload.size.toLong() ushr shift).toInt()
+                    )
+                    shift -= 8
+                }
+            }
+        }
+        header.write(payload)
+        return header.toByteArray()
+    }
+
+    /** Bucle de frames RFC 6455 de una conexión. */
+    private fun readFrames(conn: ClientConnection) {
+        val input = conn.input
+        var fragmentOpcode = -1
+        val fragment = ByteArrayOutputStream()
+        while (running) {
+            val first = input.read()
+            if (first < 0) return
+            val second = input.read()
+            if (second < 0) return
+            val fin = first and 0x80 != 0
+            val opcode = first and 0x0F
+            val masked = second and 0x80 != 0
+            var length = (second and 0x7F).toLong()
+            if (length == 126L) {
+                length = ((readByte(input) shl 8) or
+                    readByte(input)).toLong()
+            } else if (length == 127L) {
+                length = 0L
+                repeat(8) {
+                    length = (length shl 8) or
+                        readByte(input).toLong()
+                }
+            }
+            if (length < 0 || length > LOCAL_MAX_MESSAGE_BYTES) {
+                conn.sendClose(1009, "message_too_large")
+                return
+            }
+            val maskKey = if (masked) {
+                ByteArray(4).also { readFully(input, it) }
+            } else {
+                null
+            }
+            val payload = ByteArray(length.toInt())
+            readFully(input, payload)
+            if (maskKey != null) {
+                for (i in payload.indices) {
+                    payload[i] = (payload[i].toInt() xor
+                        maskKey[i % 4].toInt()).toByte()
+                }
+            }
+            when (opcode) {
+                0x8 -> { // close
+                    conn.sendClose(1000, "bye")
+                    return
+                }
+                0x9 -> conn.sendPong(payload) // ping -> pong
+                0xA -> Unit // pong: la conexión sigue viva
+                0x0, 0x1, 0x2 -> {
+                    if (opcode != 0x0) {
+                        fragmentOpcode = opcode
+                        fragment.reset()
+                    }
+                    fragment.write(payload)
+                    if (fragment.size() >
+                        LOCAL_MAX_MESSAGE_BYTES
+                    ) {
+                        conn.sendClose(1009, "message_too_large")
+                        return
+                    }
+                    if (fin) {
+                        val message = fragment.toByteArray()
+                        val messageOpcode = fragmentOpcode
+                        fragment.reset()
+                        fragmentOpcode = -1
+                        if (messageOpcode == 0x1) {
+                            handleMessage(
+                                conn,
+                                String(message, Charsets.UTF_8)
+                            )
+                        } else {
+                            sendError(
+                                conn, "binary_not_supported",
+                                "Solo se aceptan mensajes de " +
+                                    "texto JSON."
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    conn.sendClose(1002, "protocol_error")
+                    return
+                }
+            }
+        }
+    }
+
+    private fun readByte(input: InputStream): Int {
+        val value = input.read()
+        if (value < 0) throw IOException("socket cerrado")
+        return value
+    }
+
+    private fun readFully(input: InputStream, target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val read = input.read(
+                target, offset, target.size - offset
+            )
+            if (read < 0) throw IOException("socket cerrado")
+            offset += read
+        }
+    }
+
+    // ----------------------------------------------------------
+    // Utilidades de protocolo (espejo del servidor Cloudflare)
+    // ----------------------------------------------------------
+
+    private fun cleanString(value: Any?, maxLength: Int): String {
+        val text = value as? String ?: return ""
+        return text.trim().take(maxLength)
+    }
+
+    private fun cleanName(value: Any?): String =
+        cleanString(value, LOCAL_MAX_NAME).ifBlank { "Oyente" }
+
+    private fun validClientId(value: Any?): String {
+        val text = value as? String
+        return if (text != null &&
+            Regex("^[A-Za-z0-9_-]{8,64}$").matches(text)
+        ) {
+            text
+        } else {
+            UUID.randomUUID().toString()
+        }
+    }
+
+    private fun envelope(type: String, payload: JSONObject): String =
+        JSONObject().put("type", type).put("payload", payload)
+            .toString()
+
+    private fun send(conn: ClientConnection, type: String, payload: JSONObject) {
+        conn.enqueueText(envelope(type, payload))
+    }
+
+    private fun broadcast(
+        type: String,
+        payload: JSONObject,
+        except: ClientConnection? = null
+    ) {
+        val text = envelope(type, payload)
+        val targets = synchronized(lock) {
+            connections.filter { it.joined && it !== except }
+        }
+        for (conn in targets) conn.enqueueText(text)
+    }
+
+    private fun sendError(
+        conn: ClientConnection,
+        code: String,
+        message: String,
+        retryAfterMs: Long? = null
+    ) {
+        val payload = JSONObject()
+            .put("code", code)
+            .put("message", message)
+        if (retryAfterMs != null) {
+            payload.put(
+                "retry_after_ms",
+                maxOf(0L, retryAfterMs)
+            )
+        }
+        send(conn, "error", payload)
+    }
+
+    private fun sendCooldown(
+        conn: ClientConnection,
+        scope: String,
+        retryAfterMs: Long
+    ) {
+        send(
+            conn, "cooldown",
+            JSONObject()
+                .put("code", "cooldown")
+                .put("scope", scope)
+                .put(
+                    "message",
+                    "Vas muy rápido, espera un momento."
+                )
+                .put(
+                    "retry_after_ms",
+                    maxOf(0L, retryAfterMs)
+                )
+        )
+    }
+
+    /** Track normalizado o null con error ya enviado. */
+    private fun normalizeTrack(
+        raw: JSONObject?,
+        suggestedBy: String
+    ): JSONObject? {
+        if (raw == null) return null
+        val id = cleanString(raw.opt("id"), 64)
+        val title = cleanString(raw.opt("title"), 200)
+        if (id.isEmpty() || title.isEmpty()) return null
+        var durationMs = raw.optLong("duration_ms", 0L)
+        if (durationMs < 0L) durationMs = 0L
+        return JSONObject()
+            .put("id", id)
+            .put("title", title)
+            .put("artist", cleanString(raw.opt("artist"), 200))
+            .put("album", cleanString(raw.opt("album"), 200))
+            .put(
+                "cover_url",
+                cleanString(
+                    raw.optString("cover_url")
+                        .ifBlank { raw.optString("cover") },
+                    1000
+                )
+            )
+            .put("duration_ms", durationMs)
+            .put(
+                "source",
+                cleanString(raw.opt("source"), 40)
+                    .ifBlank { "youtube" }
+            )
+            .put(
+                "suggested_by",
+                cleanString(raw.opt("suggested_by"), LOCAL_MAX_NAME)
+                    .ifBlank { suggestedBy }
+            )
+    }
+
+    private fun participantsLocked(): List<ClientConnection> {
+        val byId = LinkedHashMap<String, ClientConnection>()
+        for (conn in connections) {
+            val id = conn.clientId
+            if (!conn.joined || id == null) continue
+            val previous = byId[id]
+            if (previous == null ||
+                conn.joinedAtMs >= previous.joinedAtMs
+            ) {
+                byId[id] = conn
+            }
+        }
+        return byId.values.sortedBy { it.joinedAtMs }
+    }
+
+    private fun participantPayload(
+        conn: ClientConnection
+    ): JSONObject = JSONObject()
+        .put("id", conn.clientId)
+        .put("name", conn.name)
+        .put("is_host", hostId == conn.clientId)
+        .put("is_cohost", cohostId == conn.clientId)
+        .put("is_admin", false)
+        .put("joined_at", conn.joinedAtMs)
+
+    private fun participantsPayload(): JSONArray {
+        val array = JSONArray()
+        synchronized(lock) {
+            for (conn in participantsLocked()) {
+                array.put(participantPayload(conn))
+            }
+        }
+        return array
+    }
+
+    private fun roomPayload(): JSONObject = synchronized(lock) {
+        JSONObject()
+            .put("code", roomCode)
+            .put("name", roomName)
+            .put("mode", mode)
+            .put("permanent", false)
+            .put("radio", false)
+            .put("station_mode", JSONObject.NULL)
+            .put("host_id", hostId ?: JSONObject.NULL)
+            .put("cohost_id", cohostId ?: JSONObject.NULL)
+            .put("admin_id", JSONObject.NULL)
+            .put(
+                "participants_count",
+                participantsLocked().size
+            )
+    }
+
+    private fun positionMsLocked(atMs: Long = nowMs()): Long {
+        val current = track ?: return 0L
+        var position = basePositionMs
+        if (isPlaying) {
+            position += maxOf(0L, atMs - anchorServerTimeMs)
+        }
+        val duration = current.optLong("duration_ms", 0L)
+        if (duration > 0L) position = minOf(position, duration)
+        return maxOf(0L, position)
+    }
+
+    private fun pendingStartPayload(): Any {
+        val pending = synchronized(lock) { pendingStart }
+            ?: return JSONObject.NULL
+        return JSONObject()
+            .put("start_id", pending.startId)
+            .put("video_id", pending.videoId)
+            .put("deadline_ms", pending.deadlineMs)
+            .put("kind", pending.kind)
+    }
+
+    private fun startProgressPayload(): JSONObject? {
+        val pending = synchronized(lock) { pendingStart }
+            ?: return null
+        val ready = JSONArray()
+        val failed = JSONArray()
+        synchronized(lock) {
+            (pending.readyIds + pending.failedIds)
+                .distinct().forEach { ready.put(it) }
+            pending.failedIds.forEach { failed.put(it) }
+        }
+        return JSONObject()
+            .put("start_id", pending.startId)
+            .put("ready_ids", ready)
+            .put("failed_ids", failed)
+            .put("expected_count", pending.expectedIds.size)
+    }
+
+    private fun broadcastStartProgress() {
+        startProgressPayload()?.let {
+            broadcast("start_progress", it)
+        }
+    }
+
+    private fun playbackPayload(
+        action: String? = null,
+        actorId: String? = null
+    ): JSONObject = synchronized(lock) {
+        val queueArray = JSONArray()
+        queue.forEach { queueArray.put(it) }
+        JSONObject()
+            .put("track", track ?: JSONObject.NULL)
+            .put("position_ms", positionMsLocked())
+            .put("server_time_ms", nowMs())
+            .put("starts_at_ms", startsAtMs)
+            .put("is_playing", isPlaying)
+            .put("queue", queueArray)
+            .put("revision", revision)
+            .put("action", action ?: JSONObject.NULL)
+            .put("actor_id", actorId ?: JSONObject.NULL)
+            .put("pending_start", pendingStartPayload())
+    }
+
+    private fun typingPayload(exceptClientId: String?): JSONArray {
+        val now = nowMs()
+        val array = JSONArray()
+        synchronized(lock) {
+            val expired = typingUsers.entries
+                .filter { it.value.second <= now }
+                .map { it.key }
+            expired.forEach { typingUsers.remove(it) }
+            for ((clientId, entry) in typingUsers) {
+                if (clientId == exceptClientId) continue
+                array.put(
+                    JSONObject()
+                        .put("user_id", clientId)
+                        .put("user_name", entry.first)
+                        .put("typing", true)
+                        .put("expires_at_ms", entry.second)
+                )
+            }
+        }
+        return array
+    }
+
+    private fun chatHistoryPage(
+        beforeSeq: Long,
+        limit: Int
+    ): JSONObject {
+        val cap = limit.coerceIn(1, LOCAL_CHAT_RING_LIMIT)
+        synchronized(lock) {
+            val eligible = if (beforeSeq > 0L) {
+                chatRing.filter { it.optLong("seq") < beforeSeq }
+            } else {
+                chatRing.toList()
+            }
+            val messages = eligible.takeLast(cap)
+            val array = JSONArray()
+            messages.forEach { array.put(it) }
+            return JSONObject()
+                .put("messages", array)
+                .put("has_more", eligible.size > messages.size)
+                .put(
+                    "oldest_seq",
+                    messages.firstOrNull()?.optLong("seq") ?: 0L
+                )
+        }
+    }
+
+    private fun syncStatePayload(
+        conn: ClientConnection
+    ): JSONObject {
+        val chatPage = chatHistoryPage(0L, LOCAL_CHAT_RING_LIMIT)
+        val queueArray = JSONArray()
+        synchronized(lock) { queue.forEach { queueArray.put(it) } }
+        return JSONObject()
+            .put(
+                "self",
+                JSONObject()
+                    .put("id", conn.clientId)
+                    .put("name", conn.name)
+                    .put("is_host", hostId == conn.clientId)
+                    .put(
+                        "is_cohost",
+                        cohostId == conn.clientId
+                    )
+                    .put("is_admin", false)
+            )
+            .put("room", roomPayload())
+            .put("participants", participantsPayload())
+            .put("playback", playbackPayload())
+            .put("queue", queueArray)
+            .put("chat_history", chatPage.optJSONArray("messages"))
+            .put("chat_has_more", chatPage.optBoolean("has_more"))
+            .put("chat_oldest_seq", chatPage.optLong("oldest_seq"))
+            .put("pending_start", pendingStartPayload())
+            .put(
+                "start_progress",
+                startProgressPayload() ?: JSONObject.NULL
+            )
+            .put("typing", typingPayload(conn.clientId))
+            .put("server_time_ms", nowMs())
+    }
+
+    // ----------------------------------------------------------
+    // Motor de reproducción (espejo de la sala privada)
+    // ----------------------------------------------------------
+
+    /** Programa la próxima alarma: tope de espera o fin de pista. */
+    private fun scheduleAlarmLocked() {
+        alarmFuture?.cancel(false)
+        alarmFuture = null
+        if (!running) return
+        val candidates = mutableListOf<Long>()
+        pendingStart?.let { candidates.add(it.deadlineMs) }
+        val current = track
+        if (current != null && isPlaying) {
+            val duration = current.optLong("duration_ms", 0L)
+            if (duration > 0L) {
+                candidates.add(
+                    anchorServerTimeMs +
+                        (duration - basePositionMs)
+                )
+            }
+        }
+        val next = candidates.minOrNull() ?: return
+        val delayMs = maxOf(250L, next - nowMs())
+        alarmFuture = scheduler.schedule(
+            { onAlarm() }, delayMs, TimeUnit.MILLISECONDS
+        )
+    }
+
+    private fun onAlarm() {
+        synchronized(lock) {
+            if (!running) return
+            val pending = pendingStart
+            if (pending != null && nowMs() >= pending.deadlineMs) {
+                releasePendingStartLocked()
+                return
+            }
+            if (!reconcileEndedLocked()) {
+                scheduleAlarmLocked()
+            }
+        }
+    }
+
+    private fun beginPendingStartLocked(
+        kind: String,
+        timeoutMs: Long
+    ): Boolean {
+        val expected = participantsLocked()
+            .mapNotNull { it.clientId }
+        val current = track
+        if (expected.isEmpty() || current == null) {
+            pendingStart = null
+            return false
+        }
+        pendingStart = PendingStart(
+            startId = UUID.randomUUID().toString(),
+            videoId = current.optString("id"),
+            deadlineMs = nowMs() + timeoutMs,
+            kind = kind,
+            expectedIds = expected.toMutableList()
+        )
+        isPlaying = false
+        basePositionMs = 0L
+        anchorServerTimeMs = nowMs()
+        startsAtMs = 0L
+        return true
+    }
+
+    /** Suelta el arranque: play con mini-cuenta de 800 ms. */
+    private fun releasePendingStartLocked(
+        action: String = "start_release",
+        actorId: String? = null
+    ): Boolean {
+        if (pendingStart == null) return false
+        pendingStart = null
+        if (track == null) return false
+        isPlaying = true
+        basePositionMs = 0L
+        anchorServerTimeMs =
+            nowMs() + LOCAL_PENDING_RELEASE_COUNTDOWN_MS
+        startsAtMs = anchorServerTimeMs
+        revision++
+        scheduleAlarmLocked()
+        broadcast(
+            "sync_playback",
+            playbackPayload(action, actorId)
+        )
+        return true
+    }
+
+    private fun maybeReleasePendingStartLocked(): Boolean {
+        val pending = pendingStart ?: return false
+        val resolved = (pending.readyIds + pending.failedIds)
+            .toSet()
+        return if (pending.expectedIds.all { it in resolved }) {
+            releasePendingStartLocked()
+        } else {
+            false
+        }
+    }
+
+    private fun advanceToNextLocked(
+        overflowMs: Long,
+        keepPlaying: Boolean,
+        countdownMs: Long = 0L
+    ): Boolean {
+        if (queue.isEmpty()) return false
+        track = queue.removeAt(0)
+        val countdown = maxOf(0L, countdownMs)
+        basePositionMs = if (countdown > 0L) {
+            0L
+        } else {
+            maxOf(0L, overflowMs)
+        }
+        anchorServerTimeMs = nowMs() + countdown
+        startsAtMs = if (countdown > 0L) {
+            anchorServerTimeMs
+        } else {
+            0L
+        }
+        isPlaying = keepPlaying
+        return true
+    }
+
+    /** Avance automático al terminar la pista (con espera Jam). */
+    private fun reconcileEndedLocked(): Boolean {
+        val current = track ?: return false
+        if (!isPlaying) return false
+        val duration = current.optLong("duration_ms", 0L)
+        if (duration <= 0L) return false
+        var position = basePositionMs +
+            maxOf(0L, nowMs() - anchorServerTimeMs)
+        if (position < duration) return false
+        var changed = false
+        var guard = 0
+        while (guard++ < 1000) {
+            val currentTrack = track ?: break
+            val currentDuration =
+                currentTrack.optLong("duration_ms", 0L)
+            if (currentDuration <= 0L) break
+            val overflow = position - currentDuration
+            val countdown = if (overflow <
+                LOCAL_TRACK_COUNTDOWN_MS
+            ) {
+                LOCAL_TRACK_COUNTDOWN_MS - overflow
+            } else {
+                0L
+            }
+            val jamWait = countdown > 0L &&
+                participantsLocked().isNotEmpty()
+            if (!advanceToNextLocked(
+                    overflow, true,
+                    if (jamWait) 0L else countdown
+                )
+            ) {
+                basePositionMs = currentDuration
+                anchorServerTimeMs = nowMs()
+                startsAtMs = 0L
+                isPlaying = false
+                changed = true
+                break
+            }
+            changed = true
+            if (jamWait) {
+                beginPendingStartLocked(
+                    "auto", LOCAL_PENDING_AUTO_MS
+                )
+                break
+            }
+            position = basePositionMs
+            val nextDuration =
+                track?.optLong("duration_ms", 0L) ?: 0L
+            if (nextDuration <= 0L || position < nextDuration) {
+                break
+            }
+        }
+        if (changed) {
+            revision++
+            scheduleAlarmLocked()
+            broadcast(
+                "sync_playback",
+                playbackPayload("auto_advance", null)
+            )
+            broadcastStartProgress()
+        }
+        return changed
+    }
+
+    private fun commitPlaybackLocked(
+        action: String,
+        actorId: String?
+    ) {
+        revision++
+        scheduleAlarmLocked()
+        broadcast(
+            "sync_playback",
+            playbackPayload(action, actorId)
+        )
+    }
+
+    private fun isHostOrCohost(conn: ClientConnection): Boolean =
+        hostId == conn.clientId || cohostId == conn.clientId
+
+    private fun checkCooldown(
+        conn: ClientConnection,
+        isChat: Boolean,
+        cooldownMs: Long,
+        scope: String
+    ): Boolean {
+        val last = if (isChat) {
+            conn.lastChatAtMs
+        } else {
+            conn.lastPlaybackAtMs
+        }
+        val elapsed = nowMs() - last
+        if (elapsed < cooldownMs) {
+            sendCooldown(conn, scope, cooldownMs - elapsed)
+            return false
+        }
+        if (isChat) {
+            conn.lastChatAtMs = nowMs()
+        } else {
+            conn.lastPlaybackAtMs = nowMs()
+        }
+        return true
+    }
+
+    private fun requireJoined(conn: ClientConnection): Boolean {
+        if (!conn.joined) {
+            sendError(
+                conn, "not_joined",
+                "Primero entra a una sala " +
+                    "(create_room o join_room)."
+            )
+            return false
+        }
+        return true
+    }
+
+    // ----------------------------------------------------------
+    // Mensajes entrantes
+    // ----------------------------------------------------------
+
+    private fun handleMessage(
+        conn: ClientConnection,
+        text: String
+    ) {
+        val envelope = try {
+            JSONObject(text)
+        } catch (_: Exception) {
+            sendError(
+                conn, "invalid_json",
+                "El mensaje no es JSON válido."
+            )
+            return
+        }
+        val type = envelope.optString("type")
+        val payload = envelope.optJSONObject("payload")
+            ?: JSONObject()
+        synchronized(lock) {
+            if (!running) return
+            when (type) {
+                "ping" -> send(
+                    conn, "pong",
+                    JSONObject()
+                        .put("server_time_ms", nowMs())
+                        .put(
+                            "client_time_ms",
+                            if (payload.has("client_time_ms")) {
+                                payload.optLong("client_time_ms")
+                            } else {
+                                JSONObject.NULL
+                            }
+                        )
+                )
+                "create_room" -> handleCreateRoom(conn, payload)
+                "join_room" -> handleJoinRoom(conn, payload)
+                "leave_room" -> handleLeaveRoom(conn)
+                "send_chat" -> handleChat(conn, payload)
+                "chat_typing" -> handleChatTyping(conn, payload)
+                "chat_history_request" -> {
+                    if (requireJoined(conn)) {
+                        send(
+                            conn, "chat_history",
+                            chatHistoryPage(
+                                payload.optLong("before_seq", 0L),
+                                payload.optInt(
+                                    "limit",
+                                    LOCAL_CHAT_RING_LIMIT
+                                )
+                            )
+                        )
+                    }
+                }
+                "playback_action" ->
+                    handlePlaybackAction(conn, payload)
+                "track_ready" -> handleTrackReady(conn, payload)
+                "queue_update" -> handleQueueUpdate(conn, payload)
+                "grant_host" -> handleGrantHost(conn, payload)
+                "revoke_host" -> handleRevokeHost(conn, payload)
+                "transfer_host" -> sendError(
+                    conn, "local_no_transfer",
+                    "En Jam local el anfitrión es el teléfono " +
+                        "que creó la sala y no se puede " +
+                        "traspasar. Puedes nombrar " +
+                        "co-anfitrión."
+                )
+                "change_room_mode" ->
+                    handleChangeRoomMode(conn, payload)
+                "admin_auth", "admin_takeover", "admin_release",
+                "admin_moderate", "station_playlist_get",
+                "station_playlist_add", "station_playlist_remove",
+                "station_playlist_reorder", "station_lists_get",
+                "station_list_create", "station_list_rename",
+                "station_list_delete", "station_list_get",
+                "station_list_activate" -> sendError(
+                    conn, "not_available_local",
+                    "Eso no existe en Jam local."
+                )
+                else -> sendError(
+                    conn, "unknown_type",
+                    "Tipo de mensaje no conocido: $type"
+                )
+            }
+        }
+    }
+
+    private fun handleCreateRoom(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (conn.joined) {
+            sendError(
+                conn, "already_joined",
+                "Ya estás dentro de una sala en esta conexión."
+            )
+            return
+        }
+        // Solo el propio teléfono anfitrión crea su sala.
+        if (!conn.isLoopback) {
+            sendError(
+                conn, "forbidden_local_create",
+                "La sala local la crea el teléfono anfitrión. " +
+                    "Únete con su código."
+            )
+            conn.sendClose(4003, "forbidden_local_create")
+            return
+        }
+        val clientId = validClientId(payload.opt("client_id"))
+        if (hostId != null && hostId != clientId) {
+            sendError(
+                conn, "room_exists",
+                "Esa sala local ya tiene anfitrión."
+            )
+            return
+        }
+        val requestedCode = cleanString(
+            payload.opt("code"), 8
+        ).uppercase().ifBlank {
+            conn.queryRoom ?: roomCode
+        }
+        if (requestedCode != roomCode) {
+            sendError(
+                conn, "room_mismatch",
+                "Esta conexión es para la sala $roomCode."
+            )
+            return
+        }
+        roomName = cleanString(
+            payload.opt("room_name"), LOCAL_MAX_ROOM_NAME
+        ).ifBlank { roomName }
+        mode = if (payload.optString("mode") == "host_only") {
+            "host_only"
+        } else {
+            "collaborative"
+        }
+        hostId = clientId
+        hostGraceFuture?.cancel(false)
+        hostGraceFuture = null
+        joinConnectionLocked(conn, clientId, payload)
+        send(
+            conn, "room_created",
+            JSONObject()
+                .put("code", roomCode)
+                .put("room", roomPayload())
+        )
+        send(conn, "sync_state", syncStatePayload(conn))
+        broadcastUserJoined(conn)
+    }
+
+    private fun handleJoinRoom(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (conn.joined) {
+            sendError(
+                conn, "already_joined",
+                "Ya estás dentro de una sala en esta conexión."
+            )
+            return
+        }
+        val requested = cleanString(payload.opt("code"), 8)
+            .uppercase().ifBlank { conn.queryRoom ?: "" }
+        if (requested != roomCode) {
+            sendError(
+                conn, "room_not_found",
+                "Esa sala no existe. Revisa el código."
+            )
+            conn.sendClose(4004, "room_not_found")
+            return
+        }
+        val clientId = validClientId(payload.opt("client_id"))
+        if (clientId == hostId) {
+            // El anfitrión reentra tras reconectar: cancela
+            // la gracia de cierre.
+            hostGraceFuture?.cancel(false)
+            hostGraceFuture = null
+        }
+        joinConnectionLocked(conn, clientId, payload)
+        send(conn, "sync_state", syncStatePayload(conn))
+        broadcastStartProgress()
+        broadcastUserJoined(conn)
+    }
+
+    /** Marca la conexión como dentro, sustituyendo la vieja
+     *  del mismo cliente (reconexión = misma persona). */
+    private fun joinConnectionLocked(
+        conn: ClientConnection,
+        clientId: String,
+        payload: JSONObject
+    ) {
+        val previous = connections.firstOrNull {
+            it !== conn && it.joined && it.clientId == clientId
+        }
+        if (previous != null) {
+            previous.joined = false
+            previous.sendClose(4001, "replaced")
+            previous.closeSocket()
+        }
+        conn.joined = true
+        conn.clientId = clientId
+        conn.name = cleanName(payload.opt("name"))
+        conn.joinedAtMs = nowMs()
+        val pending = pendingStart
+        if (pending != null &&
+            clientId !in pending.expectedIds
+        ) {
+            pending.expectedIds.add(clientId)
+        }
+    }
+
+    private fun broadcastUserJoined(conn: ClientConnection) {
+        broadcast(
+            "user_joined",
+            JSONObject()
+                .put("user", participantPayload(conn))
+                .put(
+                    "participants_count",
+                    participantsLocked().size
+                ),
+            except = conn
+        )
+    }
+
+    private fun handleLeaveRoom(conn: ClientConnection) {
+        if (!requireJoined(conn)) return
+        val wasHost = hostId == conn.clientId
+        handleDepartureLocked(conn, explicitLeave = true)
+        send(
+            conn, "room_left",
+            JSONObject().put("code", roomCode)
+        )
+        conn.sendClose(1000, "left")
+        if (wasHost) {
+            // El anfitrión salió: la sala local termina para
+            // todos, con aviso, y el servidor se apaga.
+            endRoomFromHostLocked()
+        }
+    }
+
+    /**
+     * Salida por desconexión (la llama el hilo lector al
+     * morir el socket). El anfitrión tiene gracia para
+     * reentrar; si no vuelve, la sala se cierra.
+     */
+    private fun handleDeparture(
+        conn: ClientConnection,
+        explicitLeave: Boolean
+    ) {
+        synchronized(lock) {
+            handleDepartureLocked(conn, explicitLeave)
+        }
+    }
+
+    private fun handleDepartureLocked(
+        conn: ClientConnection,
+        explicitLeave: Boolean
+    ) {
+        if (!conn.joined) return
+        conn.joined = false
+        val clientId = conn.clientId ?: return
+        val remaining = participantsLocked()
+        val stillPresent = remaining.any {
+            it.clientId == clientId
+        }
+
+        val pending = pendingStart
+        if (pending != null && !stillPresent) {
+            pending.expectedIds.remove(clientId)
+            pending.readyIds.remove(clientId)
+            pending.failedIds.remove(clientId)
+            if (remaining.isEmpty()) {
+                pendingStart = null
+            } else {
+                broadcastStartProgress()
+                maybeReleasePendingStartLocked()
+            }
+        }
+
+        if (!stillPresent && cohostId == clientId) {
+            cohostId = null
+            broadcast(
+                "cohost_changed",
+                JSONObject()
+                    .put("cohost_id", JSONObject.NULL)
+                    .put("cohost_name", JSONObject.NULL)
+                    .put("previous_cohost_id", clientId)
+                    .put("participants", participantsPayload())
+            )
+        }
+        if (!stillPresent) {
+            clearTypingLocked(clientId, conn.name)
+        }
+        broadcast(
+            "user_left",
+            JSONObject()
+                .put(
+                    "user",
+                    JSONObject()
+                        .put("id", clientId)
+                        .put("name", conn.name)
+                )
+                .put(
+                    "reason",
+                    if (explicitLeave) "left" else "disconnected"
+                )
+                .put("participants_count", remaining.size)
+        )
+
+        if (!explicitLeave && hostId == clientId &&
+            !stillPresent && running
+        ) {
+            // Socket del anfitrión caído sin salir: gracia
+            // para que su cliente reentre (loopback); si no,
+            // la sala se cierra y los invitados reciben el
+            // aviso en vez de quedarse colgados.
+            hostGraceFuture?.cancel(false)
+            hostGraceFuture = scheduler.schedule(
+                {
+                    synchronized(lock) {
+                        val hostBack = participantsLocked()
+                            .any { it.clientId == hostId }
+                        if (running && !hostBack) {
+                            endRoomFromHostLocked()
+                        }
+                    }
+                },
+                LOCAL_HOST_GRACE_MS, TimeUnit.MILLISECONDS
+            )
+        }
+    }
+
+    /** Fin de la sala por el anfitrión: aviso y apagado. */
+    private fun endRoomFromHostLocked() {
+        val targets = connections.filter {
+            it.joined && it.clientId != hostId
+        }
+        val text = envelope(
+            "room_closed",
+            JSONObject().put(
+                "message", "El anfitrión cerró la sala."
+            )
+        )
+        for (conn in targets) conn.enqueueText(text)
+        // Apagar fuera del lock y con un respiro para que el
+        // aviso salga; el callback apaga el servicio Android.
+        thread(name = "jam-local-end", isDaemon = true) {
+            Thread.sleep(250L)
+            stop()
+            notifyRoomEndedOnce()
+        }
+    }
+
+    // ----------------------------------------------------------
+    // Chat efímero con reply y typing
+    // ----------------------------------------------------------
+
+    private fun clearTypingLocked(clientId: String, name: String) {
+        if (typingUsers.remove(clientId) == null) return
+        broadcast(
+            "chat_typing",
+            JSONObject()
+                .put("user_id", clientId)
+                .put("user_name", name)
+                .put("typing", false)
+                .put("expires_at_ms", 0L)
+        )
+    }
+
+    private fun handleChat(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        val text = cleanString(
+            payload.opt("text"), LOCAL_MAX_CHAT_TEXT
+        )
+        if (text.isEmpty()) {
+            sendError(conn, "empty_chat", "El mensaje está vacío.")
+            return
+        }
+        // Idempotencia: reenviar el mismo client_msg_id tras
+        // reconectar devuelve el eco guardado, sin duplicar
+        // ni pagar cooldown.
+        val clientMsgId = cleanString(
+            payload.opt("client_msg_id"), 64
+        ).takeIf { it.isNotBlank() }
+        if (clientMsgId != null) {
+            val existing = chatByClientMsg[
+                "${conn.clientId}:$clientMsgId"
+            ]
+            if (existing != null) {
+                send(conn, "chat_message", existing)
+                return
+            }
+        }
+        if (!checkCooldown(
+                conn, isChat = true,
+                LOCAL_CHAT_COOLDOWN_MS, "chat"
+            )
+        ) {
+            return
+        }
+        val message = JSONObject()
+            .put("id", UUID.randomUUID().toString())
+            .put("room_code", roomCode)
+            .put("sender_id", conn.clientId)
+            .put("sender_name", conn.name)
+            .put("text", text)
+            .put(
+                "reply_to",
+                cleanString(payload.opt("reply_to"), 64)
+                    .takeIf { it.isNotEmpty() } ?: JSONObject.NULL
+            )
+            .put("server_time_ms", nowMs())
+            .put("seq", ++chatSeq)
+            .put(
+                "client_msg_id",
+                clientMsgId ?: JSONObject.NULL
+            )
+            .put("deleted", false)
+        chatRing.add(message)
+        while (chatRing.size > LOCAL_CHAT_RING_LIMIT) {
+            chatRing.removeAt(0)
+        }
+        if (clientMsgId != null) {
+            chatByClientMsg["${conn.clientId}:$clientMsgId"] =
+                message
+            val alive = chatRing.mapNotNull { stored ->
+                val storedClientMsg =
+                    stored.optString("client_msg_id")
+                if (storedClientMsg.isEmpty()) {
+                    null
+                } else {
+                    "${stored.optString("sender_id")}:" +
+                        storedClientMsg
+                }
+            }.toSet()
+            chatByClientMsg.keys.retainAll(alive)
+        }
+        conn.clientId?.let { clearTypingLocked(it, conn.name) }
+        broadcast("chat_message", message)
+    }
+
+    private fun handleChatTyping(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!conn.joined) return // silencio, como en internet
+        val clientId = conn.clientId ?: return
+        if (payload.optBoolean("typing", false)) {
+            val now = nowMs()
+            if (now - conn.lastTypingAtMs <
+                LOCAL_TYPING_MIN_INTERVAL_MS
+            ) {
+                return
+            }
+            conn.lastTypingAtMs = now
+            val expiresAtMs = now + LOCAL_TYPING_TTL_MS
+            typingUsers[clientId] = conn.name to expiresAtMs
+            broadcast(
+                "chat_typing",
+                JSONObject()
+                    .put("user_id", clientId)
+                    .put("user_name", conn.name)
+                    .put("typing", true)
+                    .put("expires_at_ms", expiresAtMs),
+                except = conn
+            )
+        } else {
+            clearTypingLocked(clientId, conn.name)
+        }
+    }
+
+    // ----------------------------------------------------------
+    // Reproducción y cola
+    // ----------------------------------------------------------
+
+    private fun handlePlaybackAction(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        val action = payload.optString("action")
+        val actions = setOf(
+            "play", "pause", "seek", "skip_next",
+            "change_track", "queue_add"
+        )
+        if (action !in actions) {
+            sendError(
+                conn, "unknown_action",
+                "Acción de reproducción no conocida: $action"
+            )
+            return
+        }
+        val canAdd = action == "queue_add" &&
+            mode == "collaborative"
+        if (!canAdd && !isHostOrCohost(conn)) {
+            sendError(
+                conn, "forbidden",
+                if (action == "queue_add") {
+                    "En esta sala solo el anfitrión añade " +
+                        "a la cola."
+                } else {
+                    "Solo el anfitrión o co-anfitrión " +
+                        "controla la reproducción."
+                }
+            )
+            return
+        }
+        if (!checkCooldown(
+                conn, isChat = false,
+                LOCAL_PLAYBACK_COOLDOWN_MS, "playback"
+            )
+        ) {
+            return
+        }
+        val requestedPosition = if (payload.has("position_ms")) {
+            payload.optLong("position_ms", 0L)
+        } else {
+            null
+        }
+
+        if (action == "queue_add") {
+            if (queue.size >= LOCAL_QUEUE_LIMIT) {
+                sendError(
+                    conn, "queue_full", "La cola está llena."
+                )
+                return
+            }
+            val newTrack = normalizeTrack(
+                payload.optJSONObject("track"), conn.name
+            )
+            if (newTrack == null) {
+                sendError(
+                    conn, "invalid_track",
+                    "El track necesita id (videoId) y título."
+                )
+                return
+            }
+            queue.add(newTrack)
+            revision++
+            val queueArray = JSONArray()
+            queue.forEach { queueArray.put(it) }
+            broadcast(
+                "queue_updated",
+                JSONObject()
+                    .put("queue", queueArray)
+                    .put("revision", revision)
+                    .put("actor_id", conn.clientId)
+            )
+            return
+        }
+
+        var pendingCreated = false
+        when (action) {
+            "play" -> {
+                if (pendingStart != null) {
+                    // Play explícito durante la espera: suelta
+                    // ya con la mini-cuenta.
+                    releasePendingStartLocked(
+                        "play", conn.clientId
+                    )
+                    return
+                }
+                var startedNewTrack = false
+                if (track == null) {
+                    if (!advanceToNextLocked(0L, true, 0L)) {
+                        sendError(
+                            conn, "nothing_to_play",
+                            "No hay nada que reproducir."
+                        )
+                        return
+                    }
+                    startedNewTrack = true
+                    pendingCreated = beginPendingStartLocked(
+                        "first", LOCAL_PENDING_MANUAL_MS
+                    )
+                }
+                if (!startedNewTrack) {
+                    val duration =
+                        track?.optLong("duration_ms", 0L) ?: 0L
+                    basePositionMs = when {
+                        requestedPosition != null ->
+                            requestedPosition.coerceIn(
+                                0L,
+                                if (duration > 0L) {
+                                    duration
+                                } else {
+                                    Long.MAX_VALUE
+                                }
+                            )
+                        !isPlaying -> positionMsLocked()
+                        else -> basePositionMs
+                    }
+                    anchorServerTimeMs = nowMs()
+                    startsAtMs = 0L
+                }
+                isPlaying = !pendingCreated
+            }
+            "pause" -> {
+                pendingStart = null
+                val current = track
+                if (current == null) {
+                    sendError(
+                        conn, "nothing_to_play",
+                        "No hay nada sonando."
+                    )
+                    return
+                }
+                val duration =
+                    current.optLong("duration_ms", 0L)
+                basePositionMs = if (requestedPosition != null) {
+                    requestedPosition.coerceIn(
+                        0L,
+                        if (duration > 0L) {
+                            duration
+                        } else {
+                            Long.MAX_VALUE
+                        }
+                    )
+                } else {
+                    positionMsLocked()
+                }
+                anchorServerTimeMs = nowMs()
+                startsAtMs = 0L
+                isPlaying = false
+            }
+            "seek" -> {
+                pendingStart = null
+                val current = track
+                if (current == null || requestedPosition == null) {
+                    sendError(
+                        conn, "invalid_seek",
+                        "seek necesita track sonando y " +
+                            "position_ms."
+                    )
+                    return
+                }
+                val duration =
+                    current.optLong("duration_ms", 0L)
+                basePositionMs = requestedPosition.coerceIn(
+                    0L,
+                    if (duration > 0L) {
+                        duration
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                )
+                anchorServerTimeMs = nowMs()
+                startsAtMs = 0L
+            }
+            "skip_next" -> {
+                val wasPlaying = isPlaying || track == null ||
+                    pendingStart != null
+                pendingStart = null
+                if (!advanceToNextLocked(0L, wasPlaying, 0L)) {
+                    track = null
+                    basePositionMs = 0L
+                    anchorServerTimeMs = nowMs()
+                    startsAtMs = 0L
+                    isPlaying = false
+                } else if (wasPlaying) {
+                    pendingCreated = beginPendingStartLocked(
+                        "manual", LOCAL_PENDING_MANUAL_MS
+                    )
+                    if (!pendingCreated) isPlaying = true
+                }
+            }
+            "change_track" -> {
+                val newTrack = normalizeTrack(
+                    payload.optJSONObject("track"), conn.name
+                )
+                if (newTrack == null) {
+                    sendError(
+                        conn, "invalid_track",
+                        "El track necesita id (videoId) y título."
+                    )
+                    return
+                }
+                track = newTrack
+                // La que entra a sonar sale de la cola (una
+                // ocurrencia), igual que en internet.
+                val queueIndex = queue.indexOfFirst {
+                    it.optString("id") ==
+                        newTrack.optString("id")
+                }
+                if (queueIndex >= 0) queue.removeAt(queueIndex)
+                val willPlay =
+                    payload.optBoolean("is_playing", true)
+                pendingStart = null
+                basePositionMs = 0L
+                if (willPlay) {
+                    anchorServerTimeMs = nowMs()
+                    startsAtMs = 0L
+                    isPlaying = false
+                    pendingCreated = beginPendingStartLocked(
+                        "manual", LOCAL_PENDING_MANUAL_MS
+                    )
+                    if (!pendingCreated) isPlaying = true
+                } else {
+                    anchorServerTimeMs = nowMs()
+                    startsAtMs = 0L
+                    isPlaying = false
+                }
+            }
+        }
+        commitPlaybackLocked(action, conn.clientId)
+        if (pendingCreated) broadcastStartProgress()
+    }
+
+    private fun handleTrackReady(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        val pending = pendingStart ?: return
+        // Ack de un arranque viejo: ignorado en silencio.
+        if (payload.optString("start_id") != pending.startId ||
+            payload.optString("video_id") != pending.videoId
+        ) {
+            return
+        }
+        val clientId = conn.clientId ?: return
+        if (clientId !in pending.expectedIds) {
+            pending.expectedIds.add(clientId)
+        }
+        val ready = payload.optBoolean("ready", true)
+        val addTo = if (ready) {
+            pending.readyIds
+        } else {
+            pending.failedIds
+        }
+        val removeFrom = if (ready) {
+            pending.failedIds
+        } else {
+            pending.readyIds
+        }
+        if (clientId !in addTo) addTo.add(clientId)
+        removeFrom.remove(clientId)
+        broadcastStartProgress()
+        maybeReleasePendingStartLocked()
+    }
+
+    private fun handleQueueUpdate(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        if (!isHostOrCohost(conn)) {
+            sendError(
+                conn, "forbidden",
+                "Solo el anfitrión o co-anfitrión ordena " +
+                    "la cola."
+            )
+            return
+        }
+        if (!checkCooldown(
+                conn, isChat = false,
+                LOCAL_PLAYBACK_COOLDOWN_MS, "playback"
+            )
+        ) {
+            return
+        }
+        val newQueue = payload.optJSONArray("queue")
+        if (newQueue != null) {
+            if (newQueue.length() > LOCAL_QUEUE_LIMIT) {
+                sendError(
+                    conn, "queue_full",
+                    "La cola admite máximo " +
+                        "$LOCAL_QUEUE_LIMIT canciones."
+                )
+                return
+            }
+            val parsed = mutableListOf<JSONObject>()
+            for (i in 0 until newQueue.length()) {
+                val parsedTrack = normalizeTrack(
+                    newQueue.optJSONObject(i), conn.name
+                )
+                if (parsedTrack == null) {
+                    sendError(
+                        conn, "invalid_track",
+                        "El track necesita id (videoId) " +
+                            "y título."
+                    )
+                    return
+                }
+                parsed.add(parsedTrack)
+            }
+            queue.clear()
+            queue.addAll(parsed)
+        } else {
+            when (payload.optString("action")) {
+                "clear" -> queue.clear()
+                "remove" -> {
+                    val index = payload.optInt("index", -1)
+                    if (index !in queue.indices) {
+                        sendError(
+                            conn, "invalid_index",
+                            "Índice de cola fuera de rango."
+                        )
+                        return
+                    }
+                    queue.removeAt(index)
+                }
+                "move" -> {
+                    val from = payload.optInt("from_index", -1)
+                    val to = payload.optInt("to_index", -1)
+                    if (from !in queue.indices ||
+                        to !in queue.indices
+                    ) {
+                        sendError(
+                            conn, "invalid_index",
+                            "Índices de cola fuera de rango."
+                        )
+                        return
+                    }
+                    val moved = queue.removeAt(from)
+                    queue.add(to, moved)
+                }
+                else -> {
+                    sendError(
+                        conn, "invalid_queue_update",
+                        "queue_update necesita queue, o " +
+                            "action clear/remove/move."
+                    )
+                    return
+                }
+            }
+        }
+        revision++
+        val queueArray = JSONArray()
+        queue.forEach { queueArray.put(it) }
+        broadcast(
+            "queue_updated",
+            JSONObject()
+                .put("queue", queueArray)
+                .put("revision", revision)
+                .put("actor_id", conn.clientId)
+        )
+    }
+
+    // ----------------------------------------------------------
+    // Roles y modo
+    // ----------------------------------------------------------
+
+    private fun targetConnection(
+        conn: ClientConnection,
+        payload: JSONObject
+    ): ClientConnection? {
+        val targetId = cleanString(
+            payload.optString("target_id")
+                .ifBlank { payload.optString("user_id") },
+            64
+        )
+        val target = participantsLocked().firstOrNull {
+            it.clientId == targetId
+        }
+        if (target == null) {
+            sendError(
+                conn, "target_not_found",
+                "Esa persona no está en la sala."
+            )
+        }
+        return target
+    }
+
+    private fun handleGrantHost(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        if (hostId != conn.clientId) {
+            sendError(
+                conn, "forbidden",
+                "Solo el anfitrión nombra co-anfitrión."
+            )
+            return
+        }
+        val target = targetConnection(conn, payload) ?: return
+        if (target.clientId == conn.clientId) {
+            sendError(
+                conn, "invalid_target",
+                "Ya eres el anfitrión."
+            )
+            return
+        }
+        val previous = cohostId
+        cohostId = target.clientId
+        broadcast(
+            "cohost_changed",
+            JSONObject()
+                .put("cohost_id", cohostId)
+                .put("cohost_name", target.name)
+                .put(
+                    "previous_cohost_id",
+                    previous ?: JSONObject.NULL
+                )
+                .put("participants", participantsPayload())
+        )
+    }
+
+    private fun handleRevokeHost(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        if (hostId != conn.clientId) {
+            sendError(
+                conn, "forbidden",
+                "Solo el anfitrión quita al co-anfitrión."
+            )
+            return
+        }
+        val targetId = cleanString(
+            payload.optString("target_id")
+                .ifBlank { payload.optString("user_id") },
+            64
+        )
+        if (targetId.isNotEmpty() && targetId != cohostId) {
+            sendError(
+                conn, "invalid_target",
+                "Esa persona no es el co-anfitrión."
+            )
+            return
+        }
+        val previous = cohostId
+        cohostId = null
+        broadcast(
+            "cohost_changed",
+            JSONObject()
+                .put("cohost_id", JSONObject.NULL)
+                .put("cohost_name", JSONObject.NULL)
+                .put(
+                    "previous_cohost_id",
+                    previous ?: JSONObject.NULL
+                )
+                .put("participants", participantsPayload())
+        )
+    }
+
+    private fun handleChangeRoomMode(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        if (hostId != conn.clientId) {
+            sendError(
+                conn, "forbidden",
+                "Solo el anfitrión cambia el modo de la sala."
+            )
+            return
+        }
+        val newMode = payload.optString("mode")
+        if (newMode != "collaborative" && newMode != "host_only") {
+            sendError(
+                conn, "invalid_mode",
+                "mode debe ser collaborative u host_only."
+            )
+            return
+        }
+        mode = newMode
+        broadcast(
+            "room_mode_changed",
+            JSONObject()
+                .put("mode", mode)
+                .put("actor_id", conn.clientId)
+        )
+    }
+}

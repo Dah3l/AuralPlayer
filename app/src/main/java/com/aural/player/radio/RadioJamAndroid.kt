@@ -494,6 +494,8 @@ fun RadioJamAndroidScreen(
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val birthday by viewModel.birthday.collectAsStateWithLifecycle()
     val pendingCode by viewModel.pendingJamCode.collectAsState()
+    val pendingLocalInvite by viewModel.pendingLocalJam
+        .collectAsState()
     // Atrás dentro del Chat vuelve a la Cola (la pantalla
     // compartida lo resuelve al crecer el contador); fuera
     // del chat este BackHandler está deshabilitado y manda
@@ -589,7 +591,21 @@ fun RadioJamAndroidScreen(
         pendingJoinCode = pendingCode,
         onConsumePendingJoin = { viewModel.clearPendingJamCode() },
         chatBackRequest = chatBackRequest,
-        onChatVisibleChange = { chatVisible = it }
+        onChatVisibleChange = { chatVisible = it },
+        // Jam local: este teléfono de anfitrión o invitado de
+        // otro en la misma WiFi/hotspot, mismo controlador.
+        onCreateLocalJam = { roomName, mode, name ->
+            LocalJamHost.create(
+                context, viewModel.radioJam, roomName, mode, name
+            )
+        },
+        onJoinLocalJam = { invite, name ->
+            LocalJamHost.join(viewModel.radioJam, invite, name)
+        },
+        pendingLocalJoin = pendingLocalInvite,
+        onConsumePendingLocalJoin = {
+            viewModel.clearPendingLocalJam()
+        }
     )
     }
 }

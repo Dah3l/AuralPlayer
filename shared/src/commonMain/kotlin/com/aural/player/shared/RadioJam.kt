@@ -340,6 +340,17 @@ data class RadioJamState(
      * Quien manda nunca la tiene: su pausa se difunde.
      */
     val localPaused: Boolean = false,
+    /**
+     * Jam local (anfitrión en la misma WiFi/hotspot, sin
+     * servidor de internet): misma sala y protocolo, distinto
+     * transporte. La pantalla lo enseña discreto.
+     */
+    val isLocal: Boolean = false,
+    /**
+     * Invitación local para enseñar/copiar dentro de la sala
+     * («IP:puerto CÓDIGO»); null fuera de Jam local.
+     */
+    val localInviteText: String? = null,
     /** Diagnóstico temporal de reproducción (ver JamDiagnostic). */
     val diagnostic: JamDiagnostic = JamDiagnostic()
 ) {
@@ -548,13 +559,44 @@ class RadioJamController(
     // Intención de sala: qué pedir al (re)conectar.
     private sealed interface Intent {
         data class Join(val code: String) : Intent
-        data class Create(val roomName: String, val mode: String) : Intent
+        data class Create(
+            val roomName: String,
+            val mode: String,
+            /** Solo Jam local: código ya generado por el
+             *  anfitrión para poder enseñar el QR antes de
+             *  que su propio cliente entre a crearla. */
+            val code: String? = null
+        ) : Intent
     }
 
     private val clientId: String = bridge.clientId()
 
     private var intent: Intent? = null
     private val wantConnected = MutableStateFlow(false)
+
+    // Jam local: endpoint alternativo ws://IP:puerto/ws. El
+    // controlador es el mismo y el protocolo no cambia; solo
+    // cambia quién responde (el teléfono anfitrión). Null =
+    // servidor de internet de siempre. Lo escriben la UI al
+    // crear/unirse en local y lo lee el bucle de conexión.
+    @Volatile
+    private var endpointOverride: String? = null
+    @Volatile
+    private var localInviteText: String? = null
+    /** La sesión local ya recibió sync_state alguna vez. */
+    @Volatile
+    private var localEverSynced: Boolean = false
+    /** Primer fallo seguido de la sesión local (epoch ms). */
+    @Volatile
+    private var localFirstFailureAtMs: Long = 0L
+    /**
+     * Salida terminal local (sala cerrada / código que no
+     * existe / anfitrión inalcanzable tras el presupuesto):
+     * el bucle de conexión para y la sala se cierra con este
+     * aviso, sin reconexión eterna contra una IP muerta.
+     */
+    @Volatile
+    private var localTerminalNotice: String? = null
 
     /**
      * Generación de sesión: cada connect() y cada leaveRoom()
@@ -1437,17 +1479,22 @@ class RadioJamController(
             return
         }
         displayName = name.trim().ifBlank { "Invitado" }
-        // Ya en esa misma sala/estación: nada que reconectar.
+        // Ya en esa misma sala/estación de internet: nada que
+        // reconectar. En Jam local el mismo código es otra
+        // sala (la del anfitrión), así que sí se cambia.
         val current = intent
-        if (wantConnected.value && current is Intent.Join &&
+        if (endpointOverride == null &&
+            wantConnected.value && current is Intent.Join &&
             current.code == cleanCode
         ) {
             return
         }
+        clearLocalEndpoint()
         switchTo(Intent.Join(cleanCode))
     }
 
     fun createRoom(roomName: String, mode: String, name: String) {
+        clearLocalEndpoint()
         displayName = name.trim().ifBlank { "Invitado" }
         switchTo(
             Intent.Create(
@@ -1455,6 +1502,71 @@ class RadioJamController(
                 if (mode == "host_only") "host_only" else "collaborative"
             )
         )
+    }
+
+    private fun clearLocalEndpoint() {
+        endpointOverride = null
+        localInviteText = null
+        localEverSynced = false
+        localFirstFailureAtMs = 0L
+        localTerminalNotice = null
+    }
+
+    /**
+     * Crear Jam local: el servidor ya escucha en este teléfono
+     * (lo levanta la capa Android) y este cliente entra como
+     * uno más por loopback, con el código ya generado para el
+     * QR. Mismo camino que una sala de internet: create_room
+     * confirma anfitrión y la reconexión reentra por código.
+     * [inviteText] es la invitación con la IP de la red local
+     * que se enseña dentro de la sala.
+     */
+    fun createLocalRoom(
+        wsUrl: String,
+        code: String,
+        roomName: String,
+        mode: String,
+        name: String,
+        inviteText: String
+    ) {
+        displayName = name.trim().ifBlank { "Invitado" }
+        endpointOverride = wsUrl
+        localInviteText = inviteText
+        localEverSynced = false
+        localFirstFailureAtMs = 0L
+        localTerminalNotice = null
+        switchTo(
+            Intent.Create(
+                roomName.trim().ifBlank { "Sala de $displayName" },
+                if (mode == "host_only") {
+                    "host_only"
+                } else {
+                    "collaborative"
+                },
+                code.trim().uppercase()
+            )
+        )
+    }
+
+    /**
+     * Unirse a una Jam local del anfitrión en [wsUrl]
+     * (ws://IP:puerto/ws) con su código. Si el anfitrión no
+     * aparece o cierra, la sesión termina con aviso y salida
+     * (presupuesto en el bucle de conexión), nunca colgada.
+     */
+    fun joinLocalRoom(
+        wsUrl: String,
+        code: String,
+        name: String,
+        inviteText: String
+    ) {
+        displayName = name.trim().ifBlank { "Invitado" }
+        endpointOverride = wsUrl
+        localInviteText = inviteText
+        localEverSynced = false
+        localFirstFailureAtMs = 0L
+        localTerminalNotice = null
+        switchTo(Intent.Join(code.trim().uppercase()))
     }
 
     /**
@@ -1691,6 +1803,8 @@ class RadioJamController(
                 chatCooldownUntilMs = 0L,
                 hasPreviousTrack = false,
                 localPaused = false,
+                isLocal = endpointOverride != null,
+                localInviteText = localInviteText,
                 diagnostic = JamDiagnostic()
             )
         }
@@ -1720,6 +1834,8 @@ class RadioJamController(
         teardownSession()
         intent = null
         adminKey = null
+        clearLocalEndpoint()
+        update { it.copy(isLocal = false, localInviteText = null) }
         update {
             it.copy(
                 connection = if (radioJamConfigured()) {
@@ -1733,7 +1849,7 @@ class RadioJamController(
     }
 
     private fun connect() {
-        if (!radioJamConfigured()) {
+        if (endpointOverride == null && !radioJamConfigured()) {
             update {
                 it.copy(
                     connection = JamConnection.UNCONFIGURED,
@@ -1818,6 +1934,14 @@ class RadioJamController(
                         failuresOnPreferred = 0
                         break
                     }
+                    if (endpointOverride != null) {
+                        // Jam local: un solo camino (el teléfono
+                        // anfitrión), sin respaldo web/directo.
+                        // El presupuesto de búsqueda/salida de
+                        // abajo acota la reconexión.
+                        everEntered = everEntered || result.entered
+                        break
+                    }
                     if (!result.entered && !everEntered) {
                         // Entrada nueva que aún no entró por
                         // ningún camino: si la web no completó
@@ -1861,10 +1985,58 @@ class RadioJamController(
                 if (cycleStable) {
                     backoffMs = 1000L
                 }
+                // Jam local sin anfitrión: presupuesto acotado.
+                // Nunca entró (IP/código mal o distinta WiFi):
+                // ~20 s buscando y salida con qué revisar. Ya
+                // estaba dentro y se cayó (WiFi que vuelve):
+                // 90 s para reentrar al directo; pasado eso, el
+                // anfitrión cerró o se fue y se sale con aviso,
+                // sin reconectar eternamente a una IP muerta.
+                if (endpointOverride != null) {
+                    val terminal = localTerminalNotice
+                    if (terminal != null) {
+                        exitLocalRoom(terminal)
+                        break
+                    }
+                    val now = nowMs()
+                    if (localFirstFailureAtMs == 0L) {
+                        localFirstFailureAtMs = now
+                    }
+                    val budgetMs = if (localEverSynced) {
+                        90_000L
+                    } else {
+                        20_000L
+                    }
+                    if (now - localFirstFailureAtMs > budgetMs) {
+                        exitLocalRoom(
+                            if (localEverSynced) {
+                                "El anfitrión cerró la sala. " +
+                                    "Tu reproducción sigue normal."
+                            } else {
+                                "No se encontró al anfitrión. " +
+                                    "¿Están en la misma WiFi o " +
+                                    "conectados a su punto de " +
+                                    "acceso? Revisa la IP y el " +
+                                    "código de su pantalla."
+                            }
+                        )
+                        break
+                    }
+                }
                 update {
                     it.copy(
                         connection = JamConnection.RECONNECTING,
-                        notice = "Conexión perdida. Reintentando…"
+                        notice = when {
+                            endpointOverride != null &&
+                                !localEverSynced ->
+                                "Buscando al anfitrión… " +
+                                    "¿Misma WiFi o punto de acceso?"
+                            endpointOverride != null ->
+                                "Conexión con el anfitrión " +
+                                    "perdida. Reintentando…"
+                            else ->
+                                "Conexión perdida. Reintentando…"
+                        }
                     )
                 }
                 delay(backoffMs)
@@ -1912,12 +2084,23 @@ class RadioJamController(
                 val enteredSignal = CompletableDeferred<Unit>()
                 val socketJob = async {
                     try {
+                        // Jam local: el endpoint es el teléfono
+                        // anfitrión y crear lleva el código ya
+                        // elegido (la invitación se enseña antes
+                        // de que el socket entre). Internet: el
+                        // camino web/directo de A4.
+                        val baseUrl = endpointOverride ?: path.wsUrl
                         val socketUrl = when (val current = intent) {
                             is Intent.Create ->
-                                "${path.wsUrl}?create=1"
+                                if (current.code != null) {
+                                    "$baseUrl?create=1" +
+                                        "&room=${current.code}"
+                                } else {
+                                    "$baseUrl?create=1"
+                                }
                             is Intent.Join ->
-                                "${path.wsUrl}?room=${current.code}"
-                            null -> path.wsUrl
+                                "$baseUrl?room=${current.code}"
+                            null -> baseUrl
                         }
                         client.webSocket(urlString = socketUrl) {
                             if (generation !=
@@ -1940,7 +2123,11 @@ class RadioJamController(
                                     connection =
                                         JamConnection.CONNECTED,
                                     diagnostic = it.diagnostic.copy(
-                                        connectionPath = path.label
+                                        connectionPath = if (endpointOverride != null) {
+                                            "local"
+                                        } else {
+                                            path.label
+                                        }
                                     )
                                 )
                             }
@@ -2036,6 +2223,27 @@ class RadioJamController(
             client.close()
         }
         return SocketAttempt(entered, attemptStartMs)
+    }
+
+    /**
+     * Salida terminal de Jam local: cierra la sesión, pausa lo
+     * local (teardown) y deja el aviso visible en el lobby.
+     * No refresca estaciones: sin internet solo añadiría ruido.
+     */
+    private fun exitLocalRoom(notice: String) {
+        teardownSession()
+        intent = null
+        adminKey = null
+        clearLocalEndpoint()
+        update {
+            it.copy(
+                connection = JamConnection.IDLE,
+                isLocal = false,
+                localInviteText = null,
+                notice = notice
+            )
+        }
+        recordRoomAction("Jam local → salida: $notice")
     }
 
     /**
@@ -3949,6 +4157,17 @@ class RadioJamController(
                     }
                 }
             }
+            "room_closed" -> {
+                // Jam local: el anfitrión cerró la sala (o su
+                // app murió y su servidor avisó al cerrar).
+                // Salida limpia con aviso, sin reconectar.
+                if (endpointOverride != null) {
+                    localTerminalNotice =
+                        payload.str("message")
+                            ?: "El anfitrión cerró la sala."
+                    exitLocalRoom(localTerminalNotice!!)
+                }
+            }
             "room_left" -> {
                 // Confirmación del servidor al salir.
                 if (!wantConnected.value) {
@@ -4048,6 +4267,21 @@ class RadioJamController(
                 // admin_takeover_required, unauthorized…
                 val message = payload.str("message")
                     ?: "El servidor devolvió un error."
+                // Jam local, código que no existe en ese
+                // anfitrión: terminal con salida, no un bucle
+                // de reconexión contra la misma IP.
+                if (endpointOverride != null &&
+                    (code == "room_not_found" ||
+                        code == "room_mismatch" ||
+                        code == "room_closed")
+                ) {
+                    exitLocalRoom(
+                        "Esa sala local no existe en ese " +
+                            "anfitrión. Revisa el código de " +
+                            "su pantalla o escanea su QR."
+                    )
+                    return
+                }
                 val retryMs = payload.long("retry_after_ms")
                 val attribution = intentAttribution(payload)
                 // Con retry_after y acción de la puerta: es un
@@ -4146,6 +4380,10 @@ class RadioJamController(
 
     private fun applySyncState(payload: JsonObject) {
         lastSyncStateAtMs.value = nowMs()
+        if (endpointOverride != null) {
+            localEverSynced = true
+            localFirstFailureAtMs = 0L
+        }
         val roomObj = payload.obj("room")
         val room = roomObj?.let { parseRoom(it, _state.value.room) }
             ?: _state.value.room
@@ -4221,6 +4459,8 @@ class RadioJamController(
                         false
                     },
                 chatLoadingOlder = false,
+                isLocal = endpointOverride != null,
+                localInviteText = localInviteText,
                 notice = null
             )
         }
