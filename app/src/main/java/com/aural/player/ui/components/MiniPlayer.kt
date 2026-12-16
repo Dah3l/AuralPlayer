@@ -74,7 +74,10 @@ fun MiniPlayer(
                 // Barra de progreso como hilo de telaraña.
                 DoomsdayWebTrack(
                     fraction = (state.positionMs.toFloat() /
-                        state.durationMs).coerceIn(0f, 1f)
+                        state.durationMs).coerceIn(0f, 1f),
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    mini = true
                 )
             } else if (state.durationMs > 0) {
                 LinearProgressIndicator(

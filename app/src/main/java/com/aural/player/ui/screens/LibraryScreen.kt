@@ -112,7 +112,7 @@ import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.HalloweenHomeAmbient
 import com.aural.player.ui.components.ChristmasHomeAmbient
-import com.aural.player.ui.components.DoomsdayALogo
+import com.aural.player.ui.components.DoomsdayWordmark
 import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.ui.components.NewsModal
 import com.aural.player.ui.components.ProfileFormDialog
@@ -833,18 +833,13 @@ fun LibraryScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isDoomsday) {
-                    // La A de Aural estilo Avengers, vectorizada.
-                    DoomsdayALogo(
-                        modifier = Modifier.size(42.dp),
+                    // «Aural» entero en estilo Avengers: la A con
+                    // anillo y flecha y URAL bloque inclinado, en
+                    // el color del tema.
+                    DoomsdayWordmark(
+                        modifier = Modifier.size(width = 152.dp, height = 48.dp),
                         color = MaterialTheme.colorScheme.primary,
                         hole = MaterialTheme.colorScheme.background
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    Text(
-                        text = "ural",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
                     )
                 } else if (isChristmas) {
                     // La A de Aural como arbolito: verde, estrella

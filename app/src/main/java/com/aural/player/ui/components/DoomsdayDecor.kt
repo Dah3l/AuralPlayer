@@ -1,11 +1,11 @@
-// Decoración del tema Doomsday, todo vectorizado por código
-// (sin imágenes pegadas): la A de Aural estilo Avengers,
-// Mjolnir y el escudo cruzando rápido con rayos, Dr Doom
+// Decoración del tema Doomsday: logo «Aural» estilo Avengers
+// vectorizado, Mjolnir y el escudo de las imágenes de Dahel
+// cruzando rápido (Mjolnir horizontal con rayos animados
+// pegados a la cabeza, escudo girando), Dr Doom vectorial
 // asomándose por un costado y el slider de telaraña.
-// Mismo patrón que SeasonalDecor: cada motivo se pre-renderiza
-// una vez con rememberRenderedBitmap y el movimiento va solo
-// en graphicsLayer (GPU), sin redibujo por frame y sin
-// consumir toques.
+// Mismo patrón que SeasonalDecor: motivos pre-renderizados o
+// decodificados una vez y movimiento solo en graphicsLayer
+// (GPU), sin redibujo por frame y sin consumir toques.
 package com.aural.player.ui.components
 
 import androidx.compose.animation.core.Animatable
@@ -14,6 +14,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,9 +37,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -52,160 +51,113 @@ private val DoomSilverDark = Color(0xFF7E8B91)
 private val DoomGreen = Color(0xFF2F5D3A)
 private val DoomGreenDark = Color(0xFF17301F)
 private val DoomGold = Color(0xFFD9B45B)
-private val BoltColor = Color(0xFFBFE8FF)
+private val BoltColor = Color(0xFF9FE8FF)
 
 // ---------------------------------------------------------------------------
-// LA A DE AURAL ESTILO AVENGERS (espacio 100x100): A inclinada con la
-// barra convertida en flecha, dentro del anillo abierto.
+// LOGO «AURAL» ESTILO AVENGERS (espacio 320x100): la A con anillo
+// abierto y flecha como la referencia de Dahel, y URAL en letras
+// bloque inclinadas del mismo estilo, en el color del tema.
 // ---------------------------------------------------------------------------
 
-private fun DrawScope.drawAvengersA(color: Color) {
-    // Anillo abierto: arco grueso con huecos donde cruza la A.
+private fun DrawScope.poly(pts: List<Offset>, color: Color) {
+    val p = Path().apply {
+        moveTo(pts[0].x, pts[0].y)
+        pts.drop(1).forEach { lineTo(it.x, it.y) }
+        close()
+    }
+    drawPath(p, color)
+}
+
+private fun DrawScope.letter(
+    pts: List<Pair<Float, Float>>,
+    ox: Float,
+    color: Color
+) {
+    // Inclinación estilo Avengers: arriba desplazado a la derecha.
+    poly(
+        pts.map { (x, y) -> Offset(ox + x + (89f - y) * 0.16f, y + 11f) },
+        color
+    )
+}
+
+private fun DrawScope.drawAuralWordmark(color: Color, hole: Color) {
+    // Anillo abierto de la A.
     drawArc(
         color = color,
-        startAngle = -52f,
-        sweepAngle = 300f,
+        startAngle = -58f,
+        sweepAngle = 296f,
         useCenter = false,
-        topLeft = Offset(14f, 14f),
+        topLeft = Offset(8f, 14f),
         size = Size(72f, 72f),
         style = Stroke(width = 7f)
     )
-    // La A: pata izquierda larga inclinada, pata derecha vertical.
-    val a = Path().apply {
-        moveTo(66f, 8f)
-        lineTo(78f, 8f)
-        lineTo(78f, 58f)
-        lineTo(86f, 66f)
-        lineTo(78f, 74f)
-        lineTo(78f, 82f)
-        lineTo(66f, 82f)
-        lineTo(66f, 70f)
-        lineTo(48f, 70f)
-        lineTo(38f, 92f)
-        lineTo(24f, 92f)
-        lineTo(58f, 8f)
-        close()
-    }
-    drawPath(a, color)
-    // Hueco triangular de la A (se pinta con el fondo vía
-    // recorte visual: triángulo del color del anillo no vale,
-    // así que se deja el hueco real dibujando la A en dos
-    // piezas encima si hace falta; aquí el hueco se marca con
-    // un triángulo transparente imposible en Canvas: se usa
-    // el truco de dibujar el hueco con el color de fondo que
-    // pasa el llamador en [hole]).
-}
-
-private fun DrawScope.drawAvengersA(color: Color, hole: Color) {
-    drawAvengersA(color)
-    val tri = Path().apply {
-        moveTo(66f, 40f)
-        lineTo(66f, 62f)
-        lineTo(52f, 62f)
-        close()
-    }
-    drawPath(tri, hole)
-}
-
-/** A de Aural estilo Avengers para la cabecera del Inicio. */
-@Composable
-fun DoomsdayALogo(modifier: Modifier = Modifier, color: Color, hole: Color) {
-    Canvas(modifier) {
-        scale(size.minDimension / 100f, size.minDimension / 100f, pivot = Offset.Zero) {
-            drawAvengersA(color, hole)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// MJOLNIR (espacio 120x120): cabeza gris azulada facetada, mango marrón
-// con anillas doradas, en diagonal como la referencia.
-// ---------------------------------------------------------------------------
-
-private fun DrawScope.drawMjolnirAssembly() {
-    rotate(-38f, pivot = Offset(60f, 60f)) {
-        // Mango.
-        drawRect(Color(0xFF6B4226), Offset(54f, 52f), Size(12f, 52f))
-        // Anillas doradas del mango.
-        listOf(60f, 74f, 88f).forEach { y ->
-            drawRect(Color(0xFFF2B705), Offset(54f, y), Size(12f, 7f))
-        }
-        // Pomo.
-        drawRect(DoomSilverDark, Offset(50f, 102f), Size(20f, 12f))
-        // Cabeza facetada.
-        val head = Path().apply {
-            moveTo(28f, 14f); lineTo(92f, 14f); lineTo(102f, 26f)
-            lineTo(102f, 46f); lineTo(92f, 58f); lineTo(28f, 58f)
-            lineTo(18f, 46f); lineTo(18f, 26f); close()
-        }
-        drawPath(head, Color(0xFFA9BCC4))
-        val facetL = Path().apply {
-            moveTo(28f, 14f); lineTo(44f, 14f); lineTo(44f, 58f)
-            lineTo(28f, 58f); lineTo(18f, 46f); lineTo(18f, 26f); close()
-        }
-        drawPath(facetL, Color(0xFF7E97A3))
-        val facetR = Path().apply {
-            moveTo(92f, 14f); lineTo(102f, 26f); lineTo(102f, 46f)
-            lineTo(92f, 58f); lineTo(78f, 58f); lineTo(78f, 14f); close()
-        }
-        drawPath(facetR, Color(0xFF8FA9B4))
-        // Detalles circulares de la cabeza.
-        drawCircle(Color(0xFF7E97A3), 4f, Offset(50f, 50f))
-        drawCircle(Color(0xFF7E97A3), 4f, Offset(72f, 50f))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ESCUDO DEL CAP (espacio 120x120): anillos rojo/blanco/rojo, centro
-// azul y estrella blanca de 5 puntas.
-// ---------------------------------------------------------------------------
-
-private fun DrawScope.drawShieldAssembly() {
-    val c = Offset(60f, 60f)
-    drawCircle(Color(0xFFD92323), 56f, c)
-    drawCircle(Color.White, 44f, c)
-    drawCircle(Color(0xFFD92323), 34f, c)
-    drawCircle(Color(0xFF27348B), 25f, c)
-    val star = Path().apply {
-        for (k in 0 until 10) {
-            val ang = (-90f + k * 36f) * 3.1415927f / 180f
-            val rad = if (k % 2 == 0) 23f else 9.5f
-            val px = 60f + cos(ang) * rad
-            val py = 60f + sin(ang) * rad
-            if (k == 0) moveTo(px, py) else lineTo(px, py)
-        }
-        close()
-    }
-    drawPath(star, Color.White)
-}
-
-// Rayos que acompañan el cruce (espacio 160x120, motivo centrado).
-private fun DrawScope.drawBolts() {
-    val bolts = listOf(
-        listOf(Offset(6f, 30f), Offset(34f, 44f), Offset(24f, 50f), Offset(48f, 62f)),
-        listOf(Offset(154f, 26f), Offset(128f, 42f), Offset(138f, 48f), Offset(114f, 60f)),
-        listOf(Offset(16f, 92f), Offset(42f, 80f), Offset(34f, 74f), Offset(56f, 64f)),
-        listOf(Offset(146f, 94f), Offset(120f, 82f), Offset(128f, 76f), Offset(106f, 66f))
+    // La A: pata izquierda larga inclinada, derecha vertical y
+    // barra convertida en flecha hacia la derecha.
+    poly(
+        listOf(
+            Offset(52f, 4f), Offset(66f, 4f), Offset(66f, 52f),
+            Offset(76f, 62f), Offset(66f, 72f), Offset(66f, 84f),
+            Offset(52f, 84f), Offset(52f, 70f), Offset(34f, 70f),
+            Offset(22f, 96f), Offset(6f, 96f), Offset(40f, 4f)
+        ),
+        color
     )
-    bolts.forEach { pts ->
-        val p = Path().apply {
-            moveTo(pts[0].x, pts[0].y)
-            pts.drop(1).forEach { lineTo(it.x, it.y) }
+    poly(
+        listOf(Offset(52f, 36f), Offset(52f, 60f), Offset(38f, 60f)),
+        hole
+    )
+    // URAL bloque inclinado.
+    letter(
+        listOf(
+            0f to 0f, 14f to 0f, 14f to 52f, 17f to 64f, 29f to 64f,
+            32f to 52f, 32f to 0f, 46f to 0f, 46f to 56f, 37f to 78f,
+            9f to 78f, 0f to 56f
+        ), 92f, color
+    )
+    letter(
+        listOf(
+            0f to 0f, 34f to 0f, 46f to 11f, 46f to 34f, 35f to 46f,
+            47f to 78f, 30f to 78f, 20f to 48f, 14f to 48f, 14f to 78f,
+            0f to 78f
+        ), 148f, color
+    )
+    letter(
+        listOf(
+            14f to 13f, 31f to 13f, 33f to 20f, 33f to 33f, 14f to 33f
+        ), 148f, hole
+    )
+    letter(
+        listOf(
+            17f to 0f, 31f to 0f, 47f to 78f, 32f to 78f, 28f to 57f,
+            15f to 57f, 10f to 78f, -4f to 78f
+        ), 204f, color
+    )
+    letter(
+        listOf(21f to 30f, 26f to 46f, 16f to 46f), 204f, hole
+    )
+    letter(
+        listOf(
+            0f to 0f, 15f to 0f, 15f to 62f, 45f to 62f, 38f to 78f,
+            0f to 78f
+        ), 260f, color
+    )
+}
+
+/** Logo «Aural» estilo Avengers para la cabecera del Inicio. */
+@Composable
+fun DoomsdayWordmark(modifier: Modifier = Modifier, color: Color, hole: Color) {
+    Canvas(modifier) {
+        val s = minOf(size.width / 320f, size.height / 100f)
+        scale(s, s, pivot = Offset.Zero) {
+            drawAuralWordmark(color, hole)
         }
-        drawPath(
-            p, BoltColor.copy(alpha = 0.9f),
-            style = Stroke(width = 3.2f, cap = StrokeCap.Round)
-        )
-        drawPath(
-            p, Color.White,
-            style = Stroke(width = 1.4f, cap = StrokeCap.Round)
-        )
     }
 }
 
 // ---------------------------------------------------------------------------
 // DR DOOM (espacio 120x120): capucha verde, máscara de plata con
-// remaches, ojos y boca oscuros, broches dorados.
+// remaches, ojos y boca oscuros, broches dorados. Tal cual quedó
+// en la APK, a petición de Dahel.
 // ---------------------------------------------------------------------------
 
 private fun DrawScope.drawDoomAssembly() {
@@ -280,39 +232,62 @@ private fun DrawScope.drawDoomAssembly() {
 }
 
 // ---------------------------------------------------------------------------
-// AMBIENTE GLOBAL DOOMSDAY: Mjolnir y el escudo cruzan rápido de lado
-// a lado cada cierto tiempo (alternando, con rayos) y Dr Doom se asoma
-// por un costado como la calavera de Halloween / carabela navideña.
-// Nunca consume toques; todo el movimiento en graphicsLayer.
+// AMBIENTE GLOBAL DOOMSDAY: Mjolnir y el escudo de las imágenes de
+// Dahel cruzan rápido de lado a lado cada cierto tiempo
+// (alternando). Mjolnir va horizontal, cabeza delante, con rayos
+// animados pequeños pegados a la cabeza; el escudo gira. Dr Doom
+// se asoma por un costado como la calavera de Halloween.
+// Nunca consume toques; movimiento en graphicsLayer y los rayos
+// en un Canvas estrecho que solo se redibuja durante el cruce.
 // ---------------------------------------------------------------------------
+
+/** Rayos pequeños y cambiantes pegados a la cabeza del Mjolnir. */
+@Composable
+private fun HeadBolts(headOnRight: Boolean, modifier: Modifier = Modifier) {
+    var seed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(90L)
+            seed++
+        }
+    }
+    Canvas(modifier) {
+        val rnd = Random(seed * 7919 + 13)
+        val hx = if (headOnRight) size.width * 0.86f else size.width * 0.14f
+        val hy = size.height * 0.5f
+        val reach = size.minDimension * 0.34f
+        repeat(5) {
+            val ang = rnd.nextFloat() * 6.283f
+            var x = hx + cos(ang) * reach * 0.25f
+            var y = hy + sin(ang) * reach * 0.45f
+            val p = Path().apply { moveTo(x, y) }
+            repeat(3) {
+                x += cos(ang) * reach * 0.28f +
+                    (rnd.nextFloat() - 0.5f) * reach * 0.35f
+                y += sin(ang) * reach * 0.28f +
+                    (rnd.nextFloat() - 0.5f) * reach * 0.35f
+                lineTo(x, y)
+            }
+            drawPath(
+                p, BoltColor.copy(alpha = 0.85f),
+                style = Stroke(width = 3.4f, cap = StrokeCap.Round)
+            )
+            drawPath(
+                p, Color.White,
+                style = Stroke(width = 1.5f, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
 
 @Composable
 fun DoomsdayAmbient(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val u = density.density
 
-    // Motivos pre-renderizados una vez (2x para nitidez).
-    val flyPx = (160f * u * 2f).toInt()
-    val flyHPx = (120f * u * 2f).toInt()
-    val mjolnirBmp = rememberRenderedBitmap(flyPx, flyHPx) {
-        scale(flyPx / 160f, flyHPx / 120f, pivot = Offset.Zero) {
-            drawBolts()
-            scale(0.72f, 0.72f, pivot = Offset(80f, 60f)) {
-                // Mjolnir centrado en el lienzo 160x120.
-                rotate(0f, pivot = Offset(80f, 60f)) {
-                    drawMjolnirAssemblyShifted()
-                }
-            }
-        }
-    }
-    val shieldBmp = rememberRenderedBitmap(flyPx, flyHPx) {
-        scale(flyPx / 160f, flyHPx / 120f, pivot = Offset.Zero) {
-            drawBolts()
-            scale(0.78f, 0.78f, pivot = Offset(80f, 60f)) {
-                drawShieldAssemblyShifted()
-            }
-        }
-    }
+    // Imágenes de Dahel decodificadas una vez; Doom pre-renderizado.
+    val mjolnirBmp = remember { doomsdayMjolnirBitmap() }
+    val shieldBmp = remember { doomsdayShieldBitmap() }
     val doomPx = (104f * u * 2f).toInt()
     val doomBmp = rememberRenderedBitmap(doomPx, doomPx) {
         scale(doomPx / 120f, doomPx / 120f, pivot = Offset.Zero) {
@@ -320,21 +295,17 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
         }
     }
 
-    // Cruce rápido: progreso 0..1 con Animatable (snap al acabar,
-    // ya fuera de pantalla, sin rebobinar a la vista).
     var flyKind by remember { mutableIntStateOf(0) } // 0 Mjolnir, 1 escudo
     var flyDir by remember { mutableFloatStateOf(1f) }
     var flyY by remember { mutableFloatStateOf(0.3f) }
     val flyAnim = remember { Animatable(0f) }
     var flying by remember { mutableStateOf(false) }
 
-    // Asomo de Doom.
     var doomSide by remember { mutableFloatStateOf(1f) }
     val doomAnim = remember { Animatable(0f) }
     var doomPeeking by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        // Primer cruce pronto para que se note el tema.
         delay(4000L)
         var turn = 0
         while (true) {
@@ -354,13 +325,9 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
         while (true) {
             doomSide = if (Random.nextBoolean()) -1f else 1f
             doomPeeking = true
-            doomAnim.animateTo(
-                1f, tween(650, easing = FastOutSlowInEasing)
-            )
+            doomAnim.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
             delay(1800L)
-            doomAnim.animateTo(
-                0f, tween(650, easing = FastOutSlowInEasing)
-            )
+            doomAnim.animateTo(0f, tween(650, easing = FastOutSlowInEasing))
             doomPeeking = false
             delay(Random.nextLong(40000L, 75001L))
         }
@@ -371,25 +338,51 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
         val hPx = constraints.maxHeight.toFloat()
         if (flying) {
             val p = flyAnim.value
-            val startX = if (flyDir > 0f) -170f * u else wPx + 10f * u
-            val endX = if (flyDir > 0f) wPx + 10f * u else -170f * u
-            Image(
-                bitmap = if (flyKind == 0) mjolnirBmp else shieldBmp,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(width = 160.dp, height = 120.dp)
+            val flyW = if (flyKind == 0) 176f else 104f
+            val startX = if (flyDir > 0f) -(flyW + 16f) * u else wPx + 16f * u
+            val endX = if (flyDir > 0f) wPx + 16f * u else -(flyW + 16f) * u
+            Box(
+                Modifier
+                    .size(
+                        width = flyW.dp,
+                        height = if (flyKind == 0) 120.dp else 104.dp
+                    )
                     .graphicsLayer {
                         translationX = startX + (endX - startX) * p
                         translationY = flyY * hPx +
-                            sin(p * 6.283f) * 14f * u
+                            sin(p * 6.283f) * 12f * u
                         rotationZ = if (flyKind == 1) {
-                            flyDir * p * 540f
+                            flyDir * p * 720f
                         } else {
-                            flyDir * (p - 0.5f) * 36f
+                            flyDir * (p - 0.5f) * 10f
                         }
-                        alpha = 0.96f
+                        alpha = 0.97f
                     }
-            )
+            ) {
+                val bmp = if (flyKind == 0) mjolnirBmp else shieldBmp
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // Mjolnir: la imagen trae la cabeza a
+                                // la izquierda; al cruzar hacia la
+                                // derecha se voltea para que la
+                                // cabeza vaya delante, horizontal
+                                // como cuando Thor lo llama.
+                                if (flyKind == 0) scaleX = -flyDir
+                            }
+                    )
+                }
+                if (flyKind == 0) {
+                    HeadBolts(
+                        headOnRight = flyDir > 0f,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
         }
         if (doomPeeking || doomAnim.value > 0.01f) {
             val dispPx = 104f * u
@@ -413,42 +406,24 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
     }
 }
 
-// Los assemblies viven en 120x120; en el lienzo de cruce 160x120
-// se desplazan 20 a la derecha para centrarlos.
-private fun DrawScope.drawMjolnirAssemblyShifted() {
-    scale(1f, 1f, pivot = Offset.Zero) {
-        // Desplazamiento manual: se redibuja con translate del
-        // propio DrawScope vía rotate/scale no; se usa el
-        // desplazamiento de coordenadas con withTransform.
-        withTransform({ translate(20f, 0f) }) {
-            drawMjolnirAssembly()
-        }
-    }
-}
-
-private fun DrawScope.drawShieldAssemblyShifted() {
-    withTransform({ translate(20f, 0f) }) {
-        drawShieldAssembly()
-    }
-}
-
 // ---------------------------------------------------------------------------
-// SLIDER TELARAÑA: hilo fino que crece con la canción, hilitos
-// diagonales alrededor y una telaraña pequeña y elegante en la punta.
+// SLIDER TELARAÑA: banda más ancha, hilo principal que crece con
+// la canción, hilos secundarios con periodo constante pero no
+// simétricos (anchuras y caídas irregulares, como una telaraña
+// real) y telaraña pequeña y elegante en la punta.
 // ---------------------------------------------------------------------------
 
 private fun DrawScope.drawWebFan(cx: Float, cy: Float, r: Float, color: Color) {
-    // Abanico de telaraña: radios + arcos concéntricos.
-    val angles = listOf(-70f, -35f, 0f, 35f, 70f)
+    val angles = listOf(-72f, -38f, -8f, 24f, 52f, 78f)
     angles.forEach { deg ->
         val rad = deg * 3.1415927f / 180f
         drawLine(
             color, Offset(cx, cy),
             Offset(cx + cos(rad) * r, cy + sin(rad) * r),
-            strokeWidth = 1.6f, cap = StrokeCap.Round
+            strokeWidth = 1.8f, cap = StrokeCap.Round
         )
     }
-    listOf(0.45f, 0.72f, 1f).forEach { f ->
+    listOf(0.42f, 0.7f, 1f).forEach { f ->
         val pts = angles.map { deg ->
             val rad = deg * 3.1415927f / 180f
             Offset(cx + cos(rad) * r * f, cy + sin(rad) * r * f)
@@ -459,79 +434,128 @@ private fun DrawScope.drawWebFan(cx: Float, cy: Float, r: Float, color: Color) {
                 val prev = pts[i - 1]
                 val cur = pts[i]
                 val mid = Offset(
-                    (prev.x + cur.x) / 2f * 0.92f + cx * 0.08f,
-                    (prev.y + cur.y) / 2f * 0.92f + cy * 0.08f
+                    (prev.x + cur.x) / 2f * 0.9f + cx * 0.1f,
+                    (prev.y + cur.y) / 2f * 0.9f + cy * 0.1f
                 )
                 quadraticBezierTo(mid.x, mid.y, cur.x, cur.y)
             }
         }
-        drawPath(p, color, style = Stroke(width = 1.3f, cap = StrokeCap.Round))
+        drawPath(p, color, style = Stroke(width = 1.5f, cap = StrokeCap.Round))
     }
 }
 
 /** Punta del slider: telaraña pequeña con centro plateado. */
 @Composable
 fun DoomsdayWebThumb(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(30.dp)) {
-        val cx = size.width * 0.34f
+    Canvas(modifier.size(34.dp)) {
+        val cx = size.width * 0.32f
         val cy = size.height / 2f
-        drawWebFan(cx, cy, size.minDimension * 0.46f, Color(0xFFE8F2E8))
+        drawWebFan(cx, cy, size.minDimension * 0.48f, Color(0xFFE8F2E8))
         drawCircle(DoomSilver, size.minDimension * 0.11f, Offset(cx, cy))
         drawCircle(DoomGreen, size.minDimension * 0.055f, Offset(cx, cy))
     }
 }
 
+// Irregularidad fija de la telaraña: mismo periodo, pero cada
+// tramo cae y se abre distinto, como hilos reales.
+private val WebSag = floatArrayOf(9f, 13f, 7f, 12f, 8f, 14f, 7f, 11f)
+private val WebSpread = floatArrayOf(1f, 0.72f, 1.18f, 0.84f, 1.1f, 0.76f, 1.22f, 0.9f)
+
+private fun DrawScope.drawWebBand(
+    fromX: Float,
+    toX: Float,
+    cy: Float,
+    amp: Float,
+    color: Color,
+    mainWidth: Float
+) {
+    if (toX <= fromX + 1f) return
+    // Hilo principal.
+    drawLine(
+        color, Offset(fromX, cy), Offset(toX, cy),
+        strokeWidth = mainWidth, cap = StrokeCap.Round
+    )
+    // Tramos de periodo constante con caída irregular: arcos que
+    // cuelgan alternando arriba/abajo y radios hacia el centro.
+    val period = 34f
+    var x = fromX
+    var i = 0
+    while (x < toX - 4f) {
+        val nx = minOf(x + period, toX)
+        val sag = WebSag[i % WebSag.size] * amp
+        val spread = WebSpread[i % WebSpread.size]
+        val dir = if (i % 2 == 0) -1f else 1f
+        val midX = (x + nx) / 2f
+        // Arco exterior que cuelga.
+        val arc = Path().apply {
+            moveTo(x, cy)
+            quadraticBezierTo(midX, cy + dir * sag * 2f * spread, nx, cy)
+        }
+        drawPath(
+            arc, color.copy(alpha = 0.8f),
+            style = Stroke(width = mainWidth * 0.45f, cap = StrokeCap.Round)
+        )
+        // Arco interior, más pegado al hilo.
+        val arc2 = Path().apply {
+            moveTo(x + period * 0.18f, cy)
+            quadraticBezierTo(
+                midX, cy + dir * sag * 1.05f,
+                nx - period * 0.18f, cy
+            )
+        }
+        drawPath(
+            arc2, color.copy(alpha = 0.55f),
+            style = Stroke(width = mainWidth * 0.34f, cap = StrokeCap.Round)
+        )
+        // Radio diagonal asimétrico hacia el arco.
+        drawLine(
+            color.copy(alpha = 0.65f),
+            Offset(midX, cy),
+            Offset(midX + (spread - 1f) * 16f, cy + dir * sag * spread),
+            strokeWidth = mainWidth * 0.36f, cap = StrokeCap.Round
+        )
+        x = nx
+        i++
+    }
+}
+
 /**
- * Pista del slider como hilo de telaraña: el hilo activo crece
- * con el progreso, lleva hilitos diagonales alrededor y la
- * telaraña de la punta va en el extremo (el thumb la pinta
- * encima en el mismo sitio).
+ * Pista como telaraña que crece con la canción. En [mini] (mini
+ * reproductor) la banda es compacta pero visible a todo el
+ * ancho: lo no recorrido también lleva hilos tenues y la punta
+ * lleva su telaraña, para que se adopte de verdad.
  */
 @Composable
 fun DoomsdayWebTrack(
     fraction: Float,
     modifier: Modifier = Modifier,
     activeColor: Color = Color(0xFFE8F2E8),
-    inactiveColor: Color = Color(0xFF55665A)
+    inactiveColor: Color = Color(0xFF7A8F7E),
+    mini: Boolean = false
 ) {
-    Canvas(modifier.fillMaxWidth().height(28.dp)) {
+    Canvas(
+        modifier.fillMaxWidth().height(if (mini) 24.dp else 36.dp)
+    ) {
         val cy = size.height / 2f
         val f = fraction.coerceIn(0f, 1f)
         val tipX = (size.width * f).coerceIn(0f, size.width)
-        // Hilo por recorrer, tenue.
-        drawLine(
-            inactiveColor.copy(alpha = 0.55f),
-            Offset(0f, cy), Offset(size.width, cy),
-            strokeWidth = 2f, cap = StrokeCap.Round
+        val amp = if (mini) 0.62f else 1f
+        // Banda por recorrer.
+        drawWebBand(
+            tipX, size.width, cy, amp,
+            inactiveColor.copy(alpha = if (mini) 0.75f else 0.5f),
+            if (mini) 2.6f else 3f
         )
-        if (tipX > 1f) {
-            // Hilo recorrido.
-            drawLine(
-                activeColor,
-                Offset(0f, cy), Offset(tipX, cy),
-                strokeWidth = 2.6f, cap = StrokeCap.Round
+        // Banda recorrida, más ancha y luminosa.
+        drawWebBand(
+            0f, tipX, cy, amp, activeColor,
+            if (mini) 3.6f else 4.6f
+        )
+        if (mini && tipX > 2f) {
+            drawWebFan(
+                tipX, cy, size.height * 0.46f, activeColor
             )
-            // Hilitos alrededor del hilo recorrido.
-            val step = 26f
-            var x = step * 0.5f
-            var up = true
-            while (x < tipX - 6f) {
-                val dir = if (up) -1f else 1f
-                drawLine(
-                    activeColor.copy(alpha = 0.75f),
-                    Offset(x, cy),
-                    Offset(x + 9f, cy + dir * 8f),
-                    strokeWidth = 1.3f, cap = StrokeCap.Round
-                )
-                drawLine(
-                    activeColor.copy(alpha = 0.5f),
-                    Offset(x + 9f, cy + dir * 8f),
-                    Offset(x + 18f, cy),
-                    strokeWidth = 1.1f, cap = StrokeCap.Round
-                )
-                up = !up
-                x += step
-            }
+            drawCircle(DoomSilver, 3.2f, Offset(tipX, cy))
         }
     }
 }
