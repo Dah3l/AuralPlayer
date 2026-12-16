@@ -114,6 +114,8 @@ import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.ChristmasSnowflake
+import com.aural.player.ui.components.DoomsdayWebThumb
+import com.aural.player.ui.components.DoomsdayWebTrack
 import com.aural.player.ui.components.HalloweenGhosts
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.ui.theme.AppTheme
@@ -429,6 +431,7 @@ fun NowPlayingScreen(
     val themeName by viewModel.appTheme.collectAsStateWithLifecycle()
     val isHalloweenTheme = themeName == AppTheme.HALLOWEEN.name
     val isChristmasTheme = themeName == AppTheme.CHRISTMAS.name
+    val isDoomsdayTheme = themeName == AppTheme.DOOMSDAY.name
     val song = state.currentSong
     val songBpm = song?.let { bpmMap[it.id] }
     val isOnlineStream = song?.isOnlineStream == true
@@ -1884,7 +1887,10 @@ fun NowPlayingScreen(
                     inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
                 thumb = {
-                    if (isChristmasTheme) {
+                    if (isDoomsdayTheme) {
+                        // Punta de telaraña pequeña y elegante.
+                        DoomsdayWebThumb()
+                    } else if (isChristmasTheme) {
                         // Bolita como copo de nieve en Navidad.
                         Box(
                             modifier = Modifier.size(24.dp),
@@ -1913,7 +1919,11 @@ fun NowPlayingScreen(
                         (sliderState.value - sliderState.valueRange.start) /
                         (sliderState.valueRange.endInclusive - sliderState.valueRange.start)
                     } else 0f
-                    Box(
+                    if (isDoomsdayTheme) {
+                        // Hilo de telaraña que crece con la
+                        // canción, con hilitos alrededor.
+                        DoomsdayWebTrack(fraction = fraction)
+                    } else Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)

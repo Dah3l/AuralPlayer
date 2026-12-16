@@ -50,7 +50,8 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     customCoverUri: String? = null,
     customMetadata: Triple<String, String, String>? = null,
-    christmas: Boolean = false
+    christmas: Boolean = false,
+    doomsday: Boolean = false
 ) {
     val song = state.currentSong ?: return
 
@@ -69,7 +70,13 @@ fun MiniPlayer(
     ) {
         Column {
             // Barra de progreso fina e integrada
-            if (state.durationMs > 0) {
+            if (state.durationMs > 0 && doomsday) {
+                // Barra de progreso como hilo de telaraña.
+                DoomsdayWebTrack(
+                    fraction = (state.positionMs.toFloat() /
+                        state.durationMs).coerceIn(0f, 1f)
+                )
+            } else if (state.durationMs > 0) {
                 LinearProgressIndicator(
                     progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
                     modifier = Modifier

@@ -167,10 +167,10 @@ private fun ThemeCard(
                 maxLines = 1
             )
             // Etiquetita de temporada (Halloween/Navidad solo aparecen en su ventana)
-            if (theme == AppTheme.HALLOWEEN || theme == AppTheme.CHRISTMAS) {
+            if (theme == AppTheme.HALLOWEEN || theme == AppTheme.CHRISTMAS || theme == AppTheme.DOOMSDAY) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Temporada",
+                    text = if (theme == AppTheme.DOOMSDAY) "Nuevo" else "Temporada",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onPrimary,
                     modifier = Modifier

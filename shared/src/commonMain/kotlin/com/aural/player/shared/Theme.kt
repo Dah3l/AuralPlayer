@@ -29,6 +29,7 @@ val HalloweenGhost = Color(0xFFF2F0EA)
 enum class AppTheme(val displayName: String) {
     HALLOWEEN("Halloween"),
     CHRISTMAS("Navidad"),
+    DOOMSDAY("Doomsday"),
     BOSQUE("Aural Classic"),
     OCEANO("Abyssal Indigo"),
     ATARDECER("Solar Amber"),
@@ -139,11 +140,49 @@ private val ClaroColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE8EEF4)
 )
 
+
+// ---- Tema Doomsday: verde Doom + plata + humo oscuro (portada) ----
+private val DoomsdayColorScheme = darkColorScheme(
+    primary = Color(0xFF7FB069),
+    onPrimary = Color(0xFF0C1A10),
+    primaryContainer = Color(0xFF1E3A26),
+    onPrimaryContainer = Color(0xFFD8EDD2),
+    secondary = Color(0xFFC7CDD1),
+    onSecondary = Color(0xFF1C2220),
+    secondaryContainer = Color(0xFF39413D),
+    onSecondaryContainer = Color(0xFFE3E8E5),
+    tertiary = Color(0xFFD9B45B),
+    onTertiary = Color(0xFF201804),
+    tertiaryContainer = Color(0xFF453A14),
+    onTertiaryContainer = Color(0xFFF7E7BC),
+    background = Color(0xFF121814),
+    onBackground = Color(0xFFEAF0EA),
+    surface = Color(0xFF1A211C),
+    onSurface = Color(0xFFEAF0EA),
+    surfaceVariant = Color(0xFF27312A),
+    onSurfaceVariant = Color(0xFFAEBBAE),
+    surfaceTint = Color(0xFF7FB069),
+    inverseSurface = Color(0xFFEAF0EA),
+    inverseOnSurface = Color(0xFF16201A),
+    inversePrimary = Color(0xFF3E6B34),
+    surfaceDim = Color(0xFF121814),
+    surfaceBright = Color(0xFF39463C),
+    surfaceContainerLowest = Color(0xFF0E130F),
+    surfaceContainerLow = Color(0xFF161D18),
+    surfaceContainer = Color(0xFF1A211C),
+    surfaceContainerHigh = Color(0xFF212B23),
+    surfaceContainerHighest = Color(0xFF27312A),
+    outline = Color(0xFF55665A),
+    outlineVariant = Color(0xFF354239),
+    error = Color(0xFFF2555A)
+)
+
 /** Esquema de colores de cada tema (lo usa la pantalla de temas para
  *  pintar cada tarjeta con los colores de su propio tema). */
 fun AppTheme.colorScheme(): androidx.compose.material3.ColorScheme = when (this) {
     AppTheme.HALLOWEEN -> HalloweenColorScheme
     AppTheme.CHRISTMAS -> ChristmasColorScheme
+    AppTheme.DOOMSDAY -> DoomsdayColorScheme
     AppTheme.BOSQUE -> BosqueColorScheme
     AppTheme.OCEANO -> OceanoColorScheme
     AppTheme.ATARDECER -> AtardecerColorScheme

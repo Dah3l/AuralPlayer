@@ -71,6 +71,7 @@ import com.aural.player.ui.components.navOverlayEnter
 import com.aural.player.ui.components.navOverlayExit
 import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.PeekingSkull
+import com.aural.player.ui.components.DoomsdayAmbient
 import com.aural.player.ui.screens.DetailScreen
 import com.aural.player.ui.screens.FAVORITES_ID
 import com.aural.player.ui.screens.DAILY_PLAYLIST_ID
@@ -498,6 +499,7 @@ private fun AuralApp(viewModel: AuralViewModel,
     val splashThemeName by settingsStore.appTheme.collectAsState(initial = "BOSQUE")
     val splashHalloween = splashThemeName == AppTheme.HALLOWEEN.name
     val splashChristmas = splashThemeName == AppTheme.CHRISTMAS.name
+    val splashDoomsday = splashThemeName == AppTheme.DOOMSDAY.name
     val splashStartedAt = remember { System.currentTimeMillis() }
     androidx.compose.runtime.LaunchedEffect(library.isLoading) {
         if (!library.isLoading) {
@@ -2634,7 +2636,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onTogglePlay = viewModel.playback::togglePlayPause,
                     customCoverUri = playerState.currentSong?.let { customCovers[it.id] },
                     customMetadata = playerState.currentSong?.let { customMetadata[it.id] },
-                    christmas = splashChristmas
+                    christmas = splashChristmas,
+                    doomsday = splashDoomsday
                 )
             }
         }
@@ -2897,6 +2900,12 @@ private fun AuralApp(viewModel: AuralViewModel,
     // cualquier vista; no consume toques ----
     if (splashThemeName == AppTheme.HALLOWEEN.name && !showSplash) {
         PeekingSkull(Modifier.fillMaxSize())
+    }
+
+    // ---- Doomsday: Mjolnir/escudo cruzando con rayos y Dr
+    // Doom asomándose; no consume toques ----
+    if (splashDoomsday && !showSplash) {
+        DoomsdayAmbient(Modifier.fillMaxSize())
     }
 
     // ---- Instalación delta en la app ----

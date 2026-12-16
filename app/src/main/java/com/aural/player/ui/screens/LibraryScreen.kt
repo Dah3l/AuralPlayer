@@ -112,6 +112,7 @@ import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.HalloweenHomeAmbient
 import com.aural.player.ui.components.ChristmasHomeAmbient
+import com.aural.player.ui.components.DoomsdayALogo
 import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.ui.components.NewsModal
 import com.aural.player.ui.components.ProfileFormDialog
@@ -818,6 +819,7 @@ fun LibraryScreen(
     val isHalloween = themeName == AppTheme.HALLOWEEN.name
     // v1.0.7: Navidad sigue el mismo patrón.
     val isChristmas = themeName == AppTheme.CHRISTMAS.name
+    val isDoomsday = themeName == AppTheme.DOOMSDAY.name
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
@@ -830,7 +832,21 @@ fun LibraryScreen(
                 .padding(top = 12.dp, bottom = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isChristmas) {
+                if (isDoomsday) {
+                    // La A de Aural estilo Avengers, vectorizada.
+                    DoomsdayALogo(
+                        modifier = Modifier.size(42.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        hole = MaterialTheme.colorScheme.background
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = "ural",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (isChristmas) {
                     // La A de Aural como arbolito: verde, estrella
                     // dorada y tronco oscuro.
                     Canvas(Modifier.size(width = 30.dp, height = 36.dp)) {
@@ -1166,6 +1182,11 @@ fun LibraryScreen(
                                     youTubeManager?.findOnlineArtist(name)
                                         ?.let(onOpenOnlineCollection)
                                 }
+                            },
+                            onPlayTrendSongs = { top, index ->
+                                viewModel.playTrendSongs(
+                                    top, index, youTubeManager
+                                )
                             },
                             onlineCoversById = run {
                                 // Mapa recordado: sin esto, cada
@@ -1858,30 +1879,32 @@ fun LibraryScreen(
             val partyActive =
                 partyState.room?.isStation == false
             // Globo de primera vez de Aural Party, como el de
-            // la letra: una sola vez, marcado visto en cuanto
-            // aparece, y se descarta tocándolo o entrando a
-            // Party. El respiro deja que DataStore emita las
-            // funciones vistas sin destello a quien ya lo vio.
+            // la letra: se descarta SOLO tocándolo o entrando
+            // a Party. Antes se marcaba visto en cuanto
+            // aparecía y el propio cambio de estado lo apagaba
+            // (parecía que un modal o diálogo lo cerraba).
+            // Ahora se marca visto al descartarlo; el respiro
+            // deja que DataStore emita las funciones vistas
+            // sin destello a quien ya lo vio.
             val partyHintSeen =
                 FeatureKeys.AURAL_PARTY in seenFeatures
             var showPartyHint by remember { mutableStateOf(false) }
-            LaunchedEffect(partyHintSeen) {
-                if (partyHintSeen) {
-                    showPartyHint = false
-                    return@LaunchedEffect
-                }
+            val partyHintSeenNow by
+                androidx.compose.runtime.rememberUpdatedState(
+                    partyHintSeen
+                )
+            LaunchedEffect(Unit) {
                 kotlinx.coroutines.delay(900)
-                if (!showPartyHint) {
-                    showPartyHint = true
-                    viewModel.markFeatureSeen(
-                        FeatureKeys.AURAL_PARTY
-                    )
-                }
+                if (!partyHintSeenNow) showPartyHint = true
+            }
+            fun dismissPartyHint() {
+                showPartyHint = false
+                viewModel.markFeatureSeen(FeatureKeys.AURAL_PARTY)
             }
             Box {
                 IconButton(
                     onClick = {
-                        showPartyHint = false
+                        dismissPartyHint()
                         onOpenRadioJam()
                     },
                     modifier = if (partyActive) {
@@ -1911,7 +1934,7 @@ fun LibraryScreen(
                 }
                 if (showPartyHint) {
                     PartyHintBubble(
-                        onDismiss = { showPartyHint = false }
+                        onDismiss = { dismissPartyHint() }
                     )
                 }
             }
@@ -2668,6 +2691,10 @@ private fun HomeTab(
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
     onOpenMoodDetail: (List<Song>) -> Unit = {},
     onOpenOnlineArtistName: (String) -> Unit = {},
+    onPlayTrendSongs: (
+        List<com.aural.player.shared.AnonymousStatsTrendSong>,
+        Int
+    ) -> Unit = { _, _ -> },
     onlineCoversById: Map<Long, String?> = emptyMap(),
     radioStations: List<com.aural.player.data.RadioStation> = emptyList(),
     radioSuggestions: List<com.aural.player.data.RadioStation> = emptyList(),
@@ -2849,6 +2876,24 @@ private fun HomeTab(
                 TrendsPagerSection(
                     summary = trends,
                     onOpenStatistics = onOpenTop10,
+                    onOpenTrendArtist = { name ->
+                        // Perfil en la app: local si el artista
+                        // está en la biblioteca, online si no.
+                        val local = songs.any {
+                            it.artist.equals(name, ignoreCase = true) ||
+                                it.artist.contains(
+                                    name, ignoreCase = true
+                                )
+                        }
+                        if (local) {
+                            onOpenArtist(name)
+                        } else {
+                            onOpenOnlineArtistName(name)
+                        }
+                    },
+                    onPlayTrendSong = { index ->
+                        onPlayTrendSongs(trends.topSongs, index)
+                    },
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
                 )
             }
@@ -3023,6 +3068,8 @@ private fun FavoriteArtistsSection(
 private fun TrendsPagerSection(
     summary: AnonymousStatsSummary,
     onOpenStatistics: () -> Unit,
+    onOpenTrendArtist: (String) -> Unit = {},
+    onPlayTrendSong: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val pages = buildList {
@@ -3049,7 +3096,7 @@ private fun TrendsPagerSection(
             .padding(16.dp)
     ) {
         Text(
-            "Tendencias en Aural",
+            "Tendencias en AuralPlayer",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -3075,9 +3122,9 @@ private fun TrendsPagerSection(
             Column(Modifier.fillMaxWidth()) {
                 Text(
                     if (pages[page] == "Artistas") {
-                        "Artistas que más suenan"
+                        "Artistas en tendencia"
                     } else {
-                        "Lo más escuchado en Aural"
+                        "Canciones en tendencia"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -3089,8 +3136,11 @@ private fun TrendsPagerSection(
                             TrendRow(
                                 rank = index + 1,
                                 title = artist.name,
-                                subtitle = "",
-                                votes = artist.votes
+                                subtitle = "Ver perfil",
+                                votes = artist.votes,
+                                onClick = {
+                                    onOpenTrendArtist(artist.name)
+                                }
                             )
                         }
                 } else {
@@ -3100,7 +3150,8 @@ private fun TrendsPagerSection(
                                 rank = index + 1,
                                 title = song.title,
                                 subtitle = song.artist,
-                                votes = song.votes
+                                votes = song.votes,
+                                onClick = { onPlayTrendSong(index) }
                             )
                         }
                 }
@@ -3201,13 +3252,17 @@ private fun TrendRow(
     rank: Int,
     title: String,
     subtitle: String,
-    votes: Int
+    votes: Int,
+    onClick: () -> Unit = {}
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 4.dp)
     ) {
         Box(
             Modifier
@@ -3248,7 +3303,7 @@ private fun TrendRow(
         }
         if (votes > 0) {
             Text(
-                "$votes",
+                if (votes == 1) "1 voto" else "$votes votos",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -323,6 +323,7 @@
   .radio-cta { text-align: center; margin-top: 8px; }
 
   /* Estadísticas anónimas: contador y rankings bajo la radio en vivo. */
+[hidden] { display: none !important; }
   .stats-block { max-width: 860px; margin: 34px auto 0; text-align: center; }
   .stats-count { font-size: 19px; font-weight: 800; color: var(--txt); margin-bottom: 6px; }
   .stats-count b { color: var(--teal); font-variant-numeric: tabular-nums; }
@@ -1023,11 +1024,20 @@ document.addEventListener('DOMContentLoaded', function () {
   // Sin el parámetro, o sin la clave, un visitante no ve nada de esto.
   var preview = /[?&]vista=prueba(?:&|$)/.test(window.location.search);
   if (preview) {
+    // La sección entra con .reveal (opacidad 0 hasta que el
+    // IntersectionObserver la marca visible): en vista previa
+    // se fuerza visible y se baja hasta la puerta, para que
+    // nunca parezca que «no pasa nada» al abrir el enlace.
+    var radioSec = document.getElementById('radio');
+    if (radioSec) radioSec.classList.add('visible');
     var gate = document.getElementById('statsPreviewGate');
     var keyInput = document.getElementById('statsPreviewKey');
     var btn = document.getElementById('statsPreviewBtn');
     var msg = document.getElementById('statsPreviewMsg');
     gate.hidden = false;
+    setTimeout(function () {
+      gate.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
     function tryPreview() {
       var key = keyInput.value;
       if (!key) { msg.textContent = 'Escribe tu ADMIN_KEY.'; keyInput.focus(); return; }

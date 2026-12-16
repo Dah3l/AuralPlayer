@@ -4310,6 +4310,73 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Tendencias: tocar una canción del top arranca una lista
+     * con todo el top agrupado, empezando en la tocada. Cada
+     * canción se resuelve primero en la biblioteca local
+     * (título y artista normalizados) y si no está, con la
+     * búsqueda online existente; la que no se encuentre queda
+     * fuera sin inventar nada y el índice se ajusta a la
+     * lista resultante.
+     */
+    fun playTrendSongs(
+        top: List<com.aural.player.shared.AnonymousStatsTrendSong>,
+        startIndex: Int,
+        youTubeManager: com.aural.player.youtube.YouTubeManager?
+    ) {
+        if (top.isEmpty()) return
+        viewModelScope.launch {
+            val local = songsFlow.value
+            val resolved = mutableListOf<Song>()
+            var resolvedStart = 0
+            top.forEachIndexed { index, trend ->
+                val title = normalizeForMatch(trend.title)
+                val artist = normalizeForMatch(trend.artist)
+                var song = local.firstOrNull {
+                    normalizeForMatch(it.title) == title &&
+                        (artist.isBlank() ||
+                            normalizeForMatch(it.artist) == artist)
+                }
+                if (song == null && youTubeManager != null) {
+                    val query = listOf(trend.artist, trend.title)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                    val results = withTimeoutOrNull(20_000L) {
+                        runCatching {
+                            youTubeManager.searchSuggestions(
+                                listOf(query)
+                            ).songs
+                        }.getOrDefault(emptyList())
+                    } ?: emptyList()
+                    val match = results.firstOrNull {
+                        normalizeForMatch(it.title) == title &&
+                            (artist.isBlank() ||
+                                normalizeForMatch(it.artist) == artist)
+                    } ?: results.firstOrNull()
+                    if (match != null) {
+                        song = registerOnlineSong(match)
+                    }
+                }
+                if (song != null) {
+                    if (index == startIndex) {
+                        resolvedStart = resolved.size
+                    }
+                    resolved += song
+                }
+            }
+            if (resolved.isEmpty()) {
+                playback.showMessage(
+                    "No se encontró el top de tendencias"
+                )
+                return@launch
+            }
+            playOnlineSongs(
+                resolved,
+                resolvedStart.coerceIn(0, resolved.size - 1)
+            )
+        }
+    }
+
     /** Reproduce una emisora guardada con su URL directa. */
     fun playRadioStation(station: RadioStation) {
         withStreamingGate {
