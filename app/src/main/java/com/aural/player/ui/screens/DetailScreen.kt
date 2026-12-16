@@ -167,8 +167,6 @@ private fun DetailHeader(
     onDownloadAll: (() -> Unit)? = null,
     /** Identificación de descarga («Descargado», «Descarga parcial · 3/10»). */
     downloadBadge: String? = null,
-    /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
-    headerMenu: (@Composable () -> Unit)? = null,
     /** v1.0.9: si no es null, muestra el selector de periodo junto a los botones. */
     periodFilter: RecentPeriod? = null,
     /** «Empezar Jam» con esta colección (álbumes y playlists). */
@@ -326,18 +324,20 @@ private fun DetailHeader(
                 }
             }
         }
-        // Botones: los mismos de siempre (reproducir + aleatorio).
-        // La fila desplaza en horizontal si no cabe (con
-        // «Empezar Jam» y demás botones en pantallas estrechas
-        // nada se corta ni se monta).
+        // Botones: reproducir + aleatorio + Jam solo icono
+        // + agregar/descargar. Sin texto en Jam y sin el
+        // ⋮ de gestión (vive arriba, en la portada), la
+        // fila cabe sin desplazar en el teléfono de
+        // Dahel; el scroll horizontal queda como red en
+        // pantallas muy pequeñas.
         Row(
             Modifier
                 .horizontalScroll(
                     androidx.compose.foundation
                         .rememberScrollState()
                 )
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             IconButton(
                 onClick = onPlay,
@@ -365,14 +365,15 @@ private fun DetailHeader(
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp))
             }
-            // «Empezar Jam»: sala nueva con esta colección
-            // sonando (álbumes y playlists, locales y online).
+            // Jam solo icono (álbumes y playlists, locales
+            // y online): con texto empujaba agregar,
+            // descargar y el ⋮ fuera de pantalla. La
+            // etiqueta vive en la descripción accesible.
             if (onStartJam != null) {
-                TextButton(
+                IconButton(
                     onClick = onStartJam,
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
-                        .height(52.dp)
+                        .size(52.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             MaterialTheme.colorScheme.primary
@@ -384,20 +385,12 @@ private fun DetailHeader(
                                 .copy(alpha = 0.45f),
                             RoundedCornerShape(16.dp)
                         )
-                        .padding(horizontal = 6.dp)
                 ) {
                     Icon(
                         com.aural.player.shared.AuralIcons.People,
-                        contentDescription = null,
+                        contentDescription = jamLabel,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        jamLabel,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -437,9 +430,6 @@ private fun DetailHeader(
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp))
                 }
-            }
-            if (headerMenu != null) {
-                headerMenu()
             }
             // v1.0.9: selector de periodo, justo al lado de los botones.
             if (periodFilter != null) {
@@ -487,8 +477,19 @@ fun DetailScreen(
     onDownloadAll: (() -> Unit)? = null,
     /** Identificación de descarga («Descargado», «Descarga parcial · 3/10»). */
     downloadBadge: String? = null,
-    /** Menú ⋮ de gestión junto a los botones (playlist guardada). */
-    headerMenu: (@Composable () -> Unit)? = null,
+    /**
+     * Menú ⋮ de gestión en la barra superior, sobre la
+     * portada: recibe el tinte de la barra y las entradas
+     * de portada a fusionar en el mismo menú (agregar
+     * imagen en playlist local; el quitar ya va en la
+     * gestión). Un solo ⋮ arriba, nada en la fila.
+     */
+    headerMenu: (@Composable (
+        iconTint: Color,
+        coverMenuItems: @Composable (
+            dismiss: () -> Unit
+        ) -> Unit
+    ) -> Unit)? = null,
     /** Entradas importadas por resolver (sin archivo ni fuente). */
     unavailableEntries: List<com.aural.player.data.UnavailableSong> = emptyList(),
     onSearchUnavailable: (com.aural.player.data.UnavailableSong) -> Unit = {},
@@ -632,7 +633,22 @@ fun DetailScreen(
                         onChange = { recentPeriod = it }
                     )
                 }
-                if (playlistCoverId != null) {
+                if (headerMenu != null) {
+                    val pid = playlistCoverId
+                    headerMenu(
+                        MaterialTheme.colorScheme.onSurface
+                    ) { dismiss ->
+                        if (pid != null) {
+                            DropdownMenuItem(
+                                text = { Text("Agregar imagen") },
+                                onClick = {
+                                    dismiss()
+                                    coverPicker.launch("image/*")
+                                }
+                            )
+                        }
+                    }
+                } else if (playlistCoverId != null) {
                     val pid = playlistCoverId
                     CoverMenuButton(
                         hasCustomCover = !playlistCovers[pid].isNullOrBlank(),
@@ -874,7 +890,6 @@ fun DetailScreen(
                     } else null,
                     onDownloadAll = onDownloadAll,
                     downloadBadge = downloadBadge,
-                    headerMenu = headerMenu,
                     onStartJam = onStartJam,
                     jamLabel = jamLabel,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
@@ -1124,7 +1139,30 @@ fun DetailScreen(
                             .alpha(collapseFraction),
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (playlistCoverId != null) {
+                    if (headerMenu != null) {
+                        val pid = playlistCoverId
+                        headerMenu(
+                            lerp(
+                                Color.White,
+                                MaterialTheme.colorScheme.onSurface,
+                                collapseFraction
+                            )
+                        ) { dismiss ->
+                            if (pid != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("Agregar imagen")
+                                    },
+                                    onClick = {
+                                        dismiss()
+                                        coverPicker.launch(
+                                            "image/*"
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    } else if (playlistCoverId != null) {
                         val pid = playlistCoverId
                         CoverMenuButton(
                             hasCustomCover = !playlistCovers[pid].isNullOrBlank(),

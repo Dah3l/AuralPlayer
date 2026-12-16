@@ -1419,14 +1419,16 @@ private fun AuralApp(viewModel: AuralViewModel,
                         // puede cambiar al re-indexar y alguna
                         // canción puede quedar solo en la app.
                         headerMenu = if (songs.isEmpty()) null else {
-                            {
+                            { iconTint, coverMenuItems ->
                                 com.aural.player.ui.screens.AlbumDetailMenu(
                                     viewModel = viewModel,
                                     albumTitle = s.title,
                                     songs = songs,
                                     onRenamed = { newName ->
                                         screen = Screen.Album(newName)
-                                    }
+                                    },
+                                    iconTint = iconTint,
+                                    extraMenuItems = coverMenuItems
                                 )
                             }
                         },
@@ -1655,7 +1657,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             playlist != null && !isFavorites &&
                             !isDaily && !isRecent
                         ) {
-                            {
+                            { iconTint, coverMenuItems ->
                                 var showPlaylistMenu by remember {
                                     mutableStateOf(false)
                                 }
@@ -1669,33 +1671,13 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     IconButton(
                                         onClick = {
                                             showPlaylistMenu = true
-                                        },
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(
-                                                androidx.compose.foundation
-                                                    .shape
-                                                    .RoundedCornerShape(16.dp)
-                                            )
-                                            .background(
-                                                MaterialTheme.colorScheme
-                                                    .surfaceContainerHigh
-                                            )
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme
-                                                    .outlineVariant,
-                                                androidx.compose.foundation
-                                                    .shape
-                                                    .RoundedCornerShape(16.dp)
-                                            )
+                                        }
                                     ) {
                                         Icon(
                                             androidx.compose.material.icons
                                                 .Icons.Rounded.MoreVert,
                                             "Opciones",
-                                            tint = MaterialTheme.colorScheme
-                                                .onSurface,
+                                            tint = iconTint,
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
@@ -1743,6 +1725,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                             false
                                                     }
                                                 )
+                                            coverMenuItems {
+                                                showPlaylistMenu = false
+                                            }
                                         }
                                 }
                             }
@@ -2058,37 +2043,19 @@ private fun AuralApp(viewModel: AuralViewModel,
                             else -> null
                         },
                         headerMenu = if (savedPlaylist != null) {
-                            {
+                            { iconTint, coverMenuItems ->
                                 var showSavedMenu by remember {
                                     mutableStateOf(false)
                                 }
                                 androidx.compose.foundation.layout.Box {
                                     IconButton(
-                                        onClick = { showSavedMenu = true },
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(
-                                                androidx.compose.foundation.shape
-                                                    .RoundedCornerShape(16.dp)
-                                            )
-                                            .background(
-                                                MaterialTheme.colorScheme
-                                                    .surfaceContainerHigh
-                                            )
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme
-                                                    .outlineVariant,
-                                                androidx.compose.foundation.shape
-                                                    .RoundedCornerShape(16.dp)
-                                            )
+                                        onClick = { showSavedMenu = true }
                                     ) {
                                         Icon(
                                             androidx.compose.material.icons
                                                 .Icons.Rounded.MoreVert,
                                             "Opciones",
-                                            tint = MaterialTheme.colorScheme
-                                                .onSurface,
+                                            tint = iconTint,
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
@@ -2131,6 +2098,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                     showSavedMenu = false
                                                 }
                                             )
+                                        coverMenuItems {
+                                            showSavedMenu = false
+                                        }
                                     }
                                 }
                             }

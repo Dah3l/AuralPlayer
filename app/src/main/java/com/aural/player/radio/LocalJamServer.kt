@@ -1266,7 +1266,7 @@ class LocalJamServer(
         return true
     }
 
-    /** Suelta el arranque: play con mini-cuenta de 800 ms. */
+    /** Suelta el arranque: play con mini-cuenta de 500 ms. */
     private fun releasePendingStartLocked(
         action: String = "start_release",
         actorId: String? = null
@@ -1274,6 +1274,8 @@ class LocalJamServer(
         if (pendingStart == null) return false
         pendingStart = null
         if (track == null) return false
+        syncAnchor = null
+        lastAnchorAtMs = 0L
         isPlaying = true
         basePositionMs = 0L
         anchorServerTimeMs =
@@ -1390,6 +1392,12 @@ class LocalJamServer(
         action: String,
         actorId: String?
     ) {
+        // Toda acción de reproducción invalida el ancla
+        // anterior y rearma la inmediata: la primera
+        // posición real tras cambiar/reanudar no espera
+        // el freno de 2 s ni un joiner hereda la vieja.
+        syncAnchor = null
+        lastAnchorAtMs = 0L
         revision++
         scheduleAlarmLocked()
         broadcast(
@@ -2080,6 +2088,7 @@ class LocalJamServer(
                 if (!startedNewTrack) {
                     val duration =
                         track?.optLong("duration_ms", 0L) ?: 0L
+                    val wasPlaying = isPlaying
                     basePositionMs = when {
                         requestedPosition != null ->
                             requestedPosition.coerceIn(
@@ -2093,8 +2102,21 @@ class LocalJamServer(
                         !isPlaying -> positionMsLocked()
                         else -> basePositionMs
                     }
-                    anchorServerTimeMs = nowMs()
-                    startsAtMs = 0L
+                    if (!wasPlaying) {
+                        // Reanudar es una suelta sincronizada
+                        // igual que el arranque: posición
+                        // congelada y mini-cuenta de 500 ms
+                        // en el reloj del anfitrión. Quien
+                        // manda tampoco suena al toque; sin
+                        // esto arrancaba en el toque y el
+                        // invitado puerta+tránsito después.
+                        anchorServerTimeMs = nowMs() +
+                            LOCAL_PENDING_RELEASE_COUNTDOWN_MS
+                        startsAtMs = anchorServerTimeMs
+                    } else {
+                        anchorServerTimeMs = nowMs()
+                        startsAtMs = 0L
+                    }
                 }
                 isPlaying = !pendingCreated
             }
@@ -2147,6 +2169,12 @@ class LocalJamServer(
                         Long.MAX_VALUE
                     }
                 )
+                // Seek en plena mini-cuenta: cancela la
+                // suelta y queda en pausa en la posición
+                // pedida; el play siguiente suelta parejo.
+                if (isPlaying && startsAtMs > nowMs()) {
+                    isPlaying = false
+                }
                 anchorServerTimeMs = nowMs()
                 startsAtMs = 0L
             }

@@ -798,8 +798,11 @@ class RadioJamController(
     /** Último envío de ancla propio (freno 4 s). */
     @Volatile
     private var lastAnchorSentMs: Long = 0L
-    /** Pista+arranque ya alineados al entrar (una vez). */
+    /** Pista+revisión+suelta ya alineados (una vez). */
     private var initialAlignKey: String? = null
+    /** Muestra baja aún sin confirmar como estable. */
+    private var initialAlignStableKey: String? = null
+    private var initialAlignStableTicks: Int = 0
     /** Rama de la última normalización (diagnóstico). */
     @Volatile
     private var lastNormalizeBranch: String? = null
@@ -851,7 +854,23 @@ class RadioJamController(
         clearAnchor()
         lastAnchorSentMs = 0L
         initialAlignKey = null
+        initialAlignStableKey = null
+        initialAlignStableTicks = 0
     }
+
+    /**
+     * Tras cambiar de pista o reanudar, la primera ancla
+     * real sale en el primer tick estable: esperar el
+     * freno de 4 s dejaba al invitado corrigiéndose contra
+     * la teoría justo cuando nace el desfase.
+     */
+    private fun armImmediateAnchor() {
+        lastAnchorSentMs = 0L
+    }
+
+    /** Mini-cuenta de suelta/reanudación según modalidad. */
+    private fun resumeCountdownMs(): Long =
+        if (endpointOverride != null) 500L else 800L
 
     /** Aplica micro-velocidad solo si cambia de verdad. */
     private fun applySyncSpeed(speed: Float) {
@@ -1279,6 +1298,7 @@ class RadioJamController(
         // como los demás; suena cuando el servidor suelta.
         // En radio nunca se espera: suena ya, corte seco.
         val waitForRoom = state.room?.isStation != true
+        if (waitForRoom) armImmediateAnchor()
         val optimisticPlayback = state.playback.copy(
             track = target,
             positionMs = 0L,
@@ -3129,6 +3149,15 @@ class RadioJamController(
                 )
             }
         }
+        // Play repetido durante la mini-cuenta de
+        // reanudación: ya viene la suelta sincronizada;
+        // sonar al toque rompería justo lo que se arregla.
+        if (playing &&
+            _state.value.playback.isPlaying &&
+            _state.value.playback.startsAtMs > serverNowMs()
+        ) {
+            return
+        }
         if (playing) {
             // Reintento explícito: el fallo anterior no veta.
             bridge.clearFailedVideoId()
@@ -3166,13 +3195,47 @@ class RadioJamController(
             val expected = expectedPositionMs(
                 stateAtTouch.playback
             )
+            // Reanudar en Jam es una suelta sincronizada,
+            // igual que el arranque: quien manda tampoco
+            // suena al toque. Prepara en pausa y espera el
+            // starts_at del servidor (500 ms local, 800 ms
+            // online); la radio no espera, como siempre.
+            val waitResume = playing &&
+                !stateAtTouch.playback.isPlaying &&
+                stateAtTouch.room?.isStation != true
+            val countdownMs = if (waitResume) {
+                resumeCountdownMs()
+            } else {
+                0L
+            }
+            if (waitResume) {
+                armImmediateAnchor()
+                // Clavar la pausa en la posición de la
+                // sala antes de soltar: si el puente
+                // quedó unos ms corrido al pausar, la
+                // suelta no hereda ese desfase.
+                if (bridge.canPlayOnline &&
+                    bridge.currentVideoId() ==
+                    stateAtTouch.playback.track.id &&
+                    kotlin.math.abs(
+                        bridge.currentPositionMs() - expected
+                    ) > 120L &&
+                    expected <= bridge.bufferedPositionMs()
+                ) {
+                    bridge.seekTo(expected)
+                }
+            }
             update {
                 it.copy(
                     playback = it.playback.copy(
                         isPlaying = playing,
                         positionMs = expected,
-                        startsAtMs = 0L,
-                        anchorLocalMs = nowMs()
+                        startsAtMs = if (waitResume) {
+                            serverNowMs() + countdownMs
+                        } else {
+                            0L
+                        },
+                        anchorLocalMs = nowMs() + countdownMs
                     )
                 )
             }
@@ -3183,7 +3246,8 @@ class RadioJamController(
                 positionMs = expected
             )
             if (bridge.canPlayOnline &&
-                !_state.value.localPaused
+                !_state.value.localPaused &&
+                !waitResume
             ) {
                 bridge.setPlaying(playing)
             }
@@ -3211,7 +3275,9 @@ class RadioJamController(
                     // esperada de la nueva.
                     val positionMs = when {
                         playback.track == null -> 0L
-                        playback.track.id == capturedTrackId ->
+                        playback.track.id == capturedTrackId &&
+                            bridge.currentVideoId() ==
+                            capturedTrackId ->
                             bridge.currentPositionMs()
                         else -> expectedPositionMs(playback)
                     }
@@ -3448,9 +3514,18 @@ class RadioJamController(
             // Optimismo local: posición, ancla y audio se
             // mueven al soltar; el ticker del Now Playing ya
             // lee la posición nueva y el pulgar no rebota.
+            // Seek durante la mini-cuenta: cancela la
+            // suelta y queda en pausa en la posición
+            // pedida; el play siguiente suelta parejo.
+            val cancelCountdown =
+                stateAtTouch.playback.isPlaying &&
+                    stateAtTouch.playback.startsAtMs >
+                    serverNowMs()
             update {
                 it.copy(
                     playback = it.playback.copy(
+                        isPlaying = stateAtTouch.playback
+                            .isPlaying && !cancelCountdown,
                         positionMs = targetMs,
                         startsAtMs = 0L,
                         anchorLocalMs = nowMs(),
@@ -3462,9 +3537,13 @@ class RadioJamController(
             registerOptimistic(
                 kind = OptimisticKind.SEEK,
                 trackId = stateAtTouch.playback.track.id,
-                playing = stateAtTouch.playback.isPlaying,
+                playing = stateAtTouch.playback.isPlaying &&
+                    !cancelCountdown,
                 positionMs = targetMs
             )
+            if (cancelCountdown && bridge.canPlayOnline) {
+                bridge.setPlaying(false)
+            }
             if (bridge.canPlayOnline &&
                 bridge.currentVideoId() ==
                 stateAtTouch.playback.track.id
@@ -5461,6 +5540,35 @@ class RadioJamController(
                         playback.track.id
                     ) {
                         ensureUpcoming(playback)
+                        // Eco de la reanudación sincronizada:
+                        // quien manda espera la suelta como
+                        // los demás; si el eco llega ya
+                        // pasada, entra en la esperada.
+                        if (playback.isPlaying &&
+                            playback.startsAtMs >
+                            serverNowMs()
+                        ) {
+                            scheduleCountdownPlay(
+                                playback.track.id,
+                                playback.startsAtMs
+                            )
+                        } else if (playback.isPlaying &&
+                            playback.startsAtMs > 0L &&
+                            !bridge.playWhenReady() &&
+                            !bridge.isBuffering()
+                        ) {
+                            val expected =
+                                expectedPositionMs(playback)
+                            if (serverNowMs() -
+                                playback.startsAtMs > 120L &&
+                                expected <=
+                                bridge.bufferedPositionMs()
+                            ) {
+                                bridge.resumeAt(expected)
+                            } else {
+                                bridge.setPlaying(true)
+                            }
+                        }
                         // Corrector único si la cuenta atrás
                         // que los demás esperaron nos dejó
                         // adelantados >700 ms; si no, ni
@@ -5576,6 +5684,16 @@ class RadioJamController(
                 hasPreviousTrack = previousTrack != null
             )
         }
+        // Cambio o reanudación mandados por otro: si soy
+        // el anfitrión, mi primera ancla real sale en el
+        // primer tick estable, sin esperar el freno.
+        if (_state.value.isHost &&
+            playback.track != null &&
+            (previousTrackId != playback.track.id ||
+                playback.startsAtMs > serverNowMs())
+        ) {
+            armImmediateAnchor()
+        }
         // Pausa local: el estado y la pantalla ya reflejan el
         // directo (también si la canción cambió), pero el
         // reproductor no arranca, no se reincorpora ni corrige
@@ -5662,15 +5780,26 @@ class RadioJamController(
         // pista ya preparada: sonar en starts_at_ms sin
         // rearrancar la carga.
         if (sameTrack && playback.isPlaying &&
-            playback.startsAtMs > serverNowMs() &&
-            expected <= 5_000L
+            playback.startsAtMs > serverNowMs()
         ) {
             ensureUpcoming(playback)
+            if (!bridge.playWhenReady() &&
+                kotlin.math.abs(
+                    bridge.currentPositionMs() - expected
+                ) > 120L &&
+                expected <= bridge.bufferedPositionMs()
+            ) {
+                bridge.seekTo(expected)
+            }
             scheduleCountdownPlay(
                 track.id, playback.startsAtMs
             )
             updateDiagnostic(
-                lastAction = "suelta en cuenta atrás"
+                lastAction = if (expected <= 5_000L) {
+                    "suelta en cuenta atrás"
+                } else {
+                    "reanudación en cuenta atrás"
+                }
             )
             return
         }
@@ -5691,8 +5820,19 @@ class RadioJamController(
                         playback.startsAtMs > serverNowMs())
                 ) {
                     // Durante la cuenta atrás no se arranca antes
-                    // de tiempo: manda el job de arranque.
-                    bridge.setPlaying(playback.isPlaying)
+                    // de tiempo: manda el job de arranque. Si
+                    // la suelta ya pasó cargando, entrar en
+                    // la esperada y no desde donde pausó.
+                    if (playback.isPlaying &&
+                        playback.startsAtMs > 0L &&
+                        serverNowMs() - playback.startsAtMs >
+                        120L &&
+                        expected <= bridge.bufferedPositionMs()
+                    ) {
+                        bridge.resumeAt(expected)
+                    } else {
+                        bridge.setPlaying(playback.isPlaying)
+                    }
                 }
                 updateDiagnostic(lastAction = "ya cargando, ignorado")
                 return
@@ -5700,6 +5840,24 @@ class RadioJamController(
             if (bridge.isBuffering()) {
                 loadingVideoId = track.id
                 loadingSinceMs = nowMs()
+                // Suelta ya pasada y bufferizando en pausa:
+                // playWhenReady a true para que suene al
+                // cargar, en la esperada si ya está en
+                // buffer. En cuenta atrás no: manda el job.
+                if (remoteAction && playback.isPlaying &&
+                    playback.startsAtMs <= serverNowMs() &&
+                    !bridge.playWhenReady()
+                ) {
+                    if (playback.startsAtMs > 0L &&
+                        serverNowMs() - playback.startsAtMs >
+                        120L &&
+                        expected <= bridge.bufferedPositionMs()
+                    ) {
+                        bridge.resumeAt(expected)
+                    } else {
+                        bridge.setPlaying(true)
+                    }
+                }
                 updateDiagnostic(lastAction = "buffering, se espera")
                 return
             }
@@ -5712,7 +5870,17 @@ class RadioJamController(
                 }
                 // Play/pausa remoto sobre pista estable.
                 silenceUntilMs = nowMs() + 2500L
-                if (playback.isPlaying && drift > 1500L &&
+                // Reanudación sincronizada recibida tarde:
+                // el umbral de 1,5 s dejaba plantado el
+                // desfase de la suelta; con starts_at
+                // reciente basta >120 ms para entrar en
+                // la esperada.
+                val resumeRelease = playback.isPlaying &&
+                    playback.startsAtMs > 0L &&
+                    serverNowMs() - playback.startsAtMs in
+                    0L..15_000L
+                if (playback.isPlaying &&
+                    drift > if (resumeRelease) 120L else 1500L &&
                     expected <= bridge.bufferedPositionMs()
                 ) {
                     bridge.resumeAt(expected)
@@ -5773,7 +5941,7 @@ class RadioJamController(
                 loadingNoticeSentFor = null
                 silenceUntilMs = nowMs() + 2500L
                 preloadedKey = null
-                bridge.advanceToUpcoming(0L, false)
+                bridge.advanceToUpcoming(expected, false)
                 ensureUpcoming(playback)
                 val sessionGen = sessionGeneration.value
                 scope.launch {
@@ -5893,6 +6061,7 @@ class RadioJamController(
             playback.startsAtMs > 0L &&
             playback.startsAtMs >= serverNowMs() - 15_000L
         val safeExpectedMs = if (freshHostTrack &&
+            playback.positionMs <= 5_000L &&
             track.durationMs > 0L &&
             expectedMs >= track.durationMs - 3000L
         ) {
@@ -5929,11 +6098,10 @@ class RadioJamController(
                         listOf(track, next)
                     },
                     startIndex = 0,
-                    positionMs = if (countdownWaitMs > 0L) {
-                        0L
-                    } else {
-                        safeExpectedMs
-                    },
+                    // En cuenta atrás se prepara en la
+                    // posición congelada de la suelta: 0 en
+                    // pista nueva, la de pausa al reanudar.
+                    positionMs = safeExpectedMs,
                     playing = playback.isPlaying &&
                         countdownWaitMs == 0L
                 )
@@ -6168,7 +6336,9 @@ class RadioJamController(
         // más el tiempo desde la captura en reloj del
         // servidor. Es la referencia del invitado/oyente;
         // la teórica de abajo solo manda sin ancla fresca.
-        if (freshAnchorFor(playback.track?.id)) {
+        if (playback.startsAtMs <= serverNowMs() &&
+            freshAnchorFor(playback.track?.id)
+        ) {
             val elapsed = (serverNowMs() - anchorServerMs)
                 .coerceAtLeast(0L)
             return clamp(anchorPositionMs + elapsed)
@@ -6409,6 +6579,17 @@ class RadioJamController(
             return
         }
 
+        // Mini-cuenta de suelta/reanudación: el puente
+        // está en pausa a propósito hasta starts_at. El
+        // tick no lo lee como pausa externa ni lo difunde;
+        // manda el job programado.
+        if (playback.isPlaying &&
+            playback.startsAtMs > serverNowMs()
+        ) {
+            resetSyncSpeed()
+            return
+        }
+
         // Misma pista y estable.
         if (bridge.playWhenReady() != playback.isPlaying) {
             if (controls) {
@@ -6506,30 +6687,67 @@ class RadioJamController(
             // estable toda la canción).
             val seekThresholdMs =
                 if (isLocalGuest) 400L else 600L
-            // Alineación inicial única: unos segundos tras
-            // el arranque, con ancla fresca y deriva estable
-            // >250 ms, un salto dentro de buffer y a sonar
-            // parejo el resto de la pista.
+            // Alineación inicial única por suelta: clave
+            // por pista+revisión+starts_at, así se rearma
+            // en cada cambio, reanudación y suelta, no
+            // solo en la primera canción. Con ancla
+            // fresca y deriva sobre el umbral (120 ms en
+            // local, 250 ms online), un salto dentro de
+            // buffer. Una deriva baja NO la consume con
+            // una sola muestra: hacen falta dos ticks
+            // seguidos bajos con la misma clave, porque
+            // la foto extrapolada puede cantar bajo justo
+            // cuando el desfase aún se está plantando.
             val alignKey = track.id + ":" +
+                playback.revision + ":" +
                 playback.startsAtMs
+            val alignThresholdMs =
+                if (isLocalGuest) 120L else 250L
             if (initialAlignKey != alignKey &&
                 freshAnchorFor(track.id) &&
                 nowMs() - playback.anchorLocalMs > 2_000L
             ) {
-                if (drift <= 250L || nearEnd) {
-                    initialAlignKey = alignKey
-                } else if (
-                    expected <= bridge.bufferedPositionMs()
-                ) {
-                    initialAlignKey = alignKey
-                    lastDriftSeekMs = nowMs()
-                    resetSyncSpeed()
-                    bridge.seekTo(expected)
-                    updateDiagnostic(
-                        lastAction = "alineación inicial " +
-                            "al ancla (${drift} ms)"
-                    )
-                    return
+                when {
+                    nearEnd -> {
+                        initialAlignKey = alignKey
+                        initialAlignStableKey = null
+                        initialAlignStableTicks = 0
+                    }
+                    drift <= alignThresholdMs -> {
+                        if (initialAlignStableKey ==
+                            alignKey
+                        ) {
+                            initialAlignStableTicks++
+                        } else {
+                            initialAlignStableKey = alignKey
+                            initialAlignStableTicks = 1
+                        }
+                        if (initialAlignStableTicks >= 2) {
+                            initialAlignKey = alignKey
+                            initialAlignStableKey = null
+                            initialAlignStableTicks = 0
+                        }
+                    }
+                    expected <= bridge.bufferedPositionMs() -> {
+                        initialAlignKey = alignKey
+                        initialAlignStableKey = null
+                        initialAlignStableTicks = 0
+                        lastDriftSeekMs = nowMs()
+                        resetSyncSpeed()
+                        bridge.seekTo(expected)
+                        updateDiagnostic(
+                            lastAction = "alineación inicial " +
+                                "al ancla (${drift} ms)"
+                        )
+                        return
+                    }
+                    else -> {
+                        // Destino fuera de buffer: no se
+                        // consume; la micro-velocidad de
+                        // abajo trabaja mientras tanto.
+                        initialAlignStableKey = null
+                        initialAlignStableTicks = 0
+                    }
                 }
             }
             when {
