@@ -1186,7 +1186,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Una candidata a pista de sala: directa o local por buscar. */
     private sealed interface JamStartItem {
         data class Direct(
-            val track: com.aural.player.shared.JamTrack
+            val track: com.aural.player.shared.JamTrack,
+            /** Canción del dispositivo si la hay: en Jam
+             *  local entra tal cual, sin equivalente online. */
+            val song: Song? = null
         ) : JamStartItem
 
         data class Local(val song: Song) : JamStartItem
@@ -1253,6 +1256,67 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         )
 
     /**
+     * Canciones locales propias servidas en Jam local:
+     * trackId -> Song, para que en este teléfono suene el
+     * archivo directo y no su propia URL de LAN. Se limpia
+     * al salir de la sesión (con el servidor de audio).
+     */
+    private val localJamSongs =
+        java.util.Collections.synchronizedMap(
+            mutableMapOf<String, Song>()
+        )
+
+    fun localJamSong(trackId: String): Song? =
+        localJamSongs[trackId]
+
+    fun clearLocalJamSongs() {
+        localJamSongs.clear()
+    }
+
+    /**
+     * Pista Jam local de una canción del dispositivo: se
+     * registra para servirla por la LAN con token y entra
+     * tal cual (título, artista, álbum y duración de la
+     * biblioteca), sin buscar equivalente en internet.
+     * Null si no hay red local o no es archivo local.
+     */
+    private fun jamTrackOfLocal(
+        song: Song
+    ): com.aural.player.shared.JamTrack? {
+        val url = com.aural.player.radio.LocalJamAudio
+            .register(
+                getApplication<Application>(),
+                song
+            ) ?: return null
+        val token = url.substringAfterLast('/')
+        val trackId = "local-$token"
+        localJamSongs[trackId] = song
+        return com.aural.player.shared.JamTrack(
+            id = trackId,
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            // La portada local (content://) no viaja; si ya
+            // es http se manda, si no la sala enseña su
+            // marcador sin inventar miniatura de internet.
+            coverUrl = listOf(
+                song.albumArtLargeUri, song.albumArtUri
+            ).firstOrNull {
+                it?.startsWith("http") == true
+            },
+            durationMs = song.durationMs,
+            source = "local",
+            streamUrl = url
+        )
+    }
+
+    private fun Song.isDeviceFile(): Boolean =
+        !isRadioStation && !isPodcastEpisode &&
+            uri.isNotBlank() &&
+            !uri.startsWith("http", ignoreCase = true) &&
+            !uri.startsWith("aural-online://")
+
+    /**
      * Petición Jam única (bloque 5): colección, canción
      * suelta o multiselección entran por aquí. El destino
      * se decide ANTES de resolver según el estado: sin
@@ -1283,7 +1347,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 ?.takeIf { it.isNotBlank() }
                 ?: downloadedByMediaId[song.id]
             if (!videoId.isNullOrBlank()) {
-                JamStartItem.Direct(jamTrackOf(song, videoId))
+                JamStartItem.Direct(
+                    jamTrackOf(song, videoId), song
+                )
             } else {
                 JamStartItem.Local(song)
             }
@@ -1330,7 +1396,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             return
         }
-        if (!com.aural.player.shared.radioJamConfigured()) {
+        val currentState = radioJam.state.value
+        val toLocalRoom = currentState.isLocal &&
+            currentState.room != null &&
+            currentState.room?.isStation != true &&
+            currentState.canAddToQueue
+        if (!com.aural.player.shared.radioJamConfigured() &&
+            !toLocalRoom
+        ) {
             _jamStartUi.value = JamStartUiState(
                 message = "El servidor de Radio Aural aún no " +
                     "está configurado en esta versión."
@@ -1507,7 +1580,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             com.aural.player.shared.JamTrack
         >()
         var notFound = 0
-        val needsSearch = request.items.any {
+        // Sala actual Jam local: las canciones del
+        // dispositivo entran tal cual, servidas por la LAN
+        // desde este teléfono, sin buscar en internet. En
+        // Jam online (o sala nueva) se conserva la regla de
+        // equivalente online de siempre.
+        val toLocalRoom = request.destination ==
+            JamDestination.CURRENT_QUEUE &&
+            radioJam.state.value.isLocal &&
+            radioJam.state.value.room?.isStation != true
+        val needsSearch = !toLocalRoom && request.items.any {
             it is JamStartItem.Local
         }
         request.items.forEachIndexed { index, item ->
@@ -1519,12 +1601,29 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             when (item) {
-                is JamStartItem.Direct ->
-                    tracks += item.track
+                is JamStartItem.Direct -> {
+                    val song = item.song
+                    if (toLocalRoom && song != null &&
+                        song.isDeviceFile()
+                    ) {
+                        val track = jamTrackOfLocal(song)
+                        if (track != null) {
+                            tracks += track
+                        } else {
+                            notFound++
+                        }
+                    } else {
+                        tracks += item.track
+                    }
+                }
                 is JamStartItem.Local -> {
-                    val track = onlineEquivalentFor(
-                        item.song, request.youTubeManager
-                    )
+                    val track = if (toLocalRoom) {
+                        jamTrackOfLocal(item.song)
+                    } else {
+                        onlineEquivalentFor(
+                            item.song, request.youTubeManager
+                        )
+                    }
                     if (track != null) {
                         tracks += track
                     } else {
@@ -1564,7 +1663,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 // Sin crear sala, sin salir de la actual y
                 // sin añadir nada: aviso claro.
                 _jamStartUi.value = JamStartUiState(
-                    message = if (toCurrent) {
+                    message = if (toCurrent &&
+                        radioJam.state.value.isLocal
+                    ) {
+                        "Ninguna canción de " +
+                            "«${request.title}» se pudo " +
+                            "servir desde tu teléfono en " +
+                            "la red local, así que no entró " +
+                            "nada a la sala. Revisa la WiFi " +
+                            "o el punto de acceso."
+                    } else if (toCurrent) {
                         "Ninguna canción de " +
                             "«${request.title}» se encontró " +
                             "en línea, así que no entró nada " +
@@ -1634,7 +1742,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val room = jamState.room
         if (room == null || room.isStation ||
             room.code != request.roomCode ||
-            !jamState.canAddToQueue
+            !jamState.canAddToQueue ||
+            (tracks.any { it.isLocalFile } && !jamState.isLocal)
         ) {
             _jamStartUi.value = JamStartUiState(
                 message = "La sala cambió mientras se " +
@@ -1681,7 +1790,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 "de «$roomName»."
         }
         if (notFound > 0) {
-            parts += "$notFound no se encontraron en línea."
+            parts += if (jamState.isLocal) {
+                "$notFound no se pudieron servir desde " +
+                    "tu teléfono en la red local."
+            } else {
+                "$notFound no se encontraron en línea."
+            }
         }
         if (queueTruncated > 0) {
             parts += "$queueTruncated quedaron fuera: la " +

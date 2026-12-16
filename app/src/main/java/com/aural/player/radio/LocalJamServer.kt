@@ -83,11 +83,17 @@ private const val LOCAL_TYPING_MIN_INTERVAL_MS = 2_000L
 private const val LOCAL_QUEUE_LIMIT = 100
 private const val LOCAL_MAX_MESSAGE_BYTES = 262_144
 private const val LOCAL_CHAT_COOLDOWN_MS = 1_200L
-private const val LOCAL_PLAYBACK_COOLDOWN_MS = 700L
-private const val LOCAL_TRACK_COUNTDOWN_MS = 2_000L
-private const val LOCAL_PENDING_MANUAL_MS = 12_000L
-private const val LOCAL_PENDING_AUTO_MS = 6_000L
-private const val LOCAL_PENDING_RELEASE_COUNTDOWN_MS = 800L
+// Cooldown corto: el servidor es el teléfono anfitrión en
+// LAN y la puerta del cliente ya serializa a 120 ms; con
+// 700 ms un álbum entero tardaría medio minuto en entrar.
+private const val LOCAL_PLAYBACK_COOLDOWN_MS = 100L
+private const val LOCAL_TRACK_COUNTDOWN_MS = 1_000L
+private const val LOCAL_PENDING_MANUAL_MS = 8_000L
+private const val LOCAL_PENDING_AUTO_MS = 4_000L
+// Mini-cuenta de suelta en LAN: 500 ms basta para que el
+// sync llegue y ambos programen el play en el mismo
+// instante del reloj del anfitrión.
+private const val LOCAL_PENDING_RELEASE_COUNTDOWN_MS = 500L
 private const val LOCAL_MAX_CONNECTIONS = 32
 /** Confirmación de entrada: vigencia e intentos por IP. */
 private const val LOCAL_PIN_TTL_MS = 10 * 60_000L
@@ -935,6 +941,25 @@ class LocalJamServer(
         if (id.isEmpty() || title.isEmpty()) return null
         var durationMs = raw.optLong("duration_ms", 0L)
         if (durationMs < 0L) durationMs = 0L
+        val source = cleanString(raw.opt("source"), 40)
+            .ifBlank { "youtube" }
+        // Canción local del dispositivo: solo entra con id
+        // local-<token> y URL http de red privada con token
+        // largo, servida por el teléfono dueño del archivo.
+        // Nada de URLs públicas ni de rutas del sistema: la
+        // sala local no expone la biblioteca fuera de la LAN
+        // ni a quien no recibió la pista dentro de la sala.
+        val streamUrl = cleanString(raw.opt("stream_url"), 300)
+        if (source == "local") {
+            val validLocal = id.startsWith("local-") &&
+                Regex(
+                    "^http://(192\\.168\\.|10\\.|" +
+                        "172\\.(1[6-9]|2[0-9]|3[01])\\.)" +
+                        "[0-9.]+:[0-9]{2,5}/audio/" +
+                        "[a-f0-9]{32,}$"
+                ).matches(streamUrl)
+            if (!validLocal) return null
+        }
         return JSONObject()
             .put("id", id)
             .put("title", title)
@@ -949,10 +974,14 @@ class LocalJamServer(
                 )
             )
             .put("duration_ms", durationMs)
+            .put("source", source)
             .put(
-                "source",
-                cleanString(raw.opt("source"), 40)
-                    .ifBlank { "youtube" }
+                "stream_url",
+                if (source == "local") {
+                    streamUrl
+                } else {
+                    JSONObject.NULL
+                }
             )
             .put(
                 "suggested_by",

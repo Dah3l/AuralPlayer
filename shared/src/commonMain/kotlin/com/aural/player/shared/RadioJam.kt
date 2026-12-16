@@ -123,7 +123,15 @@ fun radioJamConfigured(): Boolean =
 fun radioJamHttpBase(): String? =
     if (radioJamConfigured()) RADIO_JAM_DIRECT_HTTP_BASE else null
 
-/** Una canción del protocolo: el id es el videoId online. */
+/**
+ * Una canción del protocolo: en internet el id es el
+ * videoId online. En Jam local una canción del dispositivo
+ * viaja con source "local", id "local-<token>" y
+ * [streamUrl] http de la red local del dueño del archivo
+ * (con token; solo la conocen los participantes que
+ * recibieron la pista en la sala). Fuera de Jam local ese
+ * campo no se manda ni se acepta como fuente.
+ */
 data class JamTrack(
     val id: String,
     val title: String,
@@ -132,8 +140,12 @@ data class JamTrack(
     val coverUrl: String? = null,
     val durationMs: Long = 0L,
     val source: String = "youtube",
-    val suggestedBy: String? = null
-)
+    val suggestedBy: String? = null,
+    val streamUrl: String? = null
+) {
+    val isLocalFile: Boolean
+        get() = source == "local" && !streamUrl.isNullOrBlank()
+}
 
 /** Participante de una sala. role: host / cohost / listener / admin. */
 data class JamParticipant(
@@ -714,6 +726,28 @@ class RadioJamController(
 
     // Reloj del servidor: serverNow = localNow + offset.
     private var serverOffsetMs: Long = 0L
+    /**
+     * Mejor muestra ping/pong local (menor RTT en la ventana
+     * reciente): en Jam local el offset sale de ella, con
+     * corrección RTT/2, y no de restar server_time al
+     * recibir un sync (eso deja al invitado por detrás la
+     * latencia de ida). En internet no se usa: el ping de
+     * mantenimiento sigue exacto y sin client_time.
+     */
+    @Volatile
+    private var bestLocalRttMs: Long = Long.MAX_VALUE
+    @Volatile
+    private var bestLocalOffsetMs: Long = 0L
+    @Volatile
+    private var bestLocalSampleAtMs: Long = 0L
+    /** Última corrección de deriva local (anti-seek en bucle). */
+    @Volatile
+    private var lastLocalDriftSeekMs: Long = 0L
+
+    private fun hasFreshLocalClockSample(): Boolean =
+        endpointOverride != null &&
+            bestLocalSampleAtMs > 0L &&
+            nowMs() - bestLocalSampleAtMs < 30_000L
     private var lastRevision: Long = -1L
 
     // Aplicación de playback SERIALIZADA (2026-12-15): un solo
@@ -892,6 +926,16 @@ class RadioJamController(
 
     private fun nowMs(): Long = SystemDates.nowEpochMillis()
     private fun serverNowMs(): Long = nowMs() + serverOffsetMs
+
+    /**
+     * Espera entre envíos de la puerta: en internet respeta
+     * el cooldown de 700 ms del servidor; en Jam local el
+     * servidor es el teléfono anfitrión (cooldown corto) y
+     * la puerta baja a 120 ms, para que un álbum entero
+     * entre en segundos y los controles respondan parejos.
+     */
+    private fun gateSpacingMs(): Long =
+        if (endpointOverride != null) 120L else 800L
 
     private fun update(transform: (RadioJamState) -> RadioJamState) {
         _state.value = transform(_state.value)
@@ -1218,7 +1262,7 @@ class RadioJamController(
                 continue
             }
             val waitMs = maxOf(
-                lastGateSentMs + 800L - nowMs(),
+                lastGateSentMs + gateSpacingMs() - nowMs(),
                 gateBlockedUntilMs - nowMs()
             )
             if (waitMs > 0L) {
@@ -1595,6 +1639,9 @@ class RadioJamController(
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
+        bestLocalRttMs = Long.MAX_VALUE
+        bestLocalSampleAtMs = 0L
+        lastLocalDriftSeekMs = 0L
     }
 
     /**
@@ -2501,11 +2548,25 @@ class RadioJamController(
     private fun startPing(generation: Long) {
         pingJob?.cancel()
         pingJob = scope.launch {
+            var sent = 0
             while (wantConnected.value && hasTransport() &&
                 generation == sessionGeneration.value
             ) {
-                sendEnvelope("ping", buildJsonObject { })
-                delay(240_000L)
+                if (endpointOverride != null) {
+                    // Jam local: ping con client_time para
+                    // medir RTT y offset contra el reloj del
+                    // anfitrión. Ráfaga inicial (1 s) para
+                    // coger la mejor muestra antes del primer
+                    // arranque y luego cada 3 s, barato en LAN.
+                    sendEnvelope("ping", buildJsonObject {
+                        put("client_time_ms", nowMs())
+                    })
+                    sent++
+                    delay(if (sent < 10) 1_000L else 3_000L)
+                } else {
+                    sendEnvelope("ping", buildJsonObject { })
+                    delay(240_000L)
+                }
             }
         }
     }
@@ -4464,9 +4525,28 @@ class RadioJamController(
                 val serverTime = payload.long("server_time_ms")
                 val clientTime = payload.long("client_time_ms")
                 if (serverTime != null && clientTime != null) {
-                    val rtt = (nowMs() - clientTime).coerceAtLeast(0L)
-                    serverOffsetMs = serverTime + rtt / 2 - nowMs()
-                } else if (serverTime != null) {
+                    val now = nowMs()
+                    val rtt = (now - clientTime).coerceAtLeast(0L)
+                    val offset = serverTime + rtt / 2 - now
+                    if (endpointOverride != null) {
+                        // Jam local: se queda la muestra de
+                        // menor RTT de la ventana; una muestra
+                        // vieja caduca y la siguiente manda,
+                        // para seguir cambios de red/reloj.
+                        if (now - bestLocalSampleAtMs > 30_000L ||
+                            rtt <= bestLocalRttMs
+                        ) {
+                            bestLocalRttMs = rtt
+                            bestLocalOffsetMs = offset
+                            bestLocalSampleAtMs = now
+                            serverOffsetMs = offset
+                        }
+                    } else {
+                        serverOffsetMs = offset
+                    }
+                } else if (serverTime != null &&
+                    !hasFreshLocalClockSample()
+                ) {
                     serverOffsetMs = serverTime - nowMs()
                 }
             }
@@ -4623,8 +4703,15 @@ class RadioJamController(
             ?: payload.str("station_mode")
             ?: _state.value.stationMode
         payload.long("server_time_ms")?.let { serverTime ->
-            val estimated = serverTime - nowMs()
-            if (abs(estimated) < 120_000L) serverOffsetMs = estimated
+            // Con muestra ping/pong local fresca manda ella:
+            // restar aquí dejaría al invitado por detrás la
+            // latencia de ida del sync.
+            if (!hasFreshLocalClockSample()) {
+                val estimated = serverTime - nowMs()
+                if (abs(estimated) < 120_000L) {
+                    serverOffsetMs = estimated
+                }
+            }
         }
         val stationList = payload.trackList("station_list")
             ?: payload.trackList("station_tracks")
@@ -4889,10 +4976,7 @@ class RadioJamController(
                         return@launch
                     }
                     track != null &&
-                        bridge.isReadyForStart(
-                            pending.videoId,
-                            track.durationMs
-                        ) -> {
+                        isReadyForPendingStart(pending, track) -> {
                         sendTrackReady(
                             pending, ready = true,
                             exempt = false
@@ -4903,6 +4987,35 @@ class RadioJamController(
                 }
             }
         }
+    }
+
+    /**
+     * Listo para el arranque en espera. En internet, el
+     * criterio de siempre (buffer de hasta 5 s). En Jam
+     * local la fuente es archivo o LAN: basta la pista
+     * montada sin bufferizar y ~1,5 s cargados, para que
+     * la espera no se alargue sin ganar sincronía.
+     */
+    private fun isReadyForPendingStart(
+        pending: JamPendingStart,
+        track: JamTrack
+    ): Boolean {
+        if (endpointOverride == null) {
+            return bridge.isReadyForStart(
+                pending.videoId, track.durationMs
+            )
+        }
+        if (bridge.currentVideoId() != pending.videoId) {
+            return false
+        }
+        if (bridge.isBuffering()) return false
+        val needed = if (track.durationMs > 0L) {
+            minOf(1_500L, track.durationMs)
+        } else {
+            1_500L
+        }
+        return bridge.bufferedPositionMs() >= needed ||
+            bridge.isPlaying()
     }
 
     private fun sendTrackReady(
@@ -4999,7 +5112,9 @@ class RadioJamController(
             if (!force && rawPlayback.revision < lastRevision) return
             lastRevision = maxOf(lastRevision, rawPlayback.revision)
         }
-        if (rawPlayback.serverTimeMs > 0L) {
+        if (rawPlayback.serverTimeMs > 0L &&
+            !hasFreshLocalClockSample()
+        ) {
             val estimated = rawPlayback.serverTimeMs - nowMs()
             if (abs(estimated) < 120_000L) serverOffsetMs = estimated
         }
@@ -6047,6 +6162,35 @@ class RadioJamController(
             return
         }
 
+        // Deriva fina SOLO en Jam local: misma pista sonando
+        // en los dos teléfonos, reloj medido por ping/pong y
+        // posición extrapolada de la foto del reproductor.
+        // Umbral 220 ms (por debajo no se oye desfase y un
+        // seek saldría más caro que la deriva), solo dentro
+        // de lo ya cargado y como mucho un seek cada 2 s:
+        // corregir sin reiniciar carga ni pelear con ella.
+        if (!isStation && endpointOverride != null &&
+            playback.isPlaying && bridge.isPlaying() &&
+            playback.startsAtMs <= serverNowMs() &&
+            nowMs() - lastLocalDriftSeekMs >= 2_000L
+        ) {
+            val expected = expectedPositionMs(playback)
+            val drift = abs(bridge.currentPositionMs() - expected)
+            val nearEnd = track.durationMs > 0L &&
+                expected >= track.durationMs - 3_000L
+            if (!nearEnd && drift > 220L &&
+                expected <= bridge.bufferedPositionMs()
+            ) {
+                lastLocalDriftSeekMs = nowMs()
+                bridge.seekTo(expected)
+                updateDiagnostic(
+                    lastAction = "deriva local corregida " +
+                        "(${drift} ms)"
+                )
+                return
+            }
+        }
+
         if (isStation && playback.isPlaying && bridge.isPlaying() &&
             nowMs() - lastRadioCheckMs >= 2000L
         ) {
@@ -6304,6 +6448,12 @@ class RadioJamController(
         track.coverUrl?.let { put("cover_url", it) }
         put("duration_ms", track.durationMs)
         put("source", track.source)
+        // La URL local solo viaja en Jam local: en internet
+        // una pista local no entra (se resuelve equivalente)
+        // y su dirección de LAN no sale del teléfono.
+        if (endpointOverride != null && track.isLocalFile) {
+            put("stream_url", track.streamUrl)
+        }
         track.suggestedBy?.let { put("suggested_by", it) }
     }
 
@@ -6325,7 +6475,9 @@ class RadioJamController(
                 ?: obj.str("artwork_url") ?: obj.str("portada"),
             durationMs = durationMs,
             source = obj.str("source") ?: obj.str("fuente") ?: "youtube",
-            suggestedBy = obj.str("suggested_by") ?: obj.str("suggestedBy")
+            suggestedBy = obj.str("suggested_by") ?: obj.str("suggestedBy"),
+            streamUrl = obj.str("stream_url")
+                ?.takeIf { it.startsWith("http://") }
         )
     }
 

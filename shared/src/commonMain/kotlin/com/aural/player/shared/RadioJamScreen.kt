@@ -806,6 +806,19 @@ private fun ColumnScope.JamRoomView(
 ) {
     val scheme = MaterialTheme.colorScheme
     val room = state.room ?: return
+    // Jam local: en el header, donde en online va el código
+    // largo, van el código de 4 dígitos y el icono del QR
+    // (solo anfitrión; el invitado no lo necesita). Sin
+    // tarjeta de invitar en la cola: la vista respira.
+    val localInvite = if (state.isLocal && state.isHost) {
+        state.localInviteText?.let {
+            parseLocalJamInvite(it)
+        }
+    } else {
+        null
+    }
+    val localInviteText = state.localInviteText
+    var showLocalQr by remember { mutableStateOf(false) }
     JamHeader(
         title = room.name.ifBlank { "Sala Jam" },
         subtitle = (if (state.isLocal) "Local · " else "") +
@@ -817,13 +830,36 @@ private fun ColumnScope.JamRoomView(
         live = false,
         onBack = onBack,
         onLeave = { controller.leaveRoom() },
-        roomCode = room.code,
+        roomCode = if (state.isLocal) null else room.code,
+        localPin = localInvite?.pin,
+        onShowQr = if (localInvite != null) {
+            { showLocalQr = true }
+        } else {
+            null
+        },
         // Tocar el código solo copia: el aviso «Código
         // copiado» lo pone el puente Android vía setNotice,
-        // aquí no se duplica.
-        onCopyCode = { onCopy(room.code) },
-        onShareInvite = { onShareInvite(room.code) }
+        // aquí no se duplica. En local copia la invitación.
+        onCopyCode = {
+            onCopy(state.localInviteText ?: room.code)
+        },
+        onShareInvite = if (state.isLocal) {
+            null
+        } else {
+            { onShareInvite(room.code) }
+        }
     )
+    if (showLocalQr && localInvite != null &&
+        localInviteText != null
+    ) {
+        LocalJamQrDialog(
+            inviteText = localInviteText,
+            pin = localInvite.pin,
+            qrText = localInvite.qrText,
+            onCopy = onCopy,
+            onDismiss = { showLocalQr = false }
+        )
+    }
     // Reproductor fijo arriba (contraíble a mini-barra):
     // solo la lista hace scroll.
     Box(
@@ -2294,171 +2330,6 @@ private fun LazyListScope.jamQueueTab(
     val canAdd = !stationView && state.canAddToQueue
     val canManage = !stationView && state.canControl &&
         reorderState != null
-    // Invitación Jam local, solo en la pantalla del
-    // anfitrión (el invitado no ve el código vigente: rota
-    // para la siguiente persona). El código de 4 dígitos
-    // queda visible y grande; el QR NO está siempre en la
-    // sala: vive tras el botón «Ver QR», que abre su modal
-    // (corrección de Dahel). La sala se anuncia sola en
-    // «Cerca de ti» de la misma WiFi/hotspot.
-    val localInviteText = state.localInviteText
-    if (!stationView && state.isLocal && state.isHost &&
-        localInviteText != null
-    ) {
-        item(key = "local-invite") {
-            val invite = parseLocalJamInvite(localInviteText)
-            val pin = invite?.pin
-            var showQr by remember { mutableStateOf(false) }
-            JamCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Invitar a tu Jam local",
-                        style = MaterialTheme.typography
-                            .titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    JamBadge("Misma WiFi")
-                }
-                Text(
-                    "Tu sala ya aparece en «Cerca de ti» " +
-                        "de quienes estén en tu misma WiFi " +
-                        "o conectados a tu punto de " +
-                        "acceso. Que toquen tu sala y " +
-                        "tecleen este código:",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                Spacer(Modifier.height(16.dp))
-                // Código de confirmación: lo que se dicta,
-                // grande y centrado, sin competir con el QR.
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(scheme.surfaceContainerHigh)
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        pin ?: localInviteText,
-                        style = MaterialTheme.typography
-                            .displayMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 8.sp
-                            ),
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.primary,
-                        maxLines = 1
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                Row {
-                    OutlinedButton(
-                        onClick = { showQr = true },
-                        modifier = Modifier.weight(1f)
-                            .heightIn(min = 52.dp)
-                    ) {
-                        Icon(
-                            AuralIcons.QrCode,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Ver QR",
-                            style = MaterialTheme.typography
-                                .labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = { onCopy(localInviteText) },
-                        modifier = Modifier.weight(1f)
-                            .heightIn(min = 52.dp)
-                    ) {
-                        Icon(
-                            AuralIcons.Copy,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Copiar invitación",
-                            style = MaterialTheme.typography
-                                .labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-            if (showQr) {
-                AlertDialog(
-                    onDismissRequest = { showQr = false },
-                    title = {
-                        Text(
-                            "QR de tu Jam local",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    text = {
-                        Column(
-                            horizontalAlignment =
-                                Alignment.CenterHorizontally,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            JamQrCode(
-                                text = invite?.qrText
-                                    ?: localInviteText,
-                                modifier = Modifier.size(240.dp)
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "Que lo escaneen desde Aural " +
-                                    "en la misma WiFi: entra " +
-                                    "directo, sin teclear " +
-                                    "el código.",
-                                style = MaterialTheme.typography
-                                    .bodyMedium,
-                                color = scheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            if (pin != null) {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    pin,
-                                    style = MaterialTheme
-                                        .typography.titleLarge
-                                        .copy(
-                                            fontFamily =
-                                                FontFamily
-                                                    .Monospace,
-                                            letterSpacing = 6.sp
-                                        ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = scheme.primary
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = { showQr = false }
-                        ) {
-                            Text(
-                                "Cerrar",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                )
-            }
-        }
-    }
     item(key = "queue-head") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -3696,6 +3567,80 @@ private fun LazyListScope.jamDiagnosticTab(
 }
 }
 
+/**
+ * Modal del QR Jam local: se abre desde el icono del
+ * header, nunca está siempre visible en la sala.
+ */
+@Composable
+private fun LocalJamQrDialog(
+    inviteText: String,
+    pin: String?,
+    qrText: String?,
+    onCopy: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "QR de tu Jam local",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                JamQrCode(
+                    text = qrText ?: inviteText,
+                    modifier = Modifier.size(240.dp)
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Que lo escaneen desde Aural en la " +
+                        "misma WiFi: entra directo, sin " +
+                        "teclear el código.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                if (pin != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        pin,
+                        style = MaterialTheme.typography
+                            .titleLarge.copy(
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 6.sp
+                            ),
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onCopy(inviteText) }) {
+                Text(
+                    "Copiar invitación",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    "Cerrar",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    )
+}
+
 @Composable
 private fun JamHeader(
     title: String,
@@ -3707,7 +3652,11 @@ private fun JamHeader(
     // En Radio quedan null: sin código ni invitar.
     roomCode: String? = null,
     onCopyCode: (() -> Unit)? = null,
-    onShareInvite: (() -> Unit)? = null
+    onShareInvite: (() -> Unit)? = null,
+    // Solo Jam local anfitrión: código de 4 dígitos e
+    // icono QR en el sitio del código largo.
+    localPin: String? = null,
+    onShowQr: (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     // Mesh contenido en su caja: mismo fondo ambiental del Now
@@ -3716,7 +3665,13 @@ private fun JamHeader(
     // no se salga de su zona ni invada el contenido.
     Box(
         Modifier.fillMaxWidth()
-            .height(if (roomCode != null) 136.dp else 104.dp)
+            .height(
+                if (roomCode != null || localPin != null) {
+                    136.dp
+                } else {
+                    104.dp
+                }
+            )
             .clip(
                 RoundedCornerShape(
                     bottomStart = 16.dp, bottomEnd = 16.dp
@@ -3754,6 +3709,45 @@ private fun JamHeader(
                     if (live) {
                         Spacer(Modifier.width(8.dp))
                         JamLiveBadge()
+                    }
+                }
+                if (localPin != null) {
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        Text(
+                            localPin,
+                            style = MaterialTheme.typography
+                                .titleLarge.copy(
+                                    fontFamily =
+                                        FontFamily.Monospace,
+                                    letterSpacing = 6.sp
+                                ),
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onCopyCode?.invoke()
+                                }
+                                .padding(vertical = 2.dp)
+                        )
+                        if (onShowQr != null) {
+                            IconButton(
+                                onClick = onShowQr,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    AuralIcons.QrCode,
+                                    "Ver QR de la sala",
+                                    tint = scheme.onSurface,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 if (roomCode != null) {

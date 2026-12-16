@@ -106,12 +106,37 @@ class AndroidJamBridge(
     private data class PreparedTrack(
         val track: JamTrack,
         val song: Song,
-        val fallback: Song?
+        val fallback: Song?,
+        /** Archivo local o audio servido por LAN en Jam
+         *  local: no se resuelve stream de internet. */
+        val localFile: Boolean = false
     ) {
-        val isLocal: Boolean get() = fallback != null
+        val isLocal: Boolean get() = localFile || fallback != null
     }
 
     private suspend fun prepareTrack(track: JamTrack): PreparedTrack {
+        if (track.isLocalFile) {
+            // Jam local: en el teléfono dueño suena el
+            // archivo directo; en el invitado, la URL de
+            // LAN con token del dueño, sin internet.
+            val owner = viewModel.localJamSong(track.id)
+            val song = owner ?: Song(
+                id = -3_000_000_000L -
+                    (track.id.hashCode().toLong() and
+                        0x7fffffffL),
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                albumId = 0L,
+                durationMs = track.durationMs,
+                uri = track.streamUrl ?: "",
+                albumArtUri = track.coverUrl,
+                albumArtLargeUri = track.coverUrl
+            )
+            return PreparedTrack(
+                track, song, null, localFile = true
+            )
+        }
         val local = localSongFor(track)
         val online = viewModel.registerOnlineSong(track.toYTResult())
         return if (local != null) {
@@ -132,6 +157,12 @@ class AndroidJamBridge(
      * cambio la resuelve al momento.
      */
     override suspend fun prefetchTrack(track: JamTrack) {
+        if (track.isLocalFile) {
+            // LAN/archivo: nada que pre-resolver en internet.
+            prefetchedIds.remove(track.id)
+            localPrefetchedIds.add(track.id)
+            return
+        }
         if (localSongFor(track) != null) {
             prefetchedIds.remove(track.id)
             localPrefetchedIds.add(track.id)
@@ -383,8 +414,22 @@ class AndroidJamBridge(
     override fun currentVideoId(): String? =
         viewModel.playback.jamSnapshot.value.currentVideoId
 
-    override fun currentPositionMs(): Long =
-        viewModel.playback.jamSnapshot.value.positionMs
+    override fun currentPositionMs(): Long {
+        val snapshot = viewModel.playback.jamSnapshot.value
+        // La foto se publica cada 500 ms: si suena, la
+        // posición real avanza desde su marca de tiempo.
+        // Sin extrapolar, la deriva fina local mediría
+        // contra una posición hasta medio segundo vieja.
+        return if (snapshot.isPlaying &&
+            snapshot.updatedAtMs > 0L
+        ) {
+            snapshot.positionMs +
+                (System.currentTimeMillis() -
+                    snapshot.updatedAtMs).coerceIn(0L, 1_000L)
+        } else {
+            snapshot.positionMs
+        }
+    }
 
     override fun isPlaying(): Boolean =
         viewModel.playback.jamSnapshot.value.isPlaying
@@ -451,6 +496,10 @@ class AndroidJamBridge(
             // setJamMode(false) en PlaybackManager.
             prefetchedIds.clear()
             localPrefetchedIds.clear()
+            // Fuera de sesión mueren los tokens de audio
+            // local: la biblioteca no queda servida.
+            LocalJamAudio.stop()
+            viewModel.clearLocalJamSongs()
         }
         viewModel.playback.setJamMode(active)
     }

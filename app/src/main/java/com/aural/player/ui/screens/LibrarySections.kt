@@ -1509,8 +1509,12 @@ internal fun songMenuCapabilities(
         // estación se edita desde la pestaña DJ), ni con
         // admin: canAddToQueue es true para el admin de
         // estación y antes se colaba aquí.
+        // En Jam local también entra la canción del
+        // dispositivo tal cual (servida por la LAN); en
+        // Jam online, solo la online como siempre.
         canAddToJamQueue = inSession && !isStationSession &&
-            jamState.canAddToQueue && isOnline,
+            jamState.canAddToQueue &&
+            (isOnline || (jamState.isLocal && isLocalFile)),
         canChooseJamDestination = inSession &&
             !isStationSession && jamState.canAddToQueue,
         showJamAction = !isRadioStationSong &&

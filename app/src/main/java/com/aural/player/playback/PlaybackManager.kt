@@ -128,6 +128,11 @@ data class PlayerUiState(
  */
 data class JamPlayerSnapshot(
     val positionMs: Long = 0L,
+    /** Cuándo se tomó la foto (epoch ms): la posición se
+     *  extrapola desde aquí si suena, porque el ticker
+     *  publica cada 500 ms y la deriva fina de Jam local
+     *  no puede medir contra una posición vieja. */
+    val updatedAtMs: Long = 0L,
     val bufferedMs: Long = 0L,
     val playWhenReady: Boolean = false,
     val isPlaying: Boolean = false,
@@ -1912,6 +1917,7 @@ class PlaybackManager(private val context: Context) {
         }
         _jamSnapshot.value = JamPlayerSnapshot(
             positionMs = c.currentPosition.coerceAtLeast(0L),
+            updatedAtMs = System.currentTimeMillis(),
             bufferedMs = c.bufferedPosition.coerceAtLeast(0L),
             playWhenReady = c.playWhenReady,
             isPlaying = c.isPlaying,
@@ -2029,6 +2035,7 @@ class PlaybackManager(private val context: Context) {
                         }
                     _jamSnapshot.value = JamPlayerSnapshot(
                         positionMs = it.currentPosition.coerceAtLeast(0L),
+                        updatedAtMs = System.currentTimeMillis(),
                         bufferedMs = it.bufferedPosition.coerceAtLeast(0L),
                         playWhenReady = it.playWhenReady,
                         isPlaying = it.isPlaying,
