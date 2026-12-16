@@ -116,6 +116,8 @@ import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.ChristmasSnowflake
 import com.aural.player.ui.components.DoomsdaySpideyThumb
 import com.aural.player.ui.components.DoomsdayWebTrack
+import com.aural.player.ui.components.HalloweenPumpkinThumb
+import com.aural.player.ui.components.WolverineClawMarks
 import com.aural.player.ui.components.HalloweenGhosts
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.ui.theme.AppTheme
@@ -594,6 +596,11 @@ fun NowPlayingScreen(
         // Navidad (diciembre): enganchar decoración navideña con theme == CHRISTMAS.
         if (isHalloweenTheme) {
             HalloweenGhosts(Modifier.fillMaxSize())
+        }
+        // Marcas de Wolverine (tema Doomsday): detrás del
+        // contenido, repartidas sin estorbar texto.
+        if (isDoomsdayTheme) {
+            WolverineClawMarks(Modifier.fillMaxSize())
         }
         Column(
             Modifier
@@ -1890,6 +1897,9 @@ fun NowPlayingScreen(
                     if (isDoomsdayTheme) {
                         // Punta con el icono Spider-Man de Dahel.
                         DoomsdaySpideyThumb()
+                    } else if (isHalloweenTheme) {
+                        // Punta calabaza en Halloween.
+                        HalloweenPumpkinThumb()
                     } else if (isChristmasTheme) {
                         // Bolita como copo de nieve en Navidad.
                         Box(

@@ -248,7 +248,14 @@ fun RadioJamScreen(
     onScanLocalJamQr: ((String) -> Unit)? = null,
     /** Invitación local que llegó por QR/enlace aural://jamlocal. */
     pendingLocalJoin: String? = null,
-    onConsumePendingLocalJoin: () -> Unit = {}
+    onConsumePendingLocalJoin: () -> Unit = {},
+    /**
+     * Slider temático de la plataforma (Doomsday telaraña +
+     * Spider-Man, Navidad copo, Halloween calabaza): el mismo
+     * del Now Playing. Null en PC: pulgar y pista normales.
+     */
+    sliderThumb: (@Composable () -> Unit)? = null,
+    sliderTrack: (@Composable (Float) -> Unit)? = null
 ) {
     val state by controller.state.collectAsState()
     val scheme = MaterialTheme.colorScheme
@@ -413,6 +420,8 @@ fun RadioJamScreen(
                 roomTab = roomTab,
                 onRoomTab = { selectRoomTab(it) },
                 playerCollapsed = playerCollapsed,
+                sliderThumb = sliderThumb,
+                sliderTrack = sliderTrack,
                 onTogglePlayerCollapsed = {
                     togglePlayerCollapsed()
                 },
@@ -444,6 +453,8 @@ fun RadioJamScreen(
                 roomTab = roomTab,
                 onRoomTab = { selectRoomTab(it) },
                 playerCollapsed = playerCollapsed,
+                sliderThumb = sliderThumb,
+                sliderTrack = sliderTrack,
                 onTogglePlayerCollapsed = {
                     togglePlayerCollapsed()
                 },
@@ -608,6 +619,8 @@ private fun ColumnScope.JamRadioView(
     onRoomTab: (JamRoomTab) -> Unit,
     playerCollapsed: Boolean,
     onTogglePlayerCollapsed: () -> Unit,
+    sliderThumb: (@Composable () -> Unit)? = null,
+    sliderTrack: (@Composable (Float) -> Unit)? = null,
     chatText: String,
     onChatTextChange: (String) -> Unit,
     replyTo: JamChatMessage?,
@@ -643,6 +656,8 @@ private fun ColumnScope.JamRadioView(
             expectedMs = expectedMs,
             collapsed = playerCollapsed,
             onToggleCollapsed = onTogglePlayerCollapsed,
+            sliderThumb = sliderThumb,
+            sliderTrack = sliderTrack,
             stationView = true,
             playbackSupported = playbackSupported,
             onPauseLocally = { controller.pauseLocally() },
@@ -794,6 +809,8 @@ private fun ColumnScope.JamRoomView(
     onRoomTab: (JamRoomTab) -> Unit,
     playerCollapsed: Boolean,
     onTogglePlayerCollapsed: () -> Unit,
+    sliderThumb: (@Composable () -> Unit)? = null,
+    sliderTrack: (@Composable (Float) -> Unit)? = null,
     chatText: String,
     onChatTextChange: (String) -> Unit,
     replyTo: JamChatMessage?,
@@ -871,6 +888,8 @@ private fun ColumnScope.JamRoomView(
             expectedMs = expectedMs,
             collapsed = playerCollapsed,
             onToggleCollapsed = onTogglePlayerCollapsed,
+            sliderThumb = sliderThumb,
+            sliderTrack = sliderTrack,
             stationView = false,
             playbackSupported = playbackSupported,
             onPauseLocally = { controller.pauseLocally() },
@@ -4126,6 +4145,8 @@ private fun JamPlayerArea(
     expectedMs: Long,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
+    sliderThumb: (@Composable () -> Unit)? = null,
+    sliderTrack: (@Composable (Float) -> Unit)? = null,
     stationView: Boolean = false,
     playbackSupported: Boolean = true,
     onPauseLocally: () -> Unit = {},
@@ -4134,7 +4155,9 @@ private fun JamPlayerArea(
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onPlayQueue: () -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    sliderThumb: (@Composable () -> Unit)? = null,
+    sliderTrack: (@Composable (Float) -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
@@ -4185,7 +4208,9 @@ private fun JamPlayerArea(
                     onSkipPrevious = onSkipPrevious,
                     onSkipNext = onSkipNext,
                     onPlayQueue = onPlayQueue,
-                    onSeek = onSeek
+                    onSeek = onSeek,
+                    sliderThumb = sliderThumb,
+                    sliderTrack = sliderTrack
                 )
             }
         }
@@ -4559,7 +4584,9 @@ private fun JamNowPlaying(
                     inactiveTrackColor = scheme.surfaceVariant
                 ),
                 thumb = {
-                    Box(
+                    if (sliderThumb != null) {
+                        sliderThumb()
+                    } else Box(
                         modifier = Modifier
                             .size(20.dp)
                             .shadow(
@@ -4583,7 +4610,9 @@ private fun JamNowPlaying(
                         } else {
                             0f
                         }
-                    Box(
+                    if (sliderTrack != null) {
+                        sliderTrack(fraction)
+                    } else Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
@@ -4612,7 +4641,10 @@ private fun JamNowPlaying(
             } else {
                 0f
             }
-            Box(
+            if (sliderTrack != null) {
+                // La misma pista temática, sin pulgar.
+                sliderTrack(fraction)
+            } else Box(
                 Modifier.fillMaxWidth().height(8.dp)
                     .background(
                         scheme.surfaceVariant,

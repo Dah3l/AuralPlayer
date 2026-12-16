@@ -39,6 +39,13 @@ import com.aural.player.shared.JamResolutionInfo
 import com.aural.player.shared.JamTrack
 import com.aural.player.data.SettingsStore
 import com.aural.player.shared.RadioJamScreen
+import com.aural.player.ui.components.ChristmasSnowflake
+import com.aural.player.ui.components.DoomsdaySpideyThumb
+import com.aural.player.ui.components.DoomsdayWebTrack
+import com.aural.player.ui.components.HalloweenPumpkinThumb
+import com.aural.player.ui.theme.AppTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import com.aural.player.youtube.YTResult
 import com.aural.player.youtube.YouTubeStreamResolver
 import com.aural.player.youtube.YouTubeManager
@@ -561,6 +568,7 @@ fun RadioJamAndroidScreen(
 ) {
     val context = LocalContext.current
     val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val themeName by viewModel.appTheme.collectAsStateWithLifecycle()
     val birthday by viewModel.birthday.collectAsStateWithLifecycle()
     val pendingCode by viewModel.pendingJamCode.collectAsState()
     val pendingLocalInvite by viewModel.pendingLocalJam
@@ -733,6 +741,26 @@ fun RadioJamAndroidScreen(
         pendingLocalJoin = pendingLocalInvite,
         onConsumePendingLocalJoin = {
             viewModel.clearPendingLocalJam()
+        },
+        // El mismo slider temático del Now Playing también
+        // en la sala: Doomsday telaraña + Spider-Man, Navidad
+        // copo de nieve, Halloween calabaza.
+        sliderThumb = when (themeName) {
+            AppTheme.DOOMSDAY.name -> {
+                { DoomsdaySpideyThumb() }
+            }
+            AppTheme.CHRISTMAS.name -> {
+                { ChristmasSnowflake(Modifier.size(24.dp)) }
+            }
+            AppTheme.HALLOWEEN.name -> {
+                { HalloweenPumpkinThumb() }
+            }
+            else -> null
+        },
+        sliderTrack = if (themeName == AppTheme.DOOMSDAY.name) {
+            { fraction -> DoomsdayWebTrack(fraction = fraction) }
+        } else {
+            null
         }
     )
     if (showQrScanner) {

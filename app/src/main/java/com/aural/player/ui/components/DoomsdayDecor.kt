@@ -1,5 +1,6 @@
-// Decoración del tema Doomsday: logo «Aural» estilo Avengers
-// vectorizado, Mjolnir y el escudo de las imágenes de Dahel
+// Decoración del tema Doomsday: la A de Avengers idéntica a la
+// imagen de Dahel + URAL vectorizado, Mjolnir, el escudo y la
+// flecha de Hawkeye de sus imágenes, marcas de Wolverine
 // cruzando rápido (Mjolnir horizontal con rayos animados
 // pegados a la cabeza, escudo girando), Dr Doom vectorial
 // asomándose por un costado y el slider de telaraña.
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -42,6 +45,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -87,51 +92,14 @@ private fun DrawScope.letter(
     )
 }
 
-private fun DrawScope.drawAuralWordmark(color: Color, hole: Color) {
-    // Anillo abierto de la A, con la misma inclinación que las
-    // letras para que no se despegue del conjunto.
-    val ring = Path()
-    var deg = -48f
-    while (deg <= 235f) {
-        val rad = deg * 3.1415927f / 180f
-        val lx = 24f + cos(rad) * 34f
-        val ly = 32f + sin(rad) * 34f
-        val pt = Offset(
-            26f + lx + (64f - ly) * 0.15f, ly + 18f
-        )
-        if (deg == -48f) ring.moveTo(pt.x, pt.y)
-        else ring.lineTo(pt.x, pt.y)
-        deg += 4f
-    }
-    drawPath(
-        ring, color,
-        style = Stroke(width = 6f, cap = StrokeCap.Round)
-    )
-    // La A: pata izquierda diagonal, derecha vertical de 13 y
-    // barra de 13 convertida en flecha hacia la derecha.
-    letter(
-        listOf(
-            30f to 0f, 45f to 0f, 45f to 34f, 50f to 38f,
-            54f to 46f, 50f to 54f, 45f to 54f, 45f to 64f,
-            32f to 64f, 32f to 52f, 19f to 52f, 11f to 64f,
-            -1f to 64f
-        ), 26f, color
-    )
-    letter(
-        listOf(32f to 18f, 32f to 39f, 22f to 39f), 26f, hole
-    )
-    letter(
-        listOf(
-            20f to 52f, 32f to 52f, 32f to 64f, 15f to 64f
-        ), 26f, hole
-    )
+private fun DrawScope.drawUralLetters(color: Color, hole: Color) {
     // U: patas de 13 y fondo biselado simétrico.
     letter(
         listOf(
             0f to 0f, 13f to 0f, 13f to 44f, 18f to 51f,
             28f to 51f, 33f to 44f, 33f to 0f, 46f to 0f,
             46f to 46f, 36f to 64f, 10f to 64f, 0f to 46f
-        ), 96f, color
+        ), 0f, color
     )
     // R: panza de 13 y pata diagonal.
     letter(
@@ -139,46 +107,67 @@ private fun DrawScope.drawAuralWordmark(color: Color, hole: Color) {
             0f to 0f, 33f to 0f, 46f to 10f, 46f to 30f,
             36f to 40f, 46f to 64f, 31f to 64f, 20f to 42f,
             13f to 42f, 13f to 64f, 0f to 64f
-        ), 150f, color
+        ), 54f, color
     )
     letter(
         listOf(
             13f to 13f, 31f to 13f, 33f to 17f, 33f to 25f,
             30f to 29f, 13f to 29f
-        ), 150f, hole
+        ), 54f, hole
     )
     // A: ápice plano del ancho del trazo y barra de 13.
     letter(
         listOf(
             16f to 0f, 30f to 0f, 46f to 64f, 32f to 64f,
             28f to 48f, 18f to 48f, 14f to 64f, 0f to 64f
-        ), 204f, color
+        ), 108f, color
     )
     letter(
-        listOf(23f to 20f, 28f to 35f, 18f to 35f), 204f, hole
+        listOf(23f to 20f, 28f to 35f, 18f to 35f), 108f, hole
     )
     // L: pata de 13 y pie biselado.
     letter(
         listOf(
             0f to 0f, 13f to 0f, 13f to 51f, 42f to 51f,
             35f to 64f, 0f to 64f
-        ), 258f, color
+        ), 162f, color
     )
 }
 
-/** Logo «Aural» estilo Avengers para la cabecera del Inicio.
- *  El contenido ocupa x 21..300, y 18..82 en su espacio; se
- *  escala y centra para llenar el hueco que le den. */
+/** Logo «Aural» de Doomsday: la A idéntica a la imagen de
+ *  Dahel (su archivo, recortada y teñida con el color del
+ *  tema; fuente distinta a propósito, eso le da lo especial)
+ *  y URAL vectorizado encima/solapado a su derecha. */
 @Composable
 fun DoomsdayWordmark(modifier: Modifier = Modifier, color: Color, hole: Color) {
-    Canvas(modifier) {
-        val s = minOf(size.width / 279f, size.height / 64f)
-        translate(
-            left = (size.width - 279f * s) / 2f - 21f * s,
-            top = (size.height - 64f * s) / 2f - 18f * s
+    val aBitmap = remember { doomsdayAvengersABitmap() }
+    BoxWithConstraints(modifier) {
+        val h = maxHeight
+        val aWidth = h * 223f / 256f
+        if (aBitmap != null) {
+            Image(
+                bitmap = aBitmap,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(width = aWidth, height = h)
+                    .align(Alignment.CenterStart),
+                colorFilter = ColorFilter.tint(color)
+            )
+        }
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .padding(start = aWidth * 0.80f)
         ) {
-            scale(s, s, pivot = Offset.Zero) {
-                drawAuralWordmark(color, hole)
+            // URAL ocupa x 0..214, y 18..82 en su espacio.
+            val s = minOf(size.width / 214f, size.height / 64f)
+            translate(
+                left = (size.width - 214f * s) / 2f,
+                top = (size.height - 64f * s) / 2f - 18f * s
+            ) {
+                scale(s, s, pivot = Offset.Zero) {
+                    drawUralLetters(color, hole)
+                }
             }
         }
     }
@@ -318,6 +307,7 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
     // Imágenes de Dahel decodificadas una vez; Doom pre-renderizado.
     val mjolnirBmp = remember { doomsdayMjolnirBitmap() }
     val shieldBmp = remember { doomsdayShieldBitmap() }
+    val arrowBmp = remember { doomsdayArrowBitmap() }
     val doomPx = (104f * u * 2f).toInt()
     val doomBmp = rememberRenderedBitmap(doomPx, doomPx) {
         scale(doomPx / 120f, doomPx / 120f, pivot = Offset.Zero) {
@@ -325,7 +315,7 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
         }
     }
 
-    var flyKind by remember { mutableIntStateOf(0) } // 0 Mjolnir, 1 escudo
+    var flyKind by remember { mutableIntStateOf(0) } // 0 Mjolnir, 1 escudo, 2 flecha
     var flyDir by remember { mutableFloatStateOf(1f) }
     var flyY by remember { mutableFloatStateOf(0.3f) }
     val flyAnim = remember { Animatable(0f) }
@@ -339,13 +329,19 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
         delay(4000L)
         var turn = 0
         while (true) {
-            flyKind = turn % 2
+            flyKind = turn % 3
             turn++
             flyDir = if (Random.nextBoolean()) 1f else -1f
             flyY = 0.16f + Random.nextFloat() * 0.5f
             flying = true
             flyAnim.snapTo(0f)
-            flyAnim.animateTo(1f, tween(850, easing = LinearEasing))
+            flyAnim.animateTo(
+                1f,
+                tween(
+                    if (flyKind == 2) 620 else 850,
+                    easing = LinearEasing
+                )
+            )
             flying = false
             delay(Random.nextLong(16000L, 30001L))
         }
@@ -368,14 +364,22 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
         val hPx = constraints.maxHeight.toFloat()
         if (flying) {
             val p = flyAnim.value
-            val flyW = if (flyKind == 0) 176f else 104f
+            val flyW = when (flyKind) {
+                0 -> 176f
+                2 -> 240f
+                else -> 104f
+            }
             val startX = if (flyDir > 0f) -(flyW + 16f) * u else wPx + 16f * u
             val endX = if (flyDir > 0f) wPx + 16f * u else -(flyW + 16f) * u
             Box(
                 Modifier
                     .size(
                         width = flyW.dp,
-                        height = if (flyKind == 0) 120.dp else 104.dp
+                        height = when (flyKind) {
+                            0 -> 120.dp
+                            2 -> 30.dp
+                            else -> 104.dp
+                        }
                     )
                     .graphicsLayer {
                         translationX = startX + (endX - startX) * p
@@ -389,7 +393,11 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
                         alpha = 0.97f
                     }
             ) {
-                val bmp = if (flyKind == 0) mjolnirBmp else shieldBmp
+                val bmp = when (flyKind) {
+                    0 -> mjolnirBmp
+                    2 -> arrowBmp
+                    else -> shieldBmp
+                }
                 if (bmp != null) {
                     Image(
                         bitmap = bmp,
@@ -402,7 +410,7 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
                                 // derecha se voltea para que la
                                 // cabeza vaya delante, horizontal
                                 // como cuando Thor lo llama.
-                                if (flyKind == 0) scaleX = -flyDir
+                                if (flyKind != 1) scaleX = -flyDir
                             }
                     )
                 }
@@ -433,6 +441,54 @@ fun DoomsdayAmbient(modifier: Modifier = Modifier) {
                     }
             )
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MARCAS DE WOLVERINE: la imagen de Dahel tal cual (grupos de
+// tres zarpazos), pequeña y repartida por el Now Playing como
+// si Wolverine hubiera estado desgarrando. Va detrás del
+// contenido, sin estorbar texto ni controles ni consumir
+// toques.
+// ---------------------------------------------------------------------------
+
+@Composable
+fun WolverineClawMarks(modifier: Modifier = Modifier) {
+    val bitmap = remember { doomsdayClawsBitmap() } ?: return
+    // x, y (fracción), tamaño dp, giro, alfa.
+    val marks = listOf(
+        floatArrayOf(0.80f, 0.05f, 88f, -12f, 0.50f),
+        floatArrayOf(-0.07f, 0.32f, 74f, 18f, 0.42f),
+        floatArrayOf(0.86f, 0.50f, 80f, 8f, 0.46f),
+        floatArrayOf(0.01f, 0.70f, 70f, -20f, 0.40f),
+        floatArrayOf(0.64f, 0.88f, 76f, 14f, 0.36f)
+    )
+    BoxWithConstraints(modifier) {
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        marks.forEach { m ->
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(m[2].dp)
+                    .align(Alignment.TopStart)
+                    .graphicsLayer {
+                        translationX = m[0] * wPx
+                        translationY = m[1] * hPx
+                        rotationZ = m[3]
+                        alpha = m[4]
+                    }
+            )
+        }
+    }
+}
+
+/** Punta del slider en Halloween: calabaza. */
+@Composable
+fun HalloweenPumpkinThumb(modifier: Modifier = Modifier) {
+    Box(modifier.size(30.dp), contentAlignment = Alignment.Center) {
+        Text(text = "🎃", fontSize = 24.sp)
     }
 }
 
