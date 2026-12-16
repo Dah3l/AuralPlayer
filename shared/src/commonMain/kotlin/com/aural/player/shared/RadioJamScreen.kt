@@ -303,7 +303,7 @@ fun RadioJamScreen(
     var replyTo by remember { mutableStateOf<JamChatMessage?>(null) }
     var adminKey by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf<JamSearchMode?>(null) }
-    var nowMs by remember { mutableStateOf(SystemDates.nowEpochMillis()) }
+    var nowMs by remember { mutableStateOf(SystemDates.monotonicMs()) }
 
     LaunchedEffect(Unit) {
         controller.refreshStations()
@@ -313,7 +313,7 @@ fun RadioJamScreen(
             // el slider y el tiempo responden al toque y
             // avanzan sin escalones de un segundo.
             delay(250L)
-            nowMs = SystemDates.nowEpochMillis()
+            nowMs = SystemDates.monotonicMs()
             tickCount++
             // Estaciones al día mientras se ven: oyentes y lo
             // que suena no quedan viejos en las tarjetas.
@@ -1257,7 +1257,7 @@ private fun JamChatImeAutoScroll(
  * sin nombres, como pidió Dahel. Expirados fuera.
  */
 private fun jamTypingLabel(state: RadioJamState): String? {
-    val now = SystemDates.nowEpochMillis()
+    val now = SystemDates.monotonicMs()
     val users = state.typingUsers.filter {
         it.expiresAtMs > now && it.id != state.selfId
     }
@@ -3552,6 +3552,13 @@ private fun LazyListScope.jamDiagnosticTab(
             JamDiagnosticRow(
                 "Velocidad sync",
                 "x${diag.syncSpeed}"
+            )
+            JamDiagnosticRow(
+                "Normalización",
+                (diag.normalizeBranch ?: "—") +
+                    (diag.trackSource?.let {
+                        " · fuente $it"
+                    } ?: "")
             )
             JamDiagnosticRow(
                 "Ancla del anfitrión",

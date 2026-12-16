@@ -1939,7 +1939,7 @@ class PlaybackManager(private val context: Context) {
         }
         _jamSnapshot.value = JamPlayerSnapshot(
             positionMs = c.currentPosition.coerceAtLeast(0L),
-            updatedAtMs = System.currentTimeMillis(),
+            updatedAtMs = android.os.SystemClock.elapsedRealtime(),
             bufferedMs = c.bufferedPosition.coerceAtLeast(0L),
             playWhenReady = c.playWhenReady,
             isPlaying = c.isPlaying,
@@ -2058,7 +2058,7 @@ class PlaybackManager(private val context: Context) {
                         }
                     _jamSnapshot.value = JamPlayerSnapshot(
                         positionMs = it.currentPosition.coerceAtLeast(0L),
-                        updatedAtMs = System.currentTimeMillis(),
+                        updatedAtMs = android.os.SystemClock.elapsedRealtime(),
                         bufferedMs = it.bufferedPosition.coerceAtLeast(0L),
                         playWhenReady = it.playWhenReady,
                         isPlaying = it.isPlaying,

@@ -990,6 +990,12 @@ class MusicService : MediaSessionService() {
             playbackParameters: androidx.media3.common.PlaybackParameters
         ) {
             if (!isSessionPlayer(owner)) return
+            // En sesión Jam/Radio la velocidad la manda el
+            // directo: la micro-velocidad de sincronía
+            // (±2 %) no es del usuario y nunca se guarda
+            // como tal, o resetSpeedToUser la reaplicaría
+            // en seeks y cambios de pista creando deriva.
+            if (jamSessionActive()) return
             // Los sets del glide se mueven de a milésimas: si el cambio
             // es así de pequeño, es el glide, no el usuario (llega por
             // el looper con retraso, así que no vale un flag).
@@ -2087,6 +2093,11 @@ class MusicService : MediaSessionService() {
      *  solo si de verdad difiere: en el seek normal ya es la
      *  suya y reaplicarla degradaba el audio medio segundo. */
     private fun resetSpeedToUser() {
+        // En sesión la velocidad es la micro de sincronía
+        // del controlador: un seek de sala no la pisa con
+        // la del usuario (el controlador cree que sigue
+        // aplicada y no la repondría).
+        if (jamSessionActive()) return
         val main = mediaSession?.player ?: return
         val target = androidx.media3.common.PlaybackParameters(userSpeed, 1f)
         if (!samePlaybackParameters(main.playbackParameters, target)) {

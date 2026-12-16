@@ -182,7 +182,7 @@ data class JamChatMessage(
 data class JamTypingUser(
     val id: String,
     val name: String,
-    /** Expiración en reloj local (epoch ms). */
+    /** Expiración en reloj monotónico local. */
     val expiresAtMs: Long
 )
 
@@ -226,7 +226,7 @@ data class JamPlayback(
      *  pista nace en 0 y empieza a sonar en este instante
      *  (reloj del servidor). 0 = sin cuenta atrás. */
     val startsAtMs: Long = 0L,
-    /** Instante local (epoch ms) en que [positionMs] era la
+    /** Instante monotónico local en que [positionMs] era la
      *  posición real, ya normalizada al recibir el evento.
      *  La esperada avanza desde aquí con el reloj local, sin
      *  volver a sumar el tiempo desde anclas viejas del
@@ -283,7 +283,11 @@ data class JamDiagnostic(
     /** Micro-velocidad de sincronía aplicada (1 = normal). */
     val syncSpeed: Float = 1f,
     /** Edad del ancla real del que manda; null sin ancla. */
-    val anchorAgeMs: Long? = null
+    val anchorAgeMs: Long? = null,
+    /** Rama de normalizePlayback del último playback. */
+    val normalizeBranch: String? = null,
+    /** Fuente de la pista de la sala (local/youtube/…). */
+    val trackSource: String? = null
 )
 
 /** Cómo se resolvió el stream de una pista (diagnóstico). */
@@ -334,7 +338,7 @@ data class RadioJamState(
     val adminAuthed: Boolean = false,
     val notice: String? = null,
     /**
-     * Fin del cooldown SOLO de chat (epoch ms local), 0 = libre.
+     * Fin del cooldown SOLO de chat (monotónico local), 0 = libre.
      * El cooldown de reproducción no vive aquí: lo absorbe la
      * puerta de acciones del controlador y nunca bloquea el
      * compositor del chat.
@@ -638,7 +642,7 @@ class RadioJamController(
     /** La sesión local ya recibió sync_state alguna vez. */
     @Volatile
     private var localEverSynced: Boolean = false
-    /** Primer fallo seguido de la sesión local (epoch ms). */
+    /** Primer fallo seguido de la sesión local (monotónico). */
     @Volatile
     private var localFirstFailureAtMs: Long = 0L
     /**
@@ -710,7 +714,7 @@ class RadioJamController(
      */
     private val sessionGeneration = MutableStateFlow(0L)
 
-    /** Último sync_state/room_created recibido (epoch ms): el
+    /** Último sync_state/room_created recibido (monotónico): el
      *  backoff solo se resetea tras conexión estable de verdad. */
     private val lastSyncStateAtMs = MutableStateFlow(0L)
 
@@ -796,6 +800,9 @@ class RadioJamController(
     private var lastAnchorSentMs: Long = 0L
     /** Pista+arranque ya alineados al entrar (una vez). */
     private var initialAlignKey: String? = null
+    /** Rama de la última normalización (diagnóstico). */
+    @Volatile
+    private var lastNormalizeBranch: String? = null
 
     private fun clearAnchor() {
         anchorTrackId = null
@@ -1036,7 +1043,15 @@ class RadioJamController(
     @Volatile
     private var lastServerPlayback: JamPlayback? = null
 
-    private fun nowMs(): Long = SystemDates.nowEpochMillis()
+    /**
+     * Reloj local de la sincronía: monotónico, nunca el de
+     * pared. Todas las duraciones, anclas locales y plazos
+     * se miden con él (inmune a la hora puesta y a saltos
+     * del reloj del equipo) y [serverOffsetMs] lo mapea a
+     * la línea que dicta el host/servidor. La pared solo
+     * queda para sellos que se pintan (chat).
+     */
+    private fun nowMs(): Long = SystemDates.monotonicMs()
     private fun serverNowMs(): Long = nowMs() + serverOffsetMs
 
     /**
@@ -2662,15 +2677,20 @@ class RadioJamController(
      * Dos pings distintos:
      * - Mantenimiento EXACTO {"type":"ping","payload":{}}:
      *   el servidor lo responde en el runtime sin despertar
-     *   la sala (auto-response). Es el único fuera de una
-     *   sala Jam online sonando, y en estaciones siempre.
+     *   la sala (auto-response). Es el único cuando no
+     *   suena nada en la sala o la estación.
      * - Reloj, con client_time_ms: mide RTT y offset estilo
      *   NTP contra el anfitrión (Jam local, ráfaga 1 s x10
      *   y luego cada 3 s, barato en LAN) o contra el
      *   servidor de salas (Jam online solo con sala activa
      *   y pista sonando: ráfaga 1 s x8 al arrancar y luego
-     *   cada 12 s; sin sala sonando no se despierta el
-     *   objeto cada pocos segundos). El anfitrión local no
+     *   cada 12 s; estación sonando: ráfaga 1 s x4 y luego
+     *   cada 20 s, para que el offset de la radio deje de
+     *   llevar la latencia de ida sin despertar el objeto
+     *   más de lo justo; sin nada sonando no se despierta
+     *   cada pocos segundos). El servidor ya respondía el
+     *   pong de reloj en cualquier sala, estación incluida:
+     *   esto es solo cliente. El anfitrión local no
      *   pinguea: su reloj es la referencia.
      */
     private fun startPing(generation: Long) {
@@ -2692,16 +2712,23 @@ class RadioJamController(
                 } else {
                     val state = _state.value
                     val roomActive = state.room != null &&
-                        !state.room.isStation &&
                         state.playback.isPlaying &&
                         state.playback.track != null
                     if (roomActive) {
+                        val isStation =
+                            state.room?.isStation == true
                         sendEnvelope("ping", buildJsonObject {
                             put("client_time_ms", nowMs())
                         })
                         clockSent++
                         delay(
-                            if (clockSent < 8) 1_000L else 12_000L
+                            when {
+                                isStation && clockSent < 4 ->
+                                    1_000L
+                                isStation -> 20_000L
+                                clockSent < 8 -> 1_000L
+                                else -> 12_000L
+                            }
                         )
                     } else {
                         clockSent = 0
@@ -2751,7 +2778,9 @@ class RadioJamController(
             },
             text = clean,
             replyTo = replyTo,
-            serverTimeMs = nowMs(),
+            // Sello para pintar/ordenar: pared, nunca
+            // sincroniza nada.
+            serverTimeMs = SystemDates.nowEpochMillis(),
             clientMsgId = clientMsgId,
             pending = true
         )
@@ -4688,14 +4717,18 @@ class RadioJamController(
                     // Se queda la muestra de menor RTT de la
                     // ventana; una muestra vieja caduca y la
                     // siguiente manda, para seguir cambios de
-                    // red/reloj. Un offset disparatado (reloj
-                    // del teléfono muy corrido) no se aplica.
+                    // red. El offset mapea el reloj monotónico
+                    // local a la línea del host/servidor, así
+                    // que su magnitud no dice nada de la hora
+                    // puesta: se valida por RTT, no por tamaño
+                    // (la vieja guarda de 120 s dejaba sin
+                    // sincronía a un reloj de pared corrido).
                     val windowMs = if (endpointOverride != null) {
                         30_000L
                     } else {
                         60_000L
                     }
-                    if (abs(offset) < 120_000L &&
+                    if (rtt <= 10_000L &&
                         (now - bestClockSampleAtMs > windowMs ||
                             rtt <= bestClockRttMs)
                     ) {
@@ -4708,10 +4741,10 @@ class RadioJamController(
                     localHostTransport == null &&
                     !hasFreshClockSample()
                 ) {
-                    val estimated = serverTime - nowMs()
-                    if (abs(estimated) < 120_000L) {
-                        serverOffsetMs = estimated
-                    }
+                    // Estimado de una vía (sesgado por la
+                    // latencia de ida) solo hasta la primera
+                    // muestra ping/pong.
+                    serverOffsetMs = serverTime - nowMs()
                 }
             }
             "error" -> {
@@ -4870,11 +4903,10 @@ class RadioJamController(
             // Con muestra ping/pong local fresca manda ella:
             // restar aquí dejaría al invitado por detrás la
             // latencia de ida del sync.
-            if (!hasFreshClockSample()) {
-                val estimated = serverTime - nowMs()
-                if (abs(estimated) < 120_000L) {
-                    serverOffsetMs = estimated
-                }
+            if (!hasFreshClockSample() &&
+                localHostTransport == null
+            ) {
+                serverOffsetMs = serverTime - nowMs()
             }
         }
         val stationList = payload.trackList("station_list")
@@ -4984,21 +5016,30 @@ class RadioJamController(
     /**
      * Normaliza la posición al recibir el evento, una sola vez.
      *
-     * El servidor manda position_ms YA avanzado con
-     * server_time_ms ≈ ahora (verificado en /rooms) y
-     * starts_at_ms en el pasado. Sumar además el tiempo desde
-     * un ancla vieja contaba dos veces: la esperada superaba la
-     * duración, la barra salía llena y la red de seguridad
-     * arrancaba la radio desde el inicio en vez de retomar el
-     * directo. Heurística segura:
-     * - Cuenta atrás futura: la posición no avanza hasta
-     *   starts_at_ms (ancla local en ese instante).
-     * - server_time_ms cerca de ahora (≤15 s): posición actual
-     *   = position_ms + ese pequeño transcurrido.
+     * El servidor manda position_ms calculado en
+     * server_time_ms y, si hay mini-cuenta atrás,
+     * starts_at_ms es el instante en que la posición
+     * empieza a avanzar: antes de él no avanza nada.
+     * La posición actual es por tanto
+     * position_ms + max(0, serverNow - max(server_time,
+     * starts_at)). La rama anterior solo entraba en
+     * cuenta atrás si starts_at estaba a más de 250 ms
+     * en el futuro; procesar la suelta en esos últimos
+     * 250 ms o ya pasado starts_at caía a la rama
+     * genérica y sumaba serverNow - server_time, con lo
+     * que la esperada nacía adelantada en toda la
+     * mini-cuenta (500 ms local, ~800 ms online): el
+     * segundo clavado entre teléfonos, fuera quien fuera
+     * el anfitrión (él recibe en proceso y caía bien).
+     * - Cuenta atrás aún futura: posición intacta y ancla
+     *   local en starts_at.
+     * - server_time cerca de ahora (≤15 s): avanzar desde
+     *   max(server_time, starts_at).
      * - Ancla vieja o resultado más allá de la duración:
      *   confiar en position_ms como posición actual.
-     * El resultado queda anclado al reloj local de recepción y
-     * expectedPositionMs avanza desde ahí.
+     * El resultado queda anclado al reloj monotónico local
+     * de recepción y expectedPositionMs avanza desde ahí.
+     * La rama usada queda en el diagnóstico.
      */
     private fun normalizePlayback(playback: JamPlayback): JamPlayback {
         val now = nowMs()
@@ -5007,29 +5048,39 @@ class RadioJamController(
             if (duration > 0L) pos.coerceIn(0L, duration)
             else pos.coerceAtLeast(0L)
         if (!playback.isPlaying) {
+            lastNormalizeBranch = "pausa"
             return playback.copy(
                 positionMs = clamp(playback.positionMs),
                 anchorLocalMs = now
             )
         }
         val serverNow = serverNowMs()
-        if (playback.startsAtMs > serverNow + 250L &&
-            playback.positionMs <= 5000L
-        ) {
-            // Cuenta atrás: nace en starts_at_ms.
+        if (playback.startsAtMs > serverNow) {
+            // Cuenta atrás: nace en starts_at_ms, sin
+            // umbral: procesarla tarde ya no sesga.
+            lastNormalizeBranch = "cuenta atrás"
             return playback.copy(
                 positionMs = clamp(playback.positionMs),
                 anchorLocalMs = now + (playback.startsAtMs - serverNow)
             )
         }
         val anchorServerMs = playback.serverTimeMs
+        // La posición solo avanza desde que la mini-cuenta
+        // soltó: si el payload se generó antes de
+        // starts_at, el tramo de cuenta atrás no cuenta.
+        val advanceFromMs = maxOf(
+            anchorServerMs, playback.startsAtMs
+        )
         val elapsedMs = if (anchorServerMs > 0L) {
-            serverNow - anchorServerMs
+            serverNow - advanceFromMs
         } else {
             0L
         }
         val currentMs = when {
-            anchorServerMs <= 0L -> playback.positionMs
+            anchorServerMs <= 0L -> {
+                lastNormalizeBranch = "sin sello servidor"
+                playback.positionMs
+            }
             elapsedMs in 0L..15_000L -> {
                 val candidate = playback.positionMs + elapsedMs
                 // Si sumar se pasa de la duración, era doble
@@ -5037,14 +5088,24 @@ class RadioJamController(
                 if (duration > 0L && candidate > duration &&
                     playback.positionMs <= duration
                 ) {
+                    lastNormalizeBranch = "doble conteo evitado"
                     playback.positionMs
                 } else {
+                    lastNormalizeBranch =
+                        if (playback.startsAtMs > anchorServerMs) {
+                            "suelta tardía"
+                        } else {
+                            "avance desde sello"
+                        }
                     candidate
                 }
             }
             // Ancla vieja (o futura por desfase): position_ms
             // ya viene avanzado del servidor, es la actual.
-            else -> playback.positionMs
+            else -> {
+                lastNormalizeBranch = "ancla vieja"
+                playback.positionMs
+            }
         }
         return playback.copy(
             positionMs = clamp(currentMs),
@@ -5245,7 +5306,17 @@ class RadioJamController(
                 _state.value.playback.track?.id == trackId &&
                 !optimisticPausedFor(trackId)
             ) {
-                bridge.setPlaying(true)
+                if (serverNowMs() - startsAtMs > 120L) {
+                    // La suelta llegó tarde a este teléfono:
+                    // entrar en la esperada, no desde 0.
+                    bridge.resumeAt(
+                        expectedPositionMs(
+                            _state.value.playback
+                        )
+                    )
+                } else {
+                    bridge.setPlaying(true)
+                }
                 updateDiagnostic(
                     lastAction = "arranque parejo, a sonar"
                 )
@@ -5280,10 +5351,11 @@ class RadioJamController(
             lastRevision = maxOf(lastRevision, rawPlayback.revision)
         }
         if (rawPlayback.serverTimeMs > 0L &&
-            !hasFreshClockSample()
+            !hasFreshClockSample() &&
+            localHostTransport == null
         ) {
             val estimated = rawPlayback.serverTimeMs - nowMs()
-            if (abs(estimated) < 120_000L) serverOffsetMs = estimated
+            serverOffsetMs = estimated
         }
         val normalized = normalizePlayback(rawPlayback)
         // Progreso de espera: arranque nuevo, contadores a
@@ -5886,10 +5958,13 @@ class RadioJamController(
                         ) {
                             bridge.setPlaying(true)
                         }
-                    } else if (-remainingMs > 1500L) {
-                        // La preparación tardó más que la cuenta
-                        // atrás: entrar en la posición esperada
-                        // actual, como sin cuenta atrás.
+                    } else if (-remainingMs > 120L) {
+                        // La preparación terminó tarde respecto
+                        // a starts_at: entrar en la posición
+                        // esperada actual. Antes, hasta 1500 ms
+                        // tarde se reproducía desde 0 sin seek
+                        // y ese retraso quedaba plantado toda
+                        // la canción.
                         bridge.resumeAt(
                             expectedPositionMs(playback)
                         )
@@ -6065,7 +6140,9 @@ class RadioJamController(
                         nowMs() - anchorReceivedLocalMs
                     } else {
                         null
-                    }
+                    },
+                    normalizeBranch = lastNormalizeBranch,
+                    trackSource = playback.track?.source
                 )
             )
         }

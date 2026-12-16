@@ -210,7 +210,7 @@ class LocalJamNearbyScanner(
                     ) ?: continue
                     synchronized(seen) {
                         seen[room.key] =
-                            room to System.currentTimeMillis()
+                            room to android.os.SystemClock.elapsedRealtime()
                         publishLocked()
                     }
                 } catch (_: SocketTimeoutException) {
@@ -225,7 +225,7 @@ class LocalJamNearbyScanner(
     }
 
     private fun publishLocked() {
-        val now = System.currentTimeMillis()
+        val now = android.os.SystemClock.elapsedRealtime()
         seen.entries.removeAll { now - it.value.second > NEARBY_TTL_MS }
         _rooms.value = seen.values.map { it.first }
             .sortedBy { it.roomName.lowercase() }

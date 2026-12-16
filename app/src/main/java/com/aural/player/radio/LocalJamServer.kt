@@ -23,7 +23,10 @@
 // esperando listos con tope. Fuera de local v1: estaciones,
 // listas DJ, historial persistente, ADMIN_KEY y moderación.
 // El reloj del anfitrión es la referencia: server_time_ms sale
-// de System.currentTimeMillis() de este teléfono.
+// del reloj monotónico (elapsedRealtime) de este teléfono,
+// nunca del de pared: la hora puesta en el equipo ni un salto
+// de reloj mueven la sala. Solo el sello de chat va en pared,
+// para pintar/ordenar, y nunca sincroniza nada.
 //
 // Diferencias deliberadas con internet:
 // - Solo hay UNA sala y vive lo que vive este proceso: si el
@@ -299,7 +302,8 @@ class LocalJamServer(
             Triple(roomName, hostName, people.size)
         }
 
-    private fun nowMs(): Long = System.currentTimeMillis()
+    private fun nowMs(): Long =
+        android.os.SystemClock.elapsedRealtime()
 
     /**
      * Empieza a escuchar en [bindAddresses] (solo la IP
@@ -1908,7 +1912,7 @@ class LocalJamServer(
                 cleanString(payload.opt("reply_to"), 64)
                     .takeIf { it.isNotEmpty() } ?: JSONObject.NULL
             )
-            .put("server_time_ms", nowMs())
+            .put("server_time_ms", System.currentTimeMillis())
             .put("seq", ++chatSeq)
             .put(
                 "client_msg_id",

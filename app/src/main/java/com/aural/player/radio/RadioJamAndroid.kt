@@ -216,13 +216,13 @@ class AndroidJamBridge(
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.size - 1)
         val track = tracks[safeIndex]
-        val startedAtMs = System.currentTimeMillis()
+        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         // Local primero: si la pista está descargada o en la
         // biblioteca, suena el archivo y no se resuelve stream.
-        val lookupStartedAtMs = System.currentTimeMillis()
+        val lookupStartedAtMs = android.os.SystemClock.elapsedRealtime()
         val start = prepareTrack(track)
         val lookupMs =
-            System.currentTimeMillis() - lookupStartedAtMs
+            android.os.SystemClock.elapsedRealtime() - lookupStartedAtMs
         // La siguiente se prepara ya (su MediaItem la necesita,
         // local si lo está) y se pre-resuelve en segundo plano
         // solo si va online: nunca bloquea.
@@ -257,7 +257,7 @@ class AndroidJamBridge(
             // lanza y el controlador lo dice en pantalla y
             // resuelve el salto por el servidor.
             val preferQuality = preferQuality()
-            val resolveStartedAtMs = System.currentTimeMillis()
+            val resolveStartedAtMs = android.os.SystemClock.elapsedRealtime()
             val resolved = withContext(Dispatchers.IO) {
                 YouTubeStreamResolver.resolveStream(
                     track.id, preferQuality
@@ -266,7 +266,7 @@ class AndroidJamBridge(
                 )
             }
             val resolveMs =
-                System.currentTimeMillis() - resolveStartedAtMs
+                android.os.SystemClock.elapsedRealtime() - resolveStartedAtMs
             val cacheInfo =
                 YouTubeStreamResolver.lastResolutionInfo(track.id)
             resolutionInfo = JamResolutionInfo(
@@ -287,7 +287,7 @@ class AndroidJamBridge(
                 )
             }
         }
-        val elapsedMs = System.currentTimeMillis() - startedAtMs
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
         val rawStartPositionMs = if (playing) {
             positionMs + elapsedMs
         } else {
@@ -430,7 +430,7 @@ class AndroidJamBridge(
             snapshot.updatedAtMs > 0L
         ) {
             snapshot.positionMs +
-                ((System.currentTimeMillis() -
+                ((android.os.SystemClock.elapsedRealtime() -
                     snapshot.updatedAtMs).coerceIn(0L, 1_000L) *
                     snapshot.playbackSpeed).toLong()
         } else {

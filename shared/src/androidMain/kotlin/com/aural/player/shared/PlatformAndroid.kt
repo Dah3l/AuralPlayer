@@ -66,6 +66,9 @@ actual object SystemDates {
     actual fun hour(): Int = java.time.LocalTime.now().hour
 
     actual fun nowEpochMillis(): Long = System.currentTimeMillis()
+
+    actual fun monotonicMs(): Long =
+        android.os.SystemClock.elapsedRealtime()
 }
 
 actual object TranslationPlatform {

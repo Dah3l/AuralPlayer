@@ -19,4 +19,14 @@ expect object SystemDates {
 
     /** Milisegundos desde epoch (cachés con TTL). */
     fun nowEpochMillis(): Long
+
+    /**
+     * Reloj monotónico en ms: solo sirve para medir
+     * duraciones y anclar instantes relativos. No depende
+     * de la hora puesta en el equipo ni salta si el sistema
+     * corrige su reloj; la sincronía Jam/Radio vive de él
+     * y el offset medido lo mapea a la línea del
+     * host/servidor.
+     */
+    fun monotonicMs(): Long
 }
