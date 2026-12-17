@@ -1669,6 +1669,7 @@ fun NowPlayingScreen(
                 }
                 ShareFavoriteButtons(
                     isFavorite = isFavorite,
+                    isDoomsday = isDoomsdayTheme,
                     onShare = { showShareSheet = true },
                     onToggleFavorite = onToggleFavorite
                 )
@@ -4294,6 +4295,7 @@ private var lastLyricApproxGlow: Boolean = false
 @Composable
 private fun ShareFavoriteButtons(
     isFavorite: Boolean,
+    isDoomsday: Boolean = false,
     onShare: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
@@ -4320,13 +4322,25 @@ private fun ShareFavoriteButtons(
             },
             label = "favorito"
         ) { fav ->
+            // Solo en Doomsday: favorito es la estrella del
+            // escudo con giro corto; desmarcar vuelve al
+            // corazón. Otros temas intactos.
+            val starSpin by animateFloatAsState(
+                targetValue = if (fav && isDoomsday) 360f else 0f,
+                animationSpec = tween(450),
+                label = "estrellaCap"
+            )
             Icon(
-                imageVector = if (fav) Icons.Rounded.Favorite
-                else Icons.Rounded.FavoriteBorder,
+                imageVector = when {
+                    fav && isDoomsday -> Icons.Rounded.Star
+                    fav -> Icons.Rounded.Favorite
+                    else -> Icons.Rounded.FavoriteBorder
+                },
                 contentDescription = "Favorito",
                 tint = if (fav) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(30.dp)
+                    .graphicsLayer { rotationZ = starSpin }
             )
         }
     }

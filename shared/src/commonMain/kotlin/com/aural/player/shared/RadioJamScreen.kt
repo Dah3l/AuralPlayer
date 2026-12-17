@@ -14,6 +14,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -255,7 +260,9 @@ fun RadioJamScreen(
      * del Now Playing. Null en PC: pulgar y pista normales.
      */
     sliderThumb: (@Composable () -> Unit)? = null,
-    sliderTrack: (@Composable (Float) -> Unit)? = null
+    sliderTrack: (@Composable (Float) -> Unit)? = null,
+    /** Tema Doomsday: «Avengers Assemble» al crear sala. */
+    doomsdayAssemble: Boolean = false
 ) {
     val state by controller.state.collectAsState()
     val scheme = MaterialTheme.colorScheme
@@ -361,6 +368,21 @@ fun RadioJamScreen(
             roomTab = JamRoomTab.QUEUE
             playerCollapsed = false
             collapsedByChatOnly = false
+        }
+    }
+    // «Avengers Assemble» chiquito al crear sala en
+    // Doomsday: solo anfitrión, unos segundos, sin tocar
+    // nada (sin clickable, no estorba).
+    var showAssemble by remember { mutableStateOf(false) }
+    LaunchedEffect(state.room?.code, state.isHost) {
+        if (doomsdayAssemble && state.inRoom &&
+            state.room?.isStation == false && state.isHost
+        ) {
+            showAssemble = true
+            delay(2_600L)
+            showAssemble = false
+        } else {
+            showAssemble = false
         }
     }
     // Atrás dentro del chat: a la Cola, nunca fuera de la sala.
@@ -555,6 +577,22 @@ fun RadioJamScreen(
     // Aviso de estado flotante, fuera de la lista: aparece
     // sobre el contenido sin empujarlo (antes era un item
     // de la LazyColumn y cada cartel movía la cola).
+    if (showAssemble) {
+        Box(
+            Modifier.align(Alignment.TopCenter)
+                .padding(top = 72.dp)
+                .clip(RoundedCornerShape(50))
+                .background(scheme.primary)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Text(
+                "Avengers Assemble",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onPrimary
+            )
+        }
+    }
     JamNoticeOverlay(
         state = state,
         chatVisible = room != null &&
@@ -4528,13 +4566,35 @@ private fun JamNowPlaying(
             // de pista). Sin seek sobre una barra falsa: en
             // cuanto hay audio vuelve el progreso real y,
             // para quien manda, su slider.
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = scheme.primary,
-                trackColor = scheme.surfaceVariant
-            )
+            if (sliderTrack != null) {
+                // En carga, solo la telaraña (Doomsday): crece
+                // en bucle sin barra genérica encima.
+                val webTransition =
+                    rememberInfiniteTransition(
+                        label = "cargaTelaranha"
+                    )
+                val webFraction by webTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = 1_400,
+                            easing = LinearEasing
+                        ),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "cargaTelaranhaFraccion"
+                )
+                sliderTrack(webFraction)
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = scheme.primary,
+                    trackColor = scheme.surfaceVariant
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Row {
                 Text(

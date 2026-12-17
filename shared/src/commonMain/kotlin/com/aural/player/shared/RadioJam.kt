@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -1084,7 +1085,11 @@ class RadioJamController(
         if (endpointOverride != null) 120L else 800L
 
     private fun update(transform: (RadioJamState) -> RadioJamState) {
-        _state.value = transform(_state.value)
+        // Atómico: socket, tick e interfaz actualizan desde
+        // hilos distintos; sin esto una copia vieja pisaba
+        // mensajes recién fusionados y el chat se veía
+        // desordenado o perdiendo mensajes.
+        _state.update(transform)
     }
 
     fun setNotice(text: String?) = update { it.copy(notice = text) }
@@ -2980,11 +2985,16 @@ class RadioJamController(
             }
             byId[message.id] = message
         }
+        // Orden estable por secuencia del servidor, nunca
+        // por reloj del teléfono: confirmados por seq y
+        // pendientes detrás en su orden de envío (la
+        // ordenación de Kotlin es estable). Antes el
+        // desempate por serverTimeMs mezclaba pendientes
+        // según el reloj de cada teléfono.
         return byId.values.sortedWith(
             compareBy<JamChatMessage> {
                 if (it.seq > 0L) 0 else 1
             }.thenBy { it.seq }
-                .thenBy { it.serverTimeMs }
         ).takeLast(600)
     }
 

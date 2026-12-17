@@ -761,7 +761,9 @@ fun RadioJamAndroidScreen(
             { fraction -> DoomsdayWebTrack(fraction = fraction) }
         } else {
             null
-        }
+        },
+        doomsdayAssemble =
+            themeName == AppTheme.DOOMSDAY.name
     )
     if (showQrScanner) {
         LocalJamQrScanner(

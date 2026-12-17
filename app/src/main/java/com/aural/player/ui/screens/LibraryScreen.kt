@@ -1896,6 +1896,31 @@ fun LibraryScreen(
                 showPartyHint = false
                 viewModel.markFeatureSeen(FeatureKeys.AURAL_PARTY)
             }
+            // Círculo Party un poco más pequeño y con pulso
+            // suave constante cuando hay sala: escala en
+            // graphicsLayer, recomposición solo de este
+            // botón y a ritmo de pantalla.
+            val partyPulseTransition =
+                androidx.compose.animation.core
+                    .rememberInfiniteTransition(
+                        label = "partyPulse"
+                    )
+            val partyPulse by partyPulseTransition
+                .animateFloat(
+                    initialValue = 1f,
+                    targetValue = if (partyActive) 1.08f else 1f,
+                    animationSpec = androidx.compose
+                        .animation.core.infiniteRepeatable(
+                            animation = tween(
+                                durationMillis = 900,
+                                easing = FastOutSlowInEasing
+                            ),
+                            repeatMode = androidx.compose
+                                .animation.core.RepeatMode
+                                .Reverse
+                        ),
+                    label = "partyPulseScale"
+                )
             Box {
                 IconButton(
                     onClick = {
@@ -1903,7 +1928,12 @@ fun LibraryScreen(
                         onOpenRadioJam()
                     },
                     modifier = if (partyActive) {
-                        Modifier.clip(CircleShape)
+                        Modifier.size(40.dp)
+                            .graphicsLayer {
+                                scaleX = partyPulse
+                                scaleY = partyPulse
+                            }
+                            .clip(CircleShape)
                             .background(
                                 MaterialTheme.colorScheme.primary
                             )
