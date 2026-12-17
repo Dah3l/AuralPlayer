@@ -71,6 +71,15 @@ const MAX_MESSAGE_BYTES = 8 * 1024 * 1024; // mensaje fragmentado completo
 const BACKPRESSURE_BYTES = 1024 * 1024; // si el destino no drena, cerrar
 const PAUSE_BYTES = 256 * 1024; // pausar origen hasta que drene
 const UPSTREAM_HANDSHAKE_TIMEOUT_MS = 10000;
+// Poda de fantasmas en el puente (2026-12-17): ping de protocolo
+// cada 20 s en ambos tramos (app y Cloudflare responden pong solos)
+// y cierre de ambos lados si un tramo lleva 60 s sin ningún frame.
+// Sin esto, un teléfono que muere sin cierre limpio dejaba el tramo
+// hacia Cloudflare abierto y el servidor lo seguía contando como
+// oyente. El servidor además poda por su cuenta (90/300 s).
+const WS_PING_INTERVAL_MS = 20000;
+const WS_IDLE_TIMEOUT_MS = 60000;
+const WS_IDLE_CHECK_MS = 10000;
 const ROOMS_CACHE_MS = 5000;
 const ROOMS_UPSTREAM_TIMEOUT_MS = 8000;
 
@@ -806,16 +815,31 @@ function handleUpgradeInner(req, socket, head) {
  * Reenvío frame a frame en ambos sentidos, sin parsear JSON.
  * - Ping de protocolo: se responde pong en el mismo tramo (no se
  *   reenvía), así no se toca el ping de aplicación (mensaje texto).
+ * - Keepalive propio: ping de protocolo cada 20 s a cada tramo y
+ *   timeout de inactividad de 60 s por tramo; si un lado queda
+ *   medio abierto (sin frames ni pong), se cierran ambos y el
+ *   servidor registra la salida al momento, sin oyentes fantasma.
  * - Close: se propaga al otro lado con el mismo código y motivo.
  * - Backpressure: pausa el origen si el destino acumula; si supera el
  *   umbral duro, cierra esa conexión (no acumular sin límite).
  */
 function bridgeSockets(appSocket, upstreamSocket, ip, release) {
   let closed = false;
+  let lastAppAt = Date.now();
+  let lastUpstreamAt = Date.now();
+  let pingTimer = null;
+  let idleTimer = null;
+
+  // Keepalive TCP además del ping WS: ayuda a detectar medio
+  // abierto en redes móviles que duermen la conexión.
+  try { appSocket.setKeepAlive(true, 30000); } catch (_) {}
+  try { upstreamSocket.setKeepAlive(true, 30000); } catch (_) {}
 
   function finish(reason) {
     if (closed) return;
     closed = true;
+    if (pingTimer) clearInterval(pingTimer);
+    if (idleTimer) clearInterval(idleTimer);
     log('ws desconectado ip=' + ip + ' motivo=' + reason + ' total=' + (wsTotal - 1));
     release();
   }
@@ -847,6 +871,10 @@ function bridgeSockets(appSocket, upstreamSocket, ip, release) {
     const parser = new FrameParser(
       (frame) => {
         if (closed) return;
+        // Cualquier frame (pong incluido) es señal de vida de
+        // este tramo para el timeout de inactividad.
+        if (name === 'app') lastAppAt = Date.now();
+        else lastUpstreamAt = Date.now();
         if (frame.opcode === 9) {
           // Ping de protocolo -> pong en este mismo tramo.
           sendTo(source, source, true, 10, frame.payload, name === 'upstream');
@@ -895,6 +923,38 @@ function bridgeSockets(appSocket, upstreamSocket, ip, release) {
   makeSide(appSocket, upstreamSocket, true, 'app');
   // Cloudflare -> app: el tramo servidor no enmascara.
   makeSide(upstreamSocket, appSocket, false, 'upstream');
+
+  // Ping de protocolo a cada tramo (hacia la app sin máscara,
+  // hacia Cloudflare enmascarado como cliente). La respuesta pong
+  // actualiza lastAppAt/lastUpstreamAt en makeSide.
+  pingTimer = setInterval(() => {
+    if (closed) return;
+    try {
+      if (!appSocket.destroyed && appSocket.writable) {
+        appSocket.write(buildFrame(true, 9, Buffer.alloc(0), false));
+      }
+      if (!upstreamSocket.destroyed && upstreamSocket.writable) {
+        upstreamSocket.write(buildFrame(true, 9, Buffer.alloc(0), true));
+      }
+    } catch (_) {
+      hardClose('error enviando ping');
+    }
+  }, WS_PING_INTERVAL_MS);
+  pingTimer.unref();
+
+  // Timeout de inactividad: un tramo sin frames ni pong en 60 s
+  // está medio abierto; cerrar ambos lados para que el servidor
+  // deje de contarlo como oyente/participante.
+  idleTimer = setInterval(() => {
+    if (closed) return;
+    const now = Date.now();
+    if (now - lastAppAt > WS_IDLE_TIMEOUT_MS) {
+      hardClose('inactividad tramo app');
+    } else if (now - lastUpstreamAt > WS_IDLE_TIMEOUT_MS) {
+      hardClose('inactividad tramo upstream');
+    }
+  }, WS_IDLE_CHECK_MS);
+  idleTimer.unref();
 
   appSocket.once('close', () => {
     if (!closed) {

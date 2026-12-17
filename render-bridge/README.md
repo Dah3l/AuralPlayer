@@ -16,7 +16,11 @@ este mismo repo, en `render-bridge/`, y hace tres cosas:
      el JSON. Ping/pong de protocolo se responde en cada tramo (el ping de
      aplicación, que es un mensaje de texto, pasa intacto); el cierre se
      propaga con el mismo código; si un lado no drena (backpressure), se
-     cierra esa conexión en vez de acumular sin límite.
+     cierra esa conexión en vez de acumular sin límite. Keepalive propio:
+     ping de protocolo cada 20 s a cada tramo, keepalive TCP y timeout de
+     inactividad de 60 s por tramo: si un lado queda medio abierto (teléfono
+     muerto sin cierre limpio), se cierran ambos y el servidor deja de
+     contarlo como oyente, sin fantasmas.
 
 Seguridad: **no es un proxy abierto**. Solo `/ws` y `/rooms`, solo hacia el
 host fijo de Cloudflare. No se loguea contenido de mensajes (ni chat ni
