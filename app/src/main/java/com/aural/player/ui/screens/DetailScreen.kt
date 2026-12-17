@@ -174,15 +174,37 @@ private fun DetailHeader(
     /** «Jam» si hay selector de destino; si no, «Empezar Jam». */
     jamLabel: String = "Empezar Aural Party",
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
+    /** Perfil de artista: verificado junto al nombre. */
+    titleVerified: Boolean = false,
+    /** Perfil de artista: insignia + chips bajo el subtítulo. */
+    headerInfo: (@Composable () -> Unit)? = null,
+    /** Perfil de artista: Seguir/Compartir en la fila. */
+    profileActions: (@Composable () -> Unit)? = null,
+    /** Tinte suave tras los botones (mesh del perfil). */
+    headerTint: Color? = null,
     modifier: Modifier = Modifier
 ) {
     // Cabecera como un bloque: fondo propio detrás de la fila de botones
     // y esquinas inferiores redondeadas; la foto cubre la parte superior
     // y el fondo solo se ve detrás de los botones.
+    val headerBackground = if (headerTint != null) {
+        Modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    headerTint.copy(alpha = 0.20f),
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            )
+        )
+    } else {
+        Modifier.background(
+            MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    }
     Column(
         modifier
             .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(headerBackground)
     ) {
         // Imagen cuadrada a lo ancho (la portada se cambia desde el menú ⋮)
         Box(
@@ -295,20 +317,31 @@ private fun DetailHeader(
                     .padding(horizontal = 20.dp, vertical = 20.dp)
                     .alpha(titleAlpha)
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (titleVerified) {
+                        Spacer(Modifier.width(8.dp))
+                        VerifiedBadge()
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
+                if (headerInfo != null) {
+                    Spacer(Modifier.height(10.dp))
+                    headerInfo()
+                }
                 if (downloadBadge != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -439,7 +472,31 @@ private fun DetailHeader(
                     modifier = Modifier.height(52.dp)
                 )
             }
+            // Perfil de artista: Seguir / Compartir, mismo
+            // cuerpo de 52 dp que el resto de la fila.
+            if (profileActions != null) {
+                profileActions()
+            }
         }
+    }
+}
+
+/** Insignia de verificado: check blanco en círculo teal. */
+@Composable
+internal fun VerifiedBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF2ED3B7)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "✓",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color(0xFF06302A)
+        )
     }
 }
 
@@ -503,7 +560,24 @@ fun DetailScreen(
     headerCoverOverride: String? = null,
     /** «Empezar Jam» con esta colección; null = sin botón
      *  (artista, carpeta, mood: solo álbumes y playlists). */
-    onStartJam: (() -> Unit)? = null
+    onStartJam: (() -> Unit)? = null,
+    /** Perfil de artista: subtítulo de identidad en vez de
+     *  «X canciones · duración» (género · bandera país). */
+    headerSubtitle: String? = null,
+    /** Perfil de artista: verificado junto al nombre. */
+    titleVerified: Boolean = false,
+    /** Perfil de artista: insignia + chips de infografía. */
+    headerInfo: (@Composable () -> Unit)? = null,
+    /** Perfil de artista: Seguir/Compartir en la fila. */
+    profileActions: (@Composable () -> Unit)? = null,
+    /** Tinte suave tras los botones (mesh del perfil). */
+    headerTint: Color? = null,
+    /** Perfil: redes/bio/destacada/novedades/galería entre
+     *  la cabecera y la lista. Con esto, un perfil sin
+     *  canciones sigue siendo perfil, no lista vacía. */
+    contentBeforeSongs: (@Composable () -> Unit)? = null,
+    /** Perfil: «Más artistas afiliados» al cierre. */
+    contentAfterSongs: (@Composable () -> Unit)? = null
 ) {
     // Etiqueta Jam: «Jam» cuando hay selector de destino
     // (sala actual no-estación con permiso de añadir).
@@ -606,7 +680,9 @@ fun DetailScreen(
         )
     }
 
-    if (visibleSongs.isEmpty()) {
+    if (visibleSongs.isEmpty() && contentBeforeSongs == null &&
+        profileActions == null
+    ) {
         Column(Modifier.fillMaxSize()) {
             // ---- Barra superior con volver ----
             Row(
@@ -879,7 +955,8 @@ fun DetailScreen(
                     coverLargeUri = headerCoverLargeUri,
                     coverEntityKey = headerCoverEntityKey,
                     title = title,
-                    subtitle = "${visibleSongs.size} canciones · ${formatDuration(visibleSongs.sumOf { it.durationMs })}",
+                    subtitle = headerSubtitle
+                        ?: "${visibleSongs.size} canciones · ${formatDuration(visibleSongs.sumOf { it.durationMs })}",
                     onPlay = { playDetailSongs(visibleSongs, 0, null) },
                     onShuffle = { playDetailSongs(visibleSongs.shuffled(), 0, true) },
                     // v1.0.8: agregar canciones a playlists de usuario existentes.
@@ -896,9 +973,18 @@ fun DetailScreen(
                     periodFilter = if (showPeriodFilter) recentPeriod else null,
                     onPeriodFilterChange = { recentPeriod = it },
                     titleAlpha = bigTitleAlpha,
+                    titleVerified = titleVerified,
+                    headerInfo = headerInfo,
+                    profileActions = profileActions,
+                    headerTint = headerTint,
                     onImageHeightChanged = { imageHeightPx = it },
                     modifier = Modifier.onSizeChanged { headerHeightPx = it.height }
                 )
+            }
+            if (contentBeforeSongs != null) {
+                item(key = "profile_before_songs") {
+                    contentBeforeSongs()
+                }
             }
             if (unavailableEntries.isEmpty()) {
             itemsIndexed(listSongs, key = { index, _ -> listKeys[index] }) { index, song ->
@@ -1084,6 +1170,11 @@ fun DetailScreen(
                             }
                         }
                     }
+                }
+            }
+            if (contentAfterSongs != null) {
+                item(key = "profile_after_songs") {
+                    contentAfterSongs()
                 }
             }
         }

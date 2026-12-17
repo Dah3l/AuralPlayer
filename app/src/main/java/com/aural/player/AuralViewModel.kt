@@ -1125,6 +1125,25 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Slug de artista afiliado que llegó por enlace
+     * https://auralplayer.onrender.com/artista/<slug>:
+     * mismo patrón que el código Party, sin tocarlo.
+     */
+    private val _pendingAffiliateSlug =
+        MutableStateFlow<String?>(null)
+    val pendingAffiliateSlug: StateFlow<String?> =
+        _pendingAffiliateSlug.asStateFlow()
+
+    fun requestAffiliateArtist(slug: String) {
+        _pendingAffiliateSlug.value =
+            slug.trim().lowercase().ifBlank { null }
+    }
+
+    fun clearPendingAffiliateSlug() {
+        _pendingAffiliateSlug.value = null
+    }
+
+    /**
      * Invitación Jam local que llegó por QR/enlace
      * aural://jamlocal (escaneado con la cámara del sistema):
      * la pantalla entra a la sala del anfitrión con el nombre
@@ -3850,6 +3869,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private val _listenedSeconds =
         MutableStateFlow<Map<Long, Long>>(emptyMap())
 
+    /** Tiempo escuchado por canción, para la destacada
+     *  local del perfil de artista. */
+    val listenedSeconds: StateFlow<Map<Long, Long>> =
+        _listenedSeconds.asStateFlow()
+
     fun refreshListenedSeconds() {
         viewModelScope.launch {
             _listenedSeconds.value = playHistory.getTotalSecondsBySong()
@@ -4164,6 +4188,59 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setPartyVpnNoticeSeen() }
     }
 
+    // ---- Artistas afiliados y perfiles (1.6.1) ----
+
+    /** Seguidos, solo en el teléfono (sin envíos). */
+    val followedArtists: StateFlow<Set<String>> =
+        settings.followedArtists.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptySet()
+        )
+
+    fun setArtistFollowed(key: String, followed: Boolean) {
+        viewModelScope.launch {
+            settings.setArtistFollowed(key, followed)
+        }
+    }
+
+    /** Huella vista por afiliado para el punto de novedad. */
+    val artistLastSeen: StateFlow<Map<String, String>> =
+        settings.artistLastSeen.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptyMap()
+        )
+
+    fun markArtistSeen(slug: String, signature: String) {
+        viewModelScope.launch {
+            settings.markArtistSeen(slug, signature)
+        }
+    }
+
+    /** Enriquecer perfiles locales (encendido por defecto). */
+    val enrichArtistProfiles: StateFlow<Boolean> =
+        settings.enrichArtistProfiles.stateIn(
+            viewModelScope, SharingStarted.Eagerly, true
+        )
+
+    fun setEnrichArtistProfiles(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setEnrichArtistProfiles(enabled)
+        }
+    }
+
+    /** «No es este artista»: no se vuelve a bajar para él. */
+    val rejectedArtistEnrichment: StateFlow<Set<String>> =
+        settings.rejectedArtistEnrichment.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptySet()
+        )
+
+    fun setArtistEnrichmentRejected(
+        key: String,
+        rejected: Boolean
+    ) {
+        viewModelScope.launch {
+            settings.setArtistEnrichmentRejected(key, rejected)
+        }
+    }
+
     /** Canciones online registradas (id negativo -> registro). */
     val onlineSongs: StateFlow<Map<Long, com.aural.player.data.OnlineSongRecord>> =
         settings.onlineSongs.stateIn(
@@ -4192,7 +4269,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // desde Now Playing perdía el álbum que ya se sabía.
             val needsAlbumUpdate = !result.album.isNullOrBlank() &&
                 cached.album.isBlank()
-            if (!needsLargeUpdate && !needsAlbumUpdate) return cached
+            // Una canción de afiliado nace sin duración (el
+            // contrato no la trae): si luego llega la real,
+            // el registro se completa.
+            val needsDurationUpdate = cached.durationMs <= 0L &&
+                result.durationSec > 0L
+            if (!needsLargeUpdate && !needsAlbumUpdate &&
+                !needsDurationUpdate
+            ) {
+                return cached
+            }
         }
         val song = settings.registerOnlineSong(
             videoId = result.videoId,

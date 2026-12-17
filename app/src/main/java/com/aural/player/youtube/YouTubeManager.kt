@@ -76,7 +76,14 @@ data class OnlineCollectionResult(
     /** Miniatura pequeña para filas (48–56 dp). */
     val thumbnailUrl: String?,
     /** Miniatura grande para el detalle. */
-    val thumbnailLargeUrl: String? = null
+    val thumbnailLargeUrl: String? = null,
+    /** Solo artista: descripción del canal si la búsqueda
+     *  de canales la trae (bio real, nunca inventada). */
+    val description: String = "",
+    /** Solo artista: suscriptores del canal (0 = no consta). */
+    val subscriberCount: Long = 0L,
+    /** Solo artista: canal verificado según la fuente. */
+    val verified: Boolean = false
 )
 
 /** Secciones de la búsqueda online con texto (abanico perezoso). */
@@ -1161,7 +1168,16 @@ class YouTubeManager(private val context: Context) {
                     title = item.name ?: "Artista misterioso",
                     subtitle = "Artista",
                     thumbnailUrl = thumbs.small,
-                    thumbnailLargeUrl = thumbs.large
+                    thumbnailLargeUrl = thumbs.large,
+                    // Lo que el canal ya da en la búsqueda,
+                    // sin claves nuevas: descripción,
+                    // suscriptores y verificado para el
+                    // perfil. Banner/enlaces no vienen en
+                    // este item: esa capa queda preparada.
+                    description = item.description.orEmpty(),
+                    subscriberCount = item.subscriberCount
+                        .coerceAtLeast(0L),
+                    verified = item.isVerified
                 )
             }
             .distinctBy { it.url }

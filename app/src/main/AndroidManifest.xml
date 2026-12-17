@@ -108,6 +108,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="auralplayer.onrender.com" android:pathPrefix="/join/" />
             </intent-filter>
+            <!-- Perfil de artista afiliado compartido:
+                 https://auralplayer.onrender.com/artista/<slug>
+                 abre su perfil en la app -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="auralplayer.onrender.com" android:pathPrefix="/artista/" />
+            </intent-filter>
             <!-- Invitación web de sala vieja: GET /join/<código>
                  en Cloudflare redirige aquí; sigue funcionando -->
             <intent-filter>

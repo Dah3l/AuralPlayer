@@ -216,6 +216,7 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit = {},
     onOpenTop10: () -> Unit = {},
     onOpenRadioJam: () -> Unit = {},
+    onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {},
     onStartDjSession: () -> Unit = {},
     onStopDjSession: () -> Unit = {},
     // Pantalla de permisos: re-pedir el diálogo o abrir Ajustes.
@@ -373,6 +374,19 @@ fun LibraryScreen(
     // estaba, sin huecos.
     var trendsSummary by remember {
         mutableStateOf<AnonymousStatsSummary?>(null)
+    }
+    // Artistas afiliados del Inicio: catálogo público
+    // cacheado en disco; sin datos la sección no existe.
+    val affiliateArtists by com.aural.player.data
+        .AffiliateArtistsRepository.artists
+        .collectAsStateWithLifecycle()
+    val followedArtists by viewModel.followedArtists
+        .collectAsStateWithLifecycle()
+    val artistLastSeen by viewModel.artistLastSeen
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        com.aural.player.data.AffiliateArtistsRepository
+            .ensureLoaded(context)
     }
     // Escuchadas recientemente y estadísticas de la semana (Inicio).
     val recentSongs by viewModel.recentSongs.collectAsStateWithLifecycle()
@@ -1244,7 +1258,11 @@ fun LibraryScreen(
                                 onTabSelected(tabOrder.indexOf("podcasts"))
                             },
                             viewModel = viewModel,
-                            onOpenRadioJam = onOpenRadioJam
+                            onOpenRadioJam = onOpenRadioJam,
+                            affiliateArtists = affiliateArtists,
+                            followedArtists = followedArtists,
+                            artistLastSeen = artistLastSeen,
+                            onOpenAffiliate = onOpenAffiliate
                         )
 
                         "songs" -> if (searchOnline) {
@@ -2756,7 +2774,12 @@ private fun HomeTab(
     isChristmas: Boolean = false,
     isCurrent: Boolean = true,
     viewModel: AuralViewModel? = null,
-    onOpenRadioJam: () -> Unit = {}
+    onOpenRadioJam: () -> Unit = {},
+    affiliateArtists: List<com.aural.player.data.AffiliateArtist> =
+        emptyList(),
+    followedArtists: Set<String> = emptySet(),
+    artistLastSeen: Map<String, String> = emptyMap(),
+    onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {}
 ) {
     val homeListState = rememberLazyListState()
     // Punto 14: el odómetro dispara apenas la tarjeta asoma por encima
@@ -2955,6 +2978,23 @@ private fun HomeTab(
                     songs = songs,
                     customCovers = customCovers,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
+                )
+            }
+        }
+        // Artistas afiliados: tras Tendencias/artistas
+        // favoritos, sin desplazar Para ti. Sin activos
+        // la sección no existe en pantalla.
+        if (affiliateArtists.isNotEmpty()) {
+            item(key = "affiliates") {
+                AffiliateArtistsSection(
+                    artists = affiliateArtists,
+                    followed = followedArtists,
+                    lastSeen = artistLastSeen,
+                    onOpenAffiliate = onOpenAffiliate,
+                    modifier = Modifier.padding(
+                        start = 16.dp, top = 8.dp,
+                        bottom = 8.dp, end = 16.dp
+                    )
                 )
             }
         }

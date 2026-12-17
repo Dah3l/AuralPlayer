@@ -234,6 +234,22 @@ class SettingsStore(private val context: Context) {
             stringPreferencesKey("anonymous_stats_trends_json")
         val KEY_ANONYMOUS_STATS_TRENDS_MS =
             longPreferencesKey("anonymous_stats_trends_ms")
+
+        // Artistas afiliados y perfiles (1.6.1): seguir vive
+        // SOLO en el teléfono (claves "afiliado:<slug>",
+        // "online:<url>", "local:<nombre>"), sin envíos.
+        // Última huella vista por afiliado para el punto teal
+        // de novedad, interruptor de enriquecimiento de
+        // perfiles locales (encendido por defecto) y los
+        // «No es este artista» que no se vuelven a bajar.
+        val KEY_FOLLOWED_ARTISTS =
+            stringPreferencesKey("followed_artists_json")
+        val KEY_ARTIST_LAST_SEEN =
+            stringPreferencesKey("artist_last_seen_json")
+        val KEY_ENRICH_ARTIST_PROFILES =
+            booleanPreferencesKey("enrich_artist_profiles")
+        val KEY_ARTIST_ENRICHMENT_REJECTED =
+            stringPreferencesKey("artist_enrichment_rejected_json")
     }
 
     /** Flujo reactivo de playlists del usuario. */
@@ -1391,6 +1407,102 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[KEY_PARTY_VPN_NOTICE_SEEN] = true
         }
+    }
+
+    // ---------------- Artistas: seguir y perfiles ----------------
+
+    /** Artistas seguidos, solo en este teléfono. */
+    val followedArtists: Flow<Set<String>> =
+        context.dataStore.data.map { prefs ->
+            decodeStringSet(prefs[KEY_FOLLOWED_ARTISTS])
+        }
+
+    suspend fun setArtistFollowed(key: String, followed: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = decodeStringSet(
+                prefs[KEY_FOLLOWED_ARTISTS]
+            ).toMutableSet()
+            if (followed) current.add(key) else current.remove(key)
+            prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
+        }
+    }
+
+    /** Huella vista por afiliado (slug -> huella). */
+    val artistLastSeen: Flow<Map<String, String>> =
+        context.dataStore.data.map { prefs ->
+            decodeStringMap(prefs[KEY_ARTIST_LAST_SEEN])
+        }
+
+    suspend fun markArtistSeen(slug: String, signature: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodeStringMap(
+                prefs[KEY_ARTIST_LAST_SEEN]
+            ).toMutableMap()
+            current[slug] = signature
+            prefs[KEY_ARTIST_LAST_SEEN] = encodeStringMap(current)
+        }
+    }
+
+    /** Enriquecer perfiles locales con datos del canal. */
+    val enrichArtistProfiles: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_ENRICH_ARTIST_PROFILES] ?: true
+        }
+
+    suspend fun setEnrichArtistProfiles(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ENRICH_ARTIST_PROFILES] = enabled
+        }
+    }
+
+    /** «No es este artista»: claves que no se re-bajan. */
+    val rejectedArtistEnrichment: Flow<Set<String>> =
+        context.dataStore.data.map { prefs ->
+            decodeStringSet(prefs[KEY_ARTIST_ENRICHMENT_REJECTED])
+        }
+
+    suspend fun setArtistEnrichmentRejected(
+        key: String,
+        rejected: Boolean
+    ) {
+        context.dataStore.edit { prefs ->
+            val current = decodeStringSet(
+                prefs[KEY_ARTIST_ENRICHMENT_REJECTED]
+            ).toMutableSet()
+            if (rejected) current.add(key) else current.remove(key)
+            prefs[KEY_ARTIST_ENRICHMENT_REJECTED] =
+                encodeStringSet(current)
+        }
+    }
+
+    private fun encodeStringSet(values: Set<String>): String {
+        val array = JSONArray()
+        values.sorted().forEach { array.put(it) }
+        return array.toString()
+    }
+
+    private fun decodeStringMap(
+        json: String?
+    ): Map<String, String> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            val result = mutableMapOf<String, String>()
+            obj.keys().forEach { key ->
+                result[key] = obj.optString(key)
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun encodeStringMap(
+        values: Map<String, String>
+    ): String {
+        val obj = JSONObject()
+        values.forEach { (key, value) -> obj.put(key, value) }
+        return obj.toString()
     }
 
     /** Canciones online conocidas (id negativo -> registro). */

@@ -118,6 +118,30 @@ object AuralLink {
     }
 
     /**
+     * Lee un enlace de artista afiliado
+     * https://auralplayer.onrender.com/artista/<slug> y
+     * devuelve el slug, o null si no es ese enlace. No
+     * toca el de Party ni el de canción.
+     */
+    fun parseAffiliateSlug(uri: Uri?): String? {
+        if (uri == null) return null
+        if (uri.scheme != "https" ||
+            uri.host != "auralplayer.onrender.com" ||
+            !(uri.path ?: "").startsWith("/artista/")
+        ) {
+            return null
+        }
+        return uri.pathSegments.getOrNull(1)
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { slug ->
+                slug.isNotBlank() && slug.all {
+                    it.isLetterOrDigit() || it == '-' || it == '_'
+                }
+            }
+    }
+
+    /**
      * Lee un link entrante (aural:// o el https de la página) y devuelve
      * la búsqueda para YouTube ("título artista"), o null si no es un Aural link.
      */
