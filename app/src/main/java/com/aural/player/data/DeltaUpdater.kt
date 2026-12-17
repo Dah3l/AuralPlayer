@@ -1,6 +1,13 @@
 // Actualizaciones delta: manifiesto en GitHub Pages, parches por
 // entrada de ZIP entre APKs y reconstrucción byte a byte con
 // verificación SHA-256 antes de lanzar el instalador del sistema.
+// Endurecido (auditoría 1.6.0): hash SHA-256 obligatorio en
+// manifiesto/APK/parche (sin hash no se instala), solo HTTPS y
+// hosts permitidos también tras redirects, versionCode mayor y
+// huella del certificado firmante iguales a la instalada antes
+// del instalador, topes de bytes/entradas/salida según el
+// manifiesto y chequeo de espacio libre antes de descargar o
+// reconstruir. La guardada sigue siendo el método principal.
 package com.aural.player.data
 
 import android.content.Context
@@ -12,6 +19,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import android.os.StatFs
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -39,48 +47,171 @@ data class ManifestPatch(
     val size: Long
 )
 
+/** SHA-256 válido: 64 hex en minúscula (se normaliza). */
+internal fun validSha256(value: String?): String? {
+    val normalized = value?.trim()?.lowercase() ?: return null
+    return normalized.takeIf {
+        it.length == 64 && it.all { c ->
+            c in '0'..'9' || c in 'a'..'f'
+        }
+    }
+}
+
+/** Hosts desde los que puede venir manifiesto/APK/parche. */
+private val UPDATE_ALLOWED_HOSTS = setOf(
+    "dah3l.github.io",
+    "github.com",
+    "api.github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "auralplayer.onrender.com"
+)
+
+/** Solo HTTPS y host permitido (también en cada redirect). */
+internal fun isAllowedUpdateUrl(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    return try {
+        val url = URL(raw.trim())
+        val host = url.host.lowercase()
+        url.protocol == "https" &&
+            (host in UPDATE_ALLOWED_HOSTS ||
+                host.endsWith(".githubusercontent.com"))
+    } catch (_: Exception) {
+        false
+    }
+}
+
+// Topes sanos: una APK de Aural ronda decenas de MB; nada de
+// descargas ni salidas sin límite aunque el manifiesto mienta.
+private const val MAX_UPDATE_APK_BYTES = 500L * 1024 * 1024
+private const val MAX_UPDATE_MANIFEST_BYTES = 256L * 1024
+private const val MAX_DELTA_ENTRIES = 10_000
+
 fun parseUpdateManifest(body: String): UpdateManifest? {
     return try {
         val json = JSONObject(body)
         val apk = json.optJSONObject("apk") ?: return null
+        val apkUrl = apk.optString("url")
+        // Sin hash válido, sin tamaño sano o fuera de los
+        // hosts permitidos, el manifiesto no sirve: no se
+        // ofrece ni se instala nada desde él.
+        val apkSha256 = validSha256(apk.optString("sha256"))
+            ?: return null
+        val apkSize = apk.optLong("size")
+        if (!isAllowedUpdateUrl(apkUrl) ||
+            apkSize <= 0L || apkSize > MAX_UPDATE_APK_BYTES
+        ) {
+            return null
+        }
         val patches = mutableListOf<ManifestPatch>()
         val arr = json.optJSONArray("patches")
         if (arr != null) {
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
+                val patchUrl = item.optString("url")
+                val patchSha256 =
+                    validSha256(item.optString("sha256"))
+                val patchSize = item.optLong("size")
+                val fromVersion = item.optString("fromVersion")
+                // Parche sin hash/host/tamaño sanos: fuera.
+                if (fromVersion.isBlank() ||
+                    patchSha256 == null ||
+                    !isAllowedUpdateUrl(patchUrl) ||
+                    patchSize <= 0L ||
+                    patchSize > MAX_UPDATE_APK_BYTES
+                ) {
+                    continue
+                }
                 patches += ManifestPatch(
-                    fromVersion = item.optString("fromVersion"),
-                    url = item.optString("url"),
-                    sha256 = item.optString("sha256"),
-                    size = item.optLong("size")
+                    fromVersion = fromVersion,
+                    url = patchUrl,
+                    sha256 = patchSha256,
+                    size = patchSize
                 )
             }
         }
         UpdateManifest(
             version = json.optString("version"),
-            apkUrl = apk.optString("url"),
-            apkSha256 = apk.optString("sha256"),
-            apkSize = apk.optLong("size"),
+            apkUrl = apkUrl,
+            apkSha256 = apkSha256,
+            apkSize = apkSize,
             patches = patches
-        ).takeIf { it.version.isNotBlank() && it.apkUrl.isNotBlank() }
+        ).takeIf { it.version.isNotBlank() }
     } catch (_: Exception) {
         null
     }
 }
 
+/**
+ * GET seguro: HTTPS + host permitido en la URL inicial y en
+ * cada redirect (máx. 5, sin bajar a HTTP), con tope de bytes
+ * leídos. Devuelve la conexión lista para leer o null.
+ */
+private fun openAllowedUpdateConnection(
+    rawUrl: String,
+    connectTimeoutMs: Int,
+    readTimeoutMs: Int
+): HttpURLConnection? {
+    var current = rawUrl
+    repeat(6) {
+        if (!isAllowedUpdateUrl(current)) return null
+        val connection = URL(current).openConnection()
+            as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("User-Agent", "AuralPlayer")
+        connection.connectTimeout = connectTimeoutMs
+        connection.readTimeout = readTimeoutMs
+        connection.instanceFollowRedirects = false
+        val code = connection.responseCode
+        if (code in 300..399) {
+            val location = connection
+                .getHeaderField("Location")
+            connection.disconnect()
+            if (location.isNullOrBlank()) return null
+            // Redirect relativo se resuelve contra la actual;
+            // el siguiente ciclo valida HTTPS + host otra vez.
+            current = URL(URL(current), location).toString()
+            return@repeat
+        }
+        if (code != HttpURLConnection.HTTP_OK) {
+            connection.disconnect()
+            return null
+        }
+        return connection
+    }
+    return null
+}
+
+/** Espacio libre suficiente en el volumen de [dir]. */
+private fun hasFreeSpace(dir: File, neededBytes: Long): Boolean {
+    return try {
+        val available = StatFs(dir.absolutePath).availableBytes
+        available > neededBytes + 16L * 1024 * 1024
+    } catch (_: Exception) {
+        false
+    }
+}
+
 suspend fun fetchUpdateManifest(): UpdateManifest? = withContext(Dispatchers.IO) {
     try {
-        val connection = URL(UPDATE_MANIFEST_URL).openConnection() as HttpURLConnection
+        val connection = openAllowedUpdateConnection(
+            UPDATE_MANIFEST_URL, 10_000, 15_000
+        ) ?: return@withContext null
         try {
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("User-Agent", "AuralPlayer")
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                return@withContext null
+            val bytes = connection.inputStream.use { input ->
+                val buffer = ByteArray(16 * 1024)
+                val out = java.io.ByteArrayOutputStream()
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    if (out.size() > MAX_UPDATE_MANIFEST_BYTES) {
+                        return@withContext null
+                    }
+                }
+                out.toByteArray()
             }
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            parseUpdateManifest(body)
+            parseUpdateManifest(String(bytes, Charsets.UTF_8))
         } finally {
             connection.disconnect()
         }
@@ -149,6 +280,7 @@ private fun apkSegmentRanges(apk: File): Map<String, LongRange>? {
                 val localOffset = readIntLE(header, 42).toLong() and 0xFFFFFFFFL
                 val nameBytes = ByteArray(nameLen)
                 raf.readFully(nameBytes)
+                if (entries.size >= MAX_DELTA_ENTRIES) return null
                 entries += String(nameBytes, Charsets.UTF_8) to localOffset
                 pos += 46L + nameLen + extraLen + commentLen
             }
@@ -201,6 +333,7 @@ private fun applyDeltaPatchToFile(
     installedApk: File,
     patchFile: File,
     outputFile: File,
+    expectedOutputBytes: Long,
     shouldContinue: () -> Boolean = { true }
 ): Boolean {
     return try {
@@ -221,16 +354,46 @@ private fun applyDeltaPatchToFile(
             val payloadStart = 8L + headerLength
             val ranges = apkSegmentRanges(installedApk) ?: return false
             val entries = header.optJSONArray("entries") ?: return false
+            if (entries.length() > MAX_DELTA_ENTRIES ||
+                expectedOutputBytes <= 0L ||
+                expectedOutputBytes > MAX_UPDATE_APK_BYTES
+            ) {
+                return false
+            }
+            // Hash de salida obligatorio y válido en la
+            // cabecera del parche: sin él no se reconstruye.
+            val expectedHash = validSha256(
+                header.optString("sha256")
+            ) ?: return false
             val digest = MessageDigest.getInstance("SHA-256")
             RandomAccessFile(installedApk, "r").use { installed ->
                 java.io.BufferedOutputStream(
                     java.io.FileOutputStream(outputFile)
                 ).use { raw ->
                     val output = java.security.DigestOutputStream(raw, digest)
+                    var writtenBytes = 0L
                     for (index in 0 until entries.length()) {
                         if (!shouldContinue()) return false
                         val entry = entries.optJSONObject(index) ?: return false
                         val name = entry.optString("name")
+                        // Tope de salida según el manifiesto:
+                        // ni una entrada de más que lo anunciado.
+                        val entryLength = when (
+                            entry.optString("source")
+                        ) {
+                            "old" -> ranges[name]?.let {
+                                it.last - it.first + 1
+                            } ?: return false
+                            "new" -> entry.optLong("length", -1L)
+                            else -> return false
+                        }
+                        if (entryLength < 0L ||
+                            writtenBytes + entryLength >
+                            expectedOutputBytes
+                        ) {
+                            return false
+                        }
+                        writtenBytes += entryLength
                         val ok = when (entry.optString("source")) {
                             "old" -> {
                                 val range = ranges[name] ?: return false
@@ -240,21 +403,47 @@ private fun applyDeltaPatchToFile(
                                     shouldContinue
                                 )
                             }
-                            "new" -> copyRange(
-                                patch,
-                                payloadStart + entry.optInt("offset"),
-                                entry.optInt("length").toLong(),
-                                output,
-                                shouldContinue
-                            )
+                            "new" -> {
+                                val offset = entry.optLong(
+                                    "offset", -1L
+                                )
+                                if (offset < 0L ||
+                                    payloadStart + offset +
+                                    entryLength > patch.length()
+                                ) {
+                                    false
+                                } else {
+                                    copyRange(
+                                        patch,
+                                        payloadStart + offset,
+                                        entryLength,
+                                        output,
+                                        shouldContinue
+                                    )
+                                }
+                            }
                             else -> false
                         }
                         if (!ok) return false
                     }
+                    val tailOffset = header.optLong(
+                        "tailOffset", -1L
+                    )
+                    val tailLength = header.optLong(
+                        "tailLength", -1L
+                    )
+                    if (tailOffset < 0L || tailLength < 0L ||
+                        writtenBytes + tailLength !=
+                        expectedOutputBytes ||
+                        payloadStart + tailOffset + tailLength >
+                        patch.length()
+                    ) {
+                        return false
+                    }
                     val tailOk = copyRange(
                         patch,
-                        payloadStart + header.optInt("tailOffset"),
-                        header.optInt("tailLength").toLong(),
+                        payloadStart + tailOffset,
+                        tailLength,
                         output,
                         shouldContinue
                     )
@@ -262,8 +451,7 @@ private fun applyDeltaPatchToFile(
                     output.flush()
                 }
             }
-            val expected = header.optString("sha256")
-            expected.isNotBlank() && digestHex(digest) == expected
+            digestHex(digest) == expectedHash
         }
     } catch (_: Exception) {
         false
@@ -275,18 +463,27 @@ private fun applyDeltaPatchToFile(
 private fun downloadToFile(
     url: String,
     target: File,
+    expectedBytes: Long,
     onProgress: (Float) -> Unit,
     shouldContinue: () -> Boolean = { true }
 ): String? {
-    val connection = URL(url).openConnection() as HttpURLConnection
+    if (expectedBytes <= 0L ||
+        expectedBytes > MAX_UPDATE_APK_BYTES
+    ) {
+        return null
+    }
+    // Espacio libre antes de bajar ni un byte.
+    target.parentFile?.let { dir ->
+        if (!hasFreeSpace(dir, expectedBytes)) return null
+    }
+    val connection = try {
+        openAllowedUpdateConnection(url, 15_000, 30_000)
+    } catch (_: Exception) {
+        null
+    } ?: return null
     try {
-        connection.requestMethod = "GET"
-        connection.setRequestProperty("User-Agent", "AuralPlayer")
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        connection.instanceFollowRedirects = true
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
         val total = connection.contentLengthLong
+        if (total > expectedBytes) return null
         val digest = MessageDigest.getInstance("SHA-256")
         connection.inputStream.use { input ->
             java.io.BufferedOutputStream(
@@ -299,13 +496,20 @@ private fun downloadToFile(
                     if (!shouldContinue()) return null
                     val read = input.read(buffer)
                     if (read <= 0) break
-                    output.write(buffer, 0, read)
                     downloaded += read
-                    if (total > 0L) onProgress(downloaded.toFloat() / total)
+                    // Ni un byte más que lo anunciado en el
+                    // manifiesto.
+                    if (downloaded > expectedBytes) return null
+                    output.write(buffer, 0, read)
+                    onProgress(
+                        downloaded.toFloat() / expectedBytes
+                    )
                 }
                 output.flush()
             }
         }
+        // Tamaño exacto: truncada o de más no vale.
+        if (target.length() != expectedBytes) return null
         return digestHex(digest)
     } catch (_: Exception) {
         return null
@@ -362,8 +566,8 @@ fun savedUpdate(context: Context): SavedUpdate? {
         if (!metaFile.exists()) return null
         val json = JSONObject(metaFile.readText())
         val version = json.optString("version")
-        val sha256 = json.optString("sha256")
-        if (version.isBlank() || sha256.isBlank()) {
+        val sha256 = validSha256(json.optString("sha256"))
+        if (version.isBlank() || sha256 == null) {
             clearSavedUpdate(context)
             return null
         }
@@ -411,35 +615,99 @@ private fun sha256File(file: File): String? {
  * algo no cuadra devuelve false y quien llama la borra: una
  * guardada corrupta nunca llega al instalador.
  */
+/** Huellas SHA-256 de los certificados firmantes. */
+private fun signingFingerprints(
+    info: android.content.pm.PackageInfo
+): Set<String> {
+    val signatures = if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    ) {
+        info.signingInfo?.apkContentsSigners?.toList()
+            .orEmpty()
+    } else {
+        @Suppress("DEPRECATION")
+        info.signatures?.toList().orEmpty()
+    }
+    return signatures.map { signature ->
+        MessageDigest.getInstance("SHA-256")
+            .digest(signature.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }.toSet()
+}
+
 private fun verifySavedApk(
     context: Context,
     saved: SavedUpdate,
     expectedSha256: String?
 ): Boolean {
+    // Hash obligatorio: sin hash del manifiesto/guardada no
+    // se instala, aunque el archivo parezca bueno.
+    val expected = validSha256(expectedSha256) ?: return false
+    if (validSha256(saved.apkSha256) == null) return false
     val hash = sha256File(saved.file) ?: return false
-    if (hash != saved.apkSha256) return false
-    if (!expectedSha256.isNullOrBlank() &&
-        hash != expectedSha256
-    ) {
+    if (hash != saved.apkSha256 || hash != expected) {
         return false
     }
     return try {
         val pm = context.packageManager
+        val flags = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        ) {
+            android.content.pm.PackageManager
+                .GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            android.content.pm.PackageManager.GET_SIGNATURES
+        }
         val archive = if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ) {
             pm.getPackageArchiveInfo(
                 saved.file.absolutePath,
                 android.content.pm.PackageManager
-                    .PackageInfoFlags.of(0)
+                    .PackageInfoFlags.of(flags.toLong())
             )
         } else {
             @Suppress("DEPRECATION")
-            pm.getPackageArchiveInfo(saved.file.absolutePath, 0)
+            pm.getPackageArchiveInfo(
+                saved.file.absolutePath, flags
+            )
+        } ?: return false
+        val installed = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager
+                    .PackageInfoFlags.of(flags.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, flags)
         }
-        archive != null &&
-            archive.packageName == context.packageName &&
-            archive.versionName == saved.version
+        val archiveCode = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        ) {
+            archive.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        val installedCode = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        ) {
+            installed.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            installed.versionCode.toLong()
+        }
+        val archiveSigners = signingFingerprints(archive)
+        val installedSigners = signingFingerprints(installed)
+        archive.packageName == context.packageName &&
+            archive.versionName == saved.version &&
+            archiveCode > installedCode &&
+            archiveSigners.isNotEmpty() &&
+            archiveSigners == installedSigners
     } catch (_: Exception) {
         false
     }
@@ -465,9 +733,17 @@ suspend fun prepareUpdateApk(
         // (SHA-256 + paquete/versión) e instalar sin volver
         // a descargar ni un byte. Si la verificación falla,
         // la guardada se borra y se descarga de nuevo.
+        // Sin hash de APK válido no hay instalación en la
+        // app (la guardada lo trae de su manifiesto; el
+        // enlace externo de GitHub/Apklis es otra vía).
+        val expectedApkSha256 = validSha256(info.apkSha256)
+            ?: return@withContext null
         val saved = savedUpdate(context)
         if (saved != null && saved.version == info.version) {
-            if (verifySavedApk(context, saved, info.apkSha256)) {
+            if (verifySavedApk(
+                    context, saved, expectedApkSha256
+                )
+            ) {
                 onProgress(1f)
                 return@withContext saved.file
             }
@@ -489,27 +765,40 @@ suspend fun prepareUpdateApk(
             dir, "auralplayer-${info.version}.apk.part"
         )
         fun fullApk(): Boolean {
-            if (!active() || info.apkUrl.isNullOrBlank()) return false
+            if (!active() || info.apkUrl.isNullOrBlank()) {
+                return false
+            }
             val hash = downloadToFile(
-                info.apkUrl, tempFile, onProgress
+                info.apkUrl, tempFile, info.apkSizeBytes,
+                onProgress
             ) { active() } ?: return false
-            return info.apkSha256.isNullOrBlank() ||
-                hash == info.apkSha256
+            return hash == expectedApkSha256
         }
         fun patchedApk(): Boolean {
-            if (!active() || info.patchUrl.isNullOrBlank()) return false
+            if (!active() || info.patchUrl.isNullOrBlank()) {
+                return false
+            }
+            // Parche sin hash válido: ni se descarga.
+            val expectedPatchSha256 =
+                validSha256(info.patchSha256) ?: return false
+            if (info.apkSizeBytes <= 0L) return false
+            // Espacio para parche + APK reconstruida antes
+            // de descargar.
+            if (!hasFreeSpace(
+                    dir, info.patchSize + info.apkSizeBytes
+                )
+            ) {
+                return false
+            }
             val patchFile = File(
                 dir, "auralplayer-${info.version}.adl1.part"
             )
             val patchHash = downloadToFile(
-                info.patchUrl, patchFile, onProgress
+                info.patchUrl, patchFile, info.patchSize,
+                onProgress
             ) { active() }
-            if (patchHash == null) {
-                patchFile.delete()
-                return false
-            }
-            if (!info.patchSha256.isNullOrBlank() &&
-                patchHash != info.patchSha256
+            if (patchHash == null ||
+                patchHash != expectedPatchSha256
             ) {
                 patchFile.delete()
                 return false
@@ -520,7 +809,8 @@ suspend fun prepareUpdateApk(
             }
             val installed = File(context.applicationInfo.sourceDir)
             val ok = applyDeltaPatchToFile(
-                installed, patchFile, tempFile
+                installed, patchFile, tempFile,
+                info.apkSizeBytes
             ) { active() }
             patchFile.delete()
             return ok
@@ -539,10 +829,7 @@ suspend fun prepareUpdateApk(
         // el manifiesto si lo trae, paquete/versión del
         // archivo, y solo entonces reemplaza a la anterior.
         val hash = sha256File(tempFile)
-        if (hash == null ||
-            (!info.apkSha256.isNullOrBlank() &&
-                hash != info.apkSha256)
-        ) {
+        if (hash == null || hash != expectedApkSha256) {
             tempFile.delete()
             return@withContext null
         }
@@ -558,7 +845,10 @@ suspend fun prepareUpdateApk(
             savedAtMs = System.currentTimeMillis(),
             file = finalFile
         )
-        if (!verifySavedApk(context, candidate, info.apkSha256)) {
+        if (!verifySavedApk(
+                context, candidate, expectedApkSha256
+            )
+        ) {
             finalFile.delete()
             return@withContext null
         }

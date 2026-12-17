@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.sp
 import com.aural.player.data.LrcLine
 import java.text.BreakIterator
@@ -68,6 +71,8 @@ fun LyricGlowLine(
     // bucle de frames redibujando dentro de la capa que se
     // desvanece (tirones); se pinta un fotograma fijo.
     frozen: Boolean = false,
+    // En pausa no hay bucle de frames: un fotograma fijo.
+    isPlaying: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -81,13 +86,26 @@ fun LyricGlowLine(
                 line, nextLineStartMs, maxWidthPx, fontSizePx, maxRows
             )
         }
-        // Bucle de frames solo mientras esta línea está en pantalla:
-        // al salir de composición el LaunchedEffect se cancela.
+        // Bucle de frames solo sonando y dentro del verso:
+        // en pausa o fuera de la ventana de la línea no se
+        // pide ni un frame (chequeo espaciado hasta entrar).
+        // Al salir de composición el LaunchedEffect se cancela.
         var frameTick by remember { mutableLongStateOf(0L) }
-        LaunchedEffect(line, frozen) {
-            if (!frozen) {
-                while (true) {
+        LaunchedEffect(line, frozen, isPlaying, offsetMs) {
+            if (frozen || !isPlaying) return@LaunchedEffect
+            val verseStart = line.timeMs
+            val verseEnd = nextLineStartMs
+                ?: line.endMs
+                ?: line.units.lastOrNull()?.endMs
+                ?: (line.timeMs + 10_000L)
+            while (true) {
+                val posMs = currentPositionMs() + offsetMs
+                if (posMs in verseStart..verseEnd) {
                     withFrameNanos { frameTick = it }
+                } else {
+                    // Fuera del verso: sin frames; se revisa
+                    // de vez en cuando por si un seek entra.
+                    delay(250)
                 }
             }
         }
@@ -96,6 +114,11 @@ fun LyricGlowLine(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heightDp)
+                // TalkBack lee el verso: el canvas solo no
+                // dice nada.
+                .semantics {
+                    contentDescription = line.text
+                }
         ) {
             // Leer el tick en fase de dibujo: invalida solo el canvas.
             frameTick

@@ -28,10 +28,15 @@ import kotlinx.serialization.json.put
 const val ANONYMOUS_STATS_TITLE: String = "Estadísticas anónimas"
 
 const val ANONYMOUS_STATS_PRIVACY_TEXT: String =
-    "Una vez al día enviamos un código aleatorio de esta instalación, " +
-        "la versión de la app y tu canción más escuchada de ayer. Sin " +
-        "nombre, sin cuenta, sin ubicación y sin tu historial. Sirve para " +
-        "saber cuántos somos y qué suena más. Apágalo y no se envía nada."
+    "Viene encendido. Una vez al día enviamos un código aleatorio de " +
+        "esta instalación, la versión de la app y tu canción más " +
+        "escuchada de ayer (solo título y artista). Sin nombre, sin " +
+        "cuenta, sin ubicación y sin tu historial. En el servidor el " +
+        "código se guarda solo como huella, se borra a los 90 días y " +
+        "solo se publican totales agregados (con menos de 5 activos " +
+        "ni el número). Si lo apagas no se envía nada más y el código " +
+        "de tu teléfono se borra: al encenderlo nace uno nuevo. Lo ya " +
+        "enviado es anónimo y caduca solo a los 90 días."
 
 const val ANONYMOUS_STATS_DEBUG_NOTE: String =
     "En la versión de prueba no se envía nada."
@@ -60,16 +65,19 @@ data class AnonymousStatsTrendArtist(
     val votes: Int
 )
 
-/** Resumen público ya agregado (nunca filas ni hashes). */
+/** Resumen público ya agregado (nunca filas ni hashes).
+ *  Activos en null = menos de 5 (umbral del servidor): la
+ *  pantalla enseña otra cosa sin número, nunca null ni 0. */
 data class AnonymousStatsSummary(
-    val activeToday: Int = 0,
-    val active7d: Int = 0,
-    val active30d: Int = 0,
+    val activeToday: Int? = null,
+    val active7d: Int? = null,
+    val active30d: Int? = null,
     val topSongs: List<AnonymousStatsTrendSong> = emptyList(),
     val topArtists: List<AnonymousStatsTrendArtist> = emptyList()
 ) {
     val isEmpty: Boolean
-        get() = activeToday <= 0 && active7d <= 0 && active30d <= 0 &&
+        get() = (activeToday ?: 0) <= 0 &&
+            (active7d ?: 0) <= 0 && (active30d ?: 0) <= 0 &&
             topSongs.isEmpty() && topArtists.isEmpty()
 }
 
@@ -298,9 +306,9 @@ fun parseAnonymousStatsSummary(text: String): AnonymousStatsSummary? {
         ?.take(10)
         ?: emptyList()
     return AnonymousStatsSummary(
-        activeToday = root.intField("activos_hoy"),
-        active7d = root.intField("activos_7d"),
-        active30d = root.intField("activos_30d"),
+        activeToday = root.nullableIntField("activos_hoy"),
+        active7d = root.nullableIntField("activos_7d"),
+        active30d = root.nullableIntField("activos_30d"),
         topSongs = topSongs,
         topArtists = topArtists
     )
@@ -323,4 +331,17 @@ private fun JsonObject.intField(vararg names: String): Int {
         if (value != null) return value.coerceAtLeast(0)
     }
     return 0
+}
+
+/** Entero o null: ausente, JSON null o no numérico = null
+ *  (el umbral de menos de 5 activos llega así, a propósito). */
+private fun JsonObject.nullableIntField(name: String): Int? {
+    val primitive = this[name] as? JsonPrimitive ?: return null
+    if (primitive is kotlinx.serialization.json.JsonNull) {
+        return null
+    }
+    val value = primitive.intOrNull
+        ?: primitive.longOrNull?.toInt()
+        ?: primitive.contentOrNull?.toIntOrNull()
+    return value?.coerceAtLeast(0)
 }

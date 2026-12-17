@@ -1181,6 +1181,14 @@ class SettingsStore(private val context: Context) {
     suspend fun setAnonymousStatsEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_ANONYMOUS_STATS_ENABLED] = enabled
+            if (!enabled) {
+                // Apagar borra el UUID del teléfono: si se
+                // vuelve a encender nace uno nuevo, sin enlace
+                // con lo enviado antes (que caduca a 90 días).
+                // Sent/attempts se quedan: no contar dos veces
+                // el mismo día al reencender.
+                prefs.remove(KEY_ANONYMOUS_STATS_UUID)
+            }
         }
     }
 

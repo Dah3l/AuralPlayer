@@ -575,8 +575,10 @@ private fun DrawScope.drawBulbFigure(color: Color) {
 @Composable
 fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "xm")
-    // Nieve: ciclo de caída 0..1 (se reinicia arriba).
-    val snowP by t.animateFloat(
+    // Nieve: ciclo de caída 0..1 (se reinicia arriba). SIN
+    // delegar: el valor se lee dentro de graphicsLayer, así
+    // la composición no se rehace por frame.
+    val snowP = t.animateFloat(
         0f, 1f,
         infiniteRepeatable(tween(9000), RepeatMode.Restart),
         label = "snowP"
@@ -623,13 +625,15 @@ fun ChristmasHomeAmbient(modifier: Modifier = Modifier) {
 
         // ---- Nieve: cada copo cae en bucle con su fase y deriva lateral ----
         flakes.forEachIndexed { i, (fx, phase, s) ->
-            val p = (snowP + phase) % 1f
             Image(
                 bitmap = flakeBmp,
                 contentDescription = null,
                 modifier = Modifier
                     .size((14f * s).dp)
                     .graphicsLayer {
+                        // Cálculo por copo en fase de capa:
+                        // cero recomposición por frame.
+                        val p = (snowP.value + phase) % 1f
                         translationX = fx * wPx + sin(p * 6.28f + i) * 12f * u
                         translationY = p * (hPx + 60f * u) - 60f * u
                         rotationZ = p * 130f * (if (i % 2 == 0) 1f else -1f)

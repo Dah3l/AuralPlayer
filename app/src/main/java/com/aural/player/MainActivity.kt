@@ -86,6 +86,7 @@ import com.aural.player.data.PodcastShow
 import com.aural.player.data.RadioStation
 import com.aural.player.youtube.OnlineCollectionResult
 import com.aural.player.youtube.YTResult
+import com.aural.player.ui.screens.LyricVideoDoneEffect
 import com.aural.player.ui.screens.NowPlayingScreen
 import com.aural.player.ui.screens.ThemesScreen
 import com.aural.player.ui.theme.AuralTheme
@@ -199,6 +200,12 @@ class MainActivity : ComponentActivity() {
                 AppTheme.BOSQUE
             }
             AuralTheme(theme = appTheme) {
+                // Único dueño del efecto «Aural Short listo»:
+                // compartir desde el menú de canción, desde
+                // Now Playing o desde Letras abre UN chooser.
+                // Antes lo montaban Letras y Now Playing con
+                // banderas y podía salir doble o ninguno.
+                LyricVideoDoneEffect(enabled = true)
                 var showOnboarding by remember {
                     mutableStateOf(!OnboardingPrefs.isSeen(this@MainActivity))
                 }
@@ -1483,7 +1490,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                     },
                         youTubeManager = youTubeManager,
                         settingsStore = settingsStore,
-                        isAmbientVisible = !showNowPlaying
+                        // Sin doble ambiente: durante el
+                        // splash solo nieva en el splash.
+                        isAmbientVisible = !showNowPlaying &&
+                            !showSplash
                     )
 
                 is Screen.Album -> {

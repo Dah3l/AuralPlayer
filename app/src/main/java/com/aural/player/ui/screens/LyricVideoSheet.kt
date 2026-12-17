@@ -413,7 +413,8 @@ internal fun LyricVideoSheet(
                                             // de siempre (22) por el
                                             // % del deslizador.
                                             fontSizeSp = 22f *
-                                                fontPercent / 100f
+                                                fontPercent / 100f,
+                                            isPlaying = isPlaying
                                         )
                                     } else {
                                         Text(

@@ -3123,9 +3123,19 @@ private fun TrendsPagerSection(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        if (summary.active7d > 0) {
+        // Null = menos de 5 activos (umbral): sin número.
+        val active7d = summary.active7d
+        if (active7d != null && active7d > 0) {
             Text(
-                "Somos ${summary.active7d} escuchando esta semana",
+                "Somos $active7d escuchando esta semana",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (active7d == null) {
+            Text(
+                "La comunidad está creciendo 🎧",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold

@@ -25,7 +25,14 @@
  *      Rutas y métodos exactos: método equivocado 405, ruta
  *      parecida pero no exacta 404. No es un proxy genérico.
  *
- * Seguridad: NO es un proxy abierto. El destino es fijo en este archivo,
+ * Seguridad: ruta decodificada con bytes nulos o caracteres de
+ * control = 400 (GET /%00 tumbaba el proceso: path.resolve lanza
+ * con NUL) y red global try/catch en HTTP y upgrade para que
+ * ningún GET tumbe el puente. En WS y /stats/* el puente pone
+ * él mismo X-Aural-Client-IP con la IP real del cliente,
+ * sobrescribiendo siempre cualquier valor entrante (el servidor
+ * la usa solo para segmentar rate-limits, nunca como identidad).
+ * NO es un proxy abierto. El destino es fijo en este archivo,
  * nunca viene del cliente. No se loguea contenido de mensajes (ni chat,
  * ni ADMIN_KEY: viaja dentro del WS y aquí solo pasan bytes sin mirar).
  * Logs solo de conexión/desconexión y errores, sin payloads.
@@ -67,6 +74,36 @@ function log(msg) {
   console.log(new Date().toISOString() + ' ' + msg);
 }
 
+// Bytes nulos y caracteres de control (C0 + DEL) en la ruta ya
+// decodificada: rechazo 400 antes de tocar fs/path/URL de destino.
+function hasControlChars(text) {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+// IP real del cliente para X-Aural-Client-IP. Render pone la IP
+// en X-Forwarded-For; se valida el formato (IPv4/IPv6) para que
+// un valor forjado con saltos de línea nunca llegue a una
+// cabecera saliente (Node lanzaría y tumbaría el upgrade).
+function clientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  let candidate = '';
+  if (typeof xff === 'string' && xff.length) {
+    candidate = xff.split(',')[0].trim();
+  }
+  if (!candidate) candidate = req.socket.remoteAddress || '';
+  // IPv4 con puerto o IPv6 con zona: quedarse con la dirección.
+  candidate = candidate.replace(/^::ffff:/i, '').split('%')[0];
+  if (/^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(candidate) ||
+      /^[0-9a-fA-F:]{2,45}$/.test(candidate)) {
+    return candidate;
+  }
+  return 'desconocida';
+}
+
 // =========================================================================
 // Estáticos (../docs tal cual)
 // =========================================================================
@@ -97,6 +134,9 @@ function serveStatic(req, res, pathname) {
   try {
     rel = decodeURIComponent(pathname);
   } catch (_) {
+    return sendText(res, 400, 'bad request');
+  }
+  if (hasControlChars(rel)) {
     return sendText(res, 400, 'bad request');
   }
   if (rel === '/' || rel === '') rel = '/index.html';
@@ -146,6 +186,7 @@ function serveStatic(req, res, pathname) {
 }
 
 function sendText(res, code, text) {
+  if (res.destroyed || res.writableEnded) return;
   const body = Buffer.from(text, 'utf8');
   res.writeHead(code, {
     'Content-Type': 'text/plain; charset=utf-8',
@@ -157,6 +198,7 @@ function sendText(res, code, text) {
 }
 
 function sendJson(res, code, obj) {
+  if (res.destroyed || res.writableEnded) return;
   const body = Buffer.from(JSON.stringify(obj), 'utf8');
   res.writeHead(code, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -275,9 +317,14 @@ const STATS_MAX_BODY_BYTES = 4096;
 let statsResumenCache = null; // { at: ms, body: Buffer }
 let statsResumenInFlight = null; // Promise<Buffer>
 
-function fetchStatsUpstream(pathname, method, body, adminKey, contentType) {
+function fetchStatsUpstream(pathname, method, body, adminKey, contentType, ip) {
   return new Promise((resolve, reject) => {
-    const headers = { Accept: 'application/json' };
+    // IP real puesta por el puente; la entrante del cliente
+    // (si traía X-Aural-Client-IP) nunca se reenvía.
+    const headers = {
+      Accept: 'application/json',
+      'X-Aural-Client-IP': ip || 'desconocida',
+    };
     if (body && body.length) {
       headers['Content-Type'] = contentType || 'application/json';
       headers['Content-Length'] = body.length;
@@ -382,7 +429,9 @@ async function handleStats(req, res, pathname) {
         });
       }
       if (!statsResumenInFlight) {
-        statsResumenInFlight = fetchStatsUpstream(pathname, 'GET', null, null, null)
+        statsResumenInFlight = fetchStatsUpstream(
+          pathname, 'GET', null, null, null, clientIp(req)
+        )
           .then((upstream) => {
             if (upstream.status === 200) {
               statsResumenCache = { at: Date.now(), body: upstream.body };
@@ -407,7 +456,8 @@ async function handleStats(req, res, pathname) {
       req.method,
       body,
       adminKey,
-      req.headers['content-type']
+      req.headers['content-type'],
+      clientIp(req)
     );
     sendStatsUpstream(res, upstream);
   } catch (err) {
@@ -565,15 +615,6 @@ class FrameParser {
 let wsTotal = 0;
 const wsPerIp = new Map();
 
-function clientIp(req) {
-  // Render pone la IP real en X-Forwarded-For; sin eso, la del socket.
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.length) {
-    return xff.split(',')[0].trim();
-  }
-  return req.socket.remoteAddress || 'desconocida';
-}
-
 // Solo ?room=CODIGO o ?create=1. Nada más pasa.
 function validWsQuery(searchParams) {
   const keys = [...searchParams.keys()];
@@ -611,10 +652,32 @@ function rejectUpgrade(socket, code, text) {
  */
 function handleUpgrade(req, socket, head) {
   socket.on('error', () => {});
+  try {
+    handleUpgradeInner(req, socket, head);
+  } catch (err) {
+    // Red global: ningún upgrade tumba el proceso.
+    log('upgrade error: ' + (err && err.message));
+    try { rejectUpgrade(socket, 400, 'bad request'); } catch (_) {
+      socket.destroy();
+    }
+  }
+}
+
+function handleUpgradeInner(req, socket, head) {
   let url;
   try {
     url = new URL(req.url, 'http://puente.local');
   } catch (_) {
+    return rejectUpgrade(socket, 400, 'bad request');
+  }
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(url.pathname);
+  } catch (_) {
+    return rejectUpgrade(socket, 400, 'bad request');
+  }
+  if (hasControlChars(decodedPath) ||
+      hasControlChars(url.search)) {
     return rejectUpgrade(socket, 400, 'bad request');
   }
   if (url.pathname !== '/ws') return rejectUpgrade(socket, 404, 'not found');
@@ -683,6 +746,8 @@ function handleUpgrade(req, socket, head) {
       Upgrade: 'websocket',
       'Sec-WebSocket-Key': upstreamKey,
       'Sec-WebSocket-Version': '13',
+      // IP real puesta por el puente (sobrescribe la entrante).
+      'X-Aural-Client-IP': ip,
     },
   });
 
@@ -852,6 +917,21 @@ function bridgeSockets(appSocket, upstreamSocket, ip, release) {
 // =========================================================================
 
 const server = http.createServer((req, res) => {
+  // Red global: ningún GET (/%00 incluido) tumba el proceso.
+  try {
+    handleHttp(req, res);
+  } catch (err) {
+    log('http error: ' + (err && err.message));
+    try {
+      if (!res.headersSent) sendText(res, 500, 'error');
+      else res.destroy();
+    } catch (_) {
+      res.destroy();
+    }
+  }
+});
+
+function handleHttp(req, res) {
   let url;
   try {
     url = new URL(req.url, 'http://puente.local');
@@ -859,6 +939,15 @@ const server = http.createServer((req, res) => {
     return sendText(res, 400, 'bad request');
   }
   const pathname = url.pathname;
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch (_) {
+    return sendText(res, 400, 'bad request');
+  }
+  if (hasControlChars(decodedPath)) {
+    return sendText(res, 400, 'bad request');
+  }
 
   if (pathname === '/salud') {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -888,9 +977,24 @@ const server = http.createServer((req, res) => {
     return sendText(res, 405, 'method not allowed');
   }
   serveStatic(req, res, pathname);
-});
+}
 
 server.on('upgrade', handleUpgrade);
+
+// Peticiones malformadas a nivel HTTP: 400 y cierre, sin ruido.
+server.on('clientError', (err, socket) => {
+  try {
+    if (socket.writable) {
+      socket.end(
+        'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'
+      );
+    } else {
+      socket.destroy();
+    }
+  } catch (_) {
+    socket.destroy();
+  }
+});
 
 // Timeouts sanos: el upgrade WS no debe morir por el timeout HTTP.
 server.headersTimeout = 30000;
@@ -905,4 +1009,5 @@ if (require.main === module) {
 }
 
 // Solo para pruebas locales; en Render se ejecuta como programa principal.
-module.exports = { buildFrame, FrameParser, validWsQuery, wsAccept };
+module.exports = { buildFrame, FrameParser, validWsQuery, wsAccept,
+  hasControlChars, clientIp };

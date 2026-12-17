@@ -178,6 +178,13 @@ fun LyricsScreen(
     // cerraba el Now Playing entero.
     BackHandler(enabled = active) { onBack() }
 
+    // Offset en vista previa mientras se arrastra el
+    // deslizador: estado local, sin escribir en disco por
+    // tick. Se resetea al cambiar de letra/canción.
+    var previewOffsetMs by remember(lrcPath, lyricVersion) {
+        mutableStateOf<Int?>(null)
+    }
+    val effectiveOffsetMs = previewOffsetMs ?: lyricOffsetMs
     var showCardSheet by remember { mutableStateOf(false) }
     var showShareMenu by remember { mutableStateOf(false) }
     var showVideoSheet by remember { mutableStateOf(false) }
@@ -367,7 +374,7 @@ fun LyricsScreen(
     // la línea activa cuando cambia de verdad. Con el ticker de 500 ms
     // la línea iba hasta medio segundo por detrás del audio.
     var activeIndex by remember { mutableStateOf(-1) }
-    LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs, offsetMs = lyricOffsetMs, active = active) { index ->
+    LyricsActiveLineTracker(lines = lines, currentPositionMs = currentPositionMs, offsetMs = effectiveOffsetMs, active = active) { index ->
         if (index != activeIndex) activeIndex = index
     }
     // La línea que se muestra es siempre la original; la
@@ -809,7 +816,7 @@ fun LyricsScreen(
                                     .clickable(enabled = synced) {
                                         onSeek(
                                             (line.timeMs -
-                                                lyricOffsetMs)
+                                                effectiveOffsetMs)
                                                 .coerceAtLeast(0L)
                                         )
                                     },
@@ -822,13 +829,14 @@ fun LyricsScreen(
                                     nextLineStartMs = lines
                                         .getOrNull(index + 1)?.timeMs,
                                     currentPositionMs = currentPositionMs,
-                                    offsetMs = lyricOffsetMs,
+                                    offsetMs = effectiveOffsetMs,
                                     sungColor = MaterialTheme.colorScheme.onSurface,
                                     dimColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     glowColor = lyricAccentColor
                                         ?: MaterialTheme.colorScheme.primary,
                                     fontSizeSp = lyricFontSizeSp.toFloat(),
                                     frozen = glowFrozen,
+                                    isPlaying = isPlaying,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
@@ -1018,7 +1026,7 @@ fun LyricsScreen(
             audioUri = audioUri,
             isOnlineStream = isOnlineStream,
             durationMs = durationMs,
-            offsetMs = lyricOffsetMs,
+            offsetMs = effectiveOffsetMs,
             currentPositionMs = currentPositionMs,
             isPlaying = isPlaying,
             onSeek = onSeek,
@@ -1032,7 +1040,8 @@ fun LyricsScreen(
         )
     }
 
-    LyricVideoDoneEffect(enabled = true)
+    // El efecto de compartir el Aural Short tiene un solo
+    // dueño (MainActivity): aquí no se monta otro.
 
     // Hoja para crear la tarjeta de letra con las líneas elegidas
     if (showCardSheet) {
@@ -1049,8 +1058,13 @@ fun LyricsScreen(
     // Diálogo de confirmación antes de bajar los modelos de traducción
     if (showOffsetDialog) {
         LyricOffsetDialog(
-            offsetMs = lyricOffsetMs,
-            onOffsetChange = onLyricOffsetChange,
+            offsetMs = effectiveOffsetMs,
+            songKey = lrcPath,
+            onOffsetPreview = { previewOffsetMs = it },
+            onOffsetChange = { ms ->
+                previewOffsetMs = ms
+                onLyricOffsetChange(ms)
+            },
             onDismiss = { showOffsetDialog = false },
             lyricGlowEnabled = lyricGlowEnabled,
             onToggleLyricGlow = onToggleLyricGlow,
@@ -1243,6 +1257,12 @@ internal fun LyricVideoDoneEffect(enabled: Boolean) {
             }
             context.startActivity(chooser)
         } catch (e: Exception) {
+            // Nunca silencio: si el chooser no abre, se dice.
+            Toast.makeText(
+                context,
+                "No se pudo compartir el Aural Short",
+                Toast.LENGTH_LONG
+            ).show()
         } finally {
             LyricVideoExporter.consumeDone(done.file)
         }

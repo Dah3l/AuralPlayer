@@ -4,6 +4,8 @@ package com.aural.player.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1093,6 +1096,8 @@ fun NowPlayingScreen(
                                             maxRows = 3,
                                             frozen = lyricsAnimating ||
                                                 showLyrics,
+                                            isPlaying =
+                                                state.isPlaying,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 24.dp)
@@ -1205,6 +1210,14 @@ fun NowPlayingScreen(
                                 // Sin cuadro/velo oscuro tras la
                                 // letra: va sobre el mesh y el
                                 // contraste ya lo da el énfasis.
+                                // key(song.id): al cambiar de
+                                // canción se resetea todo el
+                                // estado de la letra (offset en
+                                // vista previa incluido), sin
+                                // mezclar letras ni offsets.
+                                androidx.compose.runtime.key(
+                                    song.id
+                                ) {
                                 LyricsScreen(
                                     lrcPath = integratedLrcPath,
                                     lyricVersion = lyricVersionsState[song.id]
@@ -1311,6 +1324,7 @@ fun NowPlayingScreen(
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
+                                }
                             }
                         } else {
                             Box(
@@ -1601,8 +1615,17 @@ fun NowPlayingScreen(
                                             fontSize = 15.sp,
                                             fontWeight =
                                                 FontWeight.Bold,
+                                            // Secondary, no
+                                            // tertiary: en
+                                            // Doomsday tertiary
+                                            // es Tom Thumb
+                                            // sobre verde oscuro
+                                            // y la tilde no se
+                                            // veía. La señal de
+                                            // aproximación debe
+                                            // leerse.
                                             color = MaterialTheme
-                                                .colorScheme.tertiary,
+                                                .colorScheme.secondary,
                                             modifier = Modifier
                                                 .align(
                                                     Alignment.TopEnd
@@ -2462,14 +2485,10 @@ private fun NowPlayingMenu(
         androidx.compose.runtime.mutableStateOf<List<com.aural.player.data.LrcLine>>(emptyList())
     }
     var videoWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var videoFromMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val lyricOffsetMap by viewModel.lyricOffsetMap.collectAsStateWithLifecycle()
-    // Si se abre Letras mientras genera, su efecto consume el
-    // resultado; este se apaga para no compartir dos veces.
-    androidx.compose.runtime.LaunchedEffect(lyricsOpen) {
-        if (lyricsOpen) videoFromMenu = false
-    }
-    LyricVideoDoneEffect(enabled = videoFromMenu && !lyricsOpen)
+    // El efecto de compartir el Aural Short tiene un solo
+    // dueño (MainActivity): desde el menú, desde aquí o
+    // desde Letras sale un solo chooser, nunca silencio.
 
     // Abre la hoja de la Aural Card: lee y parsea la letra (.lrc) de la canción.
     // `withLink` = la tarjeta acompaña al Aural link (su interruptor nace encendido).
@@ -2927,7 +2946,6 @@ private fun NowPlayingMenu(
                         }
                     }
                     videoLines = lines
-                    videoFromMenu = true
                     showVideoSheet = true
                 }
             },
@@ -3458,9 +3476,16 @@ internal fun ShareSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
+        // Con scroll y tope de alto: en pantalla baja,
+        // landscape o fuente grande nada queda fuera.
+        val maxSheetHeight =
+            (LocalConfiguration.current.screenHeightDp * 0.88f).dp
         Column(
             Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
         ) {
             // Cabecera: portada + título + artista de la canción

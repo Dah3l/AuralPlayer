@@ -877,10 +877,24 @@ private fun TrendsCard(summary: AnonymousStatsSummary) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
-        if (summary.active7d > 0) {
+        // Null = menos de 5 activos (umbral): sin número.
+        val active7d = summary.active7d
+        if (active7d != null && active7d > 0) {
             Spacer(Modifier.height(4.dp))
             Text(
-                "Somos ${summary.active7d} escuchando esta semana",
+                "Somos $active7d escuchando esta semana",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (active7d == null &&
+            (summary.topSongs.isNotEmpty() ||
+                summary.topArtists.isNotEmpty())
+        ) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "La comunidad está creciendo 🎧",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.primary,
                 fontWeight = FontWeight.SemiBold

@@ -5620,6 +5620,26 @@ class RadioJamController(
                     serverOffsetMs = serverTime - nowMs()
                 }
             }
+            "identity_notice" -> {
+                // Identidad efímera asignada por el servidor
+                // (auditoría 1.6.0): se adopta el self.id si
+                // viene y se avisa claro, sin salir de la sala
+                // ni tocar la reproducción.
+                val assignedId = payload.obj("self")?.str("id")
+                    ?: payload.str("self_id")
+                    ?: payload.str("id")
+                val message = payload.str("message")
+                    ?.trim()?.takeIf { it.isNotBlank() }
+                    ?: ("Tu identidad en esta sala la asignó " +
+                        "el servidor por seguridad. Sigues " +
+                        "dentro y la música no se corta.")
+                update { state ->
+                    state.copy(
+                        selfId = assignedId ?: state.selfId,
+                        notice = message
+                    )
+                }
+            }
             "error" -> {
                 val code = payload.str("code") ?: ""
                 // Anfitrión local viejo sin desafío: responde

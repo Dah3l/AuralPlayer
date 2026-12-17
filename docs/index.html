@@ -340,11 +340,6 @@
   .stats-artist { color: var(--mut); font-size: 14px; overflow-wrap: anywhere; }
   .stats-votes { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .stats-privacy { color: var(--mut); font-size: 14px; margin-top: 16px; }
-  .stats-preview-banner { display: inline-block; margin-bottom: 14px; padding: 7px 14px; border-radius: 999px; border: 1px dashed rgba(255,193,7,.65); color: #ffc107; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-  .stats-preview-gate { max-width: 420px; margin: 26px auto 0; padding: 20px; border: 1px dashed rgba(255,193,7,.45); border-radius: 18px; background: rgba(255,193,7,.05); text-align: center; }
-  .stats-preview-gate p { color: var(--mut); font-size: 14px; margin-bottom: 14px; }
-  .stats-preview-gate input { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--txt); font: inherit; margin-bottom: 10px; }
-  .stats-preview-msg { min-height: 20px; color: #ff8a80; font-size: 14px; margin-top: 10px; }
 
   @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } .stats-card { padding: 18px; } }
   @media (max-width: 640px) {
@@ -403,14 +398,7 @@
     <p class="sec-sub">Dos emisoras sonando ahora mismo, para todo el mundo a la vez. Entra y escucha lo mismo que los demás, en directo.</p>
     <div class="radio-grid" id="radioGrid"></div>
     <p class="radio-status" id="radioStatus">Cargando la radio en vivo…</p>
-    <div class="stats-preview-gate" id="statsPreviewGate" hidden>
-      <p><b>Vista previa privada.</b> Escribe tu ADMIN_KEY para ver aquí los datos de prueba tal como se verían en la web. La clave no viaja en la URL ni se guarda.</p>
-      <input type="password" id="statsPreviewKey" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="ADMIN_KEY">
-      <button type="button" class="btn primary" id="statsPreviewBtn">Ver datos de prueba</button>
-      <p class="stats-preview-msg" id="statsPreviewMsg" role="status"></p>
-    </div>
     <div class="stats-block" id="statsBlock" hidden>
-      <p class="stats-preview-banner" id="statsPreviewBanner" hidden>Vista previa · datos de prueba</p>
       <p class="stats-count" id="statsCount" hidden></p>
       <div id="statsRankings" hidden>
         <h3>Lo más escuchado en Aural</h3>
@@ -425,7 +413,7 @@
           </div>
         </div>
       </div>
-      <p class="stats-privacy">Datos anónimos y agregados de la app: sin cuentas y sin nombres. Puedes apagarlo en Ajustes → Privacidad.</p>
+      <p class="stats-privacy">Datos anónimos y agregados de la app: sin nombre, sin cuenta y sin ubicación. Viene encendido y puedes apagarlo en Ajustes → Privacidad. <a href="privacidad.html">Cómo funciona</a>.</p>
     </div>
     <div class="radio-cta"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Escúchala en AuralPlayer</a></div>
   </section>
@@ -992,19 +980,25 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
   function render(data) {
-      if (!data) return;
+      if (!data) return false;
+      // Con menos de 5 activos el servidor manda null a
+      // propósito (umbral de anonimato): sin número, nunca
+      // «null» ni un cero feo.
       var activos = typeof data.activos_7d === 'number' ? data.activos_7d
-        : (typeof data.activos_hoy === 'number' ? data.activos_hoy : 0);
+        : (typeof data.activos_hoy === 'number' ? data.activos_hoy : null);
       var songs = Array.isArray(data.top_canciones) ? data.top_canciones : [];
       var artists = Array.isArray(data.top_artistas) ? data.top_artistas : [];
-      if (activos <= 0 && !songs.length && !artists.length) return false;
-      if (activos > 0) {
-        var count = document.getElementById('statsCount');
+      var hasCount = activos !== null && activos > 0;
+      if (!hasCount && !songs.length && !artists.length) return false;
+      var count = document.getElementById('statsCount');
+      if (hasCount) {
         count.textContent = 'Somos ';
         count.appendChild(el('b', null, String(activos)));
         count.appendChild(document.createTextNode(' escuchando esta semana'));
-        count.hidden = false;
+      } else {
+        count.textContent = 'La comunidad está creciendo 🎧';
       }
+      count.hidden = false;
       if (songs.length || artists.length) {
         document.getElementById('statsRankings').hidden = false;
         if (songs.length) {
@@ -1019,58 +1013,9 @@ document.addEventListener('DOMContentLoaded', function () {
       block.hidden = false;
       return true;
   }
-  // Vista previa privada (?vista=prueba): solo con la ADMIN_KEY
-  // escrita en el momento se pintan los datos de prueba (es_test),
-  // marcados como vista previa y sin mezclarlos con lo público.
-  // Sin el parámetro, o sin la clave, un visitante no ve nada de esto.
-  var preview = /[?&]vista=prueba(?:&|$)/.test(window.location.search);
-  if (preview) {
-    // La sección entra con .reveal (opacidad 0 hasta que el
-    // IntersectionObserver la marca visible): en vista previa
-    // se fuerza visible y se baja hasta la puerta, para que
-    // nunca parezca que «no pasa nada» al abrir el enlace.
-    var radioSec = document.getElementById('radio');
-    if (radioSec) radioSec.classList.add('visible');
-    var gate = document.getElementById('statsPreviewGate');
-    var keyInput = document.getElementById('statsPreviewKey');
-    var btn = document.getElementById('statsPreviewBtn');
-    var msg = document.getElementById('statsPreviewMsg');
-    gate.hidden = false;
-    setTimeout(function () {
-      gate.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-    function tryPreview() {
-      var key = keyInput.value;
-      if (!key) { msg.textContent = 'Escribe tu ADMIN_KEY.'; keyInput.focus(); return; }
-      btn.disabled = true;
-      msg.textContent = '';
-      fetch('/stats/admin', { headers: { 'Accept': 'application/json', 'X-Aural-Admin': key } })
-        .then(function (r) {
-          keyInput.value = '';
-          if (r.status === 401) throw new Error('ADMIN_KEY incorrecta.');
-          if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
-          return r.json();
-        })
-        .then(function (data) {
-          var test = (data && data.test) || {};
-          document.getElementById('statsPreviewBanner').hidden = false;
-          if (!render(test)) {
-            block.hidden = false;
-            msg.textContent = 'No hay datos de prueba sembrados todavía: siémbralos en el panel admin.';
-            return;
-          }
-          gate.hidden = true;
-        })
-        .catch(function (err) {
-          keyInput.value = '';
-          msg.textContent = err && err.message ? err.message : 'No se pudo conectar con el servidor.';
-        })
-        .then(function () { btn.disabled = false; });
-    }
-    btn.addEventListener('click', tryPreview);
-    keyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryPreview(); });
-    return;
-  }
+  // La clave admin nunca se pide en la portada (aquí carga
+  // Botpress de terceros): la vista de prueba vive solo en
+  // el panel admin.
   fetch('/stats/resumen', { headers: { 'Accept': 'application/json' } })
     .then(function (r) {
       if (!r.ok) throw new Error('stats ' + r.status);

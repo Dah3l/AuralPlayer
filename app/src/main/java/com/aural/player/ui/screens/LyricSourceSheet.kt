@@ -195,7 +195,8 @@ internal fun LyricSourceSheet(
                 "~ Aproximación sobre letra por línea",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.tertiary,
+                // Secondary: tertiary en Doomsday no se lee.
+                color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.padding(
                     start = 24.dp, end = 24.dp, bottom = 12.dp
                 )
