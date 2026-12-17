@@ -25,6 +25,14 @@ expect object LocalFiles {
     fun deleteFile(path: String): Boolean
 }
 
+/**
+ * Aleatoriedad segura de la plataforma (SecureRandom) en
+ * hex minúscula: identidad efímera y token secreto de
+ * reconexión de Aural Party. Nunca kotlin.random con
+ * semilla de reloj: eso se adivina.
+ */
+expect fun jamSecureRandomHex(byteCount: Int): String
+
 /** Hash y compresión para la caché de traducciones. */
 expect object TranslationPlatform {
     fun sha256Hex(text: String): String

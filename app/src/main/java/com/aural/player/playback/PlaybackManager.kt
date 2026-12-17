@@ -303,6 +303,21 @@ class PlaybackManager(private val context: Context) {
         }
     }
 
+    /**
+     * UNICA decision biblioteca-vs-Party: en sesion, tocar
+     * musica fuera de la sala se bloquea con aviso. Nunca
+     * controlador conectado con jamMode=false ni tick
+     * reincorporando la pista contra lo que el usuario
+     * puso: para oir tu biblioteca, Salir de la sala.
+     */
+    private fun blockedByJamSession(): Boolean {
+        if (!jamMode) return false
+        _message.value =
+            "Estas en Aural Party: sal de la sala para " +
+                "poner tu biblioteca."
+        return true
+    }
+
     /** Olvida el fallo guardado (reintento explícito). */
     fun clearJamFailed() {
         _jamFailedVideoId.value = null
@@ -860,6 +875,25 @@ class PlaybackManager(private val context: Context) {
                 // misma posición. Solo si ese online también
                 // falla entra el camino de fallo Jam de abajo.
                 if (jamMode && jamFallbackToOnline(c)) return
+                if (jamMode) {
+                    // Sin fallback (p. ej. cancion local de
+                    // otro telefono por LAN): fallo Jam
+                    // para que el servidor resuelva el
+                    // salto. Nunca avance local ni silencio.
+                    val idx = c.currentMediaItemIndex
+                    _jamFailedVideoId.value =
+                        jamIdentityByIndex[idx]
+                            ?: current.onlineVideoId
+                    _jamLastError.value =
+                        error.message
+                            ?: "error ${error.errorCode}"
+                    _message.value =
+                        "«${current.title}» no se pudo " +
+                            "reproducir en tu telefono."
+                    c.pause()
+                    publishState()
+                    return
+                }
                 // Error local: si es un MP2 con nombre .mp3 se
                 // avisa y se pausa; no se salta en silencio.
                 checkMp2AfterStall(current)
@@ -900,6 +934,23 @@ class PlaybackManager(private val context: Context) {
                         publishState()
                         return
                     }
+                }
+                if (jamMode) {
+                    // Cerca del final en sesion: tampoco
+                    // avance local. Fallo Jam y el servidor
+                    // resuelve el salto.
+                    val idx = c.currentMediaItemIndex
+                    _jamFailedVideoId.value =
+                        jamIdentityByIndex[idx] ?: endVideoId
+                    _jamLastError.value =
+                        error.message
+                            ?: "error ${error.errorCode}"
+                    _message.value =
+                        "«${current.title}» no se pudo " +
+                            "reproducir en tu telefono."
+                    c.pause()
+                    publishState()
+                    return
                 }
                 val endIdx = c.currentMediaItemIndex
                 val afterIdx = if (endIdx >= 0 && c.currentTimeline.windowCount > 0) {
@@ -1134,9 +1185,9 @@ class PlaybackManager(private val context: Context) {
         shuffle: Boolean? = null,
         startPositionMs: Long = 0L
     ) {
+        if (blockedByJamSession()) return
         val c = controller ?: return
         if (songs.isEmpty()) return
-        setJamMode(false)
         // Cola nueva = intención nueva: se apaga la sesión DJ infinita
         // y se cancela la parada programada.
         setEndlessDj(false)
@@ -1385,6 +1436,7 @@ class PlaybackManager(private val context: Context) {
      * cola que ya tenga algo en reproducción.
      */
     fun restoreQueue(songs: List<Song>, startIndex: Int, startPositionMs: Long = 0L) {
+        if (blockedByJamSession()) return
         if (songs.isEmpty() || startIndex !in songs.indices) return
         if (controller == null) {
             pendingRestore = Triple(songs, startIndex, startPositionMs)
@@ -1409,6 +1461,7 @@ class PlaybackManager(private val context: Context) {
 
     /** Añade una canción al final de la cola y la reproduce si nada suena. */
     fun enqueue(song: Song) {
+        if (blockedByJamSession()) return
         val c = controller ?: return
         registerKnownSongs(listOf(song))
         c.addMediaItem(song.toMediaItem())
@@ -1422,6 +1475,7 @@ class PlaybackManager(private val context: Context) {
     /** Añade varias canciones al final de la cola (selección múltiple). v1.0.7. */
     /** Inserta una canción justo después de la actual ("reproducir siguiente"). */
     fun enqueueNext(song: Song) {
+        if (blockedByJamSession()) return
         val c = controller ?: return
         registerKnownSongs(listOf(song))
         if (c.mediaItemCount == 0) {
@@ -1435,6 +1489,7 @@ class PlaybackManager(private val context: Context) {
     }
 
     fun enqueueAll(songs: List<Song>) {
+        if (blockedByJamSession()) return
         if (songs.isEmpty()) return
         val c = controller ?: return
         registerKnownSongs(songs)
@@ -1453,6 +1508,10 @@ class PlaybackManager(private val context: Context) {
      *  mientras escucha; reanuda al cerrar solo si estaba sonando. */
     fun pauseForOwnMic() {
         MusicService.ownMicCapture = true
+        // En sesion no se pausa el crudo: desincroniza la
+        // sala. El reconocimiento puede oir la musica;
+        // es el precio de no pelear con Party.
+        if (jamMode) return
         val c = controller ?: return
         if (c.playWhenReady && !pausedForOwnMic) {
             pausedForOwnMic = true
@@ -1463,6 +1522,10 @@ class PlaybackManager(private val context: Context) {
 
     fun resumeAfterOwnMic() {
         MusicService.ownMicCapture = false
+        if (jamMode) {
+            pausedForOwnMic = false
+            return
+        }
         val c = controller ?: return
         if (pausedForOwnMic) {
             pausedForOwnMic = false
@@ -1603,6 +1666,7 @@ class PlaybackManager(private val context: Context) {
      * depende de que un comando llegue al servicio.
      */
     fun setEndlessDj(enabled: Boolean) {
+        if (enabled && blockedByJamSession()) return
         setEndlessDjActive(enabled)
     }
 
@@ -1617,6 +1681,7 @@ class PlaybackManager(private val context: Context) {
      * El flag de sesión NO se toca aquí: lo pone quien arranca la sesión.
      */
     fun playDjQueue(songs: List<Song>) {
+        if (blockedByJamSession()) return
         if (songs.isEmpty()) return
         if (controller == null) {
             pendingDjQueue = songs
@@ -1626,6 +1691,7 @@ class PlaybackManager(private val context: Context) {
     }
 
     private fun applyDjQueue(songs: List<Song>) {
+        if (jamMode) return
         val c = controller ?: return
         _stopMode.value = null
         failedOnlineIndices.clear()

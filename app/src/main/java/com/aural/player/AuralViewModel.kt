@@ -1227,9 +1227,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private val jamStartMaxTracks = 100
 
     private fun jamCoverUrl(videoId: String, cover: String?): String =
-        cover?.takeIf {
-            it.startsWith("https://") || it.startsWith("http://")
-        } ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+        // Portada solo https: http arbitrario no viaja a
+        // la sala ni se carga desde ella.
+        com.aural.player.shared.validJamCoverUrl(
+            cover, allowLanHttp = false
+        ) ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
 
     private fun jamTrackOf(song: Song, videoId: String) =
         com.aural.player.shared.JamTrack(
@@ -1295,8 +1297,23 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 getApplication<Application>(),
                 song
             ) ?: return null
-        val token = url.substringAfterLast('/')
-        val trackId = "local-$token"
+        // El id visible ya NO lleva el token de audio:
+        // es aleatorio sin relacion con la URL, asi que
+        // rotar tokens no cambia la identidad en cola y
+        // nadie saca acceso del id difundido.
+        val existingId = synchronized(localJamSongs) {
+            localJamSongs.entries.firstOrNull {
+                it.value.id == song.id &&
+                    it.value.uri == song.uri
+            }?.key
+        }
+        val trackId = existingId ?: run {
+            val bytes = ByteArray(16)
+            java.security.SecureRandom().nextBytes(bytes)
+            "local-" + bytes.joinToString("") {
+                "%02x".format(it)
+            }
+        }
         localJamSongs[trackId] = song
         return com.aural.player.shared.JamTrack(
             id = trackId,
@@ -1308,8 +1325,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // marcador sin inventar miniatura de internet.
             coverUrl = listOf(
                 song.albumArtLargeUri, song.albumArtUri
-            ).firstOrNull {
-                it?.startsWith("http") == true
+            ).firstNotNullOfOrNull {
+                com.aural.player.shared.validJamCoverUrl(
+                    it, allowLanHttp = false
+                )
             },
             durationMs = song.durationMs,
             source = "local",

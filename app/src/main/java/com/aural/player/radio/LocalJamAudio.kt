@@ -24,6 +24,9 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 object LocalJamAudio {
@@ -42,6 +45,64 @@ object LocalJamAudio {
     private var boundPort: Int = 0
     private var appContext: Context? = null
     private val random = SecureRandom()
+    // Topes anti-DoS: pool acotado, pendientes contadas
+    // desde accept() y limite por IP. Un hilo por socket
+    // sin tope dejaba agotar el telefono desde la WiFi.
+    private var pendingCount = 0
+    private val pendingByIp = mutableMapOf<String, Int>()
+    private val pool = ThreadPoolExecutor(
+        2, 16, 30L, TimeUnit.SECONDS,
+        LinkedBlockingQueue(16)
+    ) { runnable ->
+        Thread(runnable, "jam-local-audio").apply {
+            isDaemon = true
+        }
+    }
+
+    private fun newToken(): String {
+        val bytes = ByteArray(24)
+        random.nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Rota TODOS los tokens servidos: las URL viejas
+     * mueren ya (expulsado/salido/refresco) y devuelve
+     * URL vieja -> URL nueva para reemitir la cola.
+     */
+    fun rotateAll(): Map<String, String> {
+        synchronized(lock) {
+            val ip = boundIp ?: return emptyMap()
+            if (entries.isEmpty()) return emptyMap()
+            val result = mutableMapOf<String, String>()
+            val newEntries = mutableMapOf<String, Entry>()
+            for ((oldToken, entry) in entries) {
+                var newToken = newToken()
+                while (newToken in newEntries) {
+                    newToken = newToken()
+                }
+                newEntries[newToken] = entry
+                result["http://$ip:$boundPort/audio/$oldToken"] =
+                    "http://$ip:$boundPort/audio/$newToken"
+            }
+            entries.clear()
+            entries.putAll(newEntries)
+            // tokenBySong apunta a los nuevos para que
+            // reanadir la misma cancion no resucite el
+            // token viejo.
+            for ((songKey, oldToken) in
+                tokenBySong.entries.toList()) {
+                val newUrl = result[
+                    "http://$ip:$boundPort/audio/$oldToken"
+                ]
+                if (newUrl != null) {
+                    tokenBySong[songKey] =
+                        newUrl.substringAfterLast('/')
+                }
+            }
+            return result
+        }
+    }
 
     /**
      * Registra [song] para servirla en la sala y devuelve
@@ -65,12 +126,13 @@ object LocalJamAudio {
             appContext = app
             if (!ensureServerLocked(ip)) return null
             val songKey = song.id.toString() + "|" + uri
+            if (entries.size >= 256 &&
+                songKey !in tokenBySong
+            ) {
+                return null
+            }
             val token = tokenBySong[songKey] ?: run {
-                val bytes = ByteArray(18)
-                random.nextBytes(bytes)
-                val generated = bytes.joinToString("") {
-                    "%02x".format(it)
-                }
+                val generated = newToken()
                 tokenBySong[songKey] = generated
                 generated
             }
@@ -124,8 +186,51 @@ object LocalJamAudio {
             } catch (_: IOException) {
                 return // cerrado al parar o al cambiar de IP
             }
-            thread(name = "jam-local-audio", isDaemon = true) {
-                serve(client)
+            val remoteIp = client.inetAddress
+                ?.hostAddress ?: "?"
+            val accepted = synchronized(lock) {
+                val perIp = pendingByIp[remoteIp] ?: 0
+                if (pendingCount >= 16 || perIp >= 6) {
+                    false
+                } else {
+                    pendingCount++
+                    pendingByIp[remoteIp] = perIp + 1
+                    true
+                }
+            }
+            if (!accepted) {
+                runCatching { client.close() }
+                continue
+            }
+            try {
+                pool.execute {
+                    try {
+                        serve(client)
+                    } finally {
+                        synchronized(lock) {
+                            pendingCount--
+                            val left =
+                                (pendingByIp[remoteIp]
+                                    ?: 1) - 1
+                            if (left <= 0) {
+                                pendingByIp.remove(remoteIp)
+                            } else {
+                                pendingByIp[remoteIp] = left
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                synchronized(lock) {
+                    pendingCount--
+                    val left = (pendingByIp[remoteIp] ?: 1) - 1
+                    if (left <= 0) {
+                        pendingByIp.remove(remoteIp)
+                    } else {
+                        pendingByIp[remoteIp] = left
+                    }
+                }
+                runCatching { client.close() }
             }
         }
     }
@@ -267,6 +372,11 @@ object LocalJamAudio {
         val stream = runCatching {
             context.contentResolver.openInputStream(uri)
         }.getOrNull() ?: return
+        // Plazo de escritura total: un cliente que no
+        // drena no retiene el hilo para siempre; al
+        // vencer se corta y su reproductor reintenta.
+        val writeDeadlineMs =
+            System.currentTimeMillis() + 120_000L
         stream.use { source ->
             skipFully(source, start)
             var remaining = if (length >= 0L) {
@@ -281,6 +391,11 @@ object LocalJamAudio {
                 ).toInt()
                 val read = source.read(buffer, 0, want)
                 if (read < 0) break
+                if (System.currentTimeMillis() >
+                    writeDeadlineMs
+                ) {
+                    break
+                }
                 output.write(buffer, 0, read)
                 remaining -= read
             }

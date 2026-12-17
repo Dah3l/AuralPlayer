@@ -55,6 +55,9 @@
 //   una puerta abierta ni un campo de fuerza bruta.
 package com.aural.player.radio
 
+import com.aural.player.shared.isValidLocalJamAudioUrl
+import com.aural.player.shared.localJamPinProof
+import com.aural.player.shared.validJamCoverUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -71,6 +74,8 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -98,6 +103,14 @@ private const val LOCAL_PENDING_AUTO_MS = 4_000L
 // instante del reloj del anfitrión.
 private const val LOCAL_PENDING_RELEASE_COUNTDOWN_MS = 500L
 private const val LOCAL_MAX_CONNECTIONS = 32
+/** Pendientes desde accept() (handshake incluido). */
+private const val LOCAL_MAX_PENDING = 16
+/** Conexiones (pendientes + dentro) por IP. */
+private const val LOCAL_MAX_PER_IP = 6
+/** Handshake HTTP/WS: corto, nadie tarda 10 min en eso. */
+private const val LOCAL_HANDSHAKE_TIMEOUT_MS = 5_000
+/** Escritura bloqueada más de esto: socket fuera. */
+private const val LOCAL_WRITE_TIMEOUT_MS = 10_000L
 /** Confirmación de entrada: vigencia e intentos por IP. */
 private const val LOCAL_PIN_TTL_MS = 10 * 60_000L
 private const val LOCAL_PIN_MAX_FAILURES = 5
@@ -139,6 +152,26 @@ class LocalJamServer(
     private var endedNotified = false
     private val serverSockets = mutableListOf<ServerSocket>()
     private val connections = mutableSetOf<ClientConnection>()
+    /**
+     * Topes anti-DoS local: las pendientes cuentan desde
+     * accept() (antes el handshake no contaba y un hilo
+     * por socket sin tope dejaba agotar hilos/memoria
+     * desde la WiFi), pool acotado de lectores, límite
+     * por IP y escritores acotados por el mismo tope de
+     * conexiones.
+     */
+    private var pendingCount = 0
+    private val pendingByIp = mutableMapOf<String, Int>()
+    private val connectionSlots =
+        Semaphore(LOCAL_MAX_CONNECTIONS)
+    private val readerPool = ThreadPoolExecutor(
+        4, LOCAL_MAX_CONNECTIONS, 30L, TimeUnit.SECONDS,
+        LinkedBlockingQueue(LOCAL_MAX_PENDING)
+    ) { runnable ->
+        Thread(runnable, "jam-local-client").apply {
+            isDaemon = true
+        }
+    }
     private var alarmFuture: ScheduledFuture<*>? = null
     /** Participante anfitrión en proceso (sin socket). */
     private var hostConnection: ClientConnection? = null
@@ -198,6 +231,34 @@ class LocalJamServer(
     /** Equipos que ya confirmaron una vez: reconectan sin
      *  código aunque haya rotado para la siguiente persona. */
     private val authorizedClientIds = mutableSetOf<String>()
+    /**
+     * Hash SHA-256 del reconnect_token por client_id
+     * efímero. El token en claro nunca se guarda: con
+     * solo el id público (que se difunde en la lista de
+     * participantes) nadie puede suplantar a un invitado
+     * o co-anfitrión ni reconectar en su nombre.
+     */
+    private val tokenHashByClientId =
+        mutableMapOf<String, String>()
+    /**
+     * Secreto efímero de ESTA sala y su huella pública:
+     * la huella va en el anuncio UDP y en el QR para que
+     * el invitado compare con la pantalla del anfitrión
+     * antes de teclear el PIN, y el desafío de entrada
+     * la trae para atar la prueba del PIN a este
+     * anfitrión y a esta conexión.
+     */
+    private val roomSecretHex: String = run {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        bytes.joinToString("") { "%02x".format(it) }
+    }
+    val hostFingerprint: String =
+        sha256Hex("aural-jam-host-v1|$roomSecretHex")
+            .take(32)
+    /** Desafío vigente por conexión (nonce de un uso). */
+    private val challengeByConnection =
+        mutableMapOf<ClientConnection, String>()
 
     // Expulsados de esta sala: su identidad no reentra
     // mientras la sala viva, ni con el código nuevo.
@@ -208,6 +269,30 @@ class LocalJamServer(
 
     private fun generatePin(): String =
         "%04d".format(pinRandom.nextInt(10_000))
+
+    private fun sha256Hex(text: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** Comparación sin atajo por primer byte distinto. */
+    private fun constantTimeEquals(
+        a: String,
+        b: String
+    ): Boolean {
+        if (a.length != b.length) return false
+        var diff = 0
+        for (i in a.indices) {
+            diff = diff or (a[i].code xor b[i].code)
+        }
+        return diff == 0
+    }
+
+    private fun randomHex(byteCount: Int): String {
+        val bytes = ByteArray(byteCount)
+        pinRandom.nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
 
     /** Código vigente para enseñar en la pantalla anfitriona. */
     fun confirmationPin(): String = synchronized(lock) {
@@ -425,6 +510,7 @@ class LocalJamServer(
             pinFuture?.cancel(false)
         }
         for (conn in toClose) conn.closeSocket()
+        readerPool.shutdownNow()
         scheduler.shutdownNow()
     }
 
@@ -453,10 +539,25 @@ class LocalJamServer(
             } catch (_: IOException) {
                 return // socket cerrado al parar
             }
+            val remoteIp = socket.inetAddress
+                ?.hostAddress ?: "?"
             val accepted = synchronized(lock) {
-                if (connections.size >= LOCAL_MAX_CONNECTIONS) {
+                val perIp = (pendingByIp[remoteIp] ?: 0) +
+                    connections.count {
+                        !it.isInProcess &&
+                            it.remoteIp == remoteIp
+                    }
+                if (pendingCount >= LOCAL_MAX_PENDING ||
+                    connections.size >=
+                    LOCAL_MAX_CONNECTIONS ||
+                    perIp >= LOCAL_MAX_PER_IP ||
+                    !connectionSlots.tryAcquire()
+                ) {
                     false
                 } else {
+                    pendingCount++
+                    pendingByIp[remoteIp] =
+                        (pendingByIp[remoteIp] ?: 0) + 1
                     true
                 }
             }
@@ -464,8 +565,37 @@ class LocalJamServer(
                 runCatching { socket.close() }
                 continue
             }
-            thread(name = "jam-local-client", isDaemon = true) {
-                serveConnection(socket)
+            try {
+                readerPool.execute {
+                    try {
+                        serveConnection(socket)
+                    } finally {
+                        synchronized(lock) {
+                            pendingCount--
+                            val left =
+                                (pendingByIp[remoteIp]
+                                    ?: 1) - 1
+                            if (left <= 0) {
+                                pendingByIp.remove(remoteIp)
+                            } else {
+                                pendingByIp[remoteIp] = left
+                            }
+                        }
+                        connectionSlots.release()
+                    }
+                }
+            } catch (_: Exception) {
+                synchronized(lock) {
+                    pendingCount--
+                    val left = (pendingByIp[remoteIp] ?: 1) - 1
+                    if (left <= 0) {
+                        pendingByIp.remove(remoteIp)
+                    } else {
+                        pendingByIp[remoteIp] = left
+                    }
+                }
+                connectionSlots.release()
+                runCatching { socket.close() }
             }
         }
     }
@@ -475,10 +605,10 @@ class LocalJamServer(
         try {
             socket.tcpNoDelay = true
             socket.keepAlive = true
-            // Sin mensajes en 10 min (el cliente manda ping de
-            // aplicación cada 4 min) la conexión se da por
-            // muerta y el participante sale de la sala.
-            socket.soTimeout = 600_000
+            // Handshake con plazo corto: una conexión que
+            // no completa el upgrade en 5 s se cierra y
+            // libera su hueco pendiente.
+            socket.soTimeout = LOCAL_HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
             val request = readHttpRequest(input) ?: run {
@@ -519,6 +649,10 @@ class LocalJamServer(
             )
             connection = conn
             synchronized(lock) { connections.add(conn) }
+            // Ya dentro del protocolo: sin mensajes en
+            // 10 min (el cliente manda ping de aplicación
+            // cada 4 min) la conexión se da por muerta.
+            socket.soTimeout = 600_000
             conn.startWriter()
             readFrames(conn)
         } catch (_: Exception) {
@@ -527,7 +661,10 @@ class LocalJamServer(
         } finally {
             val conn = connection
             if (conn != null) {
-                synchronized(lock) { connections.remove(conn) }
+                synchronized(lock) {
+                    connections.remove(conn)
+                    challengeByConnection.remove(conn)
+                }
                 handleDeparture(conn, explicitLeave = false)
                 conn.closeSocket()
             } else {
@@ -661,11 +798,33 @@ class LocalJamServer(
                         val out = output ?: return@thread
                         while (!closed) {
                             val frame = outbox.take()
-                            // Mismo cerrojo que sendClose: los
-                            // frames nunca se entrelazan.
-                            synchronized(out) {
-                                out.write(frame)
-                                out.flush()
+                            // Vigilante de escritura: si el
+                            // socket no drena en el plazo, se
+                            // cierra y la escritura bloqueada
+                            // muere con él (un invitado muerto
+                            // no retiene hilo ni cola).
+                            val watchdog = thread(
+                                name = "jam-local-write-wd",
+                                isDaemon = true
+                            ) {
+                                try {
+                                    Thread.sleep(
+                                        LOCAL_WRITE_TIMEOUT_MS
+                                    )
+                                    closeSocket()
+                                } catch (_: Exception) {
+                                    // Escritura a tiempo.
+                                }
+                            }
+                            try {
+                                // Mismo cerrojo que sendClose:
+                                // los frames no se entrelazan.
+                                synchronized(out) {
+                                    out.write(frame)
+                                    out.flush()
+                                }
+                            } finally {
+                                watchdog.interrupt()
                             }
                         }
                     }
@@ -943,10 +1102,17 @@ class LocalJamServer(
         )
     }
 
-    /** Track normalizado o null con error ya enviado. */
+    /**
+     * Track normalizado o null. [ownerId] es quien lo
+     * mete en la sala segun la conexion (nunca lo que
+     * diga el payload). En queue_update el dueno se
+     * conserva del track ya en cola con el mismo id.
+     */
     private fun normalizeTrack(
         raw: JSONObject?,
-        suggestedBy: String
+        suggestedBy: String,
+        ownerId: String? = null,
+        preserveOwnerFrom: List<JSONObject> = emptyList()
     ): JSONObject? {
         if (raw == null) return null
         val id = cleanString(raw.opt("id"), 64)
@@ -964,14 +1130,20 @@ class LocalJamServer(
         // ni a quien no recibió la pista dentro de la sala.
         val streamUrl = cleanString(raw.opt("stream_url"), 300)
         if (source == "local") {
+            // Solo LAN privada validada y ruta
+            // /audio/<token>: nada de http arbitrario.
             val validLocal = id.startsWith("local-") &&
-                Regex(
-                    "^http://(192\\.168\\.|10\\.|" +
-                        "172\\.(1[6-9]|2[0-9]|3[01])\\.)" +
-                        "[0-9.]+:[0-9]{2,5}/audio/" +
-                        "[a-f0-9]{32,}$"
-                ).matches(streamUrl)
+                isValidLocalJamAudioUrl(streamUrl)
             if (!validLocal) return null
+        }
+        val preservedOwner = preserveOwnerFrom
+            .firstOrNull { it.optString("id") == id }
+            ?.optString("owner_id")
+            ?.takeIf { it.isNotBlank() }
+        val effectiveOwner = if (source == "local") {
+            preservedOwner ?: ownerId
+        } else {
+            null
         }
         return JSONObject()
             .put("id", id)
@@ -980,11 +1152,21 @@ class LocalJamServer(
             .put("album", cleanString(raw.opt("album"), 200))
             .put(
                 "cover_url",
-                cleanString(
-                    raw.optString("cover_url")
-                        .ifBlank { raw.optString("cover") },
-                    1000
-                )
+                // Portada https, o http solo LAN privada.
+                validJamCoverUrl(
+                    cleanString(
+                        raw.optString("cover_url")
+                            .ifBlank {
+                                raw.optString("cover")
+                            },
+                        1000
+                    ),
+                    allowLanHttp = true
+                ) ?: ""
+            )
+            .put(
+                "owner_id",
+                effectiveOwner ?: JSONObject.NULL
             )
             .put("duration_ms", durationMs)
             .put("source", source)
@@ -1486,7 +1668,10 @@ class LocalJamServer(
                         )
                 )
                 "create_room" -> handleCreateRoom(conn, payload)
+                "local_hello" -> handleLocalHello(conn, payload)
                 "join_room" -> handleJoinRoom(conn, payload)
+                "local_track_url_update" ->
+                    handleLocalTrackUrlUpdate(conn, payload)
                 "leave_room" -> handleLeaveRoom(conn)
                 "send_chat" -> handleChat(conn, payload)
                 "chat_typing" -> handleChatTyping(conn, payload)
@@ -1619,6 +1804,112 @@ class LocalJamServer(
         conn.sendClose(4003, "forbidden_local_create")
     }
 
+    /**
+     * Saludo previo a entrar: el invitado nuevo no manda
+     * nombre, PIN ni identidad hasta verificar al
+     * anfitrion. Recibe nonce de un uso + huella + nombre
+     * de sala/anfitrion para compararlos con lo
+     * anunciado/QR. Si la huella no es la esperada, el
+     * cliente corta sin enviar nada.
+     */
+    private fun handleLocalHello(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (conn.joined || conn.isInProcess) return
+        val requested = cleanString(payload.opt("code"), 8)
+            .uppercase().ifBlank { conn.queryRoom ?: "" }
+        if (requested != roomCode) {
+            sendError(
+                conn, "room_not_found",
+                "Esa sala no existe. Revisa el codigo."
+            )
+            conn.sendClose(4004, "room_not_found")
+            return
+        }
+        val nonce = randomHex(24)
+        challengeByConnection[conn] = nonce
+        val info = announcementInfo()
+        send(
+            conn, "local_challenge",
+            JSONObject()
+                .put("nonce", nonce)
+                .put("host_fingerprint", hostFingerprint)
+                .put("room_name", info.first)
+                .put("host_name", info.second)
+                .put("code", roomCode)
+        )
+    }
+
+    /**
+     * URL de audio local renovada tras rotar tokens: solo
+     * el dueno del track puede reemitirla, solo LAN
+     * validada, sin mover posicion ni ancla.
+     */
+    private fun handleLocalTrackUrlUpdate(
+        conn: ClientConnection,
+        payload: JSONObject
+    ) {
+        if (!requireJoined(conn)) return
+        val trackId = cleanString(
+            payload.opt("track_id"), 64
+        )
+        val streamUrl = cleanString(
+            payload.opt("stream_url"), 300
+        )
+        if (trackId.isEmpty() ||
+            !isValidLocalJamAudioUrl(streamUrl)
+        ) {
+            sendError(
+                conn, "invalid_track_url",
+                "Esa URL local no es valida."
+            )
+            return
+        }
+        var changed = false
+        val current = track
+        if (current != null &&
+            current.optString("id") == trackId &&
+            current.optString("owner_id") == conn.clientId
+        ) {
+            current.put("stream_url", streamUrl)
+            changed = true
+        }
+        for (queued in queue) {
+            if (queued.optString("id") == trackId &&
+                queued.optString("owner_id") ==
+                conn.clientId
+            ) {
+                queued.put("stream_url", streamUrl)
+                changed = true
+            }
+        }
+        if (!changed) {
+            sendError(
+                conn, "track_url_not_owned",
+                "Esa cancion local no es tuya en la sala."
+            )
+            return
+        }
+        revision++
+        val queueArray = JSONArray()
+        queue.forEach { queueArray.put(it) }
+        broadcast(
+            "queue_updated",
+            JSONObject()
+                .put("queue", queueArray)
+                .put("revision", revision)
+                .put("actor_id", conn.clientId)
+        )
+        if (current != null &&
+            current.optString("id") == trackId
+        ) {
+            commitPlaybackLocked(
+                "local_track_url_update", conn.clientId
+            )
+        }
+    }
+
     private fun handleJoinRoom(
         conn: ClientConnection,
         payload: JSONObject
@@ -1660,12 +1951,37 @@ class LocalJamServer(
             conn.sendClose(4003, "kicked")
             return
         }
-        // Confirmación: quien ya confirmó una vez entra
-        // directo; una persona nueva necesita las 4 cifras
-        // vigentes de la pantalla del anfitrión, con
-        // intentos limitados.
+        // Identidad efimera + secreto: el id publico se
+        // difunde, asi que reconectar como alguien ya
+        // autorizado exige su reconnect_token (aqui solo
+        // vive su hash). Sin token valido, ese id no
+        // entra aunque sepa el PIN: es de otra persona.
+        val offeredToken = cleanString(
+            payload.opt("reconnect_token"), 256
+        )
+        val storedHash = tokenHashByClientId[clientId]
         val alreadyKnown = clientId in authorizedClientIds
-        if (!alreadyKnown) {
+        if (alreadyKnown && storedHash != null) {
+            val offeredHash = if (offeredToken.length >= 32) {
+                sha256Hex(offeredToken)
+            } else {
+                ""
+            }
+            if (!constantTimeEquals(offeredHash, storedHash)) {
+                sendError(
+                    conn, "identity_mismatch",
+                    "Esa identidad ya esta en la sala y no " +
+                        "se pudo verificar. Vuelve a entrar " +
+                        "desde la app."
+                )
+                conn.sendClose(4003, "identity_mismatch")
+                return
+            }
+        } else {
+            // Persona nueva: confirmacion con las 4 cifras
+            // vigentes, como prueba atada al desafio si
+            // vino por local_hello, o en claro solo en el
+            // camino viejo sin desafio.
             rotatePinIfExpiredLocked()
             val remoteIp = conn.remoteIp
             val failure = pinFailures[remoteIp]
@@ -1675,17 +1991,37 @@ class LocalJamServer(
                 sendError(
                     conn, "local_pin_locked",
                     "Demasiados intentos. Espera un par de " +
-                        "minutos y pide el código de " +
-                        "confirmación al anfitrión."
+                        "minutos y pide el codigo de " +
+                        "confirmacion al anfitrion."
                 )
                 conn.sendClose(4008, "local_pin_locked")
                 return
             }
-            val offered = cleanString(
+            val nonce = challengeByConnection.remove(conn)
+            val proof = cleanString(
+                payload.opt("local_pin_proof"), 128
+            )
+            val offeredPin = cleanString(
                 payload.opt("local_pin"), 8
             )
-            if (offered != currentPin) {
+            val pinOk = when {
+                nonce != null && proof.isNotEmpty() ->
+                    constantTimeEquals(
+                        proof,
+                        localJamPinProof(
+                            currentPin, nonce,
+                            hostFingerprint
+                        )
+                    )
+                nonce == null && offeredPin.isNotEmpty() ->
+                    offeredPin == currentPin
+                else -> false
+            }
+            if (!pinOk) {
                 val failures = (failure?.first ?: 0) + 1
+                if (pinFailures.size > 256) {
+                    pinFailures.clear()
+                }
                 pinFailures[remoteIp] = if (
                     failures >= LOCAL_PIN_MAX_FAILURES
                 ) {
@@ -1695,17 +2031,20 @@ class LocalJamServer(
                 }
                 sendError(
                     conn, "local_pin_invalid",
-                    "Código de confirmación incorrecto. " +
-                        "Teclea las 4 cifras que enseña " +
-                        "la pantalla del anfitrión."
+                    "Codigo de confirmacion incorrecto. " +
+                        "Teclea las 4 cifras que ensena " +
+                        "la pantalla del anfitrion."
                 )
                 conn.sendClose(4008, "local_pin_invalid")
                 return
             }
             pinFailures.remove(remoteIp)
             authorizedClientIds.add(clientId)
-            // Un solo uso por persona nueva: rota ya, para
-            // que el código dictado no sirva a un tercero.
+            if (offeredToken.length >= 32) {
+                tokenHashByClientId[clientId] =
+                    sha256Hex(offeredToken)
+            }
+            // Un solo uso por persona nueva: rota ya.
             rotatePinLocked()
         }
         joinConnectionLocked(conn, clientId, payload)
@@ -1798,6 +2137,24 @@ class LocalJamServer(
         }
         kickedClientIds.add(targetId)
         authorizedClientIds.remove(targetId)
+        tokenHashByClientId.remove(targetId)
+        // Sus canciones locales en cola salen con el.
+        val queueBefore = queue.size
+        queue.removeAll {
+            it.optString("owner_id") == targetId
+        }
+        if (queue.size != queueBefore) {
+            revision++
+            val queueArray = JSONArray()
+            queue.forEach { queueArray.put(it) }
+            broadcast(
+                "queue_updated",
+                JSONObject()
+                    .put("queue", queueArray)
+                    .put("revision", revision)
+                    .put("actor_id", conn.clientId)
+            )
+        }
         val targetName = target.name
         sendError(
             target, "kicked",
@@ -1848,6 +2205,7 @@ class LocalJamServer(
             .mapNotNull { it.clientId }
             .toSet()
         authorizedClientIds.retainAll(present)
+        tokenHashByClientId.keys.retainAll(present)
         broadcast(
             "room_code_changed",
             JSONObject()
@@ -2157,17 +2515,49 @@ class LocalJamServer(
                 )
                 return
             }
-            val newTrack = normalizeTrack(
-                payload.optJSONObject("track"), conn.name
-            )
-            if (newTrack == null) {
+            // Lote local (tracks[]) o una a una (track):
+            // el lote entra entero o no entra.
+            val batch = payload.optJSONArray("tracks")
+            val raws = mutableListOf<JSONObject?>()
+            if (batch != null && batch.length() > 0) {
+                if (batch.length() > 50) {
+                    sendError(
+                        conn, "invalid_track",
+                        "Lote demasiado grande."
+                    )
+                    return
+                }
+                for (i in 0 until batch.length()) {
+                    raws.add(batch.optJSONObject(i))
+                }
+            } else {
+                raws.add(payload.optJSONObject("track"))
+            }
+            if (queue.size + raws.size >
+                LOCAL_QUEUE_LIMIT
+            ) {
                 sendError(
-                    conn, "invalid_track",
-                    "El track necesita id (videoId) y título."
+                    conn, "queue_full", "La cola está llena."
                 )
                 return
             }
-            queue.add(newTrack)
+            val parsed = mutableListOf<JSONObject>()
+            for (raw in raws) {
+                val newTrack = normalizeTrack(
+                    raw, conn.name,
+                    ownerId = conn.clientId
+                )
+                if (newTrack == null) {
+                    sendError(
+                        conn, "invalid_track",
+                        "El track necesita id (videoId) " +
+                            "y título."
+                    )
+                    return
+                }
+                parsed.add(newTrack)
+            }
+            queue.addAll(parsed)
             revision++
             val queueArray = JSONArray()
             queue.forEach { queueArray.put(it) }
@@ -2318,7 +2708,10 @@ class LocalJamServer(
             }
             "change_track" -> {
                 val newTrack = normalizeTrack(
-                    payload.optJSONObject("track"), conn.name
+                    payload.optJSONObject("track"), conn.name,
+                    ownerId = conn.clientId,
+                    preserveOwnerFrom = listOfNotNull(track) +
+                        queue
                 )
                 if (newTrack == null) {
                     sendError(
@@ -2424,7 +2817,9 @@ class LocalJamServer(
             val parsed = mutableListOf<JSONObject>()
             for (i in 0 until newQueue.length()) {
                 val parsedTrack = normalizeTrack(
-                    newQueue.optJSONObject(i), conn.name
+                    newQueue.optJSONObject(i), conn.name,
+                    ownerId = conn.clientId,
+                    preserveOwnerFrom = queue
                 )
                 if (parsedTrack == null) {
                     sendError(

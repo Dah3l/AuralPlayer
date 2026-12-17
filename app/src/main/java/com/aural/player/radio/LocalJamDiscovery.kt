@@ -97,6 +97,8 @@ class LocalJamAnnouncer(
     private val context: Context,
     private val code: String,
     private val port: Int,
+    /** Huella efimera del anfitrion de esta sala. */
+    private val fingerprint: String? = null,
     private val info: () -> Triple<String, String, Int>
 ) {
     @Volatile
@@ -121,7 +123,7 @@ class LocalJamAnnouncer(
                     val (roomName, hostName, listeners) = info()
                     val text = encodeLocalJamAnnouncement(
                         code, port, roomName, hostName,
-                        listeners
+                        listeners, fingerprint
                     )
                     val bytes = text.toByteArray(Charsets.UTF_8)
                     for (target in broadcastAddresses()) {
@@ -209,8 +211,15 @@ class LocalJamNearbyScanner(
                         text, from
                     ) ?: continue
                     synchronized(seen) {
-                        seen[room.key] =
-                            room to android.os.SystemClock.elapsedRealtime()
+                        // Tope anti-DoS: anuncios falsos en
+                        // rafaga no hacen crecer el mapa.
+                        if (room.key in seen ||
+                            seen.size < 64
+                        ) {
+                            seen[room.key] = room to
+                                android.os.SystemClock
+                                    .elapsedRealtime()
+                        }
                         publishLocked()
                     }
                 } catch (_: SocketTimeoutException) {

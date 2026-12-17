@@ -71,6 +71,14 @@ actual object SystemDates {
         android.os.SystemClock.elapsedRealtime()
 }
 
+actual fun jamSecureRandomHex(byteCount: Int): String {
+    val bytes = ByteArray(byteCount.coerceAtLeast(1))
+    java.security.SecureRandom().nextBytes(bytes)
+    return bytes.joinToString("") {
+        "%02x".format(it.toInt() and 0xFF)
+    }
+}
+
 actual object TranslationPlatform {
     actual fun sha256Hex(text: String): String =
         java.security.MessageDigest.getInstance("SHA-256")

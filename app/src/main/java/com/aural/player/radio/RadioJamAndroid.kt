@@ -39,6 +39,8 @@ import com.aural.player.shared.JamResolutionInfo
 import com.aural.player.shared.JamTrack
 import com.aural.player.data.SettingsStore
 import com.aural.player.shared.RadioJamScreen
+import com.aural.player.shared.isValidLocalJamAudioUrl
+import com.aural.player.shared.validJamCoverUrl
 import com.aural.player.ui.components.ChristmasSnowflake
 import com.aural.player.ui.components.DoomsdaySpideyThumb
 import com.aural.player.ui.components.DoomsdayWebTrack
@@ -117,6 +119,16 @@ class AndroidJamBridge(
             // archivo directo; en el invitado, la URL de
             // LAN con token del dueño, sin internet.
             val owner = viewModel.localJamSong(track.id)
+            // Cleartext solo LAN validada: una stream_url
+            // que no sea /audio/<token> en IP privada no
+            // se monta nunca, venga de quien venga.
+            if (owner == null &&
+                !isValidLocalJamAudioUrl(track.streamUrl)
+            ) {
+                throw IllegalStateException(
+                    "URL de audio local no valida"
+                )
+            }
             val song = owner ?: Song(
                 id = -3_000_000_000L -
                     (track.id.hashCode().toLong() and
@@ -127,8 +139,12 @@ class AndroidJamBridge(
                 albumId = 0L,
                 durationMs = track.durationMs,
                 uri = track.streamUrl ?: "",
-                albumArtUri = track.coverUrl,
-                albumArtLargeUri = track.coverUrl
+                albumArtUri = validJamCoverUrl(
+                    track.coverUrl, allowLanHttp = true
+                ),
+                albumArtLargeUri = validJamCoverUrl(
+                    track.coverUrl, allowLanHttp = true
+                )
             )
             return PreparedTrack(
                 track, song, null, localFile = true
@@ -499,17 +515,15 @@ class AndroidJamBridge(
         viewModel.playback.setJamMode(active)
     }
 
-    /** UUID privado persistente de este teléfono (nunca se muestra). */
-    override fun clientId(): String {
-        val context = viewModel.getApplication<android.app.Application>()
-        val prefs = context.getSharedPreferences(
-            "radio_jam", Context.MODE_PRIVATE
-        )
-        prefs.getString("client_id", null)?.let { return it }
-        val generated = com.aural.player.shared.newJamClientId()
-        prefs.edit().putString("client_id", generated).apply()
-        return generated
-    }
+    /**
+     * Rota los tokens de audio local servidos y devuelve
+     * URL vieja -> nueva para reemitir la cola. La
+     * identidad ya no es persistente: el controlador
+     * genera id efimero + secreto por sala, solo en
+     * memoria, y nada de eso vive en preferencias.
+     */
+    override fun rotateLocalAudioTokens(): Map<String, String> =
+        LocalJamAudio.rotateAll()
 }
 
 private fun JamTrack.toYTResult(): YTResult = YTResult(

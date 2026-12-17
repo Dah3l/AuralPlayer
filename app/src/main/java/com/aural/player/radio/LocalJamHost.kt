@@ -80,6 +80,10 @@ object LocalJamHost {
             return
         }
         val code = generateRoomCode()
+        // Identidad efimera de ESTA sala: el id publico va
+        // al servidor local y el secreto se queda en el
+        // controlador, nunca en preferencias.
+        val hostClientId = controller.prepareLocalHostIdentity()
         // La invitación enseñada se reconstruye cuando el
         // código de confirmación rota (puerto ya conocido).
         var boundPort = 0
@@ -88,7 +92,7 @@ object LocalJamHost {
             roomCode = code,
             roomName = roomName,
             mode = mode,
-            hostClientId = controller.localClientId(),
+            hostClientId = hostClientId,
             hostName = name,
             onHostEnvelope = { text ->
                 controller.receiveLocalHostEnvelope(text)
@@ -105,7 +109,9 @@ object LocalJamHost {
                 if (boundPort != 0) {
                     controller.updateLocalInviteText(
                         LocalJamInvite(
-                            lanIp, boundPort, code, pin
+                            lanIp, boundPort, code, pin,
+                            fingerprint =
+                                newServer.hostFingerprint
                         ).typedText
                     )
                 }
@@ -134,7 +140,8 @@ object LocalJamHost {
         hostingCode = code
         boundPort = port
         val invite = LocalJamInvite(
-            lanIp, port, code, newServer.confirmationPin()
+            lanIp, port, code, newServer.confirmationPin(),
+            fingerprint = newServer.hostFingerprint
         )
         // Anuncio «Cerca de ti» mientras la sala viva: sin
         // código de confirmación, solo sala/anfitrión/oyentes.
@@ -142,6 +149,7 @@ object LocalJamHost {
             context = app,
             code = code,
             port = port,
+            fingerprint = newServer.hostFingerprint,
             info = { newServer.announcementInfo() }
         ).also { it.start() }
         startService(app, code)
@@ -160,7 +168,8 @@ object LocalJamHost {
             roomName = roomName,
             mode = mode,
             name = name,
-            inviteText = invite.typedText
+            inviteText = invite.typedText,
+            fingerprint = newServer.hostFingerprint
         )
         // Ya dentro como anfitrión: el servidor entrega el
         // sync inicial en proceso, sin pasar por la red.
@@ -199,7 +208,8 @@ object LocalJamHost {
             code = invite.code,
             name = name,
             inviteText = invite.typedText,
-            pin = invite.pin
+            pin = invite.pin,
+            fingerprint = invite.fingerprint
         )
     }
 
@@ -216,7 +226,8 @@ object LocalJamHost {
     ) {
         val invite = LocalJamInvite(
             room.host, room.port, room.code,
-            pin.trim().takeIf { it.isNotEmpty() }
+            pin.trim().takeIf { it.isNotEmpty() },
+            fingerprint = room.fingerprint
         )
         controller.onLocalSessionEnded = null
         controller.joinLocalRoom(
@@ -224,7 +235,8 @@ object LocalJamHost {
             code = invite.code,
             name = name,
             inviteText = invite.typedText,
-            pin = invite.pin
+            pin = invite.pin,
+            fingerprint = room.fingerprint
         )
     }
 

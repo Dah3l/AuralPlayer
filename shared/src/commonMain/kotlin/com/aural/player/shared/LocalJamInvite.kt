@@ -37,7 +37,14 @@ data class LocalJamInvite(
     val code: String,
     /** Código de confirmación de 4 cifras; null solo en
      *  invitaciones viejas sin él (el anfitrión lo pedirá). */
-    val pin: String? = null
+    val pin: String? = null,
+    /**
+     * Huella efímera del anfitrión de ESTA sala (hex, ver
+     * [normalizeLocalJamFingerprint]): el QR la lleva para
+     * verificar al anfitrión antes de enviar nombre, PIN
+     * o identidad. Null en invitaciones viejas.
+     */
+    val fingerprint: String? = null
 ) {
     /** Forma dictable/tecleable que enseña el anfitrión. */
     val typedText: String
@@ -50,7 +57,8 @@ data class LocalJamInvite(
     /** Forma QR/enlace que abre la app al escanear. */
     val qrText: String
         get() = "aural://jamlocal?h=$host&p=$port&c=$code" +
-            (pin?.let { "&k=$it" } ?: "")
+            (pin?.let { "&k=$it" } ?: "") +
+            (fingerprint?.let { "&f=$it" } ?: "")
 
     /** Endpoint WebSocket del anfitrión para el invitado. */
     val wsUrl: String get() = "ws://$host:$port/ws"
@@ -109,7 +117,10 @@ fun parseLocalJamInvite(input: String): LocalJamInvite? {
         val port = (params["p"] ?: params["port"])
             ?.toIntOrNull() ?: LOCAL_JAM_DEFAULT_PORT
         val pin = params["k"] ?: params["pin"]
-        return validInvite(host, port, code, pin)
+        val fingerprint = normalizeLocalJamFingerprint(
+            params["f"] ?: params["fingerprint"]
+        )
+        return validInvite(host, port, code, pin, fingerprint)
     }
 
     // Forma dictada: «IP:puerto CÓDIGO», «IP CÓDIGO» o con
@@ -142,7 +153,8 @@ private fun validInvite(
     host: String,
     port: Int,
     code: String,
-    pin: String? = null
+    pin: String? = null,
+    fingerprint: String? = null
 ): LocalJamInvite? {
     if (!isPrivateLanIpv4(host)) return null
     if (port !in 1024..65535) return null
@@ -154,7 +166,118 @@ private fun validInvite(
     }
     // CUBA/INTERNACIONAL son estaciones, no salas locales.
     if (code == "CUBA" || code == "INTERNACIONAL") return null
-    return LocalJamInvite(host, port, code, pin)
+    return LocalJamInvite(host, port, code, pin, fingerprint)
+}
+
+/**
+ * Huella efímera del anfitrión: hex de 16 a 64 caracteres
+ * (el anfitrión manda 32). Se normaliza a minúsculas; lo
+ * que no encaja no es huella y se descarta, nunca se
+ * «arregla» a otra.
+ */
+fun normalizeLocalJamFingerprint(text: String?): String? {
+    val clean = text?.trim()?.lowercase() ?: return null
+    if (clean.length !in 16..64) return null
+    if (!clean.all { it in '0'..'9' || it in 'a'..'f' }) {
+        return null
+    }
+    return clean
+}
+
+/** Huella corta para enseñar y comparar a ojo: AB12-CD34. */
+fun shortLocalJamFingerprint(fingerprint: String?): String? {
+    val clean = normalizeLocalJamFingerprint(fingerprint)
+        ?: return null
+    val head = clean.take(8).uppercase()
+    return head.take(4) + "-" + head.drop(4)
+}
+
+/**
+ * Prueba del PIN sin enviarlo en claro: hash del PIN atado
+ * al desafío (nonce) de esta conexión y a la huella del
+ * anfitrión. Reutilizarla contra otro anfitrión u otra
+ * conexión no sirve (nonce y huella cambian). Ojo honesto:
+ * 4 cifras se pueden probar todas contra una prueba
+ * capturada; la defensa contra una sala falsa es comparar
+ * la huella con la pantalla del anfitrión (o el QR, que la
+ * lleva) ANTES de teclear, no esta prueba sola.
+ */
+fun localJamPinProof(
+    pin: String,
+    nonce: String,
+    fingerprint: String
+): String = TranslationPlatform.sha256Hex(
+    "aural-jam-pin-v1|" + pin.trim() + "|" + nonce +
+        "|" + fingerprint.lowercase()
+)
+
+/**
+ * URL de audio de Party local válida: http SOLO a IP
+ * privada LAN, puerto explícito y ruta /audio/<token>
+ * con token largo. Todo lo demás (IP pública, hostnames,
+ * rutas del sistema, credenciales en la URL) se rechaza
+ * por código: el cleartext global de Android no manda,
+ * manda esta validación.
+ */
+fun isValidLocalJamAudioUrl(text: String?): Boolean {
+    val url = text?.trim() ?: return false
+    if (!url.startsWith("http://")) return false
+    val rest = url.removePrefix("http://")
+    if (rest.contains('@') || rest.contains('?') ||
+        rest.contains('#') || rest.contains(' ')
+    ) {
+        return false
+    }
+    val slash = rest.indexOf('/')
+    if (slash <= 0) return false
+    val authority = rest.substring(0, slash)
+    val path = rest.substring(slash)
+    val host = authority.substringBefore(':')
+    val port = authority.substringAfter(':', "")
+        .toIntOrNull() ?: return false
+    if (!isPrivateLanIpv4(host)) return false
+    if (port !in 1024..65535) return false
+    if (!path.startsWith("/audio/")) return false
+    val token = path.removePrefix("/audio/")
+    return token.length in 32..128 &&
+        token.all { it in '0'..'9' || it in 'a'..'f' }
+}
+
+/**
+ * Portada válida según contexto: https siempre; http solo
+ * si es LAN privada validada y estamos en Party local
+ * ([allowLanHttp]). En online se rechaza todo http
+ * recibido, aunque venga del servidor.
+ */
+fun validJamCoverUrl(
+    text: String?,
+    allowLanHttp: Boolean
+): String? {
+    val url = text?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return null
+    if (url.length > 1000 || url.contains(' ')) return null
+    if (url.startsWith("https://")) {
+        val host = url.removePrefix("https://")
+            .substringBefore('/').substringBefore(':')
+        return if (host.isNotBlank() &&
+            !host.contains('@')
+        ) {
+            url
+        } else {
+            null
+        }
+    }
+    if (!allowLanHttp || !url.startsWith("http://")) {
+        return null
+    }
+    val authority = url.removePrefix("http://")
+        .substringBefore('/')
+    if (authority.contains('@')) return null
+    val host = authority.substringBefore(':')
+    val portText = authority.substringAfter(':', "")
+    val portOk = portText.isEmpty() ||
+        (portText.toIntOrNull() ?: -1) in 1..65535
+    return if (isPrivateLanIpv4(host) && portOk) url else null
 }
 
 /**
@@ -169,7 +292,15 @@ data class LocalJamNearbyRoom(
     val code: String,
     val roomName: String,
     val hostName: String,
-    val listeners: Int
+    val listeners: Int,
+    /**
+     * Huella efímera del anfitrión anunciada por UDP: se
+     * enseña en «Cerca de ti» para compararla con la
+     * pantalla del anfitrión antes de teclear el PIN, y
+     * el desafío de entrada debe traer la misma. Null si
+     * el anfitrión es una versión vieja sin huella.
+     */
+    val fingerprint: String? = null
 ) {
     val key: String get() = "$host:$port:$code"
 }
@@ -179,20 +310,26 @@ private fun cleanAnnouncementField(text: String): String =
         .replace('\r', ' ').trim().take(60)
 
 /** Anuncio UDP del anfitrión. Formato propio y mínimo:
- *  AURALJAM1|código|puerto|sala|anfitrión|oyentes */
+ *  AURALJAM2|código|puerto|sala|anfitrión|oyentes|huella
+ *  La huella es la identidad efímera de esta sala (nunca
+ *  el PIN ni el secreto del anfitrión): sirve para que
+ *  el invitado compare con la pantalla del anfitrión y
+ *  para atar el desafío de entrada a ese anfitrión. */
 fun encodeLocalJamAnnouncement(
     code: String,
     port: Int,
     roomName: String,
     hostName: String,
-    listeners: Int
+    listeners: Int,
+    fingerprint: String? = null
 ): String = listOf(
-    "AURALJAM1",
+    "AURALJAM2",
     cleanAnnouncementField(code).uppercase(),
     port.toString(),
     cleanAnnouncementField(roomName),
     cleanAnnouncementField(hostName),
-    listeners.coerceAtLeast(0).toString()
+    listeners.coerceAtLeast(0).toString(),
+    normalizeLocalJamFingerprint(fingerprint) ?: ""
 ).joinToString("|")
 
 /** Lee un anuncio; [fromHost] es la IP real del paquete. */
@@ -202,7 +339,12 @@ fun decodeLocalJamAnnouncement(
 ): LocalJamNearbyRoom? {
     if (!isPrivateLanIpv4(fromHost)) return null
     val parts = text.trim().split('|')
-    if (parts.size != 6 || parts[0] != "AURALJAM1") return null
+    // AURALJAM1 (sin huella) se sigue leyendo: anfitrión
+    // viejo, la entrada pide comparar nombre/IP a ojo.
+    val known = (parts.size == 6 &&
+        parts[0] == "AURALJAM1") ||
+        (parts.size == 7 && parts[0] == "AURALJAM2")
+    if (!known) return null
     val code = parts[1].uppercase()
     val port = parts[2].toIntOrNull() ?: return null
     if (port !in 1024..65535) return null
@@ -216,7 +358,12 @@ fun decodeLocalJamAnnouncement(
             .ifBlank { "Sala $code" },
         hostName = cleanAnnouncementField(parts[4]),
         listeners = parts[5].toIntOrNull()
-            ?.coerceAtLeast(0) ?: 0
+            ?.coerceAtLeast(0) ?: 0,
+        fingerprint = if (parts.size == 7) {
+            normalizeLocalJamFingerprint(parts[6])
+        } else {
+            null
+        }
     )
 }
 

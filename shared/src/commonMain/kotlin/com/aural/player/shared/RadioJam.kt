@@ -127,11 +127,13 @@ fun radioJamHttpBase(): String? =
 /**
  * Una canción del protocolo: en internet el id es el
  * videoId online. En Jam local una canción del dispositivo
- * viaja con source "local", id "local-<token>" y
- * [streamUrl] http de la red local del dueño del archivo
- * (con token; solo la conocen los participantes que
- * recibieron la pista en la sala). Fuera de Jam local ese
- * campo no se manda ni se acepta como fuente.
+ * viaja con source "local", id "local-<aleatorio>" (sin
+ * relación con el token de audio: el id se ve en la cola
+ * y el token no debe viajar dentro de él) y [streamUrl]
+ * http de la red local del dueño del archivo (con token;
+ * solo la conocen los participantes que recibieron la
+ * pista en la sala). Fuera de Jam local ese campo no se
+ * manda ni se acepta como fuente.
  */
 data class JamTrack(
     val id: String,
@@ -142,7 +144,14 @@ data class JamTrack(
     val durationMs: Long = 0L,
     val source: String = "youtube",
     val suggestedBy: String? = null,
-    val streamUrl: String? = null
+    val streamUrl: String? = null,
+    /**
+     * Solo Party local: identidad efímera de quien sirve
+     * el archivo, para que al expulsar/refrescar pueda
+     * rotar sus tokens y reemitir la URL (y para purgar
+     * su cola si sale/expulsado). Nunca viaja online.
+     */
+    val ownerId: String? = null
 ) {
     val isLocalFile: Boolean
         get() = source == "local" && !streamUrl.isNullOrBlank()
@@ -210,9 +219,11 @@ fun parseStationImport(
         }
         val cover = parts.getOrNull(4)
             ?.takeIf { it.isNotBlank() }
+        // Portada de importación: solo https. Un http
+        // pegado aquí acabaría cargándose en los teléfonos
+        // de la emisora sin cifrar; se salta con motivo.
         if (cover != null &&
-            !cover.startsWith("https://") &&
-            !cover.startsWith("http://")
+            validJamCoverUrl(cover, allowLanHttp = false) == null
         ) {
             errors += "Línea $lineNo: portada no válida"
             return@forEachIndexed
@@ -222,7 +233,9 @@ fun parseStationImport(
             id = videoId,
             title = title.take(200),
             artist = artist.take(200),
-            coverUrl = cover,
+            coverUrl = cover?.let {
+                validJamCoverUrl(it, allowLanHttp = false)
+            },
             durationMs = durationSec * 1000L
         )
     }
@@ -480,6 +493,13 @@ data class RadioJamState(
      * («IP:puerto CÓDIGO»); null fuera de Jam local.
      */
     val localInviteText: String? = null,
+    /**
+     * Huella efímera del anfitrión local (corta para
+     * enseñar en la sala y compararla con «Cerca de ti»
+     * del invitado antes de que teclee el PIN). Null
+     * fuera de Party local o con anfitrión viejo.
+     */
+    val localHostFingerprint: String? = null,
     /** Diagnóstico temporal de reproducción (ver JamDiagnostic). */
     val diagnostic: JamDiagnostic = JamDiagnostic()
 ) {
@@ -637,20 +657,63 @@ interface JamPlaybackBridge {
     fun prefetchDiagnostic(): String? = null
 
     /**
-     * Identidad privada persistente de este equipo (UUID), para
-     * que el servidor reconozca reconexiones. Nunca se muestra.
+     * Rota los tokens de audio local ya servidos por este
+     * teléfono (expulsión, salida o refresco de acceso en
+     * la sala): devuelve mapa URL vieja -> URL nueva de
+     * las pistas registradas. Las URL viejas dejan de
+     * servir en el acto. Sin audio local, mapa vacío.
      */
-    fun clientId(): String = newJamClientId()
+    fun rotateLocalAudioTokens(): Map<String, String> =
+        emptyMap()
 }
 
-/** UUID aleatorio sin dependencias (identidad privada Jam). */
+/**
+ * Identidad pública EFÍMERA de una sala: aleatoria segura
+ * nueva por sala, nunca la persistente del equipo. Se ve
+ * en la lista de participantes, así que por sí sola no
+ * acredita nada: la reconexión se acredita con
+ * [newJamReconnectToken], que nunca se difunde.
+ */
 fun newJamClientId(): String {
-    val hex = "0123456789abcdef"
-    val random = kotlin.random.Random(SystemDates.nowEpochMillis())
-    fun part(length: Int): String =
-        (1..length).map { hex[random.nextInt(16)] }.joinToString("")
-    return "${part(8)}-${part(4)}-4${part(3)}-" +
-        "${"89ab"[random.nextInt(4)]}${part(3)}-${part(12)}"
+    val hex = jamSecureRandomHex(16)
+    return hex.take(8) + "-" + hex.substring(8, 12) +
+        "-4" + hex.substring(13, 16) + "-" +
+        hex.substring(16, 20) + "-" + hex.substring(20, 32)
+}
+
+/**
+ * Secreto de reconexión de una sala (32 bytes seguros en
+ * hex): viaja solo en create_room/join_room de esa sala,
+ * vive solo en memoria de la sesión y el servidor guarda
+ * su hash. Sala nueva, secreto nuevo.
+ */
+fun newJamReconnectToken(): String = jamSecureRandomHex(32)
+
+/**
+ * Endpoint ws:// de Party local válido: solo IP privada
+ * LAN, puerto explícito y ruta /ws, sin credenciales ni
+ * query (la query de sala la añade el controlador). Es
+ * la única puerta cleartext del cliente Party/Radio: el
+ * resto va wss/https, y un ws:// arbitrario recibido se
+ * rechaza por código aunque Android permita cleartext.
+ */
+fun isValidLocalJamWsUrl(text: String?): Boolean {
+    val url = text?.trim() ?: return false
+    if (!url.startsWith("ws://")) return false
+    val rest = url.removePrefix("ws://")
+    if (rest.contains('@') || rest.contains('?') ||
+        rest.contains('#') || rest.contains(' ')
+    ) {
+        return false
+    }
+    val slash = rest.indexOf('/')
+    if (slash <= 0) return false
+    if (rest.substring(slash) != "/ws") return false
+    val authority = rest.substring(0, slash)
+    val host = authority.substringBefore(':')
+    val port = authority.substringAfter(':', "")
+        .toIntOrNull() ?: return false
+    return isPrivateLanIpv4(host) && port in 1024..65535
 }
 
 /**
@@ -715,7 +778,50 @@ class RadioJamController(
         ) : Intent
     }
 
-    private val clientId: String = bridge.clientId()
+    // Identidad efímera de ESTA sala (contrato 2026-12-17):
+    // client_id público nuevo por sala + reconnect_token
+    // secreto (32 bytes) solo en memoria, nunca difundido
+    // ni guardado en preferencias. Reconectar a la misma
+    // sala reusa el par; sala nueva, par nuevo. Antes el
+    // client_id era persistente y era a la vez identidad
+    // pública y credencial: quien lo veía en la lista de
+    // participantes podía suplantar a su dueño.
+    @Volatile
+    private var sessionClientId: String = newJamClientId()
+    @Volatile
+    private var sessionReconnectToken: String =
+        newJamReconnectToken()
+    /** Identidad preparada para crear Party local: el
+     *  servidor local necesita el id del anfitrión antes
+     *  de que el controlador entre en su sala. */
+    @Volatile
+    private var pendingHostIdentity: Pair<String, String>? =
+        null
+
+    /** Par nuevo para una sala nueva. */
+    private fun freshSessionIdentity() {
+        sessionClientId = newJamClientId()
+        sessionReconnectToken = newJamReconnectToken()
+    }
+
+    /** Olvida el par al salir: no se reusa en otra sala. */
+    private fun clearSessionIdentity() {
+        sessionClientId = newJamClientId()
+        sessionReconnectToken = newJamReconnectToken()
+        pendingHostIdentity = null
+    }
+
+    /**
+     * Prepara la identidad efímera del anfitrión local y
+     * devuelve su id público para registrarlo en su
+     * servidor. El token queda aquí, en memoria.
+     */
+    fun prepareLocalHostIdentity(): String {
+        val identity = newJamClientId() to
+            newJamReconnectToken()
+        pendingHostIdentity = identity
+        return identity.first
+    }
 
     private var intent: Intent? = null
     private val wantConnected = MutableStateFlow(false)
@@ -736,6 +842,26 @@ class RadioJamController(
      *  haya rotado para la siguiente persona. */
     @Volatile
     private var localPin: String? = null
+    /**
+     * Huella esperada del anfitrión local (anuncio «Cerca
+     * de ti» o QR): antes de enviar nombre/PIN/identidad
+     * se exige que el desafío traiga esta misma huella.
+     * Null con invitación vieja sin huella.
+     */
+    @Volatile
+    private var expectedLocalFingerprint: String? = null
+    /** Nonce del desafío de esta conexión local. */
+    @Volatile
+    private var localChallengeNonce: String? = null
+    /** Huella que trajo el desafío verificado. */
+    @Volatile
+    private var localChallengeFingerprint: String? = null
+    /** Esperando desafío: aún no salió join_room. */
+    @Volatile
+    private var localAwaitingChallenge: Boolean = false
+    /** Anfitrión viejo sin desafío: join como antes. */
+    @Volatile
+    private var localLegacyJoin: Boolean = false
     /** La sesión local ya recibió sync_state alguna vez. */
     @Volatile
     private var localEverSynced: Boolean = false
@@ -776,9 +902,8 @@ class RadioJamController(
     private var localHostInbox: Channel<String>? = null
     private var localHostInboxJob: Job? = null
 
-    /** Identidad de este equipo, para registrar al anfitrión
-     *  local en su propio servidor antes de crear la sesión. */
-    fun localClientId(): String = clientId
+    /** Id público efímero de la sesión actual. */
+    fun localClientId(): String = sessionClientId
 
     /** Hay camino de envío vivo: socket o anfitrión local. */
     private fun hasTransport(): Boolean =
@@ -997,6 +1122,16 @@ class RadioJamController(
     private var loadingVideoId: String? = null
     private var loadingSinceMs: Long = 0L
     private var loadingNoticeSentFor: String? = null
+    /**
+     * Vigilancia de carga que no estabiliza: sin progreso
+     * de buffer durante un tramo largo hay UN reintento
+     * de la misma pista y después fallo Jam para que el
+     * servidor resuelva el salto. Antes era aviso a los
+     * 30 s y espera infinita en silencio.
+     */
+    private var loadingRetryKey: String? = null
+    private var loadingLastBufferedMs: Long = -1L
+    private var loadingLastProgressMs: Long = 0L
     /** Ventana de silencio tras aplicar un evento remoto. */
     private var silenceUntilMs: Long = 0L
     private var lastRadioCheckMs: Long = 0L
@@ -1078,7 +1213,24 @@ class RadioJamController(
         val sessionGen: Long,
         val buildPayload: () -> JsonObject,
         val guard: (() -> Boolean)? = null,
-        val onSent: (() -> Unit)? = null
+        val onSent: (() -> Unit)? = null,
+        /**
+         * Urgente (play/pausa/skip/change_track del
+         * usuario): adelanta a las altas masivas de cola
+         * en espera. Sin esto, añadir un álbum entero
+         * dejaba la pausa detrás de decenas de queue_add
+         * a 800 ms cada uno.
+         */
+        val urgent: Boolean = false,
+        /**
+         * Lote queue_add solo Party local (el servidor es
+         * nuestro y acepta tracks[]): las altas que llegan
+         * mientras una espera en la puerta se suman a su
+         * lote en vez de salir una a una. Online no: el
+         * servidor de internet espera track a track y ahí
+         * manda la prioridad urgente.
+         */
+        val batchTracks: MutableList<JamTrack>? = null
     ) {
         var attempts: Int = 0
     }
@@ -1443,6 +1595,24 @@ class RadioJamController(
 
     /** Encola una acción en la puerta (ver campos de la puerta). */
     private fun enqueueGate(action: GateAction) {
+        // Lote local: una alta más se suma al lote en
+        // espera (tope 50 por lote) y no ocupa ventana.
+        if (action.kind == "queue_add" &&
+            endpointOverride != null &&
+            action.batchTracks != null
+        ) {
+            val existing = gatePending.value.firstOrNull {
+                it.kind == "queue_add" &&
+                    it.sessionGen == action.sessionGen &&
+                    it.batchTracks != null &&
+                    it.batchTracks.size < 50
+            }
+            if (existing?.batchTracks != null) {
+                existing.batchTracks.addAll(action.batchTracks)
+                ensureGateWorker()
+                return
+            }
+        }
         while (true) {
             val current = gatePending.value
             val mergeKey = action.mergeKey
@@ -1497,9 +1667,23 @@ class RadioJamController(
                 }
                 continue
             }
-            // Prioridad: primer toque del usuario en orden;
-            // las difusiones del tick, solo si no hay toques.
-            val action = pending.firstOrNull { it.user }
+            // Prioridad real: primero lo urgente del
+            // usuario (play/pausa/skip/change_track),
+            // después el resto de toques que no sean altas
+            // de cola, después las altas en su orden y al
+            // final las difusiones del tick. Excepción: un
+            // play sin pista en la sala no adelanta a las
+            // altas que lo alimentan (Reproducir la cola
+            // tras añadir: el servidor necesita la cola).
+            val urgentFirst =
+                _state.value.playback.track != null
+            val action = if (urgentFirst) {
+                pending.firstOrNull { it.user && it.urgent }
+            } else {
+                null
+            } ?: pending.firstOrNull {
+                it.user && it.kind != "queue_add"
+            } ?: pending.firstOrNull { it.user }
                 ?: pending.first()
             if (action.sessionGen != sessionGeneration.value ||
                 !wantConnected.value
@@ -1535,7 +1719,43 @@ class RadioJamController(
             lastIntentKind = "gate"
             lastIntentAtMs = now
             action.onSent?.invoke()
-            sendEnvelope(action.type, action.buildPayload())
+            val sent = sendEnvelope(
+                action.type, action.buildPayload()
+            )
+            if (!sent) {
+                // No salió (socket caído al enviar): se
+                // reintenta un par de veces en la misma
+                // sesión y si no, se avisa. Antes se tragaba
+                // y el toque desaparecía en silencio.
+                if (action.attempts < 2 &&
+                    action.sessionGen ==
+                    sessionGeneration.value &&
+                    wantConnected.value
+                ) {
+                    action.attempts++
+                    while (true) {
+                        val current = gatePending.value
+                        if (action in current) break
+                        if (gatePending.compareAndSet(
+                                current,
+                                listOf(action) + current
+                            )
+                        ) {
+                            break
+                        }
+                    }
+                    delay(500L)
+                } else if (action.user) {
+                    setNotice(
+                        "No se pudo enviar: " +
+                            "${action.label}. Revisa tu " +
+                            "conexión e inténtalo de nuevo."
+                    )
+                    recordRoomAction(
+                        "${action.kind} → no salió"
+                    )
+                }
+            }
             } catch (e: CancellationException) {
             throw e
             } catch (e: Exception) {
@@ -1882,6 +2102,11 @@ class RadioJamController(
         endpointOverride = null
         localInviteText = null
         localPin = null
+        expectedLocalFingerprint = null
+        localChallengeNonce = null
+        localChallengeFingerprint = null
+        localAwaitingChallenge = false
+        localLegacyJoin = false
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
@@ -1912,7 +2137,8 @@ class RadioJamController(
         roomName: String,
         mode: String,
         name: String,
-        inviteText: String
+        inviteText: String,
+        fingerprint: String? = null
     ) {
         // Sesión anterior fuera primero (si era otro Jam
         // local de anfitrión, su leave_room cierra aquella
@@ -1924,6 +2150,17 @@ class RadioJamController(
         if (hadSession) {
             teardownSession()
         }
+        // Identidad efímera de esta sala: la preparada para
+        // registrar al anfitrión en su servidor, o una
+        // nueva si nadie la preparó.
+        val hostIdentity = pendingHostIdentity
+        pendingHostIdentity = null
+        if (hostIdentity != null) {
+            sessionClientId = hostIdentity.first
+            sessionReconnectToken = hostIdentity.second
+        } else {
+            freshSessionIdentity()
+        }
         displayName = name.trim().ifBlank { "Invitado" }
         // Marcador de sesión local: el resto del controlador
         // distingue local/internet por endpointOverride. No
@@ -1931,6 +2168,13 @@ class RadioJamController(
         endpointOverride = "local://host"
         localInviteText = inviteText
         localPin = null
+        expectedLocalFingerprint =
+            normalizeLocalJamFingerprint(fingerprint)
+        localChallengeNonce = null
+        localChallengeFingerprint =
+            expectedLocalFingerprint
+        localAwaitingChallenge = false
+        localLegacyJoin = false
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
@@ -1974,20 +2218,22 @@ class RadioJamController(
                     code = cleanCode,
                     name = cleanRoomName,
                     mode = cleanMode,
-                    hostId = clientId,
+                    hostId = sessionClientId,
                     listeners = 1
                 ),
                 participants = listOf(
                     JamParticipant(
-                        id = clientId,
+                        id = sessionClientId,
                         name = displayName,
                         role = "host"
                     )
                 ),
-                selfId = clientId,
+                selfId = sessionClientId,
                 selfRole = "host",
                 isLocal = true,
                 localInviteText = inviteText,
+                localHostFingerprint =
+                    shortLocalJamFingerprint(fingerprint),
                 notice = null,
                 diagnostic = it.diagnostic.copy(
                     connectionPath = "local"
@@ -2017,12 +2263,30 @@ class RadioJamController(
         code: String,
         name: String,
         inviteText: String,
-        pin: String? = null
+        pin: String? = null,
+        fingerprint: String? = null
     ) {
+        // Cleartext solo LAN validada por código: un
+        // ws:// que no sea IP privada con puerto y /ws no
+        // se abre, venga de donde venga la invitación.
+        if (!isValidLocalJamWsUrl(wsUrl)) {
+            setNotice(
+                "Esa invitación local no apunta a una red " +
+                    "local válida. Toca la sala en «Cerca " +
+                    "de ti» o escanea el QR del anfitrión."
+            )
+            return
+        }
         displayName = name.trim().ifBlank { "Invitado" }
         endpointOverride = wsUrl
         localInviteText = inviteText
         localPin = pin?.trim()?.takeIf { it.isNotEmpty() }
+        expectedLocalFingerprint =
+            normalizeLocalJamFingerprint(fingerprint)
+        localChallengeNonce = null
+        localChallengeFingerprint = null
+        localAwaitingChallenge = false
+        localLegacyJoin = false
         localEverSynced = false
         localFirstFailureAtMs = 0L
         localTerminalNotice = null
@@ -2035,7 +2299,9 @@ class RadioJamController(
         update {
             it.copy(
                 isLocal = true,
-                localInviteText = inviteText
+                localInviteText = inviteText,
+                localHostFingerprint =
+                    shortLocalJamFingerprint(fingerprint)
             )
         }
     }
@@ -2190,6 +2456,9 @@ class RadioJamController(
         if (hadSession) {
             teardownSession()
         }
+        // Sala nueva = identidad efímera y token nuevos.
+        // La reconexión dentro de esta sesión reusa el par.
+        freshSessionIdentity()
         intent = newIntent
         connect()
     }
@@ -2310,6 +2579,10 @@ class RadioJamController(
                 localPaused = false,
                 isLocal = endpointOverride != null,
                 localInviteText = localInviteText,
+                localHostFingerprint =
+                    shortLocalJamFingerprint(
+                        expectedLocalFingerprint
+                    ),
                 diagnostic = JamDiagnostic()
             )
         }
@@ -2343,8 +2616,15 @@ class RadioJamController(
         teardownSession()
         intent = null
         adminKey = null
+        clearSessionIdentity()
         clearLocalEndpoint()
-        update { it.copy(isLocal = false, localInviteText = null) }
+        update {
+            it.copy(
+                isLocal = false,
+                localInviteText = null,
+                localHostFingerprint = null
+            )
+        }
         update {
             it.copy(
                 connection = if (radioJamConfigured()) {
@@ -2629,6 +2909,22 @@ class RadioJamController(
                             entered = true
                             enteredSignal.complete(Unit)
                             session.value = this
+                            // Party local invitado: primero
+                            // desafío, sin enviar nombre,
+                            // PIN ni identidad. Solo tras
+                            // verificar la huella del
+                            // anfitrión sale join_room (ver
+                            // local_challenge). En internet
+                            // y anfitrión local, como siempre.
+                            val localGuest =
+                                endpointOverride != null &&
+                                    localHostTransport == null
+                            if (localGuest) {
+                                localAwaitingChallenge = true
+                                localChallengeNonce = null
+                                localChallengeFingerprint =
+                                    null
+                            }
                             bridge.setJamActive(true)
                             update {
                                 it.copy(
@@ -2643,17 +2939,52 @@ class RadioJamController(
                                     )
                                 )
                             }
-                            sendIntent()
-                            // Re-autenticar admin tras reconectar
-                            // (la clave sigue solo en memoria de
-                            // esta sesión).
-                            adminKey?.let { key ->
-                                sendEnvelope(
-                                    "admin_auth",
+                            if (localGuest) {
+                                val roomCode =
+                                    (intent as? Intent.Join)
+                                        ?.code ?: ""
+                                val helloSent = sendEnvelope(
+                                    "local_hello",
                                     buildJsonObject {
-                                        put("admin_key", key)
+                                        put("code", roomCode)
                                     }
                                 )
+                                if (!helloSent) {
+                                    localAwaitingChallenge =
+                                        false
+                                    recordError(
+                                        "desafío local",
+                                        IllegalStateException(
+                                            "no salió el saludo " +
+                                                "al anfitrión"
+                                        )
+                                    )
+                                }
+                            } else {
+                                sendIntent()
+                                // Re-autenticar admin tras
+                                // reconectar (la clave sigue
+                                // solo en memoria de esta
+                                // sesión y atada a ella).
+                                val stamp = captureStamp()
+                                adminKey?.let { key ->
+                                    scope.launch {
+                                        if (stampStillValid(
+                                                stamp
+                                            )
+                                        ) {
+                                            sendEnvelope(
+                                                "admin_auth",
+                                                buildJsonObject {
+                                                    put(
+                                                        "admin_key",
+                                                        key
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             startPing(generation)
                             startTick(generation)
@@ -2756,12 +3087,14 @@ class RadioJamController(
         teardownSession()
         intent = null
         adminKey = null
+        clearSessionIdentity()
         clearLocalEndpoint()
         update {
             it.copy(
                 connection = JamConnection.IDLE,
                 isLocal = false,
                 localInviteText = null,
+                localHostFingerprint = null,
                 notice = notice
             )
         }
@@ -2796,18 +3129,41 @@ class RadioJamController(
             is Intent.Join -> sendEnvelope("join_room", buildJsonObject {
                 put("code", current.code)
                 put("name", displayName)
-                put("client_id", clientId)
-                // Solo Jam local: confirmación de 4 cifras.
-                // En internet localPin es siempre null.
+                put("client_id", sessionClientId)
+                put("reconnect_token", sessionReconnectToken)
+                // Solo Party local: el PIN nunca va en claro
+                // contra un anfitrión con desafío; va su
+                // prueba atada a nonce+huella. Contra un
+                // anfitrión viejo sin desafío (localLegacyJoin)
+                // se manda como antes para no romper la
+                // entrada, y en internet localPin es null.
                 if (endpointOverride != null) {
-                    localPin?.let { put("local_pin", it) }
+                    val pin = localPin
+                    val nonce = localChallengeNonce
+                    val fingerprint =
+                        localChallengeFingerprint
+                    if (pin != null && nonce != null &&
+                        fingerprint != null
+                    ) {
+                        put(
+                            "local_pin_proof",
+                            localJamPinProof(
+                                pin, nonce, fingerprint
+                            )
+                        )
+                    } else if (pin != null &&
+                        localLegacyJoin
+                    ) {
+                        put("local_pin", pin)
+                    }
                 }
             })
             is Intent.Create -> sendEnvelope("create_room", buildJsonObject {
                 put("name", displayName)
                 put("mode", current.mode)
                 put("room_name", current.roomName)
-                put("client_id", clientId)
+                put("client_id", sessionClientId)
+                put("reconnect_token", sessionReconnectToken)
             })
             null -> Unit
         }
@@ -2912,7 +3268,7 @@ class RadioJamController(
         val clientMsgId = newJamClientId()
         val message = JamChatMessage(
             id = "local-$clientMsgId",
-            userId = state.selfId ?: clientId,
+            userId = state.selfId ?: sessionClientId,
             userName = displayName.ifBlank {
                 state.displayName.ifBlank { "Invitado" }
             },
@@ -2942,12 +3298,36 @@ class RadioJamController(
         chatInFlightId = clientMsgId
         lastIntentKind = "chat"
         lastIntentAtMs = nowMs()
+        // Atado a la sala donde se escribió: si cambiaste
+        // de sala con el mensaje en la bandeja, no sale
+        // hacia la nueva; se descarta con aviso.
+        val stamp = captureStamp()
         scope.launch {
-            sendEnvelope("send_chat", buildJsonObject {
-                put("text", next.text)
-                next.replyTo?.let { put("reply_to", it) }
-                put("client_msg_id", clientMsgId)
-            })
+            if (!stampStillValid(stamp)) {
+                chatInFlightId = null
+                dropPendingChat()
+                setNotice(
+                    "Ese mensaje era de la sala anterior " +
+                        "y no se envió a esta."
+                )
+                return@launch
+            }
+            val sent = sendEnvelope(
+                "send_chat", buildJsonObject {
+                    put("text", next.text)
+                    next.replyTo?.let {
+                        put("reply_to", it)
+                    }
+                    put("client_msg_id", clientMsgId)
+                }
+            )
+            if (!sent && chatInFlightId == clientMsgId) {
+                // Queda pendiente y el reintento de 6 s lo
+                // vuelve a intentar en la misma sala.
+                recordRoomAction(
+                    "send_chat → no salió, reintento"
+                )
+            }
         }
         // Sin eco en 6 s (socket caído a mitad): se reenvía
         // el mismo client_msg_id, el servidor deduplica.
@@ -3043,28 +3423,66 @@ class RadioJamController(
         }
     }
 
+    /**
+     * Rota los tokens de audio local ya servidos y reemite
+     * las URLs de mis pistas en la sala (actual y cola).
+     * Se llama al expulsar a alguien, al irse alguien y
+     * al refrescar el acceso: quien salió se queda con
+     * URLs muertas aunque las hubiera guardado. Los
+     * demás reciben local_track_url_update y recargan la
+     * pista si es la que suena; la posición no se mueve
+     * (el servidor no reinicia el ancla).
+     */
+    private fun rotateLocalAudioAndReissue() {
+        if (endpointOverride == null) return
+        val rotated = runCatching {
+            bridge.rotateLocalAudioTokens()
+        }.getOrDefault(emptyMap())
+        if (rotated.isEmpty()) return
+        val playback = _state.value.playback
+        val mine = listOfNotNull(playback.track) +
+            playback.queue
+        mine.forEach { track ->
+            val oldUrl = track.streamUrl ?: return@forEach
+            val newUrl = rotated[oldUrl]
+                ?: return@forEach
+            sendSensitive(
+                "local_track_url_update",
+                buildJsonObject {
+                    put("track_id", track.id)
+                    put("stream_url", newUrl)
+                },
+                "renovar el acceso a tu música local"
+            )
+        }
+        recordRoomAction(
+            "tokens de audio local rotados (" +
+                rotated.size + ")"
+        )
+    }
+
     /** Borra un mensaje del historial (solo admin estación). */
     fun deleteChatMessage(messageId: String) {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("admin_moderate", buildJsonObject {
+        sendSensitive(
+            "admin_moderate",
+            buildJsonObject {
                 put("action", "delete_message")
                 put("message_id", messageId)
-            })
-        }
+            },
+            "borrar ese mensaje"
+        )
     }
 
 
     /** Limpia el chat de la emisora (solo admin). */
     fun clearStationChat() {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("admin_moderate", buildJsonObject {
+        sendSensitive(
+            "admin_moderate",
+            buildJsonObject {
                 put("action", "clear_chat")
-            })
-        }
+            },
+            "limpiar el chat"
+        )
     }
 
     /**
@@ -3162,9 +3580,30 @@ class RadioJamController(
             )
             return false
         }
-        val suggested = track.copy(suggestedBy = displayName)
+        // Tope de altas en espera: una multiselección
+        // gigante no deja la puerta ocupada minutos ni
+        // crece sin límite en memoria.
+        val pendingAdds = gatePending.value.count {
+            it.kind == "queue_add"
+        }
+        if (pendingAdds >= 100) {
+            setNotice(
+                "La cola ya tiene muchas canciones en " +
+                    "camino; espera a que entren."
+            )
+            return false
+        }
+        val suggested = track.copy(
+            suggestedBy = displayName,
+            ownerId = if (track.isLocalFile) {
+                sessionClientId
+            } else {
+                track.ownerId
+            }
+        )
         val title = track.title.ifBlank { track.id }
         recordRoomAction("queue_add → «$title» en la puerta")
+        val batch = mutableListOf(suggested)
         enqueueGate(
             GateAction(
                 kind = "queue_add",
@@ -3173,10 +3612,22 @@ class RadioJamController(
                 user = true,
                 label = "añadir «$title»",
                 sessionGen = sessionGeneration.value,
+                batchTracks = batch,
                 buildPayload = {
                     buildJsonObject {
                         put("action", "queue_add")
-                        put("track", trackToJson(suggested))
+                        if (batch.size == 1) {
+                            put(
+                                "track",
+                                trackToJson(batch.first())
+                            )
+                        } else {
+                            put("tracks", buildJsonArray {
+                                batch.forEach {
+                                    add(trackToJson(it))
+                                }
+                            })
+                        }
                     }
                 },
                 onSent = {
@@ -3225,6 +3676,7 @@ class RadioJamController(
                 mergeKey = "change_track",
                 user = true,
                 label = "poner «$title»",
+                urgent = true,
                 sessionGen = sessionGeneration.value,
                 buildPayload = {
                     buildJsonObject {
@@ -3261,6 +3713,7 @@ class RadioJamController(
                     mergeKey = "playpause",
                     user = true,
                     label = "play",
+                    urgent = true,
                     sessionGen = sessionGeneration.value,
                     buildPayload = {
                         buildJsonObject {
@@ -3401,6 +3854,7 @@ class RadioJamController(
                 mergeKey = "playpause",
                 user = true,
                 label = if (playing) "play" else "pausa",
+                urgent = true,
                 sessionGen = sessionGeneration.value,
                 buildPayload = {
                     val playback = _state.value.playback
@@ -3783,6 +4237,7 @@ class RadioJamController(
                 mergeKey = null,
                 user = true,
                 label = "siguiente",
+                urgent = true,
                 sessionGen = sessionGeneration.value,
                 buildPayload = {
                     buildJsonObject {
@@ -4034,14 +4489,11 @@ class RadioJamController(
      * Solo quien manda; el servidor lo comprueba.
      */
     fun refreshRoomCode() {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope(
-                "refresh_room_code",
-                buildJsonObject { }
-            )
-        }
+        sendSensitive(
+            "refresh_room_code",
+            buildJsonObject { },
+            "refrescar el código de acceso"
+        )
     }
 
     fun grantCohost(userId: String) = hostAction("grant_host", userId)
@@ -4049,11 +4501,18 @@ class RadioJamController(
     fun revokeCohost(userId: String) = hostAction("revoke_host", userId)
 
     private fun hostAction(type: String, userId: String) {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope(type, buildJsonObject { put("target_id", userId) })
+        val label = when (type) {
+            "kick_user" -> "expulsar a esa persona"
+            "grant_host" -> "nombrar co-anfitrión"
+            "transfer_host" -> "traspasar el anfitrión"
+            "revoke_host" -> "quitar el co-anfitrión"
+            else -> "esa acción de sala"
         }
+        sendSensitive(
+            type,
+            buildJsonObject { put("target_id", userId) },
+            label
+        )
     }
 
     /**
@@ -4080,13 +4539,12 @@ class RadioJamController(
             // igual que antes, sin optimista ni temporizador
             // (un no-op del servidor no debe acabar en aviso).
             recordRoomAction("change_room_mode → $target enviado")
-            lastIntentKind = "mode"
-            lastIntentAtMs = nowMs()
-            scope.launch {
-                sendEnvelope("change_room_mode", buildJsonObject {
-                    put("mode", target)
-                })
-            }
+            sendSensitive(
+                "change_room_mode",
+                buildJsonObject { put("mode", target) },
+                "cambiar el modo de la sala",
+                intentKind = "mode"
+            )
             return
         }
         if (pendingModeTarget == null) {
@@ -4137,13 +4595,12 @@ class RadioJamController(
         // El modo no tiene cooldown de servidor ni va por la
         // puerta; solo se anota el intent para que un error
         // suyo revierta el optimista y uno ajeno no.
-        lastIntentKind = "mode"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("change_room_mode", buildJsonObject {
-                put("mode", target)
-            })
-        }
+        sendSensitive(
+            "change_room_mode",
+            buildJsonObject { put("mode", target) },
+            "cambiar el modo de la sala",
+            intentKind = "mode"
+        )
     }
 
     // ----------------------------------------------------------
@@ -4156,45 +4613,46 @@ class RadioJamController(
             setNotice("Escribe la clave de admin.")
             return
         }
+        // La clave queda solo en memoria de ESTA sesión y
+        // sale atada a su sala: si cambiaste de sala entre
+        // teclear y enviar, no viaja a la nueva. Si la
+        // clave es válida, el servidor responde
+        // admin_authenticated y ahí se pide la lista; si
+        // no, error unauthorized tal cual.
         adminKey = clean
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            // Si la clave es válida, el servidor responde
-            // admin_authenticated y ahí se pide la lista; si no,
-            // error unauthorized tal cual y no se abre nada.
-            sendEnvelope("admin_auth", buildJsonObject {
-                put("admin_key", clean)
-            })
-        }
+        sendSensitive(
+            "admin_auth",
+            buildJsonObject { put("admin_key", clean) },
+            "entrar como admin"
+        )
     }
 
     fun adminTakeover() {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("admin_takeover", buildJsonObject { })
-        }
+        sendSensitive(
+            "admin_takeover",
+            buildJsonObject { },
+            "tomar el mando de la emisora"
+        )
     }
 
     fun adminRelease() {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("admin_release", buildJsonObject { })
-        }
+        sendSensitive(
+            "admin_release",
+            buildJsonObject { },
+            "soltar el mando de la emisora"
+        )
     }
 
     /** action: mute / unmute / kick. */
     fun adminModerate(action: String, userId: String) {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("admin_moderate", buildJsonObject {
+        sendSensitive(
+            "admin_moderate",
+            buildJsonObject {
                 put("action", action)
                 put("target_id", userId)
-            })
-        }
+            },
+            "moderar a esa persona"
+        )
     }
 
     /**
@@ -4204,22 +4662,22 @@ class RadioJamController(
     fun requestStationPlaylist(listId: String? = null) {
         val targetId = listId
             ?: _state.value.editingStationListId
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("station_playlist_get", buildJsonObject {
+        sendSensitive(
+            "station_playlist_get",
+            buildJsonObject {
                 targetId?.let { put("list_id", it) }
-            })
-        }
+            },
+            "pedir la lista de la emisora"
+        )
     }
 
     /** Pide las listas guardadas de la estación (admin). */
     fun requestStationLists() {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("station_lists_get", buildJsonObject { })
-        }
+        sendSensitive(
+            "station_lists_get",
+            buildJsonObject { },
+            "pedir las listas de la emisora"
+        )
     }
 
     /** Abre una lista en edición (no la pone al aire). */
@@ -4242,37 +4700,37 @@ class RadioJamController(
         } else {
             null
         }
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("station_list_create", buildJsonObject {
+        sendSensitive(
+            "station_list_create",
+            buildJsonObject {
                 put("name", name.trim())
                 copyFrom?.let {
                     put("copy_from_list_id", it)
                 }
-            })
-        }
+            },
+            "crear la lista de la emisora"
+        )
     }
 
     fun renameStationList(listId: String, name: String) {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("station_list_rename", buildJsonObject {
+        sendSensitive(
+            "station_list_rename",
+            buildJsonObject {
                 put("list_id", listId)
                 put("name", name.trim())
-            })
-        }
+            },
+            "renombrar la lista"
+        )
     }
 
     fun deleteStationList(listId: String) {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("station_list_delete", buildJsonObject {
+        sendSensitive(
+            "station_list_delete",
+            buildJsonObject {
                 put("list_id", listId)
-            })
-        }
+            },
+            "borrar la lista"
+        )
     }
 
     /**
@@ -4281,24 +4739,21 @@ class RadioJamController(
      * DJ a la primera con cuenta atrás.
      */
     fun activateStationList(listId: String, now: Boolean) {
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
         recordRoomAction(
             "station_list_activate → " +
                 if (now) "ahora" else "desde la siguiente"
         )
-        scope.launch {
-            sendEnvelope(
-                "station_list_activate",
-                buildJsonObject {
-                    put("list_id", listId)
-                    put(
-                        "mode",
-                        if (now) "now" else "next_track"
-                    )
-                }
-            )
-        }
+        sendSensitive(
+            "station_list_activate",
+            buildJsonObject {
+                put("list_id", listId)
+                put(
+                    "mode",
+                    if (now) "now" else "next_track"
+                )
+            },
+            "aplicar la lista de la emisora"
+        )
     }
 
     /**
@@ -4308,30 +4763,27 @@ class RadioJamController(
      */
     fun stationPlaylistAdd(track: JamTrack) {
         val listId = _state.value.editingStationListId
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope("station_playlist_add", buildJsonObject {
+        sendSensitive(
+            "station_playlist_add",
+            buildJsonObject {
                 put("track", trackToJson(track))
                 listId?.let { put("list_id", it) }
-            })
-        }
+            },
+            "añadir a la lista de la emisora"
+        )
     }
 
     /** Quita un videoId de la lista en edición (admin). */
     fun stationPlaylistRemove(videoId: String) {
         val listId = _state.value.editingStationListId
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope(
-                "station_playlist_remove",
-                buildJsonObject {
-                    put("video_id", videoId)
-                    listId?.let { put("list_id", it) }
-                }
-            )
-        }
+        sendSensitive(
+            "station_playlist_remove",
+            buildJsonObject {
+                put("video_id", videoId)
+                listId?.let { put("list_id", it) }
+            },
+            "quitar de la lista de la emisora"
+        )
     }
 
     /**
@@ -4343,24 +4795,21 @@ class RadioJamController(
         val state = _state.value
         val listId = state.editingStationListId
         val revision = state.stationListRevision
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope(
-                "station_playlist_reorder",
-                buildJsonObject {
-                    put("video_ids", buildJsonArray {
-                        videoIds.forEach {
-                            add(JsonPrimitive(it))
-                        }
-                    })
-                    listId?.let { put("list_id", it) }
-                    if (revision > 0L) {
-                        put("base_revision", revision)
+        sendSensitive(
+            "station_playlist_reorder",
+            buildJsonObject {
+                put("video_ids", buildJsonArray {
+                    videoIds.forEach {
+                        add(JsonPrimitive(it))
                     }
+                })
+                listId?.let { put("list_id", it) }
+                if (revision > 0L) {
+                    put("base_revision", revision)
                 }
-            )
-        }
+            },
+            "reordenar la lista de la emisora"
+        )
     }
 
 
@@ -4378,28 +4827,25 @@ class RadioJamController(
         val state = _state.value
         val listId = state.editingStationListId
         val revision = state.stationListRevision
-        lastIntentKind = "other"
-        lastIntentAtMs = nowMs()
-        scope.launch {
-            sendEnvelope(
-                "station_playlist_import",
-                buildJsonObject {
-                    put("tracks", buildJsonArray {
-                        tracks.forEach {
-                            add(trackToJson(it))
-                        }
-                    })
-                    put(
-                        "mode",
-                        if (replace) "replace" else "append"
-                    )
-                    listId?.let { put("list_id", it) }
-                    if (revision > 0L) {
-                        put("base_revision", revision)
+        sendSensitive(
+            "station_playlist_import",
+            buildJsonObject {
+                put("tracks", buildJsonArray {
+                    tracks.forEach {
+                        add(trackToJson(it))
                     }
+                })
+                put(
+                    "mode",
+                    if (replace) "replace" else "append"
+                )
+                listId?.let { put("list_id", it) }
+                if (revision > 0L) {
+                    put("base_revision", revision)
                 }
-            )
-        }
+            },
+            "importar la lista de la emisora"
+        )
     }
 
     // ----------------------------------------------------------
@@ -4455,6 +4901,63 @@ class RadioJamController(
         val type = root.str("type") ?: return
         val payload = (root["payload"] as? JsonObject) ?: root
         when (type) {
+            "local_challenge" -> {
+                // Desafío del anfitrión local: verificar la
+                // huella ANTES de enviar nombre, PIN o
+                // identidad. Si la invitación/anuncio traía
+                // huella y no coincide, no sale nada: era
+                // otra sala (posible falsa con el mismo
+                // nombre) y se sale con aviso claro.
+                if (endpointOverride == null ||
+                    localHostTransport != null ||
+                    !localAwaitingChallenge
+                ) {
+                    return
+                }
+                val nonce = payload.str("nonce")
+                    ?.trim()?.takeIf { it.length in 16..128 }
+                val fingerprint =
+                    normalizeLocalJamFingerprint(
+                        payload.str("host_fingerprint")
+                    )
+                val expected = expectedLocalFingerprint
+                if (nonce == null || fingerprint == null ||
+                    (expected != null &&
+                        expected != fingerprint)
+                ) {
+                    localAwaitingChallenge = false
+                    exitLocalRoom(
+                        "Esa sala no es la del anfitrión " +
+                            "que elegiste (la huella no " +
+                            "coincide), así que no se envió " +
+                            "tu nombre ni el código. Toca " +
+                            "la sala de «Cerca de ti» cuya " +
+                            "huella enseñe su pantalla, o " +
+                            "escanea su QR."
+                    )
+                    return
+                }
+                localChallengeNonce = nonce
+                localChallengeFingerprint = fingerprint
+                expectedLocalFingerprint = fingerprint
+                localAwaitingChallenge = false
+                update {
+                    it.copy(
+                        localHostFingerprint =
+                            shortLocalJamFingerprint(
+                                fingerprint
+                            )
+                    )
+                }
+                scope.launch {
+                    if (generation ==
+                        sessionGeneration.value &&
+                        wantConnected.value
+                    ) {
+                        sendIntent()
+                    }
+                }
+            }
             "room_created" -> {
                 // Guardar el código recibido: la intención pasa
                 // de crear a unirse, para que cualquier
@@ -4571,6 +5074,11 @@ class RadioJamController(
                         typingUsers = state.typingUsers
                             .filter { it.id != userId }
                     )
+                }
+                // Se fue alguien de la sala local: las URLs
+                // de mi música que ya vio dejan de servir.
+                if (userId != _state.value.selfId) {
+                    rotateLocalAudioAndReissue()
                 }
             }
             "chat_message" -> {
@@ -4931,6 +5439,12 @@ class RadioJamController(
                         )
                     }
                 }
+                if (action == "kick" &&
+                    targetId != null &&
+                    targetId != _state.value.selfId
+                ) {
+                    rotateLocalAudioAndReissue()
+                }
             }
             "room_code_changed" -> {
                 // Código de acceso refrescado por quien manda:
@@ -4968,6 +5482,9 @@ class RadioJamController(
                 recordRoomAction(
                     "código de acceso refrescado"
                 )
+                // Acceso refrescado: también rotan los
+                // tokens de audio local ya servidos.
+                rotateLocalAudioAndReissue()
             }
             "room_closed" -> {
                 // Jam local: el anfitrión cerró la sala (o su
@@ -5105,6 +5622,28 @@ class RadioJamController(
             }
             "error" -> {
                 val code = payload.str("code") ?: ""
+                // Anfitrión local viejo sin desafío: responde
+                // unknown_type al local_hello. Se entra como
+                // antes (join con PIN) para no romper salas
+                // de versiones anteriores; la identidad ya
+                // es efímera y el token viaja igual.
+                if (endpointOverride != null &&
+                    localHostTransport == null &&
+                    localAwaitingChallenge &&
+                    code == "unknown_type"
+                ) {
+                    localAwaitingChallenge = false
+                    localLegacyJoin = true
+                    scope.launch {
+                        if (generation ==
+                            sessionGeneration.value &&
+                            wantConnected.value
+                        ) {
+                            sendIntent()
+                        }
+                    }
+                    return
+                }
                 // El error del servidor se muestra tal cual:
                 // duplicate_track, playlist_full,
                 // playlist_empty_not_allowed, forbidden_radio,
@@ -5979,6 +6518,35 @@ class RadioJamController(
                 hasPreviousTrack = previousTrack != null
             )
         }
+        // Token de audio local rotado en la pista que
+        // suena (expulsión/salida/refresco en el teléfono
+        // dueño): misma pista, URL nueva. Se recarga en
+        // la posición esperada sin mover el ancla de la
+        // sala. Si la pista es mía no: mi reproductor ya
+        // tiene el archivo y recargar sería un corte.
+        val rotatedTrack = playback.track
+        if (rotatedTrack != null &&
+            previousStateTrack != null &&
+            rotatedTrack.id == previousStateTrack.id &&
+            rotatedTrack.streamUrl != null &&
+            previousStateTrack.streamUrl != null &&
+            rotatedTrack.streamUrl !=
+            previousStateTrack.streamUrl &&
+            rotatedTrack.ownerId != _state.value.selfId &&
+            !_state.value.localPaused &&
+            bridge.canPlayOnline &&
+            bridge.currentVideoId() == rotatedTrack.id
+        ) {
+            launchTrack(
+                rotatedTrack, playback,
+                expectedPositionMs(playback)
+            )
+            updateDiagnostic(
+                lastAction = "URL local renovada, " +
+                    "recarga en posición"
+            )
+            return
+        }
         // Cambio o reanudación mandados por otro: si soy
         // el anfitrión, mi primera ancla real sale en el
         // primer tick estable, sin esperar el freno.
@@ -6294,7 +6862,8 @@ class RadioJamController(
         if (bridge.currentVideoId() != track.id) return
         val next = playback.queue.firstOrNull()
             ?.takeIf { it.id != track.id }
-        val key = track.id + ":" + (next?.id ?: "-")
+        val key = track.id + ":" + (next?.id ?: "-") +
+            ":" + (next?.streamUrl ?: "-")
         if (preloadedKey == key) return
         if (bridge.upcomingVideoId() == next?.id && next != null) {
             preloadedKey = key
@@ -6790,18 +7359,77 @@ class RadioJamController(
         if (loadingVideoId != null) {
             if (isStableLocal(playback)) {
                 loadingVideoId = null
+                loadingRetryKey = null
                 silenceUntilMs = maxOf(silenceUntilMs, nowMs() + 1000L)
                 updateDiagnostic(lastAction = "estable, sonando en sala")
-            } else if (nowMs() - loadingSinceMs > 30_000L &&
-                loadingNoticeSentFor != loadingVideoId
-            ) {
-                loadingNoticeSentFor = loadingVideoId
-                setNotice(
-                    "«${track.title.ifBlank { "La canción" }}» sigue " +
-                        "cargando en tu teléfono. Mira el diagnóstico " +
-                        "de abajo; si no arranca, sal y vuelve a entrar."
-                )
-                updateDiagnostic(lastAction = "carga larga, sin rearrancar")
+            } else {
+                val now = nowMs()
+                val buffered = bridge.bufferedPositionMs()
+                if (buffered > loadingLastBufferedMs + 250L) {
+                    loadingLastBufferedMs = buffered
+                    loadingLastProgressMs = now
+                }
+                if (loadingLastProgressMs == 0L) {
+                    loadingLastProgressMs = loadingSinceMs
+                }
+                val stalledMs = now - loadingLastProgressMs
+                val loadingMs = now - loadingSinceMs
+                val retryKey = track.id + ":" +
+                    sessionGeneration.value
+                when {
+                    // Plazo vencido sin progreso: un solo
+                    // reintento relanzando la misma pista en
+                    // la posición esperada de la sala.
+                    loadingMs > 25_000L &&
+                        stalledMs > 12_000L &&
+                        loadingRetryKey != retryKey -> {
+                        loadingRetryKey = retryKey
+                        loadingLastBufferedMs = -1L
+                        loadingLastProgressMs = now
+                        setNotice(
+                            "«${track.title.ifBlank { "La canción" }}» " +
+                                "no arrancaba; reintentando una vez."
+                        )
+                        updateDiagnostic(
+                            lastAction = "carga sin progreso, " +
+                                "reintento único"
+                        )
+                        launchTrack(
+                            track, playback,
+                            expectedPositionMs(playback)
+                        )
+                    }
+                    // Tras el reintento sigue sin progreso:
+                    // fallo Jam, el servidor resuelve el
+                    // salto (o avisa si mandas tú). Nunca
+                    // avance local ni silencio infinito.
+                    loadingMs > 25_000L &&
+                        stalledMs > 12_000L &&
+                        loadingRetryKey == retryKey -> {
+                        loadingVideoId = null
+                        loadingRetryKey = null
+                        updateDiagnostic(
+                            lastAction = "carga muerta tras " +
+                                "reintento, fallo Jam"
+                        )
+                        handleTrackFailure(
+                            track, playback,
+                            "la canción no cargó en tu teléfono"
+                        )
+                    }
+                    loadingMs > 30_000L &&
+                        loadingNoticeSentFor != loadingVideoId -> {
+                        loadingNoticeSentFor = loadingVideoId
+                        setNotice(
+                            "«${track.title.ifBlank { "La canción" }}» sigue " +
+                                "cargando en tu teléfono."
+                        )
+                        updateDiagnostic(
+                            lastAction = "carga larga con " +
+                                "progreso, esperando"
+                        )
+                    }
+                }
             }
             return
         }
@@ -7330,18 +7958,101 @@ class RadioJamController(
             put("payload", payload)
         }.toString()
 
-    private suspend fun sendEnvelope(type: String, payload: JsonObject) {
+    /**
+     * Envía un sobre y dice si salió. Antes tragaba todo
+     * fallo (sin sesión, socket roto) y un botón sensible
+     * podía no hacer nada en silencio o, peor, salir por
+     * la sesión siguiente. Quien manda algo sensible usa
+     * [sendSensitive]; el resto (ping, typing, ancla)
+     * puede ignorar el resultado.
+     */
+    private suspend fun sendEnvelope(
+        type: String,
+        payload: JsonObject
+    ): Boolean {
         // Anfitrión Jam local: directo al servidor en proceso,
         // sin red. El resto, por el socket de siempre.
         val hostTransport = localHostTransport
         if (hostTransport != null) {
-            runCatching {
+            return runCatching {
                 hostTransport.sendEnvelope(envelope(type, payload))
-            }
-            return
+            }.isSuccess
         }
-        val current = session.value ?: return
-        runCatching { current.send(Frame.Text(envelope(type, payload))) }
+        val current = session.value ?: return false
+        return runCatching {
+            current.send(Frame.Text(envelope(type, payload)))
+        }.isSuccess
+    }
+
+    // ------------------------------------------------------
+    // Acciones sensibles atadas a sesión y sala
+    //
+    // Expulsar, roles, refrescar código, admin_key,
+    // borrar/limpiar chat e importar listas capturan
+    // generación + sala AL TOCAR. Antes de enviar se
+    // revalida: si la sesión cambió (saliste, cambiaste
+    // de sala, otra sala ocupó el socket), la acción NO
+    // sale hacia la sala nueva y se avisa. Si el envío
+    // falla, también se avisa: nunca silencio.
+    // ------------------------------------------------------
+    private class SessionStamp(
+        val generation: Long,
+        val roomCode: String?,
+        val isLocal: Boolean
+    )
+
+    private fun captureStamp(): SessionStamp = SessionStamp(
+        generation = sessionGeneration.value,
+        roomCode = _state.value.room?.code,
+        isLocal = endpointOverride != null
+    )
+
+    private fun stampStillValid(stamp: SessionStamp): Boolean {
+        if (stamp.generation != sessionGeneration.value ||
+            !wantConnected.value
+        ) {
+            return false
+        }
+        if (stamp.isLocal != (endpointOverride != null)) {
+            return false
+        }
+        val roomCode = _state.value.room?.code
+        // Si al tocar había sala, debe seguir siendo esa.
+        // Sin sala al tocar (p. ej. modo sin confirmar)
+        // manda la generación, que cambia al cambiar de
+        // sesión.
+        return stamp.roomCode == null ||
+            roomCode == stamp.roomCode
+    }
+
+    private fun sendSensitive(
+        type: String,
+        payload: JsonObject,
+        label: String,
+        intentKind: String = "other"
+    ) {
+        val stamp = captureStamp()
+        lastIntentKind = intentKind
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            if (!stampStillValid(stamp)) {
+                setNotice(
+                    "No se envió: $label era de la sala " +
+                        "anterior y ya no estás en ella."
+                )
+                recordRoomAction(
+                    "$type → cancelado, la sala cambió"
+                )
+                return@launch
+            }
+            if (!sendEnvelope(type, payload)) {
+                setNotice(
+                    "No se pudo enviar: $label. Revisa tu " +
+                        "conexión e inténtalo de nuevo."
+                )
+                recordRoomAction("$type → no salió")
+            }
+        }
     }
 
     private fun trackToJson(track: JamTrack): JsonObject = buildJsonObject {
@@ -7349,14 +8060,26 @@ class RadioJamController(
         put("title", track.title)
         put("artist", track.artist)
         put("album", track.album)
-        track.coverUrl?.let { put("cover_url", it) }
+        // Portada saliente validada según contexto: https,
+        // o LAN solo dentro de Party local.
+        validJamCoverUrl(
+            track.coverUrl,
+            allowLanHttp = endpointOverride != null
+        )?.let { put("cover_url", it) }
         put("duration_ms", track.durationMs)
         put("source", track.source)
-        // La URL local solo viaja en Jam local: en internet
-        // una pista local no entra (se resuelve equivalente)
-        // y su dirección de LAN no sale del teléfono.
-        if (endpointOverride != null && track.isLocalFile) {
+        // La URL local solo viaja en Party local y solo si
+        // es LAN validada /audio/<token>: en internet una
+        // pista local no entra (se resuelve equivalente) y
+        // su dirección de LAN no sale del teléfono.
+        if (endpointOverride != null && track.isLocalFile &&
+            isValidLocalJamAudioUrl(track.streamUrl)
+        ) {
             put("stream_url", track.streamUrl)
+            put(
+                "owner_id",
+                track.ownerId ?: sessionClientId
+            )
         }
         track.suggestedBy?.let { put("suggested_by", it) }
     }
@@ -7369,19 +8092,46 @@ class RadioJamController(
             ?: obj.long("duration_sec")?.times(1000L)
             ?: obj.long("duration")?.let { if (it < 10_000L) it * 1000L else it }
             ?: 0L
+        val source = obj.str("source") ?: obj.str("fuente")
+            ?: "youtube"
+        val inLocalRoom = endpointOverride != null
+        // stream_url solo se acepta en Party local, con
+        // source local e id local-<aleatorio> y URL LAN
+        // validada. En online se descarta siempre: una
+        // pista recibida no puede mandar este teléfono a
+        // una URL http arbitraria.
+        val streamUrl = if (inLocalRoom &&
+            source == "local" &&
+            id.startsWith("local-") &&
+            isValidLocalJamAudioUrl(obj.str("stream_url"))
+        ) {
+            obj.str("stream_url")
+        } else {
+            null
+        }
         return JamTrack(
             id = id,
             title = obj.str("title") ?: "",
             artist = obj.str("artist") ?: "",
             album = obj.str("album") ?: "",
-            coverUrl = obj.str("cover_url") ?: obj.str("coverUrl")
-                ?: obj.str("thumbnail_url") ?: obj.str("thumbnailUrl")
-                ?: obj.str("artwork_url") ?: obj.str("portada"),
+            coverUrl = validJamCoverUrl(
+                obj.str("cover_url") ?: obj.str("coverUrl")
+                    ?: obj.str("thumbnail_url")
+                    ?: obj.str("thumbnailUrl")
+                    ?: obj.str("artwork_url")
+                    ?: obj.str("portada"),
+                allowLanHttp = inLocalRoom
+            ),
             durationMs = durationMs,
-            source = obj.str("source") ?: obj.str("fuente") ?: "youtube",
+            source = source,
             suggestedBy = obj.str("suggested_by") ?: obj.str("suggestedBy"),
-            streamUrl = obj.str("stream_url")
-                ?.takeIf { it.startsWith("http://") }
+            streamUrl = streamUrl,
+            ownerId = if (streamUrl != null) {
+                obj.str("owner_id")
+                    ?.takeIf { it.length in 8..64 }
+            } else {
+                null
+            }
         )
     }
 
@@ -7411,10 +8161,12 @@ class RadioJamController(
                 ?.str("artist")
                 ?: obj.obj("now_playing")?.str("artist")
                 ?: previous?.nowPlayingArtist,
-            nowPlayingCoverUrl = obj.obj("now_playing")?.obj("track")
-                ?.str("cover_url")
-                ?: obj.obj("now_playing")?.str("cover_url")
-                ?: previous?.nowPlayingCoverUrl
+            nowPlayingCoverUrl = validJamCoverUrl(
+                obj.obj("now_playing")?.obj("track")
+                    ?.str("cover_url")
+                    ?: obj.obj("now_playing")?.str("cover_url"),
+                allowLanHttp = endpointOverride != null
+            ) ?: previous?.nowPlayingCoverUrl
         )
     }
 

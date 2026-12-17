@@ -326,6 +326,15 @@ fun RadioJamScreen(
     var chatText by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<JamChatMessage?>(null) }
     var adminKey by remember { mutableStateOf("") }
+    // Enlace profundo con sesión activa: se guarda aquí y
+    // se confirma en un diálogo antes de cerrar la sala
+    // actual (o terminar tu sala local de anfitrión).
+    var confirmJoinCode by remember {
+        mutableStateOf<String?>(null)
+    }
+    var confirmLocalInvite by remember {
+        mutableStateOf<String?>(null)
+    }
     var searchMode by remember { mutableStateOf<JamSearchMode?>(null) }
     var nowMs by remember { mutableStateOf(SystemDates.monotonicMs()) }
 
@@ -353,7 +362,17 @@ fun RadioJamScreen(
         joinCode = code
         lobbyJoin = true
         onConsumePendingJoin()
-        if (name.isNotBlank() && radioJamConfigured()) {
+        val current = controller.state.value
+        val sessionActive = current.inRoom ||
+            current.connection == JamConnection.CONNECTING ||
+            current.connection == JamConnection.RECONNECTING
+        if (sessionActive) {
+            // Nunca cerrar la sala actual por un enlace
+            // sin confirmar, enseñando cuál es.
+            confirmJoinCode = code
+        } else if (name.isNotBlank() &&
+            radioJamConfigured()
+        ) {
             onNameConfirmed(name.trim())
             controller.joinRoom(code, name)
         }
@@ -365,7 +384,13 @@ fun RadioJamScreen(
         lobbyLocalTab = true
         onConsumePendingLocalJoin()
         val joinLocal = onJoinLocalJam
-        if (name.isNotBlank() && joinLocal != null) {
+        val current = controller.state.value
+        val sessionActive = current.inRoom ||
+            current.connection == JamConnection.CONNECTING ||
+            current.connection == JamConnection.RECONNECTING
+        if (sessionActive && joinLocal != null) {
+            confirmLocalInvite = invite
+        } else if (name.isNotBlank() && joinLocal != null) {
             onNameConfirmed(name.trim())
             joinLocal(invite, name)
         }
@@ -617,6 +642,143 @@ fun RadioJamScreen(
         modifier = Modifier.align(Alignment.BottomCenter)
     )
     }
+    }
+
+    // Confirmación de enlace profundo con sesión activa:
+    // se enseña la sala actual (y si es tu sala local de
+    // anfitrión, que se termina para todos) y el destino.
+    // Cancelar no toca nada.
+    confirmJoinCode?.let { code ->
+        val currentRoom = state.room
+        val hostName = state.participants
+            .firstOrNull { it.isHost }?.name
+        AlertDialog(
+            onDismissRequest = { confirmJoinCode = null },
+            title = { Text("¿Cambiar de sala?") },
+            text = {
+                Text(
+                    buildString {
+                        append("Estás en «")
+                        append(
+                            currentRoom?.name
+                                ?.ifBlank { "tu sala" }
+                                ?: "tu sala"
+                        )
+                        append("»")
+                        if (!hostName.isNullOrBlank()) {
+                            append(" de ")
+                            append(hostName)
+                        }
+                        append(". El enlace te lleva a la ")
+                        append("sala ")
+                        append(code)
+                        append(". Si entras, sales de la ")
+                        append("actual")
+                        if (state.isLocal && state.isHost) {
+                            append(" y tu sala local se ")
+                            append("termina para todos")
+                        }
+                        append(".")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmJoinCode = null
+                        if (name.isNotBlank() &&
+                            radioJamConfigured()
+                        ) {
+                            onNameConfirmed(name.trim())
+                            controller.joinRoom(code, name)
+                        } else {
+                            joinCode = code
+                            lobbyJoin = true
+                        }
+                    }
+                ) { Text("Salir y entrar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmJoinCode = null }
+                ) { Text("Quedarme") }
+            }
+        )
+    }
+    confirmLocalInvite?.let { inviteText ->
+        val invite = parseLocalJamInvite(inviteText)
+        val currentRoom = state.room
+        val hostName = state.participants
+            .firstOrNull { it.isHost }?.name
+        AlertDialog(
+            onDismissRequest = {
+                confirmLocalInvite = null
+            },
+            title = { Text("¿Cambiar de sala?") },
+            text = {
+                Text(
+                    buildString {
+                        append("Estás en «")
+                        append(
+                            currentRoom?.name
+                                ?.ifBlank { "tu sala" }
+                                ?: "tu sala"
+                        )
+                        append("»")
+                        if (!hostName.isNullOrBlank()) {
+                            append(" de ")
+                            append(hostName)
+                        }
+                        append(". La invitación te lleva ")
+                        append("a una sala local")
+                        if (invite != null) {
+                            append(" en ")
+                            append(invite.host)
+                            val short = invite.fingerprint
+                                ?.let {
+                                    shortLocalJamFingerprint(it)
+                                }
+                            if (short != null) {
+                                append(", huella ")
+                                append(short)
+                            }
+                        }
+                        append(". Si entras, sales de la ")
+                        append("actual")
+                        if (state.isLocal && state.isHost) {
+                            append(" y tu sala local se ")
+                            append("termina para todos")
+                        }
+                        append(".")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmLocalInvite = null
+                        val joinLocal = onJoinLocalJam
+                        if (name.isNotBlank() &&
+                            joinLocal != null
+                        ) {
+                            onNameConfirmed(name.trim())
+                            joinLocal(inviteText, name)
+                        } else {
+                            localInvite = inviteText
+                            localJoin = true
+                            lobbyLocalTab = true
+                        }
+                    }
+                ) { Text("Salir y entrar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        confirmLocalInvite = null
+                    }
+                ) { Text("Quedarme") }
+            }
+        )
     }
 
     // Buscador online existente de Aural (añadir a la cola o
@@ -966,7 +1128,10 @@ private fun ColumnScope.JamRoomView(
                 "Colaborativa"
             } else {
                 "Solo anfitrión"
-            }) + " · ${state.participants.size} en la sala",
+            }) + " · ${state.participants.size} en la sala" +
+            (state.localHostFingerprint?.let {
+                " · huella " + shortLocalJamFingerprint(it)
+            } ?: ""),
         live = false,
         onBack = onBack,
         onLeave = { controller.leaveRoom() },
@@ -2330,13 +2495,19 @@ private fun LocalJamNearbyJoin(
                                     append(" · ")
                                 }
                                 append(room.listeners)
-                                append(
-                                    if (room.listeners == 1) {
-                                        " en sala"
-                                    } else {
-                                        " en sala"
+                                append(" en sala")
+                                append(" · ")
+                                append(room.host)
+                                val short = room.fingerprint
+                                    ?.let {
+                                        shortLocalJamFingerprint(
+                                            it
+                                        )
                                     }
-                                )
+                                if (short != null) {
+                                    append(" · huella ")
+                                    append(short)
+                                }
                             },
                             style = MaterialTheme.typography
                                 .bodySmall,
@@ -2372,8 +2543,29 @@ private fun LocalJamNearbyJoin(
             )
         )
         Text(
-            "Las 4 cifras que enseña la pantalla del " +
-                "anfitrión.",
+            buildString {
+                append("Las 4 cifras que enseña la ")
+                append("pantalla del anfitrión")
+                val short = selected.fingerprint?.let {
+                    shortLocalJamFingerprint(it)
+                }
+                if (short != null) {
+                    append(". Comprueba que esa pantalla ")
+                    append("enseña la huella ")
+                    append(short)
+                    append(" y que es «")
+                    append(selected.roomName)
+                    append("» de ")
+                    append(
+                        selected.hostName
+                            .ifBlank { selected.host }
+                    )
+                    append("; si no coincide, no entres: ")
+                    append("puede ser otra sala haciéndose ")
+                    append("pasar por ella")
+                }
+                append(".")
+            },
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(
