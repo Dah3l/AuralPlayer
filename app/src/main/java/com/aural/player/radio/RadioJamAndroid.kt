@@ -49,9 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.aural.player.youtube.YTResult
 import com.aural.player.youtube.YouTubeStreamResolver
 import com.aural.player.youtube.YouTubeManager
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -67,10 +65,6 @@ class AndroidJamBridge(
     private val viewModel: AuralViewModel
 ) : JamPlaybackBridge {
 
-    /** Canciones cuyo stream se pre-resolvió (diagnóstico). */
-    private val prefetchedIds =
-        java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
     /** Siguientes precargadas como archivo local (diagnóstico):
      *  no se les resolvió stream porque suenan de la biblioteca. */
     private val localPrefetchedIds =
@@ -78,14 +72,6 @@ class AndroidJamBridge(
 
     @Volatile
     private var resolutionInfo: JamResolutionInfo? = null
-
-    /** Última siguiente cuyo prefetch se pidió (diagnóstico). */
-    @Volatile
-    private var lastPrefetchTrackId: String? = null
-
-    /** Segundo plano propio para pre-resolver la siguiente. */
-    private val bridgeScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private suspend fun preferQuality(): Boolean {
         val context = viewModel.getApplication<android.app.Application>()
@@ -157,57 +143,10 @@ class AndroidJamBridge(
         }
     }
 
-    /**
-     * Prefetch de la siguiente: si está en local no se resuelve
-     * stream (suena el archivo) y solo queda marcada para el
-     * diagnóstico. Si no, registra la canción y resuelve su
-     * stream en segundo plano con el resolver de siempre, que
-     * ya cachea la URL en memoria y disco (TTL 4 h, nunca más
-     * allá de la caducidad de la propia URL). No toca el
-     * reproductor ni bloquea la pista actual; si falla, el
-     * cambio la resuelve al momento.
-     */
-    override suspend fun prefetchTrack(track: JamTrack): Boolean {
-        lastPrefetchTrackId = track.id
-        if (track.isLocalFile) {
-            // LAN/archivo: nada que pre-resolver en internet.
-            prefetchedIds.remove(track.id)
-            localPrefetchedIds.add(track.id)
-            return true
-        }
-        if (localSongFor(track) != null) {
-            prefetchedIds.remove(track.id)
-            localPrefetchedIds.add(track.id)
-            return true
-        }
-        localPrefetchedIds.remove(track.id)
-        runCatching { viewModel.registerOnlineSong(track.toYTResult()) }
-        // Siguiente de sesión: exenta de la pausa especulativa
-        // y confirmada antes de darla por precargada. Antes
-        // se marcaba prefetched y el resolver podía
-        // descartarla en silencio con el colchón bajo; al
-        // cambiar se resolvía en el momento y la canción
-        // nacía en el segundo 30-40. Corre en fondo (el
-        // controlador y bridgeScope ya van fuera de Main).
-        val confirmed = withContext(Dispatchers.IO) {
-            YouTubeStreamResolver.prefetchAndWait(
-                track.id, preferQuality(), sessionNext = true
-            )
-        }
-        if (confirmed) {
-            prefetchedIds.add(track.id)
-        } else {
-            prefetchedIds.remove(track.id)
-        }
-        return confirmed
-    }
-
     override fun prefetchDiagnostic(): String? {
-        val nextId = upcomingVideoId() ?: lastPrefetchTrackId
-            ?: return null
+        val nextId = upcomingVideoId() ?: return null
         val state = when {
             localPrefetchedIds.contains(nextId) -> "local"
-            prefetchedIds.contains(nextId) -> "caché lista"
             else -> YouTubeStreamResolver
                 .lastPrefetchInfo(nextId)?.state ?: "sin pedir"
         }
@@ -272,25 +211,21 @@ class AndroidJamBridge(
         val start = prepareTrack(track)
         val lookupMs =
             android.os.SystemClock.elapsedRealtime() - lookupStartedAtMs
-        // La siguiente se prepara ya (su MediaItem la necesita,
-        // local si lo está) y se pre-resuelve en segundo plano
-        // solo si va online: nunca bloquea.
+        // La siguiente se monta ya como segundo item: la
+        // pre-resuelve el mismo prefetch de la reproducción
+        // online al cambiar la línea de tiempo, sin un
+        // camino de sesión aparte compitiendo por la red.
         val upcoming = tracks.drop(safeIndex + 1).map { next ->
             val prepared = prepareTrack(next)
             if (prepared.isLocal) {
-                prefetchedIds.remove(next.id)
                 localPrefetchedIds.add(next.id)
             } else {
                 localPrefetchedIds.remove(next.id)
-                bridgeScope.launch {
-                    runCatching { prefetchTrack(next) }
-                }
             }
             prepared
         }
         currentCoroutineContext().ensureActive()
         if (start.isLocal) {
-            prefetchedIds.remove(track.id)
             localPrefetchedIds.remove(track.id)
             resolutionInfo = JamResolutionInfo(
                 videoId = track.id,
@@ -299,30 +234,47 @@ class AndroidJamBridge(
             )
         } else {
             localPrefetchedIds.remove(track.id)
-            // SIN resolver antes de preparar: el MediaItem
-            // online se monta ya y el ResolvingDataSource
-            // resuelve en el hilo de carga (con la caché del
-            // prefetch temprano es un hit; sin ella, la
-            // espera es carga visible, no posición perdida:
-            // antes el tiempo de resolución se sumaba a la
-            // posición y la canción nacía en el segundo
-            // 30-40). Si la resolución falla al cargar, el
-            // camino de error de siempre reintenta con
-            // StreamInfo fresco y, si aun así no puede,
-            // marca el fallo Jam y el controlador resuelve
-            // el salto por el servidor con aviso claro.
+            // Resolver ANTES de preparar, como en la
+            // reproducción online de siempre: con la
+            // siguiente montada, el prefetch online ya la
+            // dejó en caché y esto es un hit; si no hay
+            // caché (entrar a mitad, saltar), la espera es
+            // carga visible y el controlador solo suelta
+            // cuando el servidor dice que empezó
+            // (starts_at), desde el segundo 1 en pista
+            // nueva. Montar sin resolver dejaba el fallo
+            // en el hilo de carga y canciones que antes
+            // sonaban quedaban en silencio quemando
+            // reintentos. Si no resuelve, se lanza y el
+            // controlador avisa claro y resuelve el salto
+            // por el servidor.
+            val resolveStartedAtMs =
+                android.os.SystemClock.elapsedRealtime()
+            val resolved = withContext(Dispatchers.IO) {
+                YouTubeStreamResolver.resolveStream(
+                    track.id, preferQuality()
+                )
+            } ?: throw IllegalStateException(
+                "No se pudo resolver «${track.title}» " +
+                    "en tu teléfono."
+            )
+            currentCoroutineContext().ensureActive()
             val cacheInfo =
                 YouTubeStreamResolver.lastResolutionInfo(track.id)
             resolutionInfo = JamResolutionInfo(
                 videoId = track.id,
-                durationMs = 0L,
-                source = when {
-                    prefetchedIds.remove(track.id) -> "prefetch"
-                    cacheInfo?.fromCache == true -> "caché"
-                    else -> "resolución en carga"
+                durationMs =
+                    android.os.SystemClock.elapsedRealtime() -
+                        resolveStartedAtMs,
+                source = if (cacheInfo?.fromCache == true) {
+                    "caché"
+                } else {
+                    "resolución"
                 }
             )
-            currentCoroutineContext().ensureActive()
+            // La URL resuelta queda en la caché del resolver:
+            // el ResolvingDataSource la recoge de ahí.
+            resolved.url
         }
         val elapsedMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
         val rawStartPositionMs = if (playing) {
@@ -378,13 +330,9 @@ class AndroidJamBridge(
         val prepared = tracks.map { next ->
             val item = prepareTrack(next)
             if (item.isLocal) {
-                prefetchedIds.remove(next.id)
                 localPrefetchedIds.add(next.id)
             } else {
                 localPrefetchedIds.remove(next.id)
-                bridgeScope.launch {
-                    runCatching { prefetchTrack(next) }
-                }
             }
             item
         }
@@ -413,15 +361,10 @@ class AndroidJamBridge(
         // al momento del cambio; si estaba en local, suena el
         // archivo y la fuente es «local».
         val wasLocal = localPrefetchedIds.remove(expectedId)
-        val wasPrefetched = prefetchedIds.remove(expectedId)
         resolutionInfo = JamResolutionInfo(
             videoId = expectedId,
             durationMs = 0L,
-            source = when {
-                wasLocal -> "local"
-                wasPrefetched -> "prefetch"
-                else -> "caché"
-            }
+            source = if (wasLocal) "local" else "caché"
         )
         mainHandler.post {
             viewModel.playback.jamAdvanceToNext(
@@ -501,7 +444,10 @@ class AndroidJamBridge(
                 else -> "stream"
             }
         }
-        return if (prefetchedIds.contains(videoId)) {
+        return if (YouTubeStreamResolver
+                .lastPrefetchInfo(videoId)?.state ==
+            "caché lista"
+        ) {
             "cache"
         } else {
             "stream"
@@ -544,7 +490,6 @@ class AndroidJamBridge(
             // el diagnóstico no debe heredar la fuente vieja.
             // La identidad/respaldo por índice los limpia
             // setJamMode(false) en PlaybackManager.
-            prefetchedIds.clear()
             localPrefetchedIds.clear()
             // Fuera de sesión mueren los tokens de audio
             // local: la biblioteca no queda servida.

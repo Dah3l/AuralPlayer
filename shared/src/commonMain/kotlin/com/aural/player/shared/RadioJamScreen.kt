@@ -29,6 +29,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -144,7 +145,8 @@ internal fun AuralTextField(
     visualTransformation: VisualTransformation =
         VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    minLines: Int = 1
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -182,7 +184,8 @@ internal fun AuralTextField(
                     )
                 }
             },
-            singleLine = true,
+            singleLine = minLines == 1,
+            minLines = minLines,
             enabled = enabled,
             shape = MaterialTheme.shapes.large,
             textStyle = MaterialTheme.typography.bodyLarge
@@ -750,11 +753,12 @@ private fun ColumnScope.JamRadioView(
         mutableStateOf(state.stationList)
     }
     // Índices absolutos de la LazyColumn en la pestaña DJ:
-    // avisos de estado + tarjeta admin + listas guardadas
-    // + título + nota antes de las pistas. onMove los
+    // avisos de estado + emisora + listas guardadas +
+    // importar + chat + título + nota antes de las
+    // pistas. onMove los
     // descuenta y cualquier destino fuera de la lista se
     // ignora (no se cruza la cabecera).
-    val djItemOffset = statusItemCount + 4
+    val djItemOffset = statusItemCount + 6
     val djReorderState = rememberReorderableLazyListState(
         queueListState,
         scrollThresholdPadding = PaddingValues(bottom = 24.dp)
@@ -2671,19 +2675,11 @@ private fun LazyListScope.jamChatTab(
                             horizontal = 12.dp, vertical = 9.dp
                         )
                 ) {
-                    if (message.replyTo != null) {
+                    if (replyTarget != null) {
                         JamQuoteBlock(
-                            name = replyTarget?.userName
-                                ?.ifBlank { "Invitado" }
-                                ?: "Chat",
-                            text = if (
-                                replyTarget == null ||
-                                replyTarget.deleted
-                            ) {
-                                "Mensaje eliminado"
-                            } else {
-                                replyTarget.text
-                            },
+                            name = replyTarget.userName
+                                .ifBlank { "Invitado" },
+                            text = replyTarget.text,
                             textColor = if (mine) {
                                 scheme.onPrimaryContainer
                             } else {
@@ -2693,23 +2689,17 @@ private fun LazyListScope.jamChatTab(
                         Spacer(Modifier.height(6.dp))
                     }
                     Text(
-                        if (message.deleted) {
-                            "Mensaje eliminado"
-                        } else {
-                            message.text
-                        },
+                        message.text,
                         style = MaterialTheme.typography
                             .bodyMedium,
-                        color = when {
-                            message.deleted ->
-                                scheme.onSurfaceVariant
-                            mine ->
-                                scheme.onPrimaryContainer
-                            else -> scheme.onSurface
+                        color = if (mine) {
+                            scheme.onPrimaryContainer
+                        } else {
+                            scheme.onSurface
                         }
                     )
                 }
-                if (!mine && !message.deleted) {
+                if (!mine) {
                     // Responder es el icono al lado de la
                     // burbuja, no tocar el mensaje.
                     Spacer(Modifier.width(6.dp))
@@ -2730,7 +2720,7 @@ private fun LazyListScope.jamChatTab(
                 }
                 if (state.adminAuthed &&
                     state.room?.isStation == true &&
-                    !message.deleted && !message.pending
+                    !message.pending
                 ) {
                     var confirmDelete by remember(message.id) {
                         mutableStateOf(false)
@@ -3115,7 +3105,7 @@ private fun LazyListScope.jamDjTab(
     item(key = "admin") {
         JamCard {
             Text(
-                "Modo DJ (admin)",
+                "Emisora · DJ",
                 style = MaterialTheme.typography
                     .titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -3210,13 +3200,19 @@ private fun LazyListScope.jamDjTab(
         item(key = "station-lists") {
             JamStationListsCard(state, scheme, controller)
         }
+        item(key = "station-import") {
+            JamStationImportCard(state, scheme, controller)
+        }
+        item(key = "station-chat-admin") {
+            JamStationChatCard(state, scheme, controller)
+        }
         item(key = "station-list-title") {
             Row(
                 verticalAlignment =
                     Alignment.CenterVertically
             ) {
                 Text(
-                    "Editando «" +
+                    "Canciones de «" +
                         (state.stationLists.firstOrNull {
                             it.id ==
                                 state.editingStationListId
@@ -3304,6 +3300,212 @@ private fun LazyListScope.jamDjTab(
                 )
             }
         }
+    }
+}
+
+
+/**
+ * Importar lista pegando texto (solo admin): vista previa
+ * con conteo y errores por línea antes de aplicar de
+ * golpe, añadiendo al final o reemplazando la lista en
+ * edición. Formato, una canción por línea:
+ * videoId | título | artista | duración_segundos | portada
+ */
+@Composable
+private fun JamStationImportCard(
+    state: RadioJamState,
+    scheme: ColorScheme,
+    controller: RadioJamController
+) {
+    var open by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    var replace by remember { mutableStateOf(false) }
+    val preview = remember(
+        text, replace, state.stationList
+    ) {
+        parseStationImport(
+            text,
+            state.stationList.map { it.id }.toSet(),
+            replace
+        )
+    }
+    JamCard {
+        Text(
+            "Importar lista",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Pega una lista entera y entra de golpe en " +
+                "la lista en edición, sin añadir una a una. " +
+                "Una canción por línea: videoId | título | " +
+                "artista | duración en segundos | portada " +
+                "(la portada es opcional).",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { open = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Pegar lista") }
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Importar lista") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    AuralTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder =
+                            "videoId | título | artista | 214",
+                        minLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row {
+                        JamChoice(
+                            label = "Añadir al final",
+                            selected = !replace,
+                            modifier = Modifier.weight(1f)
+                        ) { replace = false }
+                        Spacer(Modifier.width(8.dp))
+                        JamChoice(
+                            label = "Reemplazar",
+                            selected = replace,
+                            modifier = Modifier.weight(1f)
+                        ) { replace = true }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (text.isBlank()) {
+                            "Pega la lista y aquí ves qué " +
+                                "entra y qué se salta."
+                        } else {
+                            "Entran ${preview.tracks.size}, " +
+                                "se saltan " +
+                                "${preview.errors.size}."
+                        },
+                        style = MaterialTheme.typography
+                            .bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface
+                    )
+                    preview.errors.take(8).forEach { error ->
+                        Text(
+                            error,
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                        )
+                    }
+                    if (preview.errors.size > 8) {
+                        Text(
+                            "…y ${preview.errors.size - 8} " +
+                                "saltos más.",
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = preview.tracks.isNotEmpty(),
+                    onClick = {
+                        controller.stationPlaylistImport(
+                            preview.tracks, replace
+                        )
+                        open = false
+                        text = ""
+                    }
+                ) {
+                    Text(
+                        "Importar ${preview.tracks.size}"
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { open = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Administración del chat de la emisora (solo admin):
+ * limpiar todo de golpe. Borrar un mensaje suelto sigue
+ * en el propio chat, con su papelera; en ambos casos el
+ * mensaje desaparece para todos, sin dejar rastro.
+ */
+@Composable
+private fun JamStationChatCard(
+    state: RadioJamState,
+    scheme: ColorScheme,
+    controller: RadioJamController
+) {
+    var confirmClear by remember { mutableStateOf(false) }
+    JamCard {
+        Text(
+            "Chat de la emisora",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Borra un mensaje desde el propio chat o " +
+                "limpia la conversación entera aquí. Lo " +
+                "borrado desaparece para todos, sin " +
+                "«mensaje eliminado».",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { confirmClear = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Limpiar el chat") }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Limpiar el chat") },
+            text = {
+                Text(
+                    "Se borra todo el historial de esta " +
+                        "emisora para todos. No se puede " +
+                        "deshacer."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        controller.clearStationChat()
+                    }
+                ) { Text("Limpiar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmClear = false }
+                ) { Text("Cancelar") }
+            }
+        )
     }
 }
 

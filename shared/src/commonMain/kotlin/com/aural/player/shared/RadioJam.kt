@@ -148,6 +148,104 @@ data class JamTrack(
         get() = source == "local" && !streamUrl.isNullOrBlank()
 }
 
+
+/** Resultado de parsear una importación DJ pegada. */
+data class JamStationImport(
+    val tracks: List<JamTrack>,
+    val errors: List<String>
+)
+
+/**
+ * Formato de importación DJ, una canción por línea:
+ * `videoId | título | artista | duración_segundos | portada_url`
+ * La portada es opcional; líneas vacías y las que empiezan
+ * con # se ignoran. La duración también acepta m:ss.
+ * Devuelve las que entran y el motivo de cada salto, para
+ * la vista previa: nada se aplica a medias sin confirmar.
+ */
+fun parseStationImport(
+    text: String,
+    existingIds: Set<String>,
+    replace: Boolean
+): JamStationImport {
+    val tracks = mutableListOf<JamTrack>()
+    val errors = mutableListOf<String>()
+    val seen = mutableSetOf<String>()
+    val idPattern = Regex("^[A-Za-z0-9_-]{6,20}$")
+    text.lines().forEachIndexed { index, rawLine ->
+        val line = rawLine.trim()
+        if (line.isEmpty() || line.startsWith("#")) {
+            return@forEachIndexed
+        }
+        val lineNo = index + 1
+        val parts = line.split("|").map { it.trim() }
+        if (parts.size !in 4..5) {
+            errors += "Línea $lineNo: formato, " +
+                "se esperan 4 o 5 campos separados por |"
+            return@forEachIndexed
+        }
+        val videoId = parts[0]
+        val title = parts[1]
+        val artist = parts[2]
+        if (!idPattern.matches(videoId)) {
+            errors += "Línea $lineNo: videoId no válido"
+            return@forEachIndexed
+        }
+        if (title.isBlank() || artist.isBlank()) {
+            errors += "Línea $lineNo: falta título o artista"
+            return@forEachIndexed
+        }
+        val durationSec = parseImportDuration(parts[3])
+        if (durationSec == null || durationSec <= 0L) {
+            errors += "Línea $lineNo: duración no válida"
+            return@forEachIndexed
+        }
+        if (videoId in seen) {
+            errors += "Línea $lineNo: duplicada en el texto"
+            return@forEachIndexed
+        }
+        if (!replace && videoId in existingIds) {
+            errors += "Línea $lineNo: ya está en la lista"
+            return@forEachIndexed
+        }
+        val cover = parts.getOrNull(4)
+            ?.takeIf { it.isNotBlank() }
+        if (cover != null &&
+            !cover.startsWith("https://") &&
+            !cover.startsWith("http://")
+        ) {
+            errors += "Línea $lineNo: portada no válida"
+            return@forEachIndexed
+        }
+        seen += videoId
+        tracks += JamTrack(
+            id = videoId,
+            title = title.take(200),
+            artist = artist.take(200),
+            coverUrl = cover,
+            durationMs = durationSec * 1000L
+        )
+    }
+    val baseSize = if (replace) 0 else existingIds.size
+    if (baseSize + tracks.size > 200) {
+        val allowed = (200 - baseSize).coerceAtLeast(0)
+        errors += "La lista admite máximo 200: " +
+            "sobran ${baseSize + tracks.size - 200}"
+        return JamStationImport(tracks.take(allowed), errors)
+    }
+    return JamStationImport(tracks, errors)
+}
+
+private fun parseImportDuration(raw: String): Long? {
+    val value = raw.trim()
+    value.toLongOrNull()?.let { return it }
+    val parts = value.split(":")
+    if (parts.size !in 2..3) return null
+    val numbers = parts.map { it.toLongOrNull() ?: return null }
+    if (numbers.any { it < 0L }) return null
+    return numbers.fold(0L) { acc, part -> acc * 60L + part }
+}
+
 /** Participante de una sala. role: host / cohost / listener / admin. */
 data class JamParticipant(
     val id: String,
@@ -173,7 +271,7 @@ data class JamChatMessage(
     val seq: Long = 0L,
     /** UUID de envío: idempotencia y eco optimista. */
     val clientMsgId: String? = null,
-    /** Borrado suave de moderación: se pinta «Mensaje eliminado». */
+    /** Compatibilidad: los borrados ya no se pintan, desaparecen. */
     val deleted: Boolean = false,
     /** En la bandeja de salida, esperando eco del servidor. */
     val pending: Boolean = false
@@ -531,20 +629,6 @@ interface JamPlaybackBridge {
 
     /** Activa/desactiva el salto silencioso ante fallos (Radio/Jam). */
     fun setJamActive(active: Boolean) {}
-
-    /**
-     * Pre-resuelve el stream de la siguiente canción en segundo
-     * plano (sin tocar el reproductor) para que el cambio sea
-     * casi instantáneo pese a la demora de resolución. Si
-     * falla, no pasa nada: se resuelve al momento del cambio.
-     */
-    /**
-     * True solo si la siguiente quedó confirmada (caché de
-     * stream lista o archivo local): si devuelve false el
-     * controlador NO consume la clave y reintenta con
-     * espera, en vez de darla por precargada en silencio.
-     */
-    suspend fun prefetchTrack(track: JamTrack): Boolean = false
 
     /** Última resolución de stream, para el diagnóstico. */
     fun lastResolutionInfo(): JamResolutionInfo? = null
@@ -1013,13 +1097,6 @@ class RadioJamController(
     private var lastIntentAtMs: Long = 0L
     /** Fallo ya resuelto por servidor (track+revisión). */
     private var failedHandledKey: String? = null
-    /** Siguiente ya pre-resuelta (actual:siguiente:revisión).
-     *  Solo se consume cuando el puente CONFIRMA la caché. */
-    private var prefetchedKey: String? = null
-    /** Prefetch en curso (misma clave): no duplicar. */
-    private var prefetchInFlightKey: String? = null
-    /** Espera antes de reintentar un prefetch fallido. */
-    private var prefetchRetryAfterMs: Long = 0L
     /** Siguiente ya metida como segundo item (actual:siguiente). */
     private var preloadedKey: String? = null
     private var lastResolutionMs: Long? = null
@@ -2170,9 +2247,6 @@ class RadioJamController(
         localPauseForSleepTimer = false
         clearGate()
         failedHandledKey = null
-        prefetchedKey = null
-        prefetchInFlightKey = null
-        prefetchRetryAfterMs = 0L
         preloadedKey = null
         lastRevision = -1L
         // Salir o cambiar de sala/estación limpia la pausa
@@ -2977,6 +3051,18 @@ class RadioJamController(
             sendEnvelope("admin_moderate", buildJsonObject {
                 put("action", "delete_message")
                 put("message_id", messageId)
+            })
+        }
+    }
+
+
+    /** Limpia el chat de la emisora (solo admin). */
+    fun clearStationChat() {
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope("admin_moderate", buildJsonObject {
+                put("action", "clear_chat")
             })
         }
     }
@@ -4277,6 +4363,45 @@ class RadioJamController(
         }
     }
 
+
+    /**
+     * Importa de golpe a la lista en edición (solo admin):
+     * añadir al final o reemplazar, con la revisión base
+     * anti-conflicto de siempre. El servidor valida otra
+     * vez y responde con la lista fresca.
+     */
+    fun stationPlaylistImport(
+        tracks: List<JamTrack>,
+        replace: Boolean
+    ) {
+        if (tracks.isEmpty()) return
+        val state = _state.value
+        val listId = state.editingStationListId
+        val revision = state.stationListRevision
+        lastIntentKind = "other"
+        lastIntentAtMs = nowMs()
+        scope.launch {
+            sendEnvelope(
+                "station_playlist_import",
+                buildJsonObject {
+                    put("tracks", buildJsonArray {
+                        tracks.forEach {
+                            add(trackToJson(it))
+                        }
+                    })
+                    put(
+                        "mode",
+                        if (replace) "replace" else "append"
+                    )
+                    listId?.let { put("list_id", it) }
+                    if (revision > 0L) {
+                        put("base_revision", revision)
+                    }
+                }
+            )
+        }
+    }
+
     // ----------------------------------------------------------
     // Mensajes del servidor
     // ----------------------------------------------------------
@@ -4529,19 +4654,35 @@ class RadioJamController(
                 }
             }
             "chat_message_deleted" -> {
+                // Borrado duro: desaparece del chat de
+                // todos, sin «mensaje eliminado», y las
+                // citas a él dejan de mostrarse.
                 val messageId = payload.str("message_id")
                     ?: payload.str("id") ?: return
                 update { state ->
                     state.copy(
-                        chat = state.chat.map { message ->
-                            if (message.id == messageId) {
-                                message.copy(
-                                    deleted = true, text = ""
-                                )
-                            } else {
-                                message
+                        chat = state.chat
+                            .filter { it.id != messageId }
+                            .map { message ->
+                                if (message.replyTo ==
+                                    messageId
+                                ) {
+                                    message.copy(
+                                        replyTo = null
+                                    )
+                                } else {
+                                    message
+                                }
                             }
-                        }
+                    )
+                }
+            }
+            "chat_cleared" -> {
+                update { state ->
+                    state.copy(
+                        chat = emptyList(),
+                        chatHasMore = false,
+                        chatLoadingOlder = false
                     )
                 }
             }
@@ -4619,6 +4760,18 @@ class RadioJamController(
                 }
                 // Admin toma el control pausando en local.
                 clearLocalPauseIfCanControl()
+            }
+            "station_playlist_import_result" -> {
+                val added = payload.long("added") ?: 0L
+                val skipped = payload.long("skipped") ?: 0L
+                setNotice(
+                    if (skipped > 0L) {
+                        "Lista importada: $added canciones " +
+                            "dentro, $skipped saltadas."
+                    } else {
+                        "Lista importada: $added canciones."
+                    }
+                )
             }
             "station_playlist" -> {
                 // Solo llega a conexiones admin: recibirla
@@ -6160,65 +6313,6 @@ class RadioJamController(
     }
 
     /**
-     * Pre-resuelve la siguiente EN CUANTO se conoce, no a
-     * 30 s del final: resolver puede tardar decenas de
-     * segundos y ese tiempo, pagado al cambiar, plantaba la
-     * canción nueva en el segundo 30-40 en radio y entraba
-     * tarde y desfasada en Party. La clave solo se consume
-     * cuando el puente confirma la caché; si se descarta o
-     * falla se reintenta con espera (corta cerca del final,
-     * que es la red de seguridad de los 30 s). La siguiente
-     * de sesión va exenta de la pausa especulativa en el
-     * puente. Sin siguiente conocida no se hace nada.
-     */
-    private fun maybePrefetchNext(playback: JamPlayback) {
-        val track = playback.track ?: return
-        if (!bridge.canPlayOnline) return
-        val next = playback.queue.firstOrNull()
-            ?.takeIf { it.id != track.id } ?: return
-        val key = track.id + ":" + next.id + ":" +
-            playback.revision
-        if (prefetchedKey == key) return
-        if (prefetchInFlightKey == key) return
-        if (nowMs() < prefetchRetryAfterMs) return
-        prefetchInFlightKey = key
-        val sessionGen = sessionGeneration.value
-        scope.launch {
-            val confirmed = try {
-                sessionGen == sessionGeneration.value &&
-                    bridge.prefetchTrack(next)
-            } catch (_: Exception) {
-                false
-            }
-            if (prefetchInFlightKey == key) {
-                prefetchInFlightKey = null
-            }
-            if (sessionGen != sessionGeneration.value) {
-                return@launch
-            }
-            if (confirmed) {
-                prefetchedKey = key
-            } else {
-                // Reintento con espera: cerca del final se
-                // aprieta (red de seguridad), lejos no se
-                // martilla la resolución si está fallando.
-                val remainingMs = if (track.durationMs > 0L) {
-                    track.durationMs -
-                        expectedPositionMs(playback)
-                } else {
-                    Long.MAX_VALUE
-                }
-                prefetchRetryAfterMs = nowMs() +
-                    if (remainingMs in 0L..30_000L) {
-                        5_000L
-                    } else {
-                        15_000L
-                    }
-            }
-        }
-    }
-
-    /**
      * Arranca la canción del servidor con la siguiente de su
      * cola como segundo item precargado, cancelando cualquier
      * arranque anterior. El puente resuelve el stream de la
@@ -6643,9 +6737,6 @@ class RadioJamController(
         // reincorpora: solo vigila la preparación.
         if (playback.pendingStart != null) {
             resetSyncSpeed()
-            // En la espera también se pre-resuelve la
-            // siguiente: es tiempo gratis antes de soltar.
-            maybePrefetchNext(playback)
             watchPendingStart(playback.pendingStart)
             return
         }
@@ -6689,10 +6780,11 @@ class RadioJamController(
         // que se conoce, no solo su URL a 30 s del final.
         if (localId == track.id) ensureUpcoming(playback)
 
-        // Prefetch temprano de la siguiente en cuanto se
-        // conoce (la red de seguridad de los 30 s queda
-        // dentro del reintento): ver maybePrefetchNext.
-        maybePrefetchNext(playback)
+        // La siguiente va montada como segundo item y la
+        // pre-resuelve el mismo prefetch de la reproducción
+        // online (MusicService.prefetchOnlineAround al
+        // cambiar la línea de tiempo), sin un camino de
+        // sesión aparte compitiendo por la conexión.
 
         // --- Arranque en curso: manos fuera hasta que estabilice.
         if (loadingVideoId != null) {
@@ -7342,19 +7434,20 @@ class RadioJamController(
     }
 
     private fun parseChat(obj: JsonObject): JamChatMessage? {
-        val deleted = obj.bool("deleted") ?: false
-        val text = obj.str("text") ?: if (deleted) "" else return null
+        // Borrado duro: un mensaje marcado borrado (servidor
+        // viejo) ni se pinta.
+        if (obj.bool("deleted") == true) return null
+        val text = obj.str("text") ?: return null
         return JamChatMessage(
             id = obj.str("id") ?: "${obj.str("user_id")}-${obj.long("server_time_ms")}-$text",
             userId = obj.str("sender_id") ?: obj.str("user_id") ?: "",
             userName = obj.str("sender_name") ?: obj.str("user_name")
                 ?: obj.str("name") ?: "",
-            text = if (deleted) "" else text,
+            text = text,
             replyTo = obj.str("reply_to"),
             serverTimeMs = obj.long("server_time_ms") ?: obj.long("ts") ?: 0L,
             seq = obj.long("seq") ?: 0L,
             clientMsgId = obj.str("client_msg_id"),
-            deleted = deleted
         )
     }
 

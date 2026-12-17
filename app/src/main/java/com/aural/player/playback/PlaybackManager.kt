@@ -892,7 +892,11 @@ class PlaybackManager(private val context: Context) {
                     if (retryIdx >= 0) {
                         c.seekTo(retryIdx, retryPos)
                         c.prepare()
-                        c.playWhenReady = true
+                        // En sesión se respeta la pausa de
+                        // cuenta atrás: sonar solo cuando el
+                        // servidor suelta (starts_at).
+                        c.playWhenReady =
+                            c.playWhenReady || !jamMode
                         publishState()
                         return
                     }
@@ -906,7 +910,11 @@ class PlaybackManager(private val context: Context) {
                 if (afterIdx != C.INDEX_UNSET && afterIdx != endIdx) {
                     c.seekTo(afterIdx, 0L)
                     c.prepare()
-                    c.playWhenReady = true
+                    // En sesión se respeta la pausa de
+                    // cuenta atrás: sonar solo cuando el
+                    // servidor suelta (starts_at).
+                    c.playWhenReady =
+                        c.playWhenReady || !jamMode
                 }
                 publishState()
                 return
@@ -922,7 +930,11 @@ class PlaybackManager(private val context: Context) {
                     if (curIdx >= 0) {
                         c.seekTo(curIdx, pos)
                         c.prepare()
-                        c.playWhenReady = true
+                        // En sesión se respeta la pausa de
+                        // cuenta atrás: sonar solo cuando el
+                        // servidor suelta (starts_at).
+                        c.playWhenReady =
+                            c.playWhenReady || !jamMode
                         publishState()
                         return
                     }

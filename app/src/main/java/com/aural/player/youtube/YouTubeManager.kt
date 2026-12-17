@@ -3861,41 +3861,6 @@ object YouTubeStreamResolver {
         return true
     }
 
-    /**
-     * Como [prefetch] pero bloqueante hasta confirmar la
-     * caché: true solo si la URL quedó resuelta y guardada.
-     * Lo usa el puente Radio/Party en su hilo de fondo para
-     * no consumir la clave de la siguiente hasta confirmarla
-     * y poder reintentar si falla. Misma exención de sesión.
-     */
-    fun prefetchAndWait(
-        videoId: String,
-        preferQuality: Boolean,
-        sessionNext: Boolean = false
-    ): Boolean {
-        if (videoId.isBlank()) return false
-        if (speculativePausedFlag && !sessionNext) {
-            lastPrefetchInfos[videoId] = PrefetchInfo(
-                "descartado (colchón bajo)",
-                System.currentTimeMillis()
-            )
-            return false
-        }
-        lastPrefetchInfos[videoId] = PrefetchInfo(
-            "en curso", System.currentTimeMillis()
-        )
-        val ok = try {
-            resolveStream(videoId, preferQuality) != null
-        } catch (_: Exception) {
-            false
-        }
-        lastPrefetchInfos[videoId] = PrefetchInfo(
-            if (ok) "caché lista" else "falló",
-            System.currentTimeMillis()
-        )
-        return ok
-    }
-
     fun resolve(videoId: String, preferQuality: Boolean): String? =
         resolveStream(videoId, preferQuality)?.url
 
@@ -4018,10 +3983,16 @@ object YouTubeStreamResolver {
                     sameFormatKey != null &&
                         "${it.format}:${it.averageBitrate}" == sameFormatKey
                 }
+            // La URL fallida se excluye solo si hay otra
+            // candidata: si es la única, excluirla dejaba
+            // la canción sin resolver quemando reintentos
+            // (canciones que antes sonaban en silencio).
+            // Con StreamInfo fresco puede venir re-firmada.
+            val ordered = candidates.take(3)
+                .sortedBy { it.content == effectiveExclude }
             var considered = 0
-            for (audioStream in candidates.take(3)) {
+            for (audioStream in ordered) {
                 val url = audioStream.content ?: continue
-                if (url == effectiveExclude) continue
                 considered++
                 val streamHeaders = headersForStreamUrl(url)
                 if (considered > 1 && !probeCandidate(url, streamHeaders)) continue
