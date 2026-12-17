@@ -1865,9 +1865,9 @@ fun LibraryScreen(
                 }
             // Aural Party fijo junto a los tres puntitos, siempre
             // visible; el indicador de descargas, cuando aparece,
-            // va a su izquierda sin solaparse. Con sala Party
-            // activa va relleno con el color del tema (fondo
-            // primary, icono onPrimary) y sin sala queda
+            // va a su izquierda sin solaparse. Sin círculo: con
+            // sala Party activa el icono en sí se tiñe con el
+            // color del tema (primary) y sin sala queda
             // atenuado en gris, bien visible.
             val partyState by viewModel.radioJam.state
                 .collectAsStateWithLifecycle()
@@ -1896,10 +1896,10 @@ fun LibraryScreen(
                 showPartyHint = false
                 viewModel.markFeatureSeen(FeatureKeys.AURAL_PARTY)
             }
-            // Círculo Party un poco más pequeño y con pulso
-            // suave constante cuando hay sala: escala en
-            // graphicsLayer, recomposición solo de este
-            // botón y a ritmo de pantalla.
+            // Icono Party con pulso suave constante cuando
+            // hay sala: escala en graphicsLayer,
+            // recomposición solo de este botón y a ritmo
+            // de pantalla.
             val partyPulseTransition =
                 androidx.compose.animation.core
                     .rememberInfiniteTransition(
@@ -1928,15 +1928,10 @@ fun LibraryScreen(
                         onOpenRadioJam()
                     },
                     modifier = if (partyActive) {
-                        Modifier.size(40.dp)
-                            .graphicsLayer {
-                                scaleX = partyPulse
-                                scaleY = partyPulse
-                            }
-                            .clip(CircleShape)
-                            .background(
-                                MaterialTheme.colorScheme.primary
-                            )
+                        Modifier.graphicsLayer {
+                            scaleX = partyPulse
+                            scaleY = partyPulse
+                        }
                     } else {
                         Modifier
                     }
@@ -1945,7 +1940,9 @@ fun LibraryScreen(
                         Icons.Rounded.Groups,
                         contentDescription = "Aural Party",
                         tint = if (partyActive) {
-                            MaterialTheme.colorScheme.onPrimary
+                            // Sin círculo: el icono en sí se
+                            // tiñe con el color del tema.
+                            MaterialTheme.colorScheme.primary
                         } else {
                             // Atenuado en gris, bien visible
                             // sobre claro y oscuro; el color

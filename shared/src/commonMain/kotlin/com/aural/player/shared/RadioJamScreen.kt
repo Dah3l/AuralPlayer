@@ -260,9 +260,7 @@ fun RadioJamScreen(
      * del Now Playing. Null en PC: pulgar y pista normales.
      */
     sliderThumb: (@Composable () -> Unit)? = null,
-    sliderTrack: (@Composable (Float) -> Unit)? = null,
-    /** Tema Doomsday: «Avengers Assemble» al crear sala. */
-    doomsdayAssemble: Boolean = false
+    sliderTrack: (@Composable (Float) -> Unit)? = null
 ) {
     val state by controller.state.collectAsState()
     val scheme = MaterialTheme.colorScheme
@@ -368,21 +366,6 @@ fun RadioJamScreen(
             roomTab = JamRoomTab.QUEUE
             playerCollapsed = false
             collapsedByChatOnly = false
-        }
-    }
-    // «Avengers Assemble» chiquito al crear sala en
-    // Doomsday: solo anfitrión, unos segundos, sin tocar
-    // nada (sin clickable, no estorba).
-    var showAssemble by remember { mutableStateOf(false) }
-    LaunchedEffect(state.room?.code, state.isHost) {
-        if (doomsdayAssemble && state.inRoom &&
-            state.room?.isStation == false && state.isHost
-        ) {
-            showAssemble = true
-            delay(2_600L)
-            showAssemble = false
-        } else {
-            showAssemble = false
         }
     }
     // Atrás dentro del chat: a la Cola, nunca fuera de la sala.
@@ -577,22 +560,6 @@ fun RadioJamScreen(
     // Aviso de estado flotante, fuera de la lista: aparece
     // sobre el contenido sin empujarlo (antes era un item
     // de la LazyColumn y cada cartel movía la cola).
-    if (showAssemble) {
-        Box(
-            Modifier.align(Alignment.TopCenter)
-                .padding(top = 72.dp)
-                .clip(RoundedCornerShape(50))
-                .background(scheme.primary)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Text(
-                "Avengers Assemble",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onPrimary
-            )
-        }
-    }
     JamNoticeOverlay(
         state = state,
         chatVisible = room != null &&
