@@ -28,6 +28,17 @@
  *      el cuerpo (vista de prueba y datos es_test).
  *      Rutas y métodos exactos: método equivocado 405, ruta
  *      parecida pero no exacta 404. No es un proxy genérico.
+ *   9. GET /artistas -> proxy a Cloudflare con cache en memoria
+ *      de 5 min (?fresco=1 salta la cache al abrir un perfil).
+ *      GET/POST /artistas/admin y POST /artistas/admin/borrar ->
+ *      proxy reenviando X-Aural-Admin, sin cache, cuerpo máximo
+ *      64 KB, sin loguear contenido ni clave; tras un POST se
+ *      invalida la cache pública.
+ *  10. GET /artistas/nicolie-kohly.jpg -> foto de la artista
+ *      afiliada incrustada en base64 (foto-nicolie.js): el
+ *      conector de GitHub no sube binarios.
+ *  11. GET /artista/<slug> -> perfil web docs/artista.html;
+ *      slug con otra forma = 404, sin comodines.
  *
  * Seguridad: ruta decodificada con bytes nulos o caracteres de
  * control = 400 (GET /%00 tumbaba el proceso: path.resolve lanza
@@ -51,6 +62,10 @@ const https = require('https');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+
+// Foto de Nicolie Kohly en base64 (ver foto-nicolie.js): se
+// decodifica una sola vez al arrancar y se sirve tal cual.
+const FOTO_NICOLIE_JPG = Buffer.from(require('./foto-nicolie'), 'base64');
 
 // --- Destino fijo (nunca del cliente) -------------------------------------
 const UPSTREAM_HOST = 'aural-radio-server.feisbucfalzo.workers.dev';
@@ -330,7 +345,7 @@ const STATS_MAX_BODY_BYTES = 4096;
 let statsResumenCache = null; // { at: ms, body: Buffer }
 let statsResumenInFlight = null; // Promise<Buffer>
 
-function fetchStatsUpstream(pathname, method, body, adminKey, contentType, ip) {
+function fetchProxyUpstream(pathname, method, body, adminKey, contentType, ip, maxUpstreamBytes) {
   return new Promise((resolve, reject) => {
     // IP real puesta por el puente; la entrante del cliente
     // (si traía X-Aural-Client-IP) nunca se reenvía.
@@ -357,8 +372,8 @@ function fetchStatsUpstream(pathname, method, body, adminKey, contentType, ip) {
         let size = 0;
         up.on('data', (c) => {
           size += c.length;
-          if (size > 1024 * 1024) {
-            req.destroy(new Error('stats too large'));
+          if (size > (maxUpstreamBytes || 1024 * 1024)) {
+            req.destroy(new Error('upstream too large'));
             return;
           }
           chunks.push(c);
@@ -373,14 +388,14 @@ function fetchStatsUpstream(pathname, method, body, adminKey, contentType, ip) {
         });
       }
     );
-    req.on('timeout', () => req.destroy(new Error('stats timeout')));
+    req.on('timeout', () => req.destroy(new Error('upstream timeout')));
     req.on('error', reject);
     if (body && body.length) req.write(body);
     req.end();
   });
 }
 
-function sendStatsUpstream(res, upstream) {
+function sendProxyUpstream(res, upstream) {
   if (upstream.status === 204 || !upstream.body.length) {
     res.writeHead(upstream.status, {
       'Content-Length': 0,
@@ -399,10 +414,10 @@ function sendStatsUpstream(res, upstream) {
 }
 
 // Lee el cuerpo con tope duro; null si se pasa (ya respondió 413).
-function readStatsBody(req, res) {
+function readProxyBody(req, res, maxBytes) {
   return new Promise((resolve) => {
     const declared = Number(req.headers['content-length']);
-    if (Number.isFinite(declared) && declared > STATS_MAX_BODY_BYTES) {
+    if (Number.isFinite(declared) && declared > maxBytes) {
       sendJson(res, 413, { error: 'cuerpo demasiado grande' });
       req.resume();
       return resolve(null);
@@ -413,7 +428,7 @@ function readStatsBody(req, res) {
     req.on('data', (c) => {
       if (done) return;
       size += c.length;
-      if (size > STATS_MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         done = true;
         sendJson(res, 413, { error: 'cuerpo demasiado grande' });
         req.resume();
@@ -435,14 +450,14 @@ async function handleStats(req, res, pathname) {
     if (pathname === '/stats/resumen') {
       const now = Date.now();
       if (statsResumenCache && now - statsResumenCache.at < STATS_CACHE_MS) {
-        return sendStatsUpstream(res, {
+        return sendProxyUpstream(res, {
           status: 200,
           contentType: 'application/json; charset=utf-8',
           body: statsResumenCache.body,
         });
       }
       if (!statsResumenInFlight) {
-        statsResumenInFlight = fetchStatsUpstream(
+        statsResumenInFlight = fetchProxyUpstream(
           pathname, 'GET', null, null, null, clientIp(req)
         )
           .then((upstream) => {
@@ -455,16 +470,16 @@ async function handleStats(req, res, pathname) {
             statsResumenInFlight = null;
           });
       }
-      return sendStatsUpstream(res, await statsResumenInFlight);
+      return sendProxyUpstream(res, await statsResumenInFlight);
     }
     const isAdminRoute = pathname === '/stats/admin' || pathname === '/stats/test';
     const adminKey = isAdminRoute ? req.headers['x-aural-admin'] : null;
     let body = null;
     if (req.method === 'POST') {
-      body = await readStatsBody(req, res);
+      body = await readProxyBody(req, res, STATS_MAX_BODY_BYTES);
       if (body === null) return; // 413 ya respondido
     }
-    const upstream = await fetchStatsUpstream(
+    const upstream = await fetchProxyUpstream(
       pathname,
       req.method,
       body,
@@ -472,12 +487,114 @@ async function handleStats(req, res, pathname) {
       req.headers['content-type'],
       clientIp(req)
     );
-    sendStatsUpstream(res, upstream);
+    sendProxyUpstream(res, upstream);
   } catch (err) {
     // Error discreto: sin detalle interno, sin payload, sin clave.
     log('stats proxy error: ' + err.message);
     if (!res.headersSent) sendJson(res, 502, { error: 'estadísticas no disponibles' });
   }
+}
+
+
+// =========================================================================
+// Artistas afiliados: proxy exacto de /artistas* a Cloudflare
+// =========================================================================
+//
+// Mismo patrón que /stats/*, destino fijo UPSTREAM_HOST, sin
+// loguear cuerpos ni la clave admin (viaja solo en X-Aural-Admin
+// y jamás en una URL: la query del cliente se descarta salvo el
+// ?fresco=1 público). Rutas y métodos exactos; ruta parecida
+// pero no exacta = 404. Esto NO abre un proxy genérico.
+//   GET  /artistas               -> cache en memoria de 5 min;
+//                                   ?fresco=1 la salta (perfil).
+//   GET  /artistas/admin         -> con X-Aural-Admin, sin cache.
+//   POST /artistas/admin         -> con X-Aural-Admin, máx. 64 KB.
+//   POST /artistas/admin/borrar  -> con X-Aural-Admin, máx. 64 KB.
+// Tras cualquier POST admin se invalida la cache pública para
+// que el cambio se vea sin esperar los 5 min.
+
+const ARTISTAS_ROUTES = {
+  '/artistas': ['GET'],
+  '/artistas/admin': ['GET', 'POST'],
+  '/artistas/admin/borrar': ['POST'],
+};
+const ARTISTAS_CACHE_MS = 5 * 60 * 1000;
+const ARTISTAS_MAX_BODY_BYTES = 64 * 1024;
+const ARTISTAS_MAX_UPSTREAM_BYTES = 4 * 1024 * 1024;
+
+let artistasCache = null; // { at: ms, body: Buffer }
+let artistasInFlight = null; // Promise<upstream> de la lectura pública
+
+async function handleArtistas(req, res, pathname, url) {
+  try {
+    if (pathname === '/artistas') {
+      const fresco = url.searchParams.get('fresco') === '1';
+      const now = Date.now();
+      if (!fresco && artistasCache &&
+          now - artistasCache.at < ARTISTAS_CACHE_MS) {
+        return sendProxyUpstream(res, {
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          body: artistasCache.body,
+        });
+      }
+      const fetchPublico = () => fetchProxyUpstream(
+        pathname, 'GET', null, null, null, clientIp(req),
+        ARTISTAS_MAX_UPSTREAM_BYTES
+      ).then((upstream) => {
+        if (upstream.status === 200) {
+          artistasCache = { at: Date.now(), body: upstream.body };
+        }
+        return upstream;
+      });
+      if (fresco) return sendProxyUpstream(res, await fetchPublico());
+      if (!artistasInFlight) {
+        artistasInFlight = fetchPublico()
+          .finally(() => { artistasInFlight = null; });
+      }
+      return sendProxyUpstream(res, await artistasInFlight);
+    }
+    // Admin: sin cache, clave reenviada tal cual, cuerpo con tope.
+    let body = null;
+    if (req.method === 'POST') {
+      body = await readProxyBody(req, res, ARTISTAS_MAX_BODY_BYTES);
+      if (body === null) return; // 413 ya respondido
+    }
+    try {
+      const upstream = await fetchProxyUpstream(
+        pathname,
+        req.method,
+        body,
+        req.headers['x-aural-admin'],
+        req.headers['content-type'],
+        clientIp(req),
+        ARTISTAS_MAX_UPSTREAM_BYTES
+      );
+      if (req.method === 'POST') artistasCache = null;
+      sendProxyUpstream(res, upstream);
+    } catch (err) {
+      // Si el POST llegó a aplicarse y la respuesta se perdió,
+      // la cache pública no debe seguir enseñando lo viejo.
+      if (req.method === 'POST') artistasCache = null;
+      throw err;
+    }
+  } catch (err) {
+    // Error discreto: sin detalle interno, sin payload, sin clave.
+    log('artistas proxy error: ' + err.message);
+    if (!res.headersSent) sendJson(res, 502, { error: 'artistas no disponibles' });
+  }
+}
+
+// Foto incrustada de Nicolie Kohly: una sola ruta exacta.
+function serveFotoNicolie(req, res) {
+  res.writeHead(200, {
+    'Content-Type': 'image/jpeg',
+    'Content-Length': FOTO_NICOLIE_JPG.length,
+    'Cache-Control': 'public, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (req.method === 'HEAD') return res.end();
+  res.end(FOTO_NICOLIE_JPG);
 }
 
 // =========================================================================
@@ -1030,6 +1147,35 @@ function handleHttp(req, res) {
       return sendText(res, 405, 'method not allowed');
     }
     return handleStats(req, res, pathname);
+  }
+
+  if (pathname === '/artistas/nicolie-kohly.jpg') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return sendText(res, 405, 'method not allowed');
+    }
+    return serveFotoNicolie(req, res);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(ARTISTAS_ROUTES, pathname)) {
+    if (!ARTISTAS_ROUTES[pathname].includes(req.method)) {
+      return sendText(res, 405, 'method not allowed');
+    }
+    return handleArtistas(req, res, pathname, url);
+  }
+
+  if (pathname.startsWith('/artista/')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return sendText(res, 405, 'method not allowed');
+    }
+    // Solo un slug con su forma (minúsculas, dígitos y guiones
+    // simples entre palabras); cualquier otra cosa bajo
+    // /artista/ es 404, sin comodines.
+    const slug = pathname.slice('/artista/'.length)
+      .replace(/\/$/, '');
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 64) {
+      return sendText(res, 404, 'not found');
+    }
+    return serveStatic(req, res, '/artista.html');
   }
 
   if (pathname.startsWith('/join/')) {

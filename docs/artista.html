@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artista afiliado — AuralPlayer</title>
+<meta name="description" content="Perfil de artista afiliado en AuralPlayer: su música, sus redes y sus novedades. El sonido, sin ruido. Gratis, sin anuncios y sin cuentas.">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="Artista afiliado — AuralPlayer">
+<meta property="og:description" content="Su música, sus redes y sus novedades en AuralPlayer. El sonido, sin ruido.">
+<meta property="og:image" content="https://auralplayer.onrender.com/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --teal: #2ED3B7; --bg: #121212; --card: #1c1c1c; --line: #2a2a2a; --txt: #f5f5f5; --mut: #9a9a9a; }
+  body {
+    background:
+      radial-gradient(720px 420px at 12% -8%, rgba(46,211,183,.18), transparent 62%),
+      radial-gradient(640px 420px at 96% 0%, rgba(46,211,183,.09), transparent 58%),
+      var(--bg);
+    color: var(--txt);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    min-height: 100vh;
+    padding: 0 20px 48px;
+  }
+  a { color: var(--teal); text-decoration: none; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; padding: 18px 0; margin-bottom: 10px; }
+  header img { width: 30px; height: 30px; border-radius: 8px; }
+  header .brand { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; color: var(--txt); }
+  header a.web { margin-left: auto; color: var(--mut); font-size: 15px; }
+  header a.web:hover { color: var(--teal); }
+  [hidden] { display: none !important; }
+
+  .hero {
+    position: relative; border-radius: 24px; overflow: hidden;
+    border: 1px solid var(--line); background: linear-gradient(150deg, rgba(46,211,183,.30), rgba(46,211,183,.06));
+    aspect-ratio: 16 / 9; min-height: 260px;
+  }
+  .hero img.banner { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero::after { content: ""; position: absolute; inset: auto 0 0 0; height: 68%; background: linear-gradient(180deg, transparent, rgba(8,14,13,.88)); pointer-events: none; }
+  .hero-badge {
+    position: absolute; top: 16px; left: 16px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+    background: var(--teal); color: #06231d; font-size: 12.5px; font-weight: 800; letter-spacing: .05em;
+    text-transform: uppercase; border-radius: 999px; padding: 6px 14px; box-shadow: 0 8px 22px rgba(0,0,0,.35);
+  }
+  .hero-text { position: absolute; left: 22px; right: 22px; bottom: 18px; z-index: 2; }
+  .hero-text h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.1; letter-spacing: -.02em; color: #fff; overflow-wrap: anywhere; }
+  .hero-text h1 .verified { color: var(--teal); font-size: .72em; }
+  .hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+  .hero-genre { color: #e8f4f1; font-size: 16px; font-weight: 600; }
+  .artista-flag {
+    display: inline-flex; align-items: center; gap: 8px; background: rgba(10,16,15,.66);
+    border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 999px;
+    padding: 4px 14px 4px 6px; font-size: 14px; font-weight: 700;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .flag-svg { width: 32px; height: 21px; border-radius: 4px; display: block; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
+  .flag-emoji { font-size: 20px; line-height: 1; padding-left: 4px; }
+
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 16px; }
+  .info-tile {
+    background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 17px;
+    padding: 15px 17px; text-align: left;
+  }
+  .info-tile .k { color: var(--teal); font-size: 11.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 5px; }
+  .info-tile .v { font-size: 19px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .info-tile .v .flag-inline { display: inline-flex; align-items: center; gap: 8px; }
+  .info-tile .v .flag-svg { width: 34px; height: 23px; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 18px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 24px; border-radius: 14px; font-size: 16px; font-weight: 700;
+    border: 1px solid transparent; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+  .btn.primary { background: var(--teal); color: #06231d; }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(46,211,183,.35); }
+  .btn.ghost { background: transparent; color: var(--txt); border-color: var(--line); }
+  .btn.ghost:hover { transform: translateY(-2px); border-color: var(--txt); }
+
+  section.block { margin-top: 34px; }
+  section.block h2 { font-size: 22px; letter-spacing: -.01em; margin-bottom: 14px; }
+  .bio-short { font-size: 17.5px; font-weight: 600; margin-bottom: 10px; }
+  .bio-long { color: var(--mut); font-size: 16px; white-space: pre-line; }
+
+  .featured {
+    display: flex; align-items: center; gap: 16px; background: rgba(46,211,183,.08);
+    border: 1px solid rgba(46,211,183,.38); border-radius: 19px; padding: 15px 17px;
+    color: var(--txt); transition: transform .2s ease, border-color .2s ease;
+  }
+  .featured:hover { transform: translateY(-2px); border-color: var(--teal); }
+  .featured img { width: 104px; height: 76px; border-radius: 12px; object-fit: cover; flex: none; background: rgba(46,211,183,.14); }
+  .featured .f-meta { min-width: 0; flex: 1; }
+  .featured .f-label { display: block; color: var(--teal); font-size: 11.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+  .featured .f-title { display: block; font-size: 21px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+  .featured .f-sub { display: block; color: var(--mut); font-size: 14px; }
+  .featured .f-play { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--teal); color: #06231d; display: grid; place-items: center; font-size: 19px; box-shadow: 0 10px 24px rgba(46,211,183,.35); }
+
+  .song-list { display: grid; gap: 10px; }
+  .song {
+    display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,.04);
+    border: 1px solid var(--line); border-radius: 16px; padding: 11px 14px; color: var(--txt);
+    transition: border-color .2s ease, transform .2s ease;
+  }
+  .song:hover { border-color: var(--teal); transform: translateY(-2px); }
+  .song img { width: 64px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; background: rgba(46,211,183,.14); }
+  .song .s-meta { min-width: 0; flex: 1; }
+  .song .s-title { display: block; font-weight: 700; font-size: 16.5px; line-height: 1.3; overflow-wrap: anywhere; }
+  .song .s-sub { display: block; color: var(--mut); font-size: 13.5px; }
+  .song .s-play { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(46,211,183,.5); color: var(--teal); display: grid; place-items: center; font-size: 14px; }
+  .song .s-badge { flex: none; background: var(--teal); color: #06231d; border-radius: 999px; padding: 3px 11px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+
+  .socials { display: flex; flex-wrap: wrap; gap: 10px; }
+  .social {
+    display: inline-flex; align-items: center; gap: 9px; background: rgba(255,255,255,.04);
+    border: 1px solid var(--line); border-radius: 999px; padding: 9px 17px 9px 12px;
+    color: var(--txt); font-weight: 700; font-size: 15px;
+    transition: border-color .2s ease, transform .2s ease, color .2s ease;
+  }
+  .social:hover { border-color: var(--teal); color: var(--teal); transform: translateY(-2px); }
+  .social svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .gallery a { display: block; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); aspect-ratio: 4 / 3; background: rgba(46,211,183,.08); }
+  .gallery img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
+  .gallery a:hover img { transform: scale(1.04); }
+
+  .news-list { display: grid; gap: 12px; }
+  .news { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: 16px; padding: 16px 18px; }
+  .news .n-date { color: var(--teal); font-size: 12.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 5px; }
+  .news h3 { font-size: 18px; margin-bottom: 5px; overflow-wrap: anywhere; }
+  .news p { color: var(--mut); font-size: 15px; overflow-wrap: anywhere; }
+  .news a { display: inline-block; margin-top: 9px; font-weight: 700; }
+  .news a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  .state-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 22px;
+    padding: 40px 28px; text-align: center; margin-top: 26px;
+  }
+  .state-card .big { font-size: 44px; margin-bottom: 12px; }
+  .state-card h1 { font-size: 25px; line-height: 1.25; margin-bottom: 9px; }
+  .state-card p { color: var(--mut); font-size: 16px; max-width: 460px; margin: 0 auto 22px; }
+  .state-card .actions { justify-content: center; margin-top: 0; }
+  .spinner {
+    width: 34px; height: 34px; margin: 0 auto 16px; border-radius: 50%;
+    border: 3.5px solid rgba(46,211,183,.25); border-top-color: var(--teal);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation-duration: 2.4s; }
+    .btn, .featured, .song, .social, .gallery img { transition: none; }
+  }
+
+  .download { text-align: center; margin-top: 42px; }
+  .download p { color: var(--mut); font-size: 15px; margin-bottom: 15px; }
+  .download .actions { justify-content: center; margin-top: 0; }
+  footer { text-align: center; color: #666; font-size: 13px; margin-top: 36px; line-height: 1.8; }
+  footer a { color: var(--mut); }
+  footer a:hover { color: var(--teal); }
+  @media (max-width: 560px) {
+    body { padding: 0 14px 40px; }
+    .hero { aspect-ratio: 4 / 3; }
+    .hero-text { left: 16px; right: 16px; bottom: 14px; }
+    .featured img { width: 78px; height: 60px; }
+    .featured .f-title { font-size: 18px; }
+    .actions .btn { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="/favicon.svg" alt="">
+    <a class="brand" href="/">AuralPlayer</a>
+    <a class="web" href="/#artistas">Artistas afiliados</a>
+  </header>
+
+  <main id="profile" hidden></main>
+
+  <div class="state-card" id="stateCard">
+    <div class="spinner" id="stateSpinner"></div>
+    <div class="big" id="stateIcon" hidden>🎧</div>
+    <h1 id="stateTitle">Cargando el perfil…</h1>
+    <p id="stateText">Un segundo, que la música está entrando.</p>
+    <div class="actions" id="stateActions" hidden>
+      <a class="btn primary" href="/#artistas">Ver artistas afiliados</a>
+      <a class="btn ghost" href="/">Ir a la web de Aural</a>
+    </div>
+  </div>
+
+  <div class="download">
+    <p>¿No tienes la app? Descárgala gratis y escucha a este artista dentro de Aural:</p>
+    <div class="actions">
+      <a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis</a>
+      <a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub</a>
+    </div>
+  </div>
+
+  <footer>
+    AuralPlayer — El sonido, sin ruido.<br>
+    <a href="https://auralplayer.onrender.com/">auralplayer.onrender.com</a> ·
+    <a href="https://wa.me/5359648522">WhatsApp</a> ·
+    <a href="https://instagram.com/auralplayer">Instagram</a>
+  </footer>
+</div>
+
+<script>
+// Perfil web de un artista afiliado: el slug viene en la ruta
+// /artista/<slug> y los datos de GET /artistas?fresco=1 del
+// propio puente (sin clave; fresco salta la cache de 5 min al
+// abrir el perfil). Todo dato remoto se pinta con textContent
+// y solo se enlazan URL https: nada de innerHTML con datos
+// del servidor. Si el artista no existe o la petición falla,
+// se enseña un mensaje elegante con salida a la web.
+(function () {
+  var profile = document.getElementById('profile');
+  var stateCard = document.getElementById('stateCard');
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function truthy(v) { return v === true || v === 1 || v === '1'; }
+  // Solo https (o ruta del propio puente) llega a href/src:
+  // cualquier otra cosa que mande el servidor se descarta.
+  function safeUrl(u) {
+    if (typeof u !== 'string' || !u) return '';
+    if (u.charAt(0) === '/' && u.charAt(1) !== '/') return u;
+    try {
+      return new URL(u).protocol === 'https:' ? u : '';
+    } catch (_) { return ''; }
+  }
+  function validSlug(id) {
+    return typeof id === 'string' &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 64;
+  }
+  function flagEmoji(code) {
+    if (typeof code !== 'string' || !/^[A-Za-z]{2}$/.test(code)) return '';
+    var up = code.toUpperCase();
+    return String.fromCodePoint(0x1F1E6 + up.charCodeAt(0) - 65) +
+           String.fromCodePoint(0x1F1E6 + up.charCodeAt(1) - 65);
+  }
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  // Bandera de Cuba dibujada (franjas, triángulo y estrella):
+  // en tarjeta y perfil se ve nítida en cualquier teléfono,
+  // siempre junto al nombre del país, nunca sola.
+  function cubaFlag() {
+    var svg = svgEl('svg', { 'class': 'flag-svg', viewBox: '0 0 60 40', 'aria-hidden': 'true' });
+    [0, 16, 32].forEach(function (y) {
+      svg.appendChild(svgEl('rect', { x: 0, y: y, width: 60, height: 8, fill: '#002a8f' }));
+    });
+    [8, 24].forEach(function (y) {
+      svg.appendChild(svgEl('rect', { x: 0, y: y, width: 60, height: 8, fill: '#ffffff' }));
+    });
+    svg.appendChild(svgEl('polygon', { points: '0,0 26,20 0,40', fill: '#cf142b' }));
+    svg.appendChild(svgEl('polygon', {
+      points: '8.5,15.2 9.8,18.6 13.3,18.7 10.5,20.9 11.5,24.3 8.5,22.3 5.5,24.3 6.5,20.9 3.7,18.7 7.2,18.6',
+      fill: '#ffffff'
+    }));
+    return svg;
+  }
+  function placeLabel(a) {
+    var parts = [];
+    if (a.ciudad) parts.push(a.ciudad);
+    if (a.pais) parts.push(a.pais);
+    if (!parts.length && a.pais_codigo) parts.push(String(a.pais_codigo).toUpperCase());
+    return parts.join(', ');
+  }
+  // Chip bandera + país (ciudad si la hay). Sin país ni código
+  // no hay chip: nada de huecos.
+  function flagChip(a, cls) {
+    var label = placeLabel(a);
+    var code = typeof a.pais_codigo === 'string' ? a.pais_codigo.toUpperCase() : '';
+    if (!label && !code) return null;
+    var chip = el('span', cls || 'artista-flag');
+    if (code === 'CU') chip.appendChild(cubaFlag());
+    else {
+      var emoji = flagEmoji(code);
+      if (emoji) chip.appendChild(el('span', 'flag-emoji', emoji));
+    }
+    chip.appendChild(el('span', null, label || code));
+    return chip;
+  }
+  var RED_LABELS = {
+    instagram: 'Instagram', youtube: 'YouTube', tiktok: 'TikTok',
+    facebook: 'Facebook', x: 'X', telegram: 'Telegram',
+    whatsapp_canal: 'Canal de WhatsApp', spotify: 'Spotify',
+    apple_music: 'Apple Music', web: 'Web'
+  };
+  var RED_ICONS = {
+    instagram: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 5 }],
+      ['circle', { cx: 12, cy: 12, r: 4 }],
+      ['path', { d: 'M17.2 6.8h.01' }]],
+    youtube: [['rect', { x: 2.5, y: 6, width: 19, height: 12, rx: 4 }],
+      ['path', { d: 'M10.5 9.8v4.4L14.5 12z' }]],
+    tiktok: [['path', { d: 'M9 18V5l11-2v13' }],
+      ['circle', { cx: 6, cy: 18, r: 3 }],
+      ['circle', { cx: 17, cy: 16, r: 3 }]],
+    facebook: [['path', { d: 'M14 8h2.5l-.5 3h-2v9h-3v-9H8.5V8H11V6.4C11 4.5 12.3 3.5 14.4 3.5H16v3h-1.2c-.5 0-.8.3-.8.8V8z' }]],
+    x: [['path', { d: 'M4 4l16 16M20 4L4 20' }]],
+    telegram: [['path', { d: 'M21 3L10.2 13.8M21 3l-6.4 18-4-7.2L3.4 9.6 21 3z' }]],
+    whatsapp_canal: [['path', { d: 'M3 10.5v3L7 15l11 5V5L7 10H3z' }],
+      ['path', { d: 'M7 15v4a2 2 0 0 0 4 0v-2.6' }]],
+    spotify: [['circle', { cx: 12, cy: 12, r: 9 }],
+      ['path', { d: 'M8 10.2c2.7-.8 5.5-.6 8 .7M8.3 13c2.3-.7 4.6-.5 6.7.6M8.6 15.7c1.9-.5 3.8-.4 5.5.5' }]],
+    apple_music: [['path', { d: 'M9 18V5l11-2v13' }],
+      ['circle', { cx: 6, cy: 18, r: 3 }],
+      ['circle', { cx: 17, cy: 16, r: 3 }]],
+    web: [['circle', { cx: 12, cy: 12, r: 9 }],
+      ['path', { d: 'M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z' }]]
+  };
+  function socialLink(red, cls) {
+    var url = safeUrl(red && red.url);
+    if (!url) return null;
+    var tipo = RED_LABELS[red.tipo] ? red.tipo : 'web';
+    var a = el('a', cls || 'artista-social');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.title = RED_LABELS[tipo];
+    a.setAttribute('aria-label', RED_LABELS[tipo]);
+    var svg = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    (RED_ICONS[tipo] || RED_ICONS.web).forEach(function (part) {
+      svg.appendChild(svgEl(part[0], part[1]));
+    });
+    a.appendChild(svg);
+    return a;
+  }
+  function sortedByOrden(items) {
+    return (Array.isArray(items) ? items : []).slice().sort(function (a, b) {
+      return (Number(a && a.orden) || 0) - (Number(b && b.orden) || 0);
+    });
+  }
+  function youtubeWatch(id) {
+    return /^[A-Za-z0-9_-]{11}$/.test(id || '')
+      ? 'https://www.youtube.com/watch?v=' + id : '';
+  }
+  function songCover(c) {
+    var portada = safeUrl(c && c.portada_url);
+    if (portada) return portada;
+    return /^[A-Za-z0-9_-]{11}$/.test((c && c.youtube_id) || '')
+      ? 'https://i.ytimg.com/vi/' + c.youtube_id + '/hqdefault.jpg' : '';
+  }
+  function featuredSong(a) {
+    var canciones = sortedByOrden(a.canciones);
+    for (var i = 0; i < canciones.length; i++) {
+      if (truthy(canciones[i].es_destacada)) return canciones[i];
+    }
+    return canciones[0] || null;
+  }
+  function showState(title, text) {
+    document.getElementById('stateSpinner').hidden = true;
+    document.getElementById('stateIcon').hidden = false;
+    document.getElementById('stateTitle').textContent = title;
+    document.getElementById('stateText').textContent = text;
+    document.getElementById('stateActions').hidden = false;
+    stateCard.hidden = false;
+    profile.hidden = true;
+  }
+  function slugFromUrl() {
+    var m = location.pathname.match(/^\/artista\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
+    if (m && m[1].length <= 64) return m[1];
+    var q = new URLSearchParams(location.search);
+    var fromQuery = q.get('slug') || q.get('id') || '';
+    return validSlug(fromQuery) ? fromQuery : '';
+  }
+  function infoTile(key, valueNode) {
+    var tile = el('div', 'info-tile');
+    tile.appendChild(el('p', 'k', key));
+    var v = el('p', 'v');
+    if (typeof valueNode === 'string') v.textContent = valueNode;
+    else v.appendChild(valueNode);
+    tile.appendChild(v);
+    return tile;
+  }
+  function formatFecha(fecha) {
+    if (!fecha) return '';
+    var m = String(fecha).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(fecha);
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (isNaN(d.getTime())) return String(fecha);
+    return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  function render(a) {
+    document.title = (a.nombre || 'Artista afiliado') + ' — Artista afiliado en AuralPlayer';
+    profile.textContent = '';
+
+    // Cabecera: banner o foto, insignia, nombre, género y bandera.
+    var hero = el('div', 'hero');
+    var banner = safeUrl(a.banner_url) || safeUrl(a.foto_url);
+    if (banner) {
+      var img = el('img', 'banner');
+      img.src = banner;
+      img.alt = a.nombre || '';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', function () {
+        if (img.parentNode) img.parentNode.removeChild(img);
+      });
+      hero.appendChild(img);
+    }
+    hero.appendChild(el('span', 'hero-badge', '★ Artista afiliado'));
+    var heroText = el('div', 'hero-text');
+    var h1 = el('h1', null, a.nombre || '');
+    if (truthy(a.verificado)) {
+      h1.appendChild(document.createTextNode(' '));
+      h1.appendChild(el('span', 'verified', '✓'));
+    }
+    heroText.appendChild(h1);
+    var line = el('div', 'hero-line');
+    if (a.genero) line.appendChild(el('span', 'hero-genre', a.genero));
+    var flag = flagChip(a);
+    if (flag) line.appendChild(flag);
+    if (line.childNodes.length) heroText.appendChild(line);
+    hero.appendChild(heroText);
+    profile.appendChild(hero);
+
+    var canciones = sortedByOrden(a.canciones);
+    var redes = sortedByOrden(a.redes).filter(function (r) { return safeUrl(r.url); });
+    var fotos = sortedByOrden(a.fotos).filter(function (f) { return safeUrl(f.foto_url); });
+    var novedades = sortedByOrden(a.novedades).filter(function (n) {
+      return n && (n.titulo || n.texto) && truthy(n.activo);
+    });
+
+    // Infografía: género, país con bandera, canciones y redes.
+    var info = el('div', 'info-grid');
+    if (a.genero) info.appendChild(infoTile('Género', a.genero));
+    var code = typeof a.pais_codigo === 'string' ? a.pais_codigo.toUpperCase() : '';
+    if (a.pais || code) {
+      var flagValue = el('span', 'flag-inline');
+      if (code === 'CU') flagValue.appendChild(cubaFlag());
+      else if (flagEmoji(code)) flagValue.appendChild(el('span', 'flag-emoji', flagEmoji(code)));
+      flagValue.appendChild(el('span', null, placeLabel(a) || code));
+      info.appendChild(infoTile('País', flagValue));
+    }
+    if (canciones.length) {
+      info.appendChild(infoTile('Canciones', '♪ ' + canciones.length));
+    }
+    if (redes.length) {
+      info.appendChild(infoTile('Redes', String(redes.length)));
+    }
+    if (info.childNodes.length) profile.appendChild(info);
+
+    // Abrir en Aural: mismo intent/scheme que el enlace Party;
+    // si la app no está, vuelve a este perfil con las descargas.
+    var actions = el('div', 'actions');
+    var open = el('a', 'btn primary', 'Abrir en Aural');
+    var fallback = encodeURIComponent(location.href.split('#')[0]);
+    open.href = 'intent://artista/' + encodeURIComponent(a.id) +
+      '#Intent;scheme=aural;package=com.aural.player;' +
+      'S.browser_fallback_url=' + fallback + ';end';
+    actions.appendChild(open);
+    var share = el('button', 'btn ghost', 'Compartir perfil');
+    share.type = 'button';
+    share.addEventListener('click', function () {
+      var url = location.href.split('#')[0];
+      function done() { share.textContent = 'Enlace copiado'; }
+      if (navigator.share) {
+        navigator.share({ title: document.title, url: url }).catch(function () {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done, function () {});
+      }
+    });
+    actions.appendChild(share);
+    profile.appendChild(actions);
+
+    if (a.bio_corta || a.bio) {
+      var bioSec = el('section', 'block');
+      bioSec.appendChild(el('h2', null, 'Sobre ' + (a.nombre || 'el artista')));
+      if (a.bio_corta) bioSec.appendChild(el('p', 'bio-short', a.bio_corta));
+      if (a.bio) bioSec.appendChild(el('p', 'bio-long', a.bio));
+      profile.appendChild(bioSec);
+    }
+
+    var featured = featuredSong(a);
+    var featuredWatch = featured && youtubeWatch(featured.youtube_id);
+    if (featured && featuredWatch) {
+      var featSec = el('section', 'block');
+      featSec.appendChild(el('h2', null, 'Canción destacada'));
+      var link = el('a', 'featured');
+      link.href = featuredWatch;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      var cover = songCover(featured);
+      if (cover) {
+        var coverImg = el('img');
+        coverImg.src = cover;
+        coverImg.alt = '';
+        coverImg.loading = 'lazy';
+        coverImg.referrerPolicy = 'no-referrer';
+        link.appendChild(coverImg);
+      }
+      var meta = el('span', 'f-meta');
+      meta.appendChild(el('span', 'f-label', 'Destacada'));
+      meta.appendChild(el('span', 'f-title', featured.titulo || 'Escuchar'));
+      meta.appendChild(el('span', 'f-sub', 'Suena desde su canal de YouTube'));
+      link.appendChild(meta);
+      link.appendChild(el('span', 'f-play', '▶'));
+      featSec.appendChild(link);
+      profile.appendChild(featSec);
+    }
+
+    if (canciones.length) {
+      var songsSec = el('section', 'block');
+      songsSec.appendChild(el('h2', null, 'Canciones'));
+      var list = el('div', 'song-list');
+      canciones.forEach(function (c) {
+        var watch = youtubeWatch(c.youtube_id);
+        var row = el(watch ? 'a' : 'div', 'song');
+        if (watch) {
+          row.href = watch;
+          row.target = '_blank';
+          row.rel = 'noopener';
+        }
+        var cover = songCover(c);
+        if (cover) {
+          var coverImg = el('img');
+          coverImg.src = cover;
+          coverImg.alt = '';
+          coverImg.loading = 'lazy';
+          coverImg.referrerPolicy = 'no-referrer';
+          row.appendChild(coverImg);
+        }
+        var meta = el('span', 's-meta');
+        meta.appendChild(el('span', 's-title', c.titulo || 'Sin título'));
+        meta.appendChild(el('span', 's-sub', a.nombre || ''));
+        row.appendChild(meta);
+        if (truthy(c.es_destacada)) row.appendChild(el('span', 's-badge', 'Destacada'));
+        if (watch) row.appendChild(el('span', 's-play', '▶'));
+        list.appendChild(row);
+      });
+      songsSec.appendChild(list);
+      profile.appendChild(songsSec);
+    }
+
+    if (redes.length) {
+      var redesSec = el('section', 'block');
+      redesSec.appendChild(el('h2', null, 'Síguele en sus redes'));
+      var socials = el('div', 'socials');
+      redes.forEach(function (r) {
+        var s = socialLink(r, 'social');
+        if (!s) return;
+        s.appendChild(el('span', null, RED_LABELS[r.tipo] || 'Web'));
+        socials.appendChild(s);
+      });
+      redesSec.appendChild(socials);
+      profile.appendChild(redesSec);
+    }
+
+    if (fotos.length) {
+      var galSec = el('section', 'block');
+      galSec.appendChild(el('h2', null, 'Galería'));
+      var gallery = el('div', 'gallery');
+      fotos.forEach(function (f) {
+        var url = safeUrl(f.foto_url);
+        var aLink = el('a');
+        aLink.href = url;
+        aLink.target = '_blank';
+        aLink.rel = 'noopener';
+        var img = el('img');
+        img.src = url;
+        img.alt = a.nombre || '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        aLink.appendChild(img);
+        gallery.appendChild(aLink);
+      });
+      galSec.appendChild(gallery);
+      profile.appendChild(galSec);
+    }
+
+    if (novedades.length) {
+      var newsSec = el('section', 'block');
+      newsSec.appendChild(el('h2', null, 'Novedades'));
+      var newsList = el('div', 'news-list');
+      novedades.forEach(function (n) {
+        var card = el('article', 'news');
+        var fecha = formatFecha(n.fecha);
+        if (fecha) card.appendChild(el('p', 'n-date', fecha));
+        if (n.titulo) card.appendChild(el('h3', null, n.titulo));
+        if (n.texto) card.appendChild(el('p', null, n.texto));
+        var url = safeUrl(n.url);
+        if (url) {
+          var more = el('a', null, 'Ver más →');
+          more.href = url;
+          more.target = '_blank';
+          more.rel = 'noopener';
+          card.appendChild(more);
+        }
+        newsList.appendChild(card);
+      });
+      newsSec.appendChild(newsList);
+      profile.appendChild(newsSec);
+    }
+
+    stateCard.hidden = true;
+    profile.hidden = false;
+  }
+
+  var slug = slugFromUrl();
+  if (!slug) {
+    showState('Este enlace no trae artista',
+      'Revisa que el enlace esté completo, o entra a ver los artistas afiliados de Aural.');
+  } else if (!window.fetch) {
+    showState('Tu navegador no pudo cargar el perfil',
+      'Prueba con un navegador más nuevo, o descarga Aural y escúchale dentro de la app.');
+  } else {
+    fetch('/artistas?fresco=1', { headers: { 'Accept': 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('artistas ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        var artistas = data && Array.isArray(data.artistas) ? data.artistas : [];
+        var found = null;
+        artistas.forEach(function (a) {
+          if (a && a.id === slug && truthy(a.activo)) found = a;
+        });
+        if (!found) {
+          showState('Este artista no está ahora en Aural',
+            'Puede que el perfil se haya ocultado o que el enlace tenga una letra cambiada. Mira los artistas afiliados que sí están sonando.');
+          return;
+        }
+        render(found);
+      })
+      .catch(function () {
+        showState('No pudimos cargar el perfil',
+          'La conexión falló un momento. Vuelve a intentarlo en unos segundos, o descarga Aural y escúchale dentro de la app.');
+      });
+  }
+})();
+</script>
+</body>
+</html>

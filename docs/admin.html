@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin — Estadísticas — AuralPlayer</title>
-<meta name="description" content="Panel privado de estadísticas anónimas de AuralPlayer.">
+<title>Admin — AuralPlayer</title>
+<meta name="description" content="Panel privado de AuralPlayer: estadísticas anónimas y artistas afiliados.">
 <meta name="robots" content="noindex, nofollow">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -164,6 +164,109 @@
   .mini b { display: block; font-size: 25px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
   .mini span { color: var(--mut); font-size: 12.5px; }
 
+
+  /* ---------- Artistas afiliados ---------- */
+  .artistas-card { margin-top: 14px; }
+  .art-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 16px; }
+  .art-status {
+    display: none; align-items: center; gap: 11px; border-radius: 14px; padding: 12px 15px;
+    font-size: 14.5px; margin-bottom: 16px; border: 1px solid var(--line); background: rgba(0,0,0,.18);
+  }
+  .art-status.show { display: flex; }
+  .art-status.bad { border-color: rgba(255,122,122,.45); background: rgba(255,122,122,.08); color: #ffd2d2; }
+  .art-status.ok { border-color: rgba(46,211,183,.4); background: var(--teal-soft); }
+  .art-list { display: grid; gap: 10px; margin-bottom: 6px; }
+  .art-item {
+    display: flex; align-items: center; gap: 14px; padding: 12px 14px;
+    background: rgba(0,0,0,.18); border: 1px solid var(--line); border-radius: 16px;
+  }
+  .art-item.oculto { opacity: .62; }
+  .art-thumb {
+    flex: none; width: 64px; height: 48px; border-radius: 11px; object-fit: cover;
+    background: var(--teal-soft); border: 1px solid var(--line);
+  }
+  .art-thumb-empty {
+    flex: none; width: 64px; height: 48px; border-radius: 11px; display: grid; place-items: center;
+    background: var(--teal-soft); border: 1px dashed rgba(46,211,183,.4); color: var(--teal); font-size: 20px;
+  }
+  .art-meta { flex: 1; min-width: 0; }
+  .art-meta b { display: block; font-size: 16.5px; overflow-wrap: anywhere; }
+  .art-meta span { display: block; color: var(--mut); font-size: 13.5px; overflow-wrap: anywhere; }
+  .flag-chip {
+    display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.05);
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px 2px 6px;
+    font-size: 13px; font-weight: 600; color: var(--txt);
+  }
+  .flag-emoji { font-size: 16px; line-height: 1; }
+  .art-badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .badge {
+    border-radius: 999px; padding: 3px 11px; font-size: 12.5px; font-weight: 700; white-space: nowrap;
+    background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--mut);
+  }
+  .badge.on { background: var(--teal-soft); border-color: rgba(46,211,183,.45); color: var(--teal); }
+  .badge.off { background: rgba(245,176,76,.10); border-color: rgba(245,176,76,.4); color: var(--warn); }
+  .art-form { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 20px; }
+  .art-form h3 { font-size: 20px; letter-spacing: -.01em; margin-bottom: 4px; }
+  .art-form .form-sub { color: var(--mut); font-size: 14px; margin-bottom: 18px; }
+  .form-sec { margin-bottom: 22px; }
+  .form-sec > h4 {
+    color: var(--teal); font-size: 12.5px; font-weight: 800; letter-spacing: .14em;
+    text-transform: uppercase; margin-bottom: 12px;
+  }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+  .form-grid .wide { grid-column: 1 / -1; }
+  .field label { margin-bottom: 6px; font-size: 13.5px; }
+  .field .help { color: var(--mut); font-size: 12.5px; margin-top: 5px; font-weight: 500; }
+  .field input[type="text"], .field input[type="url"], .field input[type="number"],
+  .field input[type="date"], .field select, .field textarea {
+    width: 100%; background: rgba(0,0,0,.24); border: 1px solid var(--line); border-radius: 12px;
+    color: var(--txt); font-size: 15.5px; font-family: inherit; padding: 11px 13px; outline: none;
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  .field textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft);
+  }
+  .field input[readonly] { opacity: .65; }
+  .field select option { background: var(--card2); color: var(--txt); }
+  .check-row { display: flex; align-items: center; gap: 10px; padding: 9px 0 2px; }
+  .check-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--teal); flex: none; }
+  .check-row label { margin: 0; font-size: 15px; cursor: pointer; }
+  .preview {
+    display: none; margin-top: 9px; max-width: 100%; max-height: 170px; border-radius: 13px;
+    border: 1px solid var(--line); object-fit: cover;
+  }
+  .preview.on { display: block; }
+  .dyn-rows { display: grid; gap: 10px; margin-bottom: 12px; }
+  .dyn-row {
+    background: rgba(0,0,0,.18); border: 1px solid var(--line); border-radius: 15px; padding: 14px;
+  }
+  .dyn-row .form-grid { gap: 11px; }
+  .row-tools { display: flex; gap: 7px; margin-top: 11px; }
+  .tool-btn {
+    background: rgba(255,255,255,.04); color: var(--txt); border: 1px solid var(--line);
+    border-radius: 10px; padding: 7px 13px; font-size: 13.5px; font-weight: 700;
+    font-family: inherit; cursor: pointer;
+  }
+  .tool-btn:hover:not(:disabled) { border-color: rgba(255,255,255,.3); }
+  .tool-btn.remove { color: #ffb1b1; border-color: rgba(255,122,122,.32); margin-left: auto; }
+  .tool-btn:disabled { opacity: .45; cursor: default; }
+  .saltadas {
+    display: none; border: 1px solid rgba(245,176,76,.45); background: rgba(245,176,76,.08);
+    border-radius: 14px; padding: 13px 16px; margin-bottom: 16px; font-size: 14.5px;
+  }
+  .saltadas.show { display: block; }
+  .saltadas b { color: var(--warn); }
+  .saltadas ul { margin: 7px 0 0 18px; color: var(--txt); }
+  .saltadas li { overflow-wrap: anywhere; }
+  .form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
+  .form-actions .spacer { flex: 1; }
+  @media (max-width: 640px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .art-item { flex-wrap: wrap; }
+    .art-thumb, .art-thumb-empty { width: 56px; height: 44px; }
+  }
+
   footer { border-top: 1px solid var(--line); padding: 24px 0 34px; color: var(--mut); font-size: 13.5px; text-align: center; }
 
   @media (max-width: 760px) {
@@ -194,7 +297,7 @@
       <div><b>AuralPlayer</b><span>Panel de administración</span></div>
     </div>
     <h1>Acceso privado</h1>
-    <p class="sub">Escribe tu ADMIN_KEY para ver las estadísticas. Se comprueba contra el servidor y solo vive en esta pestaña.</p>
+    <p class="sub">Escribe tu ADMIN_KEY para ver las estadísticas y administrar los artistas afiliados. Se comprueba contra el servidor y solo vive en esta pestaña.</p>
     <label for="gatePass">ADMIN_KEY</label>
     <input type="password" id="gatePass" placeholder="Tu ADMIN_KEY" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button type="button" class="btn primary block" id="gateBtn">Entrar</button>
@@ -315,6 +418,133 @@
       </div>
     </div>
   </section>
+
+  <section class="card artistas-card" aria-label="Artistas afiliados">
+    <p class="eyebrow">Perfiles recomendados</p>
+    <h2>Artistas afiliados</h2>
+    <p class="card-sub">Artistas que Aural recomienda con insignia propia, en la app y en la web. Añadir, editar, ordenar u ocultar uno no requiere actualizar la app: se guarda en el servidor y la app lo lee.</p>
+    <div class="art-actions">
+      <button type="button" class="btn primary" id="artNewBtn">Nuevo artista</button>
+      <button type="button" class="btn ghost" id="artReloadBtn">Recargar lista</button>
+    </div>
+    <div class="art-status" id="artStatus" role="status"></div>
+    <div class="art-list" id="artList"></div>
+    <p class="empty" id="artEmpty" hidden>Todavía no hay artistas afiliados. Crea el primero con «Nuevo artista».</p>
+
+    <form class="art-form" id="artForm" hidden novalidate>
+      <h3 id="artFormTitle">Nuevo artista</h3>
+      <p class="form-sub" id="artFormSub">Rellena lo que tengas: lo que dejes vacío simplemente no aparece en el perfil.</p>
+      <div class="saltadas" id="artSaltadas"></div>
+
+      <div class="form-sec">
+        <h4>Datos</h4>
+        <div class="form-grid">
+          <div class="field">
+            <label for="fNombre">Nombre *</label>
+            <input type="text" id="fNombre" maxlength="80" autocomplete="off" placeholder="Nicolie Kohly">
+          </div>
+          <div class="field">
+            <label for="fSlug">Slug (enlace del perfil) *</label>
+            <input type="text" id="fSlug" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nicolie-kohly">
+            <p class="help" id="fSlugHelp">Se genera solo desde el nombre. El perfil vivirá en /artista/<span id="fSlugPreview">…</span></p>
+          </div>
+          <div class="field">
+            <label for="fGenero">Género</label>
+            <input type="text" id="fGenero" maxlength="60" autocomplete="off" placeholder="Indie / Pop">
+          </div>
+          <div class="field">
+            <label for="fOrden">Orden</label>
+            <input type="number" id="fOrden" min="0" max="999" step="1">
+            <p class="help">Menor número, más arriba en la lista.</p>
+          </div>
+          <div class="field">
+            <label for="fCiudad">Ciudad</label>
+            <input type="text" id="fCiudad" maxlength="60" autocomplete="off" placeholder="La Habana">
+          </div>
+          <div class="field">
+            <label for="fPais">País</label>
+            <input type="text" id="fPais" maxlength="60" autocomplete="off" placeholder="Cuba">
+          </div>
+          <div class="field">
+            <label for="fPaisCodigo">Código de país (ISO2, para la bandera)</label>
+            <input type="text" id="fPaisCodigo" maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CU">
+            <p class="help">Dos letras: CU Cuba, ES España, MX México… <span id="fFlagPreview"></span></p>
+          </div>
+          <div class="field">
+            <div class="check-row">
+              <input type="checkbox" id="fVerificado">
+              <label for="fVerificado">Verificado (insignia ✓ junto al nombre)</label>
+            </div>
+            <div class="check-row">
+              <input type="checkbox" id="fActivo" checked>
+              <label for="fActivo">Activo (visible en app y web)</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-sec">
+        <h4>Textos</h4>
+        <div class="form-grid">
+          <div class="field wide">
+            <label for="fBioCorta">Bio corta (una línea, para tarjetas)</label>
+            <input type="text" id="fBioCorta" maxlength="160" autocomplete="off" placeholder="Cantautora cubana…">
+          </div>
+          <div class="field wide">
+            <label for="fBio">Bio larga (perfil)</label>
+            <textarea id="fBio" maxlength="4000" placeholder="Su historia, en sus palabras. Sin texto, la sección no aparece."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-sec">
+        <h4>Imágenes</h4>
+        <div class="form-grid">
+          <div class="field">
+            <label for="fFoto">Foto (URL https)</label>
+            <input type="url" id="fFoto" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://auralplayer.onrender.com/artistas/nicolie-kohly.jpg">
+            <img class="preview" id="fFotoPreview" alt="Vista previa de la foto">
+          </div>
+          <div class="field">
+            <label for="fBanner">Banner ancho (URL https, opcional)</label>
+            <input type="url" id="fBanner" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Si falta, se usa la foto">
+            <img class="preview" id="fBannerPreview" alt="Vista previa del banner">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-sec">
+        <h4>Canciones</h4>
+        <div class="dyn-rows" id="rowsCanciones"></div>
+        <button type="button" class="btn ghost small" id="addCancionBtn">Añadir canción</button>
+      </div>
+
+      <div class="form-sec">
+        <h4>Redes</h4>
+        <div class="dyn-rows" id="rowsRedes"></div>
+        <button type="button" class="btn ghost small" id="addRedBtn">Añadir red</button>
+      </div>
+
+      <div class="form-sec">
+        <h4>Galería</h4>
+        <div class="dyn-rows" id="rowsFotos"></div>
+        <button type="button" class="btn ghost small" id="addFotoBtn">Añadir foto</button>
+      </div>
+
+      <div class="form-sec">
+        <h4>Novedades</h4>
+        <div class="dyn-rows" id="rowsNovedades"></div>
+        <button type="button" class="btn ghost small" id="addNovedadBtn">Añadir novedad</button>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn primary" id="artSaveBtn">Guardar artista</button>
+        <button type="button" class="btn ghost" id="artCancelBtn">Cancelar</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn danger" id="artDeleteBtn" hidden>Borrar artista</button>
+      </div>
+    </form>
+  </section>
 </main>
 
 <footer>
@@ -373,8 +603,14 @@
     options.headers = { 'Accept': 'application/json', 'X-Aural-Admin': key };
     if (options.body) options.headers['Content-Type'] = 'application/json';
     return fetch(path, options).then(function (r) {
-      if (!r.ok) throw new Error(errorFor(r));
-      return r.json();
+      return r.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+        if (!r.ok) {
+          throw new Error((data && (data.error || data.mensaje)) || errorFor(r));
+        }
+        return data || {};
+      });
     }, function () {
       throw new Error('No se pudo conectar con el servidor.');
     });
@@ -494,6 +730,7 @@
     gateMsg.textContent = '';
     if (data) { render(data); hideStatus(); }
     else load();
+    loadArtistas();
   }
   function lock() {
     adminKey = '';
@@ -506,6 +743,11 @@
       .forEach(function (id) { setText(id, '—'); });
     ['topSongs','topArtists','testSongs','testArtists','discardRows','installChips']
       .forEach(function (id) { document.getElementById(id).textContent = ''; });
+    artistas = [];
+    artList.textContent = '';
+    artEmpty.hidden = true;
+    closeArtForm();
+    hideArtStatus();
     gatePass.focus();
   }
 
@@ -528,9 +770,574 @@
     });
   }
 
+
+  // ---------- Artistas afiliados ----------
+  // Misma puerta y misma clave en memoria que estadísticas:
+  // GET/POST /artistas/admin y POST /artistas/admin/borrar con
+  // X-Aural-Admin. Todo dato remoto se pinta con textContent y
+  // las URL solo se enlazan si son https (o ruta del propio
+  // puente): nada de innerHTML con datos del servidor.
+  var artistas = [];
+  var artBusy = false;
+  var editingId = null; // null = creando uno nuevo
+  var slugTouched = false;
+
+  var artStatus = document.getElementById('artStatus');
+  var artList = document.getElementById('artList');
+  var artEmpty = document.getElementById('artEmpty');
+  var artForm = document.getElementById('artForm');
+  var artSaveBtn = document.getElementById('artSaveBtn');
+  var artDeleteBtn = document.getElementById('artDeleteBtn');
+  var artSaltadas = document.getElementById('artSaltadas');
+
+  function truthy(v) { return v === true || v === 1 || v === '1'; }
+  function safeUrl(u) {
+    if (typeof u !== 'string' || !u) return '';
+    if (u.charAt(0) === '/' && u.charAt(1) !== '/') return u;
+    try {
+      var parsed = new URL(u);
+      return parsed.protocol === 'https:' ? u : '';
+    } catch (_) { return ''; }
+  }
+  function flagEmoji(code) {
+    if (typeof code !== 'string' || !/^[A-Za-z]{2}$/.test(code)) return '';
+    var up = code.toUpperCase();
+    return String.fromCodePoint(0x1F1E6 + up.charCodeAt(0) - 65) +
+           String.fromCodePoint(0x1F1E6 + up.charCodeAt(1) - 65);
+  }
+  function placeLabel(a) {
+    var parts = [];
+    if (a.ciudad) parts.push(a.ciudad);
+    if (a.pais) parts.push(a.pais);
+    return parts.join(', ');
+  }
+  function setArtStatus(kind, text) {
+    artStatus.className = 'art-status show' + (kind ? ' ' + kind : '');
+    artStatus.textContent = '';
+    if (kind === 'loading') artStatus.appendChild(el('span', 'spinner'));
+    artStatus.appendChild(el('span', null, text));
+  }
+  function hideArtStatus() { artStatus.className = 'art-status'; artStatus.textContent = ''; }
+  function setArtBusy(on) {
+    artBusy = on;
+    artSaveBtn.disabled = on;
+    artDeleteBtn.disabled = on;
+    document.getElementById('artNewBtn').disabled = on;
+    document.getElementById('artReloadBtn').disabled = on;
+  }
+
+  function renderArtistas() {
+    artList.textContent = '';
+    var sorted = artistas.slice().sort(function (a, b) {
+      return num(a.orden) - num(b.orden);
+    });
+    artEmpty.hidden = sorted.length > 0;
+    sorted.forEach(function (a) {
+      var item = el('div', 'art-item' + (truthy(a.activo) ? '' : ' oculto'));
+      var foto = safeUrl(a.foto_url);
+      if (foto) {
+        var img = el('img', 'art-thumb');
+        img.src = foto;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        item.appendChild(img);
+      } else {
+        item.appendChild(el('span', 'art-thumb-empty', '♪'));
+      }
+      var meta = el('div', 'art-meta');
+      meta.appendChild(el('b', null,
+        (a.nombre || '(sin nombre)') + (truthy(a.verificado) ? ' ✓' : '')));
+      var line = [];
+      if (a.genero) line.push(a.genero);
+      line.push('orden ' + num(a.orden));
+      var nCanc = Array.isArray(a.canciones) ? a.canciones.length : 0;
+      line.push(nCanc === 1 ? '1 canción' : nCanc + ' canciones');
+      meta.appendChild(el('span', null, line.join(' · ')));
+      item.appendChild(meta);
+      var badges = el('div', 'art-badges');
+      var flag = flagEmoji(a.pais_codigo);
+      if (flag || a.pais) {
+        var chip = el('span', 'flag-chip');
+        if (flag) chip.appendChild(el('span', 'flag-emoji', flag));
+        chip.appendChild(el('span', null, placeLabel(a) || a.pais_codigo || ''));
+        badges.appendChild(chip);
+      }
+      badges.appendChild(el('span', 'badge ' + (truthy(a.activo) ? 'on' : 'off'),
+        truthy(a.activo) ? 'Activo' : 'Oculto'));
+      var editBtn = el('button', 'btn ghost small', 'Editar');
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', function () { openArtForm(a); });
+      badges.appendChild(editBtn);
+      item.appendChild(badges);
+      artList.appendChild(item);
+    });
+  }
+
+  function loadArtistas() {
+    if (!adminKey || artBusy) return Promise.resolve();
+    setArtBusy(true);
+    setArtStatus('loading', 'Cargando artistas afiliados…');
+    return request('/artistas/admin', null, adminKey).then(function (data) {
+      artistas = data && Array.isArray(data.artistas) ? data.artistas : [];
+      renderArtistas();
+      hideArtStatus();
+    }).catch(function (err) {
+      setArtStatus('bad', 'Artistas afiliados: ' + err.message);
+    }).then(function () { setArtBusy(false); });
+  }
+
+  // Filas dinámicas (canciones/redes/galería/novedades) con
+  // subir/bajar/quitar; el orden al guardar es el orden en pantalla.
+  function rowTools(row) {
+    var tools = el('div', 'row-tools');
+    var up = el('button', 'tool-btn', '↑ Subir'); up.type = 'button';
+    var down = el('button', 'tool-btn', '↓ Bajar'); down.type = 'button';
+    var remove = el('button', 'tool-btn remove', 'Quitar'); remove.type = 'button';
+    up.addEventListener('click', function () {
+      var prev = row.previousElementSibling;
+      if (prev) row.parentNode.insertBefore(row, prev);
+    });
+    down.addEventListener('click', function () {
+      var next = row.nextElementSibling;
+      if (next) row.parentNode.insertBefore(next, row);
+    });
+    remove.addEventListener('click', function () { row.parentNode.removeChild(row); });
+    tools.appendChild(up);
+    tools.appendChild(down);
+    tools.appendChild(remove);
+    return tools;
+  }
+  function field(labelText, input, wide) {
+    var wrap = el('div', 'field' + (wide ? ' wide' : ''));
+    var label = el('label', null, labelText);
+    wrap.appendChild(label);
+    wrap.appendChild(input);
+    return wrap;
+  }
+  function textInput(value, placeholder, maxLength) {
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.value = value || '';
+    input.placeholder = placeholder || '';
+    input.autocomplete = 'off';
+    if (maxLength) input.maxLength = maxLength;
+    return input;
+  }
+  function urlInput(value, placeholder) {
+    var input = textInput(value, placeholder);
+    input.type = 'url';
+    input.autocapitalize = 'off';
+    input.spellcheck = false;
+    return input;
+  }
+  function checkField(labelText, checked) {
+    var wrap = el('div', 'field');
+    var row = el('div', 'check-row');
+    var input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!checked;
+    row.appendChild(input);
+    row.appendChild(el('label', null, labelText));
+    wrap.appendChild(row);
+    wrap._input = input;
+    return wrap;
+  }
+  function previewFor(input) {
+    var img = el('img', 'preview');
+    img.alt = 'Vista previa';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    function sync() {
+      var url = safeUrl(input.value.trim());
+      if (url) { img.src = url; img.classList.add('on'); }
+      else { img.removeAttribute('src'); img.classList.remove('on'); }
+    }
+    input.addEventListener('input', sync);
+    img.addEventListener('error', function () { img.classList.remove('on'); });
+    sync();
+    return img;
+  }
+
+  function addCancionRow(c) {
+    c = c || {};
+    var row = el('div', 'dyn-row');
+    var grid = el('div', 'form-grid');
+    var titulo = textInput(c.titulo, 'ASTROS', 120);
+    titulo.dataset.k = 'titulo';
+    var yt = textInput(c.youtube_id, 'Enlace de YouTube o ID (11 caracteres)');
+    yt.dataset.k = 'youtube';
+    yt.autocapitalize = 'off'; yt.spellcheck = false;
+    var portada = urlInput(c.portada_url, 'Portada (opcional; si falta, miniatura de YouTube)');
+    portada.dataset.k = 'portada_url';
+    var destacada = checkField('Destacada (la que se resalta arriba)', truthy(c.es_destacada));
+    destacada._input.dataset.k = 'es_destacada';
+    destacada._input.addEventListener('change', function () {
+      if (!destacada._input.checked) return;
+      document.querySelectorAll('#rowsCanciones input[data-k="es_destacada"]')
+        .forEach(function (other) {
+          if (other !== destacada._input) other.checked = false;
+        });
+    });
+    grid.appendChild(field('Título', titulo));
+    grid.appendChild(field('YouTube (enlace o ID)', yt));
+    grid.appendChild(field('Portada URL', portada));
+    grid.appendChild(destacada);
+    row.appendChild(grid);
+    row.appendChild(rowTools(row));
+    document.getElementById('rowsCanciones').appendChild(row);
+  }
+
+  var RED_TIPOS = [
+    ['instagram', 'Instagram'], ['youtube', 'YouTube'], ['tiktok', 'TikTok'],
+    ['facebook', 'Facebook'], ['x', 'X'], ['telegram', 'Telegram'],
+    ['whatsapp_canal', 'Canal de WhatsApp'], ['spotify', 'Spotify'],
+    ['apple_music', 'Apple Music'], ['web', 'Web']
+  ];
+  function addRedRow(r) {
+    r = r || {};
+    var row = el('div', 'dyn-row');
+    var grid = el('div', 'form-grid');
+    var select = document.createElement('select');
+    select.dataset.k = 'tipo';
+    RED_TIPOS.forEach(function (pair) {
+      var opt = document.createElement('option');
+      opt.value = pair[0];
+      opt.textContent = pair[1];
+      select.appendChild(opt);
+    });
+    if (r.tipo) select.value = r.tipo;
+    var url = urlInput(r.url, 'https://…');
+    url.dataset.k = 'url';
+    grid.appendChild(field('Tipo', select));
+    grid.appendChild(field('URL', url));
+    row.appendChild(grid);
+    row.appendChild(rowTools(row));
+    document.getElementById('rowsRedes').appendChild(row);
+  }
+
+  function addFotoRow(f) {
+    f = f || {};
+    var row = el('div', 'dyn-row');
+    var grid = el('div', 'form-grid');
+    var url = urlInput(f.foto_url, 'https://…/foto.jpg');
+    url.dataset.k = 'foto_url';
+    var wrap = field('Foto URL', url, true);
+    wrap.appendChild(previewFor(url));
+    grid.appendChild(wrap);
+    row.appendChild(grid);
+    row.appendChild(rowTools(row));
+    document.getElementById('rowsFotos').appendChild(row);
+  }
+
+  function addNovedadRow(n) {
+    n = n || {};
+    var row = el('div', 'dyn-row');
+    var grid = el('div', 'form-grid');
+    var titulo = textInput(n.titulo, 'Nuevo estreno', 120);
+    titulo.dataset.k = 'titulo';
+    var fecha = document.createElement('input');
+    fecha.type = 'date';
+    fecha.dataset.k = 'fecha';
+    if (n.fecha) fecha.value = String(n.fecha).slice(0, 10);
+    var texto = textInput(n.texto, 'Texto corto de la novedad', 300);
+    texto.dataset.k = 'texto';
+    var url = urlInput(n.url, 'Enlace (opcional)');
+    url.dataset.k = 'url';
+    var visible = checkField('Visible (desmarcada se oculta sin borrar)',
+      n.activo == null ? true : truthy(n.activo));
+    visible._input.dataset.k = 'activo';
+    grid.appendChild(field('Título', titulo));
+    grid.appendChild(field('Fecha', fecha));
+    grid.appendChild(field('Texto', texto, true));
+    grid.appendChild(field('Enlace URL', url));
+    grid.appendChild(visible);
+    row.appendChild(grid);
+    row.appendChild(rowTools(row));
+    document.getElementById('rowsNovedades').appendChild(row);
+  }
+
+  function slugify(name) {
+    return String(name || '').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64)
+      .replace(/-+$/g, '');
+  }
+  function syncSlugPreview() {
+    var slug = document.getElementById('fSlug').value.trim();
+    document.getElementById('fSlugPreview').textContent = slug || '…';
+  }
+  function syncFlagPreview() {
+    var code = document.getElementById('fPaisCodigo').value.trim();
+    var pais = document.getElementById('fPais').value.trim();
+    var flag = flagEmoji(code);
+    document.getElementById('fFlagPreview').textContent =
+      flag ? 'Se verá: ' + flag + (pais ? ' ' + pais : '') : '';
+  }
+  function syncPreview(inputId, imgId) {
+    var input = document.getElementById(inputId);
+    var img = document.getElementById(imgId);
+    var url = safeUrl(input.value.trim());
+    if (url) { img.src = url; img.classList.add('on'); }
+    else { img.removeAttribute('src'); img.classList.remove('on'); }
+  }
+
+  function openArtForm(a) {
+    editingId = a && a.id ? a.id : null;
+    slugTouched = !!editingId;
+    document.getElementById('artFormTitle').textContent =
+      editingId ? 'Editar artista' : 'Nuevo artista';
+    document.getElementById('artFormSub').textContent = editingId
+      ? 'El slug no se cambia al editar: es el enlace ya compartido del perfil.'
+      : 'Rellena lo que tengas: lo que dejes vacío simplemente no aparece en el perfil.';
+    artSaltadas.className = 'saltadas';
+    artSaltadas.textContent = '';
+    a = a || {};
+    document.getElementById('fNombre').value = a.nombre || '';
+    var slugInput = document.getElementById('fSlug');
+    slugInput.value = a.id || '';
+    slugInput.readOnly = !!editingId;
+    document.getElementById('fGenero').value = a.genero || '';
+    document.getElementById('fCiudad').value = a.ciudad || '';
+    document.getElementById('fPais').value = a.pais || '';
+    document.getElementById('fPaisCodigo').value = a.pais_codigo || '';
+    document.getElementById('fVerificado').checked = truthy(a.verificado);
+    document.getElementById('fActivo').checked =
+      a.activo == null ? true : truthy(a.activo);
+    document.getElementById('fOrden').value = editingId
+      ? num(a.orden)
+      : (artistas.length
+          ? Math.max.apply(null, artistas.map(function (x) { return num(x.orden); })) + 1
+          : 0);
+    document.getElementById('fBioCorta').value = a.bio_corta || '';
+    document.getElementById('fBio').value = a.bio || '';
+    document.getElementById('fFoto').value = a.foto_url || '';
+    document.getElementById('fBanner').value = a.banner_url || '';
+    ['rowsCanciones', 'rowsRedes', 'rowsFotos', 'rowsNovedades']
+      .forEach(function (id) { document.getElementById(id).textContent = ''; });
+    (Array.isArray(a.canciones) ? a.canciones : []).forEach(addCancionRow);
+    (Array.isArray(a.redes) ? a.redes : []).forEach(addRedRow);
+    (Array.isArray(a.fotos) ? a.fotos : []).forEach(addFotoRow);
+    (Array.isArray(a.novedades) ? a.novedades : []).forEach(addNovedadRow);
+    artDeleteBtn.hidden = !editingId;
+    syncSlugPreview();
+    syncFlagPreview();
+    syncPreview('fFoto', 'fFotoPreview');
+    syncPreview('fBanner', 'fBannerPreview');
+    artForm.hidden = false;
+    artForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('fNombre').focus();
+  }
+  function closeArtForm() {
+    artForm.hidden = true;
+    editingId = null;
+  }
+
+  // Acepta enlace completo de YouTube o el ID pelado; si no
+  // reconoce la forma, manda lo escrito y el servidor lo
+  // devuelve en «saltadas» con el motivo.
+  function youtubeId(raw) {
+    var value = String(raw || '').trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
+    var m = value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : value;
+  }
+  function rowValues(containerId) {
+    var rows = [];
+    document.querySelectorAll('#' + containerId + ' .dyn-row')
+      .forEach(function (row) {
+        var values = {};
+        row.querySelectorAll('[data-k]').forEach(function (input) {
+          values[input.dataset.k] = input.type === 'checkbox'
+            ? input.checked
+            : input.value.trim();
+        });
+        rows.push(values);
+      });
+    return rows;
+  }
+  function collectArtista() {
+    var canciones = [];
+    rowValues('rowsCanciones').forEach(function (r) {
+      if (!r.titulo && !r.youtube && !r.portada_url) return;
+      canciones.push({
+        titulo: r.titulo,
+        youtube_id: youtubeId(r.youtube),
+        portada_url: r.portada_url,
+        es_destacada: !!r.es_destacada,
+        orden: canciones.length
+      });
+    });
+    var redes = [];
+    rowValues('rowsRedes').forEach(function (r) {
+      if (!r.url) return;
+      redes.push({ tipo: r.tipo, url: r.url, orden: redes.length });
+    });
+    var fotos = [];
+    rowValues('rowsFotos').forEach(function (r) {
+      if (!r.foto_url) return;
+      fotos.push({ foto_url: r.foto_url, orden: fotos.length });
+    });
+    var novedades = [];
+    rowValues('rowsNovedades').forEach(function (r) {
+      if (!r.titulo && !r.texto && !r.url) return;
+      novedades.push({
+        titulo: r.titulo,
+        texto: r.texto,
+        url: r.url,
+        fecha: r.fecha,
+        orden: novedades.length,
+        activo: !!r.activo
+      });
+    });
+    return {
+      id: document.getElementById('fSlug').value.trim(),
+      nombre: document.getElementById('fNombre').value.trim(),
+      genero: document.getElementById('fGenero').value.trim(),
+      bio_corta: document.getElementById('fBioCorta').value.trim(),
+      bio: document.getElementById('fBio').value.trim(),
+      foto_url: document.getElementById('fFoto').value.trim(),
+      banner_url: document.getElementById('fBanner').value.trim(),
+      ciudad: document.getElementById('fCiudad').value.trim(),
+      pais: document.getElementById('fPais').value.trim(),
+      pais_codigo: document.getElementById('fPaisCodigo').value.trim().toUpperCase(),
+      verificado: document.getElementById('fVerificado').checked,
+      orden: parseInt(document.getElementById('fOrden').value, 10) || 0,
+      activo: document.getElementById('fActivo').checked,
+      canciones: canciones,
+      redes: redes,
+      fotos: fotos,
+      novedades: novedades
+    };
+  }
+  function showSaltadas(saltadas) {
+    artSaltadas.textContent = '';
+    if (!Array.isArray(saltadas) || !saltadas.length) {
+      artSaltadas.className = 'saltadas';
+      return;
+    }
+    artSaltadas.appendChild(el('b', null,
+      'Guardado, pero esto se saltó (no entró):'));
+    var list = el('ul');
+    saltadas.forEach(function (s) {
+      s = s || {};
+      list.appendChild(el('li', null,
+        [s.tipo, s.valor, s.motivo].filter(Boolean).join(' — ')));
+    });
+    artSaltadas.appendChild(list);
+    artSaltadas.className = 'saltadas show';
+  }
+
+  function saveArtista(event) {
+    event.preventDefault();
+    if (!adminKey || artBusy) return;
+    var artista = collectArtista();
+    if (!artista.nombre) {
+      setArtStatus('bad', 'Falta el nombre del artista.');
+      document.getElementById('fNombre').focus();
+      return;
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(artista.id) || artista.id.length > 64) {
+      setArtStatus('bad', 'El slug solo puede llevar minúsculas, dígitos y guiones simples (ej. nicolie-kohly).');
+      document.getElementById('fSlug').focus();
+      return;
+    }
+    if (artista.pais_codigo && !/^[A-Z]{2}$/.test(artista.pais_codigo)) {
+      setArtStatus('bad', 'El código de país son dos letras (ej. CU para Cuba).');
+      document.getElementById('fPaisCodigo').focus();
+      return;
+    }
+    setArtBusy(true);
+    artSaveBtn.textContent = 'Guardando…';
+    setArtStatus('loading', 'Guardando a ' + artista.nombre + '…');
+    request('/artistas/admin', {
+      method: 'POST',
+      body: JSON.stringify(artista)
+    }, adminKey).then(function (data) {
+      var saltadas = data && data.saltadas;
+      setArtBusy(false);
+      artSaveBtn.textContent = 'Guardar artista';
+      return loadArtistas().then(function () {
+        var saved = (data && data.artista) ||
+          artistas.filter(function (x) { return x.id === artista.id; })[0] ||
+          artista;
+        openArtForm(saved);
+        showSaltadas(saltadas);
+        setArtStatus('ok', 'Guardado: ' + (saved.nombre || artista.nombre) +
+          (truthy(saved.activo)
+            ? ' ya está activo en app y web.'
+            : ' quedó oculto (activo desmarcado).'));
+      });
+    }).catch(function (err) {
+      setArtBusy(false);
+      artSaveBtn.textContent = 'Guardar artista';
+      setArtStatus('bad', 'No se pudo guardar: ' + err.message);
+    });
+  }
+
+  function deleteArtista() {
+    if (!adminKey || artBusy || !editingId) return;
+    var nombre = document.getElementById('fNombre').value.trim() || editingId;
+    if (!window.confirm('¿Borrar a ' + nombre + ' para siempre? ' +
+        'Si solo quieres que no se vea, desmarca «Activo» y guarda.')) return;
+    setArtBusy(true);
+    setArtStatus('loading', 'Borrando a ' + nombre + '…');
+    request('/artistas/admin/borrar', {
+      method: 'POST',
+      body: JSON.stringify({ id: editingId })
+    }, adminKey).then(function () {
+      setArtBusy(false);
+      closeArtForm();
+      return loadArtistas().then(function () {
+        setArtStatus('ok', 'Borrado: ' + nombre + ' ya no aparece en app ni web.');
+      });
+    }).catch(function (err) {
+      setArtBusy(false);
+      setArtStatus('bad', 'No se pudo borrar: ' + err.message);
+    });
+  }
+
+  document.getElementById('artNewBtn').addEventListener('click', function () {
+    openArtForm(null);
+  });
+  document.getElementById('artReloadBtn').addEventListener('click', loadArtistas);
+  document.getElementById('artCancelBtn').addEventListener('click', closeArtForm);
+  artDeleteBtn.addEventListener('click', deleteArtista);
+  artForm.addEventListener('submit', saveArtista);
+  document.getElementById('addCancionBtn').addEventListener('click', function () { addCancionRow(null); });
+  document.getElementById('addRedBtn').addEventListener('click', function () { addRedRow(null); });
+  document.getElementById('addFotoBtn').addEventListener('click', function () { addFotoRow(null); });
+  document.getElementById('addNovedadBtn').addEventListener('click', function () { addNovedadRow(null); });
+  document.getElementById('fNombre').addEventListener('input', function () {
+    if (editingId || slugTouched) return;
+    document.getElementById('fSlug').value = slugify(this.value);
+    syncSlugPreview();
+  });
+  document.getElementById('fSlug').addEventListener('input', function () {
+    slugTouched = true;
+    syncSlugPreview();
+  });
+  document.getElementById('fPaisCodigo').addEventListener('input', syncFlagPreview);
+  document.getElementById('fPais').addEventListener('input', syncFlagPreview);
+  document.getElementById('fFoto').addEventListener('input', function () {
+    syncPreview('fFoto', 'fFotoPreview');
+  });
+  document.getElementById('fBanner').addEventListener('input', function () {
+    syncPreview('fBanner', 'fBannerPreview');
+  });
+  document.getElementById('fFotoPreview').addEventListener('error', function () {
+    this.classList.remove('on');
+  });
+  document.getElementById('fBannerPreview').addEventListener('error', function () {
+    this.classList.remove('on');
+  });
+
   gateBtn.addEventListener('click', tryUnlock);
   gatePass.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryUnlock(); });
-  refreshBtn.addEventListener('click', function () { load(); });
+  refreshBtn.addEventListener('click', function () { load(); loadArtistas(); });
   seedBtn.addEventListener('click', function () {
     testAction('sembrar', 'Datos de prueba sembrados: 12 instalaciones ficticias. Lo público no cambió.');
   });
