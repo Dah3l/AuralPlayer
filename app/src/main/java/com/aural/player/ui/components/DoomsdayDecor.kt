@@ -484,6 +484,26 @@ fun WolverineClawMarks(modifier: Modifier = Modifier) {
     }
 }
 
+/** Icono de Party en Doomsday: el logo de los 4 Fantásticos
+ *  de la imagen de Dahel (fondo negro recortado por
+ *  inundación; el 4 y el anillo interiores intactos), en vez
+ *  del icono de personas. Decodificado una vez. */
+@Composable
+fun DoomsdayFantasticFourIcon(
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f
+) {
+    val bitmap = remember { doomsdayFantasticFourBitmap() }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Aural Party",
+            modifier = modifier.size(26.dp),
+            alpha = alpha
+        )
+    }
+}
+
 /** Punta del slider en Halloween: calabaza. */
 @Composable
 fun HalloweenPumpkinThumb(modifier: Modifier = Modifier) {

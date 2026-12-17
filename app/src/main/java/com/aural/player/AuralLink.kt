@@ -65,10 +65,13 @@ object AuralLink {
         "$SCHEME://$JAM_HOST?code=${Uri.encode(code.trim().uppercase())}"
 
     /**
-     * Texto para invitar a una sala Jam: código + enlace. Con el
-     * servidor configurado va el enlace web GET /join/<código>,
-     * que redirige a auralplayer://join/<código>; sin servidor,
-     * el enlace directo aural://jam. Sin dominio inventado.
+     * Texto para invitar a una sala Party: código + enlace.
+     * Con el servidor configurado va el enlace web de Render
+     * /join/<código> (como el Aural Link, abre sin VPN): con
+     * la app instalada entra directo a Party con el código
+     * puesto, y sin app cae en la página de la sala con el
+     * botón «Ir a Aural». Sin servidor, el enlace directo
+     * aural://jam.
      */
     fun jamShareText(code: String, httpBase: String? = null): String {
         val clean = code.trim().uppercase()
@@ -81,9 +84,25 @@ object AuralLink {
             "Código: $clean · $link"
     }
 
-    /** Lee un enlace Jam entrante y devuelve el código, o null. */
+    /** Lee un enlace Party entrante y devuelve el código, o null. */
     fun parseJamCode(uri: Uri?): String? {
         if (uri == null) return null
+        // https://auralplayer.onrender.com/join/<código> (enlace
+        // nuevo, por Render) y el viejo de Cloudflare
+        // https://aural-radio-server.feisbucfalzo.workers.dev
+        // /join/<código>: los dos entran igual.
+        if (uri.scheme == "https" && (
+                uri.host == "auralplayer.onrender.com" ||
+                    uri.host ==
+                    "aural-radio-server.feisbucfalzo.workers.dev"
+                ) &&
+            (uri.path ?: "").startsWith("/join/")
+        ) {
+            return uri.pathSegments.getOrNull(1)
+                ?.trim()
+                ?.uppercase()
+                ?.ifBlank { null }
+        }
         // auralplayer://join/<código> (destino de GET /join/<código>)
         if (uri.scheme == "auralplayer" && uri.host == "join") {
             return uri.pathSegments.firstOrNull()

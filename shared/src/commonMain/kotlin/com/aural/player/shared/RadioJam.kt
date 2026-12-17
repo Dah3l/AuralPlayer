@@ -116,13 +116,16 @@ fun radioJamConfigured(): Boolean =
             RADIO_JAM_WS_FALLBACK_URL.startsWith("wss://"))
 
 /**
- * Origen https DIRECTO del servidor (Cloudflare). Se mantiene
- * así a propósito: lo usa el enlace de invitación /join/<código>
- * y el puente de Render solo proxea /ws y /rooms, no /join.
+ * Origen https del enlace de invitación /join/<código>: la
+ * web de Render, como el Aural Link, que en Cuba abre sin
+ * VPN. El puente sirve la página de aterrizaje de la sala y
+ * el botón «Ir a Aural» abre Party con el código ya puesto.
+ * Los enlaces viejos de Cloudflare siguen funcionando: el
+ * servidor directo mantiene su /join y la app lo lee igual.
  * Las tarjetas piden /rooms por [RadioJamPath], web primero.
  */
 fun radioJamHttpBase(): String? =
-    if (radioJamConfigured()) RADIO_JAM_DIRECT_HTTP_BASE else null
+    if (radioJamConfigured()) RADIO_JAM_WEB_HTTP_BASE else null
 
 /**
  * Una canción del protocolo: en internet el id es el

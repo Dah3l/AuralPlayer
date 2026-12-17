@@ -19,7 +19,11 @@
  *      sin cache (ping diario anónimo de la app, solo release).
  *   6. GET /stats/resumen -> proxy con cache en memoria de 60 s
  *      (contador y rankings públicos de la web).
- *   7. GET /stats/admin y POST /stats/test -> proxy reenviando la
+ *   7. GET /join/<código> -> página de aterrizaje de la sala
+ *      Party (docs/join.html): el enlace compartido vive en
+ *      Render, como el Aural Link, y abre sin VPN; el botón
+ *      «Ir a Aural» entra a Party con el código ya puesto.
+ *   8. GET /stats/admin y POST /stats/test -> proxy reenviando la
  *      cabecera X-Aural-Admin, sin cache y sin loguear la clave ni
  *      el cuerpo (vista de prueba y datos es_test).
  *      Rutas y métodos exactos: método equivocado 405, ruta
@@ -966,6 +970,20 @@ function handleHttp(req, res) {
       return sendText(res, 405, 'method not allowed');
     }
     return handleStats(req, res, pathname);
+  }
+
+  if (pathname.startsWith('/join/')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return sendText(res, 405, 'method not allowed');
+    }
+    // Solo un código de sala con su forma; cualquier otra
+    // cosa bajo /join/ es 404, sin comodines.
+    const code = pathname.slice('/join/'.length)
+      .replace(/\/$/, '');
+    if (!/^[A-Za-z0-9-]{4,12}$/.test(code)) {
+      return sendText(res, 404, 'not found');
+    }
+    return serveStatic(req, res, '/join.html');
   }
 
   if (pathname === '/ws') {

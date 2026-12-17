@@ -113,6 +113,8 @@ import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.HalloweenHomeAmbient
 import com.aural.player.ui.components.ChristmasHomeAmbient
 import com.aural.player.ui.components.DoomsdayWordmark
+import com.aural.player.ui.components.DoomsdayFantasticFourIcon
+import androidx.compose.material.icons.filled.Radio
 import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.ui.components.NewsModal
 import com.aural.player.ui.components.ProfileFormDialog
@@ -1873,6 +1875,15 @@ fun LibraryScreen(
                 .collectAsStateWithLifecycle()
             val partyActive =
                 partyState.room?.isStation == false
+            // Con la radio sonando, el mismo botón enseña un
+            // icono de radio vectorial (sin emoji): se ve de
+            // un vistazo qué está en el aire. En pausa local
+            // deja de contar como sonando.
+            val radioActive =
+                partyState.room?.isStation == true &&
+                    partyState.playback.isPlaying &&
+                    !partyState.localPaused
+            val sessionActive = partyActive || radioActive
             // Globo de primera vez de Aural Party, como el de
             // la letra: se descarta SOLO tocándolo o entrando
             // a Party. Antes se marcaba visto en cuanto
@@ -1908,7 +1919,7 @@ fun LibraryScreen(
             val partyPulse by partyPulseTransition
                 .animateFloat(
                     initialValue = 1f,
-                    targetValue = if (partyActive) 1.08f else 1f,
+                    targetValue = if (sessionActive) 1.08f else 1f,
                     animationSpec = androidx.compose
                         .animation.core.infiniteRepeatable(
                             animation = tween(
@@ -1927,7 +1938,7 @@ fun LibraryScreen(
                         dismissPartyHint()
                         onOpenRadioJam()
                     },
-                    modifier = if (partyActive) {
+                    modifier = if (sessionActive) {
                         Modifier.graphicsLayer {
                             scaleX = partyPulse
                             scaleY = partyPulse
@@ -1936,23 +1947,38 @@ fun LibraryScreen(
                         Modifier
                     }
                 ) {
-                    Icon(
-                        Icons.Rounded.Groups,
-                        contentDescription = "Aural Party",
-                        tint = if (partyActive) {
-                            // Sin círculo: el icono en sí se
-                            // tiñe con el color del tema.
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            // Atenuado en gris, bien visible
-                            // sobre claro y oscuro; el color
-                            // del tema queda para el Party
-                            // activo y para el globo.
-                            MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                                .copy(alpha = 0.8f)
-                        }
-                    )
+                    if (radioActive) {
+                        Icon(
+                            Icons.Default.Radio,
+                            contentDescription = "Radio Aural",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    } else if (isDoomsday) {
+                        // En Doomsday, Party es el logo de
+                        // los 4 Fantásticos de Dahel en vez
+                        // del icono de personas.
+                        DoomsdayFantasticFourIcon(
+                            alpha = if (partyActive) 1f else 0.8f
+                        )
+                    } else {
+                        Icon(
+                            Icons.Rounded.Groups,
+                            contentDescription = "Aural Party",
+                            tint = if (partyActive) {
+                                // Sin círculo: el icono en sí
+                                // se tiñe con el color del tema.
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                // Atenuado en gris, bien
+                                // visible sobre claro y oscuro;
+                                // el color del tema queda para
+                                // el Party activo y el globo.
+                                MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                                    .copy(alpha = 0.8f)
+                            }
+                        )
+                    }
                 }
                 if (showPartyHint) {
                     PartyHintBubble(
