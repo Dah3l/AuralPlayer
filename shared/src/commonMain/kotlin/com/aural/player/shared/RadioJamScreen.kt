@@ -739,6 +739,72 @@ private fun ColumnScope.JamRadioView(
         statusItemCount = statusItemCount,
         active = roomTab == JamRoomTab.CHAT
     )
+    // Lista DJ arrastrable, mismo gesto que la cola Party:
+    // espejo local durante el arrastre y un solo
+    // stationPlaylistReorder al soltar, que se guarda en
+    // el servidor como ya se guardaba con las flechas.
+    // Reordenar no toca la canción sonando: si la lista
+    // está en el aire, el orden nuevo aplica desde la
+    // siguiente, como dice la nota del editor.
+    var djDisplay by remember {
+        mutableStateOf(state.stationList)
+    }
+    // Índices absolutos de la LazyColumn en la pestaña DJ:
+    // avisos de estado + tarjeta admin + listas guardadas
+    // + título + nota antes de las pistas. onMove los
+    // descuenta y cualquier destino fuera de la lista se
+    // ignora (no se cruza la cabecera).
+    val djItemOffset = statusItemCount + 4
+    val djReorderState = rememberReorderableLazyListState(
+        queueListState,
+        scrollThresholdPadding = PaddingValues(bottom = 24.dp)
+    ) { from, to ->
+        val fromDj = from.index - djItemOffset
+        val toDj = to.index - djItemOffset
+        if (fromDj in djDisplay.indices &&
+            toDj in djDisplay.indices &&
+            fromDj != toDj
+        ) {
+            djDisplay = djDisplay.toMutableList()
+                .apply { add(toDj, removeAt(fromDj)) }
+        }
+    }
+    // Resincronizar el espejo cuando la lista cambia por
+    // fuera de un arrastre (eco del servidor, añadir,
+    // quitar, cambiar de lista en edición…).
+    LaunchedEffect(state.stationList) {
+        if (!djReorderState.isAnyItemDragging &&
+            state.stationList != djDisplay
+        ) {
+            djDisplay = state.stationList
+        }
+    }
+    // Al soltar: un solo stationPlaylistReorder si el
+    // orden cambió. Si la lista del servidor cambió
+    // durante el arrastre (otro dispositivo editó a la
+    // vez), manda la suya y el espejo se resincroniza:
+    // no se pisa su edición.
+    var djDragStart by remember {
+        mutableStateOf<List<JamTrack>?>(null)
+    }
+    LaunchedEffect(djReorderState.isAnyItemDragging) {
+        if (djReorderState.isAnyItemDragging) {
+            djDragStart = state.stationList
+        } else {
+            val start = djDragStart
+            djDragStart = null
+            if (start != null) {
+                when {
+                    state.stationList != start ->
+                        djDisplay = state.stationList
+                    djDisplay != start ->
+                        controller.stationPlaylistReorder(
+                            djDisplay.map { it.id }
+                        )
+                }
+            }
+        }
+    }
     LazyColumn(
         state = if (roomTab == JamRoomTab.CHAT) {
             chatListState
@@ -772,7 +838,9 @@ private fun ColumnScope.JamRadioView(
             )
             JamRoomTab.DJ -> jamDjTab(
                 state, scheme, controller, adminKey,
-                onAdminKeyChange, onSearchMode
+                onAdminKeyChange, onSearchMode,
+                displayList = djDisplay,
+                reorderState = djReorderState
             )
             JamRoomTab.DIAGNOSTIC -> jamDiagnosticTab(
                 state, scheme
@@ -3036,7 +3104,13 @@ private fun LazyListScope.jamDjTab(
     controller: RadioJamController,
     adminKey: String,
     onAdminKeyChange: (String) -> Unit,
-    onSearchMode: (JamSearchMode) -> Unit
+    onSearchMode: (JamSearchMode) -> Unit,
+    // Espejo arrastrable de la lista en edición y su
+    // estado de arrastre, mismo gesto que la cola Party
+    // (ver JamRadioView): asa (=) a la derecha y un solo
+    // stationPlaylistReorder al soltar.
+    displayList: List<JamTrack>,
+    reorderState: ReorderableLazyListState
 ) {
     item(key = "admin") {
         JamCard {
@@ -3189,78 +3263,46 @@ private fun LazyListScope.jamDjTab(
             )
         }
         itemsIndexed(
-            state.stationList,
-            key = { index, track ->
-                "station-list-$index-${track.id}"
+            displayList,
+            key = { _, track ->
+                // Misma llave que ReorderableItem: la
+                // librería empareja por ella. En la lista
+                // DJ no hay videoId repetido (el servidor
+                // lo valida), así que el id basta.
+                "station-list-${track.id}"
             }
         ) { index, track ->
-            JamTrackRow(
-                track = track,
-                index = index,
-                trailing = {
-                    val canUp = index > 0
-                    val canDown =
-                        index < state.stationList.lastIndex
-                    IconButton(
-                        enabled = canUp,
-                        onClick = {
-                            val ids = state.stationList
-                                .map { it.id }
-                                .toMutableList()
-                            val item = ids.removeAt(index)
-                            ids.add(index - 1, item)
-                            controller.stationPlaylistReorder(ids)
-                        }
-                    ) {
-                        Icon(
-                            AuralIcons.ArrowUp, "Subir",
-                            tint = if (canUp) {
-                                scheme.onSurfaceVariant
-                            } else {
-                                scheme.onSurfaceVariant
-                                    .copy(alpha = 0.3f)
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        enabled = canDown,
-                        onClick = {
-                            val ids = state.stationList
-                                .map { it.id }
-                                .toMutableList()
-                            val item = ids.removeAt(index)
-                            ids.add(index + 1, item)
-                            controller.stationPlaylistReorder(ids)
-                        }
-                    ) {
-                        Icon(
-                            AuralIcons.ArrowDown, "Bajar",
-                            tint = if (canDown) {
-                                scheme.onSurfaceVariant
-                            } else {
-                                scheme.onSurfaceVariant
-                                    .copy(alpha = 0.3f)
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            controller.stationPlaylistRemove(
-                                track.id
+            ReorderableItem(
+                reorderState,
+                key = "station-list-${track.id}"
+            ) { isDragging ->
+                JamTrackRow(
+                    track = track,
+                    index = index,
+                    isDragging = isDragging,
+                    dragHandleModifier =
+                        Modifier.draggableHandle(),
+                    trailing = {
+                        IconButton(
+                            onClick = {
+                                controller
+                                    .stationPlaylistRemove(
+                                        track.id
+                                    )
+                            }
+                        ) {
+                            Icon(
+                                AuralIcons.Trash,
+                                "Quitar de la lista",
+                                tint = scheme
+                                    .onSurfaceVariant,
+                                modifier =
+                                    Modifier.size(20.dp)
                             )
                         }
-                    ) {
-                        Icon(
-                            AuralIcons.Trash,
-                            "Quitar de la lista",
-                            tint = scheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
-                }
-            )
+                )
+            }
         }
     }
 }
