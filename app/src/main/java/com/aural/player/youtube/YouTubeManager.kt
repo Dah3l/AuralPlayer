@@ -3419,6 +3419,38 @@ object YouTubeStreamResolver {
     fun lastResolutionInfo(videoId: String): ResolutionInfo? =
         lastResolutionInfos[videoId]
 
+    /** Estado del último prefetch de un video (diagnóstico):
+     *  aceptado, descartado por colchón bajo, caché lista o
+     *  falló. Sin esto un descarte silencioso parecía un
+     *  prefetch bueno y la siguiente nacía en el segundo 30. */
+    data class PrefetchInfo(
+        val state: String,
+        val atMs: Long
+    )
+
+    private val lastPrefetchInfos =
+        java.util.concurrent.ConcurrentHashMap<String, PrefetchInfo>()
+
+    fun lastPrefetchInfo(videoId: String): PrefetchInfo? =
+        lastPrefetchInfos[videoId]
+
+    /** Hasta qué ms de ese video ha cargado el reproductor
+     *  (diagnóstico de la siguiente precargada: bytes reales,
+     *  no solo URL resuelta). Lo alimenta MusicService desde
+     *  onLoadCompleted con el fin de media de cada carga. */
+    private val loadedUntilMsByVideo =
+        java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun noteLoadedUntil(videoId: String, mediaEndTimeMs: Long) {
+        if (videoId.isBlank() || mediaEndTimeMs <= 0L) return
+        loadedUntilMsByVideo.merge(videoId, mediaEndTimeMs) {
+            old, incoming -> maxOf(old, incoming)
+        }
+    }
+
+    fun loadedUntilMs(videoId: String): Long =
+        loadedUntilMsByVideo[videoId] ?: 0L
+
     private val BROWSER_HEADERS: Map<String, String> = mapOf(
         "User-Agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
         "Accept" to "*/*",
@@ -3788,18 +3820,80 @@ object YouTubeStreamResolver {
         speculativePausedFlag = paused
     }
 
-    fun prefetch(videoId: String, preferQuality: Boolean) {
-        // Con el colchón bajo, la precarga se descarta: la
-        // conexión es para la canción que suena.
-        if (videoId.isBlank() || speculativePausedFlag) return
-        prefetchExecutor.execute {
-            try {
-                resolveStream(videoId, preferQuality)
-            } catch (_: Exception) {
-                // La precarga es oportunista: si falla, la resolución
-                // normal al reproducir lo intentará de nuevo.
-            }
+    /**
+     * Pre-resuelve en segundo plano. Devuelve true si fue
+     * ACEPTADO (en curso) y false si se descartó, para que
+     * quien pide no consuma su clave ni lo dé por hecho.
+     * La siguiente de una sesión Radio/Party ([sessionNext])
+     * está exenta de la pausa especulativa: es la que va a
+     * sonar al cambiar y descartarla en silencio hacía que
+     * la canción nueva naciera en el segundo 30-40. Lo
+     * demás (visibles, cola lejana) sigue cediendo la
+     * conexión a la canción que suena con el colchón bajo.
+     */
+    fun prefetch(
+        videoId: String,
+        preferQuality: Boolean,
+        sessionNext: Boolean = false
+    ): Boolean {
+        if (videoId.isBlank()) return false
+        if (speculativePausedFlag && !sessionNext) {
+            lastPrefetchInfos[videoId] = PrefetchInfo(
+                "descartado (colchón bajo)",
+                System.currentTimeMillis()
+            )
+            return false
         }
+        lastPrefetchInfos[videoId] = PrefetchInfo(
+            "en curso", System.currentTimeMillis()
+        )
+        prefetchExecutor.execute {
+            val ok = try {
+                resolveStream(videoId, preferQuality) != null
+            } catch (_: Exception) {
+                false
+            }
+            lastPrefetchInfos[videoId] = PrefetchInfo(
+                if (ok) "caché lista" else "falló",
+                System.currentTimeMillis()
+            )
+        }
+        return true
+    }
+
+    /**
+     * Como [prefetch] pero bloqueante hasta confirmar la
+     * caché: true solo si la URL quedó resuelta y guardada.
+     * Lo usa el puente Radio/Party en su hilo de fondo para
+     * no consumir la clave de la siguiente hasta confirmarla
+     * y poder reintentar si falla. Misma exención de sesión.
+     */
+    fun prefetchAndWait(
+        videoId: String,
+        preferQuality: Boolean,
+        sessionNext: Boolean = false
+    ): Boolean {
+        if (videoId.isBlank()) return false
+        if (speculativePausedFlag && !sessionNext) {
+            lastPrefetchInfos[videoId] = PrefetchInfo(
+                "descartado (colchón bajo)",
+                System.currentTimeMillis()
+            )
+            return false
+        }
+        lastPrefetchInfos[videoId] = PrefetchInfo(
+            "en curso", System.currentTimeMillis()
+        )
+        val ok = try {
+            resolveStream(videoId, preferQuality) != null
+        } catch (_: Exception) {
+            false
+        }
+        lastPrefetchInfos[videoId] = PrefetchInfo(
+            if (ok) "caché lista" else "falló",
+            System.currentTimeMillis()
+        )
+        return ok
     }
 
     fun resolve(videoId: String, preferQuality: Boolean): String? =
@@ -3850,7 +3944,23 @@ object YouTubeStreamResolver {
         val cacheKey = "yt:$videoId:${if (effectiveQuality) "quality" else "saver"}"
         val effectiveExclude = excludeUrl ?: lastFailedUrls[videoId]
         if (!forceFresh) {
-            cache[cacheKey]?.let { cached ->
+            // Clave pedida y, si no está, la del otro modo
+            // SOLO si el bitrate guardado es del modo pedido:
+            // un prefetch guardado bajo la otra clave (la del
+            // modo real al elegir candidata) se reutiliza en
+            // vez de re-resolver 30 s al cambiar de canción,
+            // sin bajar la calidad pedida ni gastar de más.
+            val otherKey = "yt:$videoId:" +
+                if (effectiveQuality) "saver" else "quality"
+            val hit = cache[cacheKey] ?: cache[otherKey]
+                ?.takeIf { cached ->
+                    if (effectiveQuality) {
+                        cached.bitrateKbps >= 128
+                    } else {
+                        cached.bitrateKbps in 1..127
+                    }
+                }
+            hit?.let { cached ->
                 if (cached.expiresAtMs > now + 30_000L && cached.url != effectiveExclude) {
                     // La URL cacheada se entrega directo, sin
                     // re-sonda: sondearla en cada apertura leía
@@ -3931,7 +4041,7 @@ object YouTubeStreamResolver {
                 val saverForced = preferQuality && !effectiveQuality &&
                     candidates.any { it.averageBitrate >= 128 } &&
                     audioStream.averageBitrate < 128
-                cache[realCacheKey] = CachedUrl(
+                val stored = CachedUrl(
                     url,
                     minOf(expiryMs(url, now), now + 4 * 3_600_000L),
                     diskKey, audioStream.averageBitrate,
@@ -3939,6 +4049,17 @@ object YouTubeStreamResolver {
                     requestHeaders = streamHeaders,
                     resolvedAtMs = now
                 )
+                cache[realCacheKey] = stored
+                // También bajo la clave PEDIDA: si se pidió
+                // calidad y la única candidata era <128 (o al
+                // revés en ahorro), el próximo resolve con la
+                // misma petición encuentra la caché en vez de
+                // re-resolver. Es la candidata que ese modo
+                // elegiría de todos modos; al cambiar de modo
+                // la búsqueda del otro lado exige su bitrate.
+                if (cacheKey != realCacheKey) {
+                    cache[cacheKey] = stored
+                }
                 lastResolutionInfos[videoId] = ResolutionInfo(
                     fromCache = false,
                     resolvedAtMs = now,

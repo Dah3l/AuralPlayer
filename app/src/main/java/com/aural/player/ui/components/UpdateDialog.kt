@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,7 +98,7 @@ fun UpdateAvailableDialog(
         Surface(
             modifier = Modifier
                 .width(320.dp)
-                .height(556.dp),
+                .height(if (info.savedApk) 612.dp else 556.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
@@ -147,7 +148,11 @@ fun UpdateAvailableDialog(
                         }
                         headerSize?.let { size ->
                             Text(
-                                text = "Descarga de ~$size",
+                                text = if (info.savedApk) {
+                                    "Ya descargada · ~$size"
+                                } else {
+                                    "Descarga de ~$size"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -215,7 +220,9 @@ fun UpdateAvailableDialog(
                         onClick = { onDownload(GITHUB_RELEASES_URL) }
                     )
                     if (onInstallInApp != null &&
-                        (!info.patchUrl.isNullOrBlank() || !info.apkUrl.isNullOrBlank())
+                        (info.savedApk ||
+                            !info.patchUrl.isNullOrBlank() ||
+                            !info.apkUrl.isNullOrBlank())
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -241,6 +248,25 @@ fun UpdateAvailableDialog(
                     } else {
                         Spacer(Modifier.size(64.dp))
                     }
+                }
+
+                if (info.savedApk && onInstallInApp != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onInstallInApp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Instalar actualización guardada")
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Ya está en tu teléfono: se " +
+                            "verifica antes de instalar, sin " +
+                            "volver a descargarla.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
+                    )
                 }
 
                 Spacer(Modifier.weight(1f))

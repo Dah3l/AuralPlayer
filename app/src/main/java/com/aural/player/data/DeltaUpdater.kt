@@ -315,6 +315,137 @@ private fun downloadToFile(
 }
 
 /**
+ * Actualización ya descargada y guardada en almacenamiento
+ * local (filesDir, no caché: el sistema no la borra): se
+ * puede instalar más tarde sin volver a descargar. Solo hay
+ * UNA guardada; al preparar una versión más nueva, la
+ * anterior se reemplaza al quedar la nueva verificada.
+ */
+data class SavedUpdate(
+    val version: String,
+    val apkSha256: String,
+    val savedAtMs: Long,
+    val file: File
+)
+
+private fun savedUpdateDir(context: Context): File =
+    File(context.filesDir, "updates").apply { mkdirs() }
+
+private fun savedUpdateMetaFile(context: Context): File =
+    File(savedUpdateDir(context), "saved-update.json")
+
+private fun savedApkFile(context: Context, version: String): File =
+    File(savedUpdateDir(context), "auralplayer-$version.apk")
+
+/** Borra la guardada (archivo + metadatos). */
+fun clearSavedUpdate(context: Context) {
+    runCatching {
+        val dir = savedUpdateDir(context)
+        dir.listFiles()?.forEach { file ->
+            if (file.name.startsWith("auralplayer-") ||
+                file.name == "saved-update.json"
+            ) {
+                file.delete()
+            }
+        }
+    }
+}
+
+/**
+ * La actualización guardada, si sigue siendo más nueva que
+ * la instalada. Si ya se instaló (o el archivo desapareció)
+ * se limpia sola y devuelve null.
+ */
+fun savedUpdate(context: Context): SavedUpdate? {
+    return try {
+        val metaFile = savedUpdateMetaFile(context)
+        if (!metaFile.exists()) return null
+        val json = JSONObject(metaFile.readText())
+        val version = json.optString("version")
+        val sha256 = json.optString("sha256")
+        if (version.isBlank() || sha256.isBlank()) {
+            clearSavedUpdate(context)
+            return null
+        }
+        if (!isNewerVersion(version, installedVersionName(context))) {
+            clearSavedUpdate(context)
+            return null
+        }
+        val file = savedApkFile(context, version)
+        if (!file.exists() || file.length() <= 0L) {
+            clearSavedUpdate(context)
+            return null
+        }
+        SavedUpdate(
+            version = version,
+            apkSha256 = sha256,
+            savedAtMs = json.optLong("savedAtMs", 0L),
+            file = file
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun sha256File(file: File): String? {
+    return try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        digestHex(digest)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * Verifica la guardada ANTES de instalar: SHA-256 completo
+ * contra el guardado (y contra el del manifiesto si viene)
+ * y que el paquete archivado sea Aural en esa versión. Si
+ * algo no cuadra devuelve false y quien llama la borra: una
+ * guardada corrupta nunca llega al instalador.
+ */
+private fun verifySavedApk(
+    context: Context,
+    saved: SavedUpdate,
+    expectedSha256: String?
+): Boolean {
+    val hash = sha256File(saved.file) ?: return false
+    if (hash != saved.apkSha256) return false
+    if (!expectedSha256.isNullOrBlank() &&
+        hash != expectedSha256
+    ) {
+        return false
+    }
+    return try {
+        val pm = context.packageManager
+        val archive = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            pm.getPackageArchiveInfo(
+                saved.file.absolutePath,
+                android.content.pm.PackageManager
+                    .PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(saved.file.absolutePath, 0)
+        }
+        archive != null &&
+            archive.packageName == context.packageName &&
+            archive.versionName == saved.version
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
  * Descarga el parche (o la APK completa si no hay parche para
  * esta versión), reconstruye y verifica. Devuelve el archivo
  * listo para instalar, o null si algo falló.
@@ -329,17 +460,47 @@ suspend fun prepareUpdateApk(
             kotlinx.coroutines.Job
         ]
         fun active(): Boolean = job?.isActive != false
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val file = File(dir, "auralplayer-${info.version}.apk")
+
+        // Ya descargada antes y guardada en local: verificar
+        // (SHA-256 + paquete/versión) e instalar sin volver
+        // a descargar ni un byte. Si la verificación falla,
+        // la guardada se borra y se descarga de nuevo.
+        val saved = savedUpdate(context)
+        if (saved != null && saved.version == info.version) {
+            if (verifySavedApk(context, saved, info.apkSha256)) {
+                onProgress(1f)
+                return@withContext saved.file
+            }
+            clearSavedUpdate(context)
+            if (info.patchUrl.isNullOrBlank() &&
+                info.apkUrl.isNullOrBlank()
+            ) {
+                return@withContext null
+            }
+        }
+
+        // Descarga a temporal en filesDir (almacenamiento
+        // local persistente, no caché): solo al quedar
+        // verificada se convierte en la guardada, reemplazando
+        // cualquier versión anterior guardada. Si la descarga
+        // de la nueva falla, la anterior sigue intacta.
+        val dir = savedUpdateDir(context)
+        val tempFile = File(
+            dir, "auralplayer-${info.version}.apk.part"
+        )
         fun fullApk(): Boolean {
             if (!active() || info.apkUrl.isNullOrBlank()) return false
-            val hash = downloadToFile(info.apkUrl, file, onProgress) { active() }
-                ?: return false
-            return info.apkSha256.isNullOrBlank() || hash == info.apkSha256
+            val hash = downloadToFile(
+                info.apkUrl, tempFile, onProgress
+            ) { active() } ?: return false
+            return info.apkSha256.isNullOrBlank() ||
+                hash == info.apkSha256
         }
         fun patchedApk(): Boolean {
             if (!active() || info.patchUrl.isNullOrBlank()) return false
-            val patchFile = File(dir, "auralplayer-${info.version}.adl1")
+            val patchFile = File(
+                dir, "auralplayer-${info.version}.adl1.part"
+            )
             val patchHash = downloadToFile(
                 info.patchUrl, patchFile, onProgress
             ) { active() }
@@ -359,7 +520,7 @@ suspend fun prepareUpdateApk(
             }
             val installed = File(context.applicationInfo.sourceDir)
             val ok = applyDeltaPatchToFile(
-                installed, patchFile, file
+                installed, patchFile, tempFile
             ) { active() }
             patchFile.delete()
             return ok
@@ -368,14 +529,58 @@ suspend fun prepareUpdateApk(
         // no cuadra, reconstrucción rota), se reintenta con la
         // APK completa del manifiesto antes de rendirse. Si el
         // usuario canceló, no se reintenta nada.
-        val patched = patchedApk()
-        if (patched) {
-            file
-        } else if (active() && fullApk()) {
-            file
-        } else {
-            null
+        val prepared = patchedApk() ||
+            (active() && fullApk())
+        if (!prepared || !active()) {
+            tempFile.delete()
+            return@withContext null
         }
+        // Verificación final y guardado: hash completo contra
+        // el manifiesto si lo trae, paquete/versión del
+        // archivo, y solo entonces reemplaza a la anterior.
+        val hash = sha256File(tempFile)
+        if (hash == null ||
+            (!info.apkSha256.isNullOrBlank() &&
+                hash != info.apkSha256)
+        ) {
+            tempFile.delete()
+            return@withContext null
+        }
+        val finalFile = savedApkFile(context, info.version)
+        if (finalFile.exists()) finalFile.delete()
+        if (!tempFile.renameTo(finalFile)) {
+            tempFile.delete()
+            return@withContext null
+        }
+        val candidate = SavedUpdate(
+            version = info.version,
+            apkSha256 = hash,
+            savedAtMs = System.currentTimeMillis(),
+            file = finalFile
+        )
+        if (!verifySavedApk(context, candidate, info.apkSha256)) {
+            finalFile.delete()
+            return@withContext null
+        }
+        savedUpdateMetaFile(context).writeText(
+            JSONObject()
+                .put("version", info.version)
+                .put("sha256", hash)
+                .put("savedAtMs", candidate.savedAtMs)
+                .toString()
+        )
+        // Una sola guardada: fuera versiones anteriores y
+        // temporales de descargas viejas.
+        dir.listFiles()?.forEach { file ->
+            if (file != finalFile &&
+                file.name != "saved-update.json" &&
+                file.name.startsWith("auralplayer-")
+            ) {
+                file.delete()
+            }
+        }
+        onProgress(1f)
+        finalFile
     } catch (_: Exception) {
         null
     }

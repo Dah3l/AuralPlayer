@@ -2507,7 +2507,7 @@ fun LibraryScreen(
             title = { Text("Actualizando") },
             text = {
                 Column {
-                    Text("Descargando la actualización… ${(progress * 100).toInt()}%")
+                    Text("Preparando la actualización… ${(progress * 100).toInt()}%")
                     Spacer(Modifier.height(12.dp))
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { progress },

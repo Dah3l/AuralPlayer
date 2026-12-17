@@ -534,6 +534,11 @@ class MusicService : MediaSessionService() {
             YouTubeStreamResolver.noteConnectionLoad(
                 videoId, loadEventInfo.bytesLoaded, loadEventInfo.loadDurationMs
             )
+            // Diagnóstico honesto de precarga: hasta qué ms
+            // de esa pista hay bytes cargados de verdad.
+            YouTubeStreamResolver.noteLoadedUntil(
+                videoId, mediaLoadData.mediaEndTimeMs
+            )
             checkAbr(videoId)
         }
     }
@@ -618,20 +623,28 @@ class MusicService : MediaSessionService() {
         // Actual + las tres siguientes de la cola (respetando
         // aleatorio y repetición): resolver solo la siguiente
         // dejaba la tercera en frío si el usuario saltaba.
+        // La siguiente INMEDIATA va exenta de la pausa
+        // especulativa (es la que suena al cambiar; en
+        // sesión Radio/Party el puente hace lo mismo con la
+        // suya): descartarla con el colchón bajo dejaba el
+        // cambio pagando la resolución entera. Las demás
+        // siguen cediendo la conexión a la que suena.
         val seen = mutableSetOf<String>()
-        fun prefetchItem(item: MediaItem?) {
+        fun prefetchItem(item: MediaItem?, sessionNext: Boolean) {
             onlineVideoId(item)?.let { videoId ->
                 if (seen.add(videoId)) {
                     YouTubeStreamResolver.prefetch(
-                        videoId, streamingQualityCache
+                        videoId, streamingQualityCache,
+                        sessionNext = sessionNext
                     )
                 }
             }
         }
-        prefetchItem(player.currentMediaItem)
+        prefetchItem(player.currentMediaItem, sessionNext = false)
         val timeline = player.currentTimeline
         if (timeline.windowCount == 0) return
         var index = player.currentMediaItemIndex
+        var step = 0
         repeat(3) {
             index = timeline.getNextWindowIndex(
                 index, player.repeatMode, player.shuffleModeEnabled
@@ -642,7 +655,11 @@ class MusicService : MediaSessionService() {
             ) {
                 return
             }
-            prefetchItem(player.getMediaItemAt(index))
+            step++
+            prefetchItem(
+                player.getMediaItemAt(index),
+                sessionNext = step == 1
+            )
         }
     }
 
@@ -683,6 +700,20 @@ class MusicService : MediaSessionService() {
             // se pausa sola (Android avisa con AUDIO_BECOMING_NOISY).
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Precarga de BYTES de la siguiente (Media3 1.11,
+        // PreloadConfiguration): sin esto el segundo item
+        // montado solo garantizaba identidad, no audio
+        // bufferizado, y al cambiar (radio, Party, online
+        // normal) tocaba cargar desde cero. 15 s bastan para
+        // arrancar y cumplir el listo de Party; con el
+        // ahorro de datos el LoadControl ya corta la
+        // precarga a 30 s, así que el tope se respeta.
+        // DefaultLoadControl solo precarga cuando no está
+        // cargando para la reproducción en curso: no le
+        // roba la conexión a la canción que suena.
+        player.setPreloadConfiguration(
+            ExoPlayer.PreloadConfiguration(15_000_000L)
+        )
         player.addAnalyticsListener(connectionAnalyticsListener)
 
         // Punto 10: Android no manda pérdida de foco cuando otra app
@@ -816,6 +847,12 @@ class MusicService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setHandleAudioBecomingNoisy(false)
             .build()
+        // Misma precarga que el principal: tras un fundido
+        // intercambian papeles y el que queda mandando debe
+        // seguir precargando la siguiente igual.
+        fade.setPreloadConfiguration(
+            ExoPlayer.PreloadConfiguration(15_000_000L)
+        )
         fade.addAnalyticsListener(connectionAnalyticsListener)
         fade.volume = 0f
         fadePlayer = fade

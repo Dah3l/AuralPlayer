@@ -28,7 +28,10 @@ data class UpdateInfo(
     val apkUrl: String? = null,
     val apkSha256: String? = null,
     /** Tamaño en bytes de la APK completa del manifiesto. */
-    val apkSizeBytes: Long = 0L
+    val apkSizeBytes: Long = 0L,
+    /** Ya está descargada y guardada en local: el botón es
+     *  Instalar, sin volver a descargar. */
+    val savedApk: Boolean = false
 )
 
 /** Extrae la sección «## Novedades» del cuerpo de un release. */
@@ -175,9 +178,46 @@ suspend fun fetchReleaseNovedades(version: String): String? =
  */
 suspend fun checkForUpdate(context: Context): UpdateCheckResult =
     withContext(Dispatchers.IO) {
+        // Guardada en local de una descarga anterior: si el
+        // manifiesto no trae nada más nuevo (o no hay red),
+        // se ofrece instalarla sin descargar. Si trae una
+        // más nueva, manda la nueva y al descargarla la
+        // guardada se reemplaza.
+        val saved = savedUpdate(context)
+        fun savedResult(saved: SavedUpdate): UpdateCheckResult.Available =
+            UpdateCheckResult.Available(
+                UpdateInfo(
+                    version = saved.version,
+                    url = "",
+                    apkSize = "~${String.format(java.util.Locale.US, "%.1f", saved.file.length() / 1_000_000.0).removeSuffix(".0")} MB",
+                    apkSha256 = saved.apkSha256,
+                    apkSizeBytes = saved.file.length(),
+                    savedApk = true
+                )
+            )
         // Primero el manifiesto delta: si trae una versión más
         // nueva, la actualización puede bajar solo el parche.
         val manifest = fetchUpdateManifest()
+        if (saved != null &&
+            (manifest == null ||
+                !isNewerVersion(manifest.version, saved.version))
+        ) {
+            // Misma versión que la guardada (o sin red): se
+            // ofrece la guardada, con novedades del release
+            // si se pueden traer sin bloquear la instalación.
+            if (manifest != null &&
+                !com.aural.player.BuildConfig.DEBUG
+            ) {
+                val release = fetchLatestRelease()
+                return@withContext UpdateCheckResult.Available(
+                    savedResult(saved).info.copy(
+                        url = release?.second ?: "",
+                        novedades = release?.first
+                    )
+                )
+            }
+            return@withContext savedResult(saved)
+        }
         // En debug manda solo el manifiesto de prueba: nada de
         // ofrecer la release de producción a la app de prueba.
         if (com.aural.player.BuildConfig.DEBUG) {

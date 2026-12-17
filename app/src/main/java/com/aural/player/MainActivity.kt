@@ -1314,7 +1314,28 @@ private fun AuralApp(viewModel: AuralViewModel,
         // media hora al abrir la app (la manual sigue inmediata).
         if (!com.aural.player.BuildConfig.DEBUG &&
             now - lastCheck < 30L * 60L * 1000L
-        ) return@LaunchedEffect
+        ) {
+            // Sin chequeo de red, pero si hay una actualización
+            // ya descargada y guardada se ofrece instalarla:
+            // no hace falta descargar nada para eso.
+            val saved = com.aural.player.data.savedUpdate(updateContext)
+            if (saved != null && saved.version != dismissed) {
+                val snoozedAt =
+                    settingsStore.updateSnoozedAtMs.first()
+                val snoozed = now - snoozedAt <
+                    3L * 24L * 60L * 60L * 1000L
+                if (!snoozed) {
+                    updateInfo = com.aural.player.data.UpdateInfo(
+                        version = saved.version,
+                        url = "",
+                        apkSha256 = saved.apkSha256,
+                        apkSizeBytes = saved.file.length(),
+                        savedApk = true
+                    )
+                }
+            }
+            return@LaunchedEffect
+        }
         settingsStore.setLastUpdateCheckMs(now)
         when (val result = checkForUpdate(updateContext)) {
             is UpdateCheckResult.Available -> {
@@ -2940,7 +2961,7 @@ private fun AuralApp(viewModel: AuralViewModel,
             title = { Text("Actualizando") },
             text = {
                 Column {
-                    Text("Descargando la actualización… ${(progress * 100).toInt()}%")
+                    Text("Preparando la actualización… ${(progress * 100).toInt()}%")
                     Spacer(Modifier.height(12.dp))
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { progress },

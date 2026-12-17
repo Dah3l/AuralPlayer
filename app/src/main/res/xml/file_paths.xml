@@ -6,6 +6,8 @@
     <cache-path name="share_cards" path="share_cards/" />
     <!-- Actualizaciones delta: APK reconstruida para el instalador -->
     <cache-path name="updates" path="updates/" />
+    <!-- Actualización guardada en local para instalar más tarde -->
+    <files-path name="saved_updates" path="updates/" />
     <!-- Compartir playlists: .m3u temporal para la hoja de compartir -->
     <cache-path name="shared_playlists" path="shared_playlists/" />
     <!-- Compartir video de la letra: MP4 temporal -->

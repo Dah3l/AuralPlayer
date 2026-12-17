@@ -79,6 +79,10 @@ class AndroidJamBridge(
     @Volatile
     private var resolutionInfo: JamResolutionInfo? = null
 
+    /** Última siguiente cuyo prefetch se pidió (diagnóstico). */
+    @Volatile
+    private var lastPrefetchTrackId: String? = null
+
     /** Segundo plano propio para pre-resolver la siguiente. */
     private val bridgeScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -163,22 +167,58 @@ class AndroidJamBridge(
      * reproductor ni bloquea la pista actual; si falla, el
      * cambio la resuelve al momento.
      */
-    override suspend fun prefetchTrack(track: JamTrack) {
+    override suspend fun prefetchTrack(track: JamTrack): Boolean {
+        lastPrefetchTrackId = track.id
         if (track.isLocalFile) {
             // LAN/archivo: nada que pre-resolver en internet.
             prefetchedIds.remove(track.id)
             localPrefetchedIds.add(track.id)
-            return
+            return true
         }
         if (localSongFor(track) != null) {
             prefetchedIds.remove(track.id)
             localPrefetchedIds.add(track.id)
-            return
+            return true
         }
         localPrefetchedIds.remove(track.id)
-        prefetchedIds.add(track.id)
         runCatching { viewModel.registerOnlineSong(track.toYTResult()) }
-        YouTubeStreamResolver.prefetch(track.id, preferQuality())
+        // Siguiente de sesión: exenta de la pausa especulativa
+        // y confirmada antes de darla por precargada. Antes
+        // se marcaba prefetched y el resolver podía
+        // descartarla en silencio con el colchón bajo; al
+        // cambiar se resolvía en el momento y la canción
+        // nacía en el segundo 30-40. Corre en fondo (el
+        // controlador y bridgeScope ya van fuera de Main).
+        val confirmed = withContext(Dispatchers.IO) {
+            YouTubeStreamResolver.prefetchAndWait(
+                track.id, preferQuality(), sessionNext = true
+            )
+        }
+        if (confirmed) {
+            prefetchedIds.add(track.id)
+        } else {
+            prefetchedIds.remove(track.id)
+        }
+        return confirmed
+    }
+
+    override fun prefetchDiagnostic(): String? {
+        val nextId = upcomingVideoId() ?: lastPrefetchTrackId
+            ?: return null
+        val state = when {
+            localPrefetchedIds.contains(nextId) -> "local"
+            prefetchedIds.contains(nextId) -> "caché lista"
+            else -> YouTubeStreamResolver
+                .lastPrefetchInfo(nextId)?.state ?: "sin pedir"
+        }
+        val loadedMs = YouTubeStreamResolver.loadedUntilMs(nextId)
+        val mounted = if (upcomingVideoId() == nextId) {
+            "montada"
+        } else {
+            "sin montar"
+        }
+        return "siguiente $state · $mounted · " +
+            "cargado hasta $loadedMs ms"
     }
 
     override fun lastResolutionInfo(): JamResolutionInfo? {
@@ -199,8 +239,10 @@ class AndroidJamBridge(
      * Actual + siguiente: si una pista ya está en el teléfono
      * (descargada de Aural o coincidencia de biblioteca) suena
      * el archivo local, sin resolver stream, y su online queda
-     * de respaldo por si el archivo falla. Si no, se resuelve
-     * el stream de la ACTUAL antes de preparar, como siempre.
+     * de respaldo por si el archivo falla. Si no, el item
+     * online se monta ya y su stream se resuelve en el hilo
+     * de carga, sin bloquear la entrada ni sumar la espera
+     * a la posición.
      * La posición inicial entra en la misma carga (jamPlayQueue
      * con setMediaItems+posición), sin seek posterior, también
      * en local: cuenta atrás y posición esperada se respetan
@@ -257,42 +299,30 @@ class AndroidJamBridge(
             )
         } else {
             localPrefetchedIds.remove(track.id)
-            // Resolver antes de preparar, con la calidad de
-            // Ajustes (mismo patrón que prefetchVisibleSongs).
-            // Reintento con StreamInfo fresco si la primera
-            // resolución falla; si aun así no hay stream, se
-            // lanza y el controlador lo dice en pantalla y
-            // resuelve el salto por el servidor.
-            val preferQuality = preferQuality()
-            val resolveStartedAtMs = android.os.SystemClock.elapsedRealtime()
-            val resolved = withContext(Dispatchers.IO) {
-                YouTubeStreamResolver.resolveStream(
-                    track.id, preferQuality
-                ) ?: YouTubeStreamResolver.refreshStream(
-                    track.id, preferQuality, null
-                )
-            }
-            val resolveMs =
-                android.os.SystemClock.elapsedRealtime() - resolveStartedAtMs
+            // SIN resolver antes de preparar: el MediaItem
+            // online se monta ya y el ResolvingDataSource
+            // resuelve en el hilo de carga (con la caché del
+            // prefetch temprano es un hit; sin ella, la
+            // espera es carga visible, no posición perdida:
+            // antes el tiempo de resolución se sumaba a la
+            // posición y la canción nacía en el segundo
+            // 30-40). Si la resolución falla al cargar, el
+            // camino de error de siempre reintenta con
+            // StreamInfo fresco y, si aun así no puede,
+            // marca el fallo Jam y el controlador resuelve
+            // el salto por el servidor con aviso claro.
             val cacheInfo =
                 YouTubeStreamResolver.lastResolutionInfo(track.id)
             resolutionInfo = JamResolutionInfo(
                 videoId = track.id,
-                durationMs = resolveMs,
+                durationMs = 0L,
                 source = when {
-                    prefetchedIds.remove(track.id) &&
-                        cacheInfo?.fromCache == true -> "prefetch"
+                    prefetchedIds.remove(track.id) -> "prefetch"
                     cacheInfo?.fromCache == true -> "caché"
-                    else -> "resolución"
+                    else -> "resolución en carga"
                 }
             )
             currentCoroutineContext().ensureActive()
-            if (resolved == null) {
-                throw IllegalStateException(
-                    "No se pudo resolver el audio de " +
-                        "«${track.title}» en tu teléfono."
-                )
-            }
         }
         val elapsedMs = android.os.SystemClock.elapsedRealtime() - startedAtMs
         val rawStartPositionMs = if (playing) {

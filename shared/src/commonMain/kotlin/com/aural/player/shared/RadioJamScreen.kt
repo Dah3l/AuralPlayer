@@ -3736,6 +3736,10 @@ private fun LazyListScope.jamDiagnosticTab(
                 } ?: "—"
             )
             JamDiagnosticRow(
+                "Prefetch siguiente",
+                diag.prefetchInfo ?: "—"
+            )
+            JamDiagnosticRow(
                 "Última acción",
                 diag.lastAction ?: "—"
             )

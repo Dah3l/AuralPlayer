@@ -288,7 +288,10 @@ data class JamDiagnostic(
     /** Rama de normalizePlayback del último playback. */
     val normalizeBranch: String? = null,
     /** Fuente de la pista de la sala (local/youtube/…). */
-    val trackSource: String? = null
+    val trackSource: String? = null,
+    /** Prefetch de la siguiente: estado real (aceptado,
+     *  descartado, caché lista, falló) y ms ya cargados. */
+    val prefetchInfo: String? = null
 )
 
 /** Cómo se resolvió el stream de una pista (diagnóstico). */
@@ -535,10 +538,19 @@ interface JamPlaybackBridge {
      * casi instantáneo pese a la demora de resolución. Si
      * falla, no pasa nada: se resuelve al momento del cambio.
      */
-    suspend fun prefetchTrack(track: JamTrack) {}
+    /**
+     * True solo si la siguiente quedó confirmada (caché de
+     * stream lista o archivo local): si devuelve false el
+     * controlador NO consume la clave y reintenta con
+     * espera, en vez de darla por precargada en silencio.
+     */
+    suspend fun prefetchTrack(track: JamTrack): Boolean = false
 
     /** Última resolución de stream, para el diagnóstico. */
     fun lastResolutionInfo(): JamResolutionInfo? = null
+
+    /** Estado del prefetch de la siguiente, diagnóstico. */
+    fun prefetchDiagnostic(): String? = null
 
     /**
      * Identidad privada persistente de este equipo (UUID), para
@@ -1001,8 +1013,13 @@ class RadioJamController(
     private var lastIntentAtMs: Long = 0L
     /** Fallo ya resuelto por servidor (track+revisión). */
     private var failedHandledKey: String? = null
-    /** Siguiente ya pre-resuelta (actual:siguiente:revisión). */
+    /** Siguiente ya pre-resuelta (actual:siguiente:revisión).
+     *  Solo se consume cuando el puente CONFIRMA la caché. */
     private var prefetchedKey: String? = null
+    /** Prefetch en curso (misma clave): no duplicar. */
+    private var prefetchInFlightKey: String? = null
+    /** Espera antes de reintentar un prefetch fallido. */
+    private var prefetchRetryAfterMs: Long = 0L
     /** Siguiente ya metida como segundo item (actual:siguiente). */
     private var preloadedKey: String? = null
     private var lastResolutionMs: Long? = null
@@ -2154,6 +2171,8 @@ class RadioJamController(
         clearGate()
         failedHandledKey = null
         prefetchedKey = null
+        prefetchInFlightKey = null
+        prefetchRetryAfterMs = 0L
         preloadedKey = null
         lastRevision = -1L
         // Salir o cambiar de sala/estación limpia la pausa
@@ -6141,6 +6160,65 @@ class RadioJamController(
     }
 
     /**
+     * Pre-resuelve la siguiente EN CUANTO se conoce, no a
+     * 30 s del final: resolver puede tardar decenas de
+     * segundos y ese tiempo, pagado al cambiar, plantaba la
+     * canción nueva en el segundo 30-40 en radio y entraba
+     * tarde y desfasada en Party. La clave solo se consume
+     * cuando el puente confirma la caché; si se descarta o
+     * falla se reintenta con espera (corta cerca del final,
+     * que es la red de seguridad de los 30 s). La siguiente
+     * de sesión va exenta de la pausa especulativa en el
+     * puente. Sin siguiente conocida no se hace nada.
+     */
+    private fun maybePrefetchNext(playback: JamPlayback) {
+        val track = playback.track ?: return
+        if (!bridge.canPlayOnline) return
+        val next = playback.queue.firstOrNull()
+            ?.takeIf { it.id != track.id } ?: return
+        val key = track.id + ":" + next.id + ":" +
+            playback.revision
+        if (prefetchedKey == key) return
+        if (prefetchInFlightKey == key) return
+        if (nowMs() < prefetchRetryAfterMs) return
+        prefetchInFlightKey = key
+        val sessionGen = sessionGeneration.value
+        scope.launch {
+            val confirmed = try {
+                sessionGen == sessionGeneration.value &&
+                    bridge.prefetchTrack(next)
+            } catch (_: Exception) {
+                false
+            }
+            if (prefetchInFlightKey == key) {
+                prefetchInFlightKey = null
+            }
+            if (sessionGen != sessionGeneration.value) {
+                return@launch
+            }
+            if (confirmed) {
+                prefetchedKey = key
+            } else {
+                // Reintento con espera: cerca del final se
+                // aprieta (red de seguridad), lejos no se
+                // martilla la resolución si está fallando.
+                val remainingMs = if (track.durationMs > 0L) {
+                    track.durationMs -
+                        expectedPositionMs(playback)
+                } else {
+                    Long.MAX_VALUE
+                }
+                prefetchRetryAfterMs = nowMs() +
+                    if (remainingMs in 0L..30_000L) {
+                        5_000L
+                    } else {
+                        15_000L
+                    }
+            }
+        }
+    }
+
+    /**
      * Arranca la canción del servidor con la siguiente de su
      * cola como segundo item precargado, cancelando cualquier
      * arranque anterior. El puente resuelve el stream de la
@@ -6439,7 +6517,9 @@ class RadioJamController(
                         null
                     },
                     normalizeBranch = lastNormalizeBranch,
-                    trackSource = playback.track?.source
+                    trackSource = playback.track?.source,
+                    prefetchInfo = bridge.prefetchDiagnostic()
+                        ?: previous.prefetchInfo
                 )
             )
         }
@@ -6563,6 +6643,9 @@ class RadioJamController(
         // reincorpora: solo vigila la preparación.
         if (playback.pendingStart != null) {
             resetSyncSpeed()
+            // En la espera también se pre-resuelve la
+            // siguiente: es tiempo gratis antes de soltar.
+            maybePrefetchNext(playback)
             watchPendingStart(playback.pendingStart)
             return
         }
@@ -6606,32 +6689,10 @@ class RadioJamController(
         // que se conoce, no solo su URL a 30 s del final.
         if (localId == track.id) ensureUpcoming(playback)
 
-        // Prefetch de la siguiente: a ~30 s del final, resolver
-        // su stream en segundo plano sin tocar el reproductor.
-        // La cola del servidor ya trae la siguiente también en
-        // estaciones (vista derivada de la lista). Una vez por
-        // pareja actual:siguiente; si falla, se resuelve al
-        // momento del cambio como siempre.
-        if (playback.isPlaying && track.durationMs > 0L) {
-            val next = playback.queue.firstOrNull()
-            val remainingMs =
-                track.durationMs - expectedPositionMs(playback)
-            if (next != null && next.id != track.id &&
-                remainingMs in 0L..30_000L
-            ) {
-                val key = track.id + ":" + next.id + ":" +
-                    playback.revision
-                if (prefetchedKey != key) {
-                    prefetchedKey = key
-                    val sessionGen = sessionGeneration.value
-                    scope.launch {
-                        if (sessionGen == sessionGeneration.value) {
-                            runCatching { bridge.prefetchTrack(next) }
-                        }
-                    }
-                }
-            }
-        }
+        // Prefetch temprano de la siguiente en cuanto se
+        // conoce (la red de seguridad de los 30 s queda
+        // dentro del reintento): ver maybePrefetchNext.
+        maybePrefetchNext(playback)
 
         // --- Arranque en curso: manos fuera hasta que estabilice.
         if (loadingVideoId != null) {
