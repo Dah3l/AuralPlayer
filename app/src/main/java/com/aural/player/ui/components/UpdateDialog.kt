@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +56,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -219,7 +221,11 @@ fun UpdateAvailableDialog(
                         onClick = installInApp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .heightIn(min = 52.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = 16.dp,
+                            vertical = 12.dp
+                        )
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Download,
@@ -235,7 +241,13 @@ fun UpdateAvailableDialog(
                             },
                             style = MaterialTheme
                                 .typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            softWrap = true,
+                            modifier = Modifier.weight(
+                                1f,
+                                fill = false
+                            )
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -339,8 +351,18 @@ fun UpdateAvailableDialog(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { onLater(dontShowAgain) }) {
-                        Text("Más tarde")
+                    TextButton(
+                        onClick = { onLater(dontShowAgain) },
+                        contentPadding = PaddingValues(
+                            horizontal = 12.dp,
+                            vertical = 8.dp
+                        )
+                    ) {
+                        Text(
+                            text = "Más tarde",
+                            textAlign = TextAlign.Center,
+                            softWrap = true
+                        )
                     }
                 }
             }
