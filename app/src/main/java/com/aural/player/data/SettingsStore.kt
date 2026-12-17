@@ -101,6 +101,7 @@ class SettingsStore(private val context: Context) {
         val KEY_STREAMING_DATA_NOTICE_SEEN = booleanPreferencesKey("streaming_data_notice_seen")
         val KEY_DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
         val KEY_ONLINE_VPN_NOTICE_SEEN = booleanPreferencesKey("online_vpn_notice_seen")
+        val KEY_PARTY_VPN_NOTICE_SEEN = booleanPreferencesKey("party_vpn_notice_seen")
         val KEY_ONLINE_SONGS = stringPreferencesKey("online_songs_json")
         val KEY_RADIO_STATIONS = stringPreferencesKey("radio_stations_json")
         val KEY_PODCAST_SHOWS = stringPreferencesKey("podcast_shows_json")
@@ -1370,6 +1371,17 @@ class SettingsStore(private val context: Context) {
     suspend fun setOnlineVpnNoticeSeen() {
         context.dataStore.edit { prefs ->
             prefs[KEY_ONLINE_VPN_NOTICE_SEEN] = true
+        }
+    }
+
+    /** Aviso VPN de Aural Party ya descartado (una sola vez). */
+    val partyVpnNoticeSeen: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_PARTY_VPN_NOTICE_SEEN] ?: false
+    }
+
+    suspend fun setPartyVpnNoticeSeen() {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_PARTY_VPN_NOTICE_SEEN] = true
         }
     }
 

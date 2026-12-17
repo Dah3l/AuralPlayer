@@ -263,7 +263,16 @@ fun RadioJamScreen(
      * del Now Playing. Null en PC: pulgar y pista normales.
      */
     sliderThumb: (@Composable () -> Unit)? = null,
-    sliderTrack: (@Composable (Float) -> Unit)? = null
+    sliderTrack: (@Composable (Float) -> Unit)? = null,
+    /**
+     * Nota aclaratoria única de Party (como la de la
+     * primera búsqueda online): sin VPN pueden no
+     * reproducirse todas las canciones de la lista.
+     * La plataforma la persiste; por defecto ya vista
+     * (PC no la enseña).
+     */
+    partyVpnNoticeSeen: Boolean = true,
+    onDismissPartyVpnNotice: () -> Unit = {}
 ) {
     val state by controller.state.collectAsState()
     val scheme = MaterialTheme.colorScheme
@@ -501,6 +510,43 @@ fun RadioJamScreen(
                     onBack = onBack,
                     onLeave = null
                 )
+                if (!partyVpnNoticeSeen) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = 16.dp,
+                                vertical = 6.dp
+                            )
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                scheme.surfaceContainerHigh
+                            )
+                            .padding(
+                                start = 16.dp, end = 8.dp,
+                                top = 10.dp, bottom = 10.dp
+                            ),
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Sin VPN pueden no " +
+                                "reproducirse todas las " +
+                                "canciones de la lista; " +
+                                "con VPN la reproducción " +
+                                "suele ser mejor.",
+                            style = MaterialTheme
+                                .typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = onDismissPartyVpnNotice
+                        ) {
+                            Text("Entendido")
+                        }
+                    }
+                }
                 LazyColumn(
                     state = rememberLazyListState(),
                     modifier = Modifier.weight(1f).fillMaxWidth(),

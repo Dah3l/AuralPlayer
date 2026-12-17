@@ -4136,6 +4136,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setOnlineVpnNoticeSeen() }
     }
 
+    /** Aviso VPN de Aural Party ya descartado (una sola vez). */
+    val partyVpnNoticeSeen: StateFlow<Boolean> = settings.partyVpnNoticeSeen.stateIn(
+        viewModelScope, SharingStarted.Eagerly, true
+    )
+
+    fun dismissPartyVpnNotice() {
+        viewModelScope.launch { settings.setPartyVpnNoticeSeen() }
+    }
+
     /** Canciones online registradas (id negativo -> registro). */
     val onlineSongs: StateFlow<Map<Long, com.aural.player.data.OnlineSongRecord>> =
         settings.onlineSongs.stateIn(

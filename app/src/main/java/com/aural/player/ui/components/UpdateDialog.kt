@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -78,11 +80,17 @@ const val APKLIS_APP_URL = "https://apklis.cu/application/com.aural.player"
 const val GITHUB_RELEASES_URL = "https://github.com/Dah3l/AuralPlayer/releases/latest"
 
 /**
- * Aviso de actualización (rediseño 1.3.1): tamaño fijo 320×512 dp,
- * superficie sólida del tema. Cabecera con icono y X, tarjeta de
- * novedades con scrollbar visible, Apklis como botón principal
- * relleno y GitHub como botón fantasma, y pie con el check
- * «No mostrar más para esta versión» junto a «Más tarde».
+ * Aviso de actualización: ancho adaptable hasta 360 dp y alto
+ * según contenido (tope 640 dp), superficie sólida del tema.
+ * Método principal: la actualización en la app —la guardada en
+ * local si ya se descargó, o el parche delta si el manifiesto
+ * trae uno para la versión instalada— en un botón grande y
+ * único. La APK completa (tiles de Apklis/GitHub) solo se
+ * enseña cuando no hay delta ni guardada, es decir, cuando el
+ * usuario se saltó las tres versiones que cubre el manifiesto
+ * delta: enseñarla junto al delta confunde, sobre todo con una
+ * instalación ya guardada. Pie con el check «No mostrar más
+ * para esta versión» junto a «Más tarde».
  */
 @Composable
 fun UpdateAvailableDialog(
@@ -97,16 +105,15 @@ fun UpdateAvailableDialog(
     Dialog(onDismissRequest = { onLater(dontShowAgain) }) {
         Surface(
             modifier = Modifier
-                .width(320.dp)
-                .height(if (info.savedApk) 612.dp else 556.dp),
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 360.dp)
+                .heightIn(max = 640.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp)
+                modifier = Modifier.padding(20.dp)
             ) {
                 // Cabecera: icono, título y datos, X de cierre.
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,19 +146,27 @@ fun UpdateAvailableDialog(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        val hasDelta = info.savedApk ||
+                            !info.patchUrl.isNullOrBlank()
                         val headerSize = when {
+                            info.savedApk &&
+                                info.apkSizeBytes > 0L ->
+                                formatTileSize(info.apkSizeBytes)
                             info.patchSize > 0L ->
                                 formatTileSize(info.patchSize)
+                            hasDelta -> null
                             info.apkSizeBytes > 0L ->
                                 formatTileSize(info.apkSizeBytes)
                             else -> info.apkSize
                         }
                         headerSize?.let { size ->
                             Text(
-                                text = if (info.savedApk) {
-                                    "Ya descargada · ~$size"
-                                } else {
-                                    "Descarga de ~$size"
+                                text = when {
+                                    info.savedApk ->
+                                        "Ya descargada · ~$size"
+                                    hasDelta ->
+                                        "Actualización ligera · ~$size"
+                                    else -> "Descarga de ~$size"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
@@ -190,86 +205,126 @@ fun UpdateAvailableDialog(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // Descarga: fila de tiles de icono dimensionada para
-                // tres (hoy Apklis y GitHub; el tercer hueco es del
-                // futuro tile de descarga en la app).
-                val darkTheme = MaterialTheme.colorScheme.background.let {
-                    android.graphics.Color.luminance(
-                        android.graphics.Color.argb(
-                            (it.alpha * 255).toInt(),
-                            (it.red * 255).toInt(),
-                            (it.green * 255).toInt(),
-                            (it.blue * 255).toInt()
-                        )
-                    ) < 0.5f
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StoreTile(
-                        logoRes = R.drawable.logo_apklis,
-                        primary = true,
-                        onClick = { onDownload(APKLIS_APP_URL) }
-                    )
-                    StoreTile(
-                        logoRes = R.drawable.logo_github,
-                        primary = false,
-                        tintLogo = darkTheme,
-                        onClick = { onDownload(GITHUB_RELEASES_URL) }
-                    )
-                    if (onInstallInApp != null &&
-                        (info.savedApk ||
-                            !info.patchUrl.isNullOrBlank() ||
-                            !info.apkUrl.isNullOrBlank())
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            IconTile(onClick = onInstallInApp)
-                            val tileSize = when {
-                                info.patchSize > 0L ->
-                                    formatTileSize(info.patchSize)
-                                info.apkSizeBytes > 0L ->
-                                    formatTileSize(info.apkSizeBytes)
-                                else -> info.apkSize
-                            }
-                            tileSize?.let {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.size(64.dp))
-                    }
-                }
-
-                if (info.savedApk && onInstallInApp != null) {
-                    Spacer(Modifier.height(14.dp))
+                // Método principal: delta o guardada, botón
+                // grande y único. La APK completa (Apklis /
+                // GitHub) solo aparece sin delta ni guardada:
+                // el usuario se saltó las tres versiones que
+                // cubre el manifiesto delta.
+                val installInApp = onInstallInApp
+                val hasDeltaMethod = installInApp != null &&
+                    (info.savedApk ||
+                        !info.patchUrl.isNullOrBlank())
+                if (hasDeltaMethod && installInApp != null) {
                     Button(
-                        onClick = onInstallInApp,
-                        modifier = Modifier.fillMaxWidth()
+                        onClick = installInApp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
                     ) {
-                        Text("Instalar actualización guardada")
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (info.savedApk) {
+                                "Instalar actualización guardada"
+                            } else {
+                                "Actualizar en la app"
+                            },
+                            style = MaterialTheme
+                                .typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Ya está en tu teléfono: se " +
-                            "verifica antes de instalar, sin " +
-                            "volver a descargarla.",
+                        text = if (info.savedApk) {
+                            "Ya está en tu teléfono: se " +
+                                "verifica antes de instalar, " +
+                                "sin volver a descargarla."
+                        } else {
+                            "Solo baja lo que cambió, " +
+                                "sin descargar la app entera."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme
                             .onSurfaceVariant
                     )
+                } else {
+                    val darkTheme =
+                        MaterialTheme.colorScheme.background.let {
+                            android.graphics.Color.luminance(
+                                android.graphics.Color.argb(
+                                    (it.alpha * 255).toInt(),
+                                    (it.red * 255).toInt(),
+                                    (it.green * 255).toInt(),
+                                    (it.blue * 255).toInt()
+                                )
+                            ) < 0.5f
+                        }
+                    Text(
+                        text = "Descarga la versión completa:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            Arrangement.SpaceEvenly,
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        StoreTile(
+                            logoRes = R.drawable.logo_apklis,
+                            primary = true,
+                            onClick = {
+                                onDownload(APKLIS_APP_URL)
+                            }
+                        )
+                        StoreTile(
+                            logoRes = R.drawable.logo_github,
+                            primary = false,
+                            tintLogo = darkTheme,
+                            onClick = {
+                                onDownload(GITHUB_RELEASES_URL)
+                            }
+                        )
+                        if (installInApp != null &&
+                            !info.apkUrl.isNullOrBlank()
+                        ) {
+                            Column(
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally
+                            ) {
+                                IconTile(onClick = installInApp)
+                                val tileSize = when {
+                                    info.apkSizeBytes > 0L ->
+                                        formatTileSize(
+                                            info.apkSizeBytes
+                                        )
+                                    else -> info.apkSize
+                                }
+                                tileSize?.let {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme
+                                            .typography.labelSmall,
+                                        color = MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(16.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -294,7 +349,7 @@ fun UpdateAvailableDialog(
 }
 
 /**
- * Tarjeta de novedades: alto fijo de 224 dp con scrollbar fina y
+ * Tarjeta de novedades: alto fijo de 248 dp con scrollbar fina y
  * visible solo cuando el texto excede la tarjeta.
  */
 @Composable
@@ -304,7 +359,7 @@ private fun NovedadesBox(novedades: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(224.dp),
+            .height(248.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

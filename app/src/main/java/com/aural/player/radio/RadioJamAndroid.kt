@@ -548,6 +548,8 @@ fun RadioJamAndroidScreen(
     val pendingCode by viewModel.pendingJamCode.collectAsState()
     val pendingLocalInvite by viewModel.pendingLocalJam
         .collectAsState()
+    val partyVpnNoticeSeen by viewModel.partyVpnNoticeSeen
+        .collectAsStateWithLifecycle()
     // Atrás dentro del Chat vuelve a la Cola (la pantalla
     // compartida lo resuelve al crecer el contador); fuera
     // del chat este BackHandler está deshabilitado y manda
@@ -736,6 +738,10 @@ fun RadioJamAndroidScreen(
             { fraction -> DoomsdayWebTrack(fraction = fraction) }
         } else {
             null
+        },
+        partyVpnNoticeSeen = partyVpnNoticeSeen,
+        onDismissPartyVpnNotice = {
+            viewModel.dismissPartyVpnNotice()
         }
     )
     if (showQrScanner) {
