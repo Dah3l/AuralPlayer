@@ -276,53 +276,51 @@
     .island, .island-stage, .card::after, .contact-card::after, header, :root { transition: none; }
   }
 
-  /* Teléfono recreado en el hero */
-  .phone{width:min(300px,86vw);margin:0 auto;background:#0b0f14;border:1px solid #26313f;border-radius:38px;padding:16px 16px 22px;box-shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 6px #05070a;transition:transform .4s}
+  /* Teléfono del hero con Radio Aural en vivo: lo que suena ahora
+     en la emisora elegida, desde GET /rooms del puente. Prev/Next
+     cambia de emisora; el play lleva a la app (la web no suena). */
+  .phone{width:min(300px,86vw);margin:0 auto;background:#0b0f14;border:1px solid #26313f;border-radius:38px;padding:16px 16px 22px;box-shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 6px #05070a;transition:transform .4s;text-align:left}
   .phone:hover{transform:translateY(-6px) rotate(-.6deg)}
   .phone .notch{width:110px;height:22px;background:#05070a;border-radius:12px;margin:0 auto 14px}
+  .phone .station-row{display:flex;align-items:center;gap:8px;margin:0 2px 12px}
+  .phone .live-dot{width:9px;height:9px;border-radius:50%;background:var(--teal);flex:none;animation:radio-pulse 1.8s ease-in-out infinite}
+  @keyframes radio-pulse{0%,100%{box-shadow:0 0 0 0 rgba(46,211,183,.45)}50%{box-shadow:0 0 0 7px rgba(46,211,183,0)}}
+  .phone .station-name{font-weight:800;letter-spacing:.14em;font-size:14px;color:var(--txt)}
+  .phone .listeners{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:12.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .phone .listeners svg{width:16px;height:16px;stroke:var(--teal);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
   .phone .cover{height:215px;border-radius:22px;background:radial-gradient(circle at 30% 25%,#3fe8c9,#0e5f50 55%,#07332b);display:grid;place-items:center;position:relative;overflow:hidden}
-  .phone .cover::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,transparent 55%,rgba(0,0,0,.45))}
+  .phone .cover::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,transparent 55%,rgba(0,0,0,.45));pointer-events:none}
+  .phone .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
+  .phone .cover img.on{opacity:1}
   .phone .peq{display:flex;gap:7px;align-items:flex-end;height:70px;z-index:1}
   .phone .peq i{width:13px;border-radius:6px;background:#eafffa;animation:peq 1s ease-in-out infinite alternate}
   .phone .peq i:nth-child(1){height:32px}.phone .peq i:nth-child(2){height:62px;animation-delay:.15s}.phone .peq i:nth-child(3){height:45px;animation-delay:.3s}
   @keyframes peq{from{transform:scaleY(.55)}to{transform:scaleY(1)}}
-  .phone .song{margin-top:16px;font-weight:800;font-size:18px;color:var(--txt)}
-  .phone .artist{color:var(--mut);font-size:14px}
-  .phone .lyric{margin:16px 2px 6px;font-size:18px;font-weight:700;line-height:1.5;min-height:56px;color:var(--txt)}
-  .phone .lyric .w{color:#5b6b78;transition:color .25s,text-shadow .25s}
-  .phone .lyric .w.on{color:var(--teal);text-shadow:0 0 14px rgba(46,211,183,.65)}
-  .phone .lyric .tr{display:block;font-size:13px;font-weight:500;color:var(--mut);margin-top:2px}
+  .phone .song{margin-top:16px;font-weight:800;font-size:18px;color:var(--txt);overflow:hidden;white-space:nowrap}
+  .phone .song-track{display:inline-flex;will-change:transform}
+  .phone .song-track span{padding-right:3rem}
+  .phone .song.scroll .song-track{animation:marquee 10s linear infinite}
+  .phone .artist{color:var(--mut);font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .phone .radio-meta{margin:14px 2px 6px;font-size:14px;font-weight:700;line-height:1.45;min-height:42px;color:var(--txt)}
+  .phone .radio-meta small{display:block;font-size:12.5px;font-weight:500;color:var(--mut);margin-top:2px}
   .phone .bar{height:5px;background:#22303d;border-radius:99px;margin:14px 0 8px;overflow:hidden}
   .phone .bar i{display:block;height:100%;width:0;background:var(--teal);border-radius:99px}
-  .phone .times{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}
-  .phone .controls{display:flex;justify-content:center;align-items:center;gap:26px;margin-top:12px;font-size:22px;color:var(--txt)}
-  .phone .play{width:56px;height:56px;border-radius:50%;background:var(--teal);color:#06231d;display:grid;place-items:center;font-size:23px;box-shadow:0 8px 24px rgba(46,211,183,.4)}
+  .phone .times{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+  .phone .controls{display:flex;justify-content:center;align-items:center;gap:26px;margin-top:12px;color:var(--txt)}
+  .phone .ctl{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);display:grid;place-items:center;cursor:pointer;padding:0;transition:border-color .2s ease,transform .15s ease}
+  .phone .ctl:hover{border-color:var(--teal);transform:translateY(-2px)}
+  .phone .ctl:active{transform:scale(.94)}
+  .phone .ctl svg{width:20px;height:20px;fill:currentColor}
+  .phone .play{width:56px;height:56px;border-radius:50%;background:var(--teal);color:#06231d;display:grid;place-items:center;box-shadow:0 8px 24px rgba(46,211,183,.4);transition:transform .15s ease}
+  .phone .play:hover{transform:translateY(-2px)}
+  .phone .play svg{width:23px;height:23px;fill:currentColor;margin-left:3px}
+  .phone .ctl:focus-visible,.phone .play:focus-visible,.phone .dot:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+  .phone .dots{display:flex;justify-content:center;gap:8px;margin-top:14px}
+  .phone .dot{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:#2b3a48;cursor:pointer;transition:width .25s ease,background .25s ease}
+  .phone .dot.on{width:22px;background:var(--teal)}
+  @media (prefers-reduced-motion: reduce){.phone .live-dot,.phone .peq i,.phone .song.scroll .song-track{animation:none}.phone:hover{transform:none}}
 
-  /* Radio Aural en vivo (bloque A3): misma identidad de la web. */
-  .radio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 860px; margin: 0 auto; }
-  .radio-card { background: rgba(255,255,255,.04); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 20px; text-align: left; }
-  .radio-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
-  .radio-live { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); flex: none; animation: radio-pulse 1.8s ease-in-out infinite; }
-  @keyframes radio-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(46,211,183,.45); } 50% { box-shadow: 0 0 0 7px rgba(46,211,183,0); } }
-  @media (prefers-reduced-motion: reduce) { .radio-live { animation: none; } }
-  .radio-name { font-weight: 800; letter-spacing: .14em; font-size: 14px; }
-  .radio-listeners { margin-left: auto; color: var(--mut); font-size: 13px; white-space: nowrap; }
-  .radio-now { display: flex; gap: 14px; align-items: center; min-height: 84px; }
-  .radio-cover-wrap { position: relative; width: 84px; height: 84px; flex: none; border-radius: 14px; background: rgba(46,211,183,.12); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .radio-cover-wrap svg { width: 34px; height: 34px; stroke: var(--teal); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .radio-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
-  .radio-cover.on { display: block; }
-  .radio-meta { min-width: 0; }
-  .radio-title { font-size: 17px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
-  .radio-artist { color: var(--mut); font-size: 15px; overflow-wrap: anywhere; }
-  .radio-list { color: var(--mut); font-size: 13px; margin-top: 4px; }
-  .radio-bar { height: 5px; border-radius: 999px; background: rgba(255,255,255,.10); margin-top: 16px; overflow: hidden; }
-  .radio-bar i { display: block; height: 100%; width: 0; background: var(--teal); border-radius: 999px; }
-  .radio-times { display: flex; justify-content: space-between; color: var(--mut); font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .radio-status { text-align: center; color: var(--mut); font-size: 15px; margin-top: 18px; min-height: 23px; }
-  .radio-cta { text-align: center; margin-top: 8px; }
-
-  /* Estadísticas anónimas: contador y rankings bajo la radio en vivo. */
+  /* Estadísticas anónimas (Tendencias): contador y rankings. */
 [hidden] { display: none !important; }
   .stats-block { max-width: 860px; margin: 34px auto 0; text-align: center; }
   .stats-count { font-size: 19px; font-weight: 800; color: var(--txt); margin-bottom: 6px; }
@@ -342,13 +340,6 @@
   .stats-privacy { color: var(--mut); font-size: 14px; margin-top: 16px; }
 
   @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } .stats-card { padding: 18px; } }
-  @media (max-width: 640px) {
-    .radio-grid { grid-template-columns: 1fr; }
-    .radio-card { padding: 18px; }
-    .radio-cover-wrap { width: 72px; height: 72px; }
-    .radio-now { min-height: 72px; }
-  }
-
   /* Artistas afiliados: tarjetas infográficas desde GET /artistas
      del puente. Sin datos o con fallo, la sección no aparece. */
   .artistas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 400px)); gap: 18px; justify-content: center; max-width: 860px; margin: 0 auto; }
@@ -392,7 +383,7 @@
 <header>
   <div class="wrap head-in">
     <a class="brand" href="/"><img src="favicon.svg" alt=""> AuralPlayer</a>
-    <nav id="mainNav"><a href="#radio">Radio en vivo</a><a href="#funciones">Funciones</a><a href="#se-ve">Cómo se ve</a><a href="#faq">FAQ</a><a href="#contacto">Contacto</a><a href="novedades.html">Novedades</a></nav>
+    <nav id="mainNav"><a href="#inicio">Radio en vivo</a><a href="#funciones">Funciones</a><a href="#se-ve">Cómo se ve</a><a href="#faq">FAQ</a><a href="#contacto">Contacto</a><a href="novedades.html">Novedades</a></nav>
     <button class="menu-btn" id="menuBtn" aria-label="Abrir menú" aria-expanded="false">☰</button>
     <a class="btn primary head-cta" href="#inicio">Descargar</a>
   </div>
@@ -414,25 +405,36 @@
       <div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div>
       <p class="proof"><span class="star">★ 5.0</span> en Apklis · <span class="dl-ico"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></span> <b id="dlCount">538</b> descargas · v1.6.0 · Actualizada el 16 de diciembre de 2026</p>
     </div>
-    <div class="phone" aria-label="Demostración de AuralPlayer">
+    <div class="phone" aria-label="Radio Aural en vivo">
         <div class="notch"></div>
-        <div class="cover"><div class="peq"><i></i><i></i><i></i></div></div>
-        <div class="song">Tu canción favorita</div>
-        <div class="artist">Sonando ahora en Aural</div>
-        <div class="lyric" id="heroLyric"></div>
-        <div class="bar"><i id="heroProg"></i></div>
-        <div class="times"><span id="heroCur">0:00</span><span>3:24</span></div>
-        <div class="controls"><span>⏮</span><span class="play">▶</span><span>⏭</span></div>
+        <div class="station-row">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="station-name" id="heroStation">CUBA</span>
+          <span class="listeners" id="heroListenersWrap" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S13.9 16 14.5 19"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.6c2.4.2 4 1.6 4.5 4.4"/></svg><span id="heroListeners"></span></span>
+        </div>
+        <div class="cover"><div class="peq" aria-hidden="true"><i></i><i></i><i></i></div><img id="heroCover" alt="" referrerpolicy="no-referrer"></div>
+        <div class="song" id="heroSong"><span class="song-track" id="heroSongTrack"><span>Radio Aural</span></span></div>
+        <div class="artist" id="heroArtist">Cargando lo que suena…</div>
+        <div class="radio-meta" id="heroRadioMeta">En directo para todo el mundo a la vez.<small>Prev y Next cambian de emisora.</small></div>
+        <div class="bar" role="progressbar" aria-label="Progreso de la canción en la emisora" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="heroBar"><i id="heroProg"></i></div>
+        <div class="times"><span id="heroCur">0:00</span><span id="heroTotal">0:00</span></div>
+        <div class="controls">
+          <button type="button" class="ctl" id="heroPrev" aria-label="Emisora anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+          <a class="play" href="https://test.apklis.cu/applications/com.aural.player" aria-label="Escuchar Radio Aural en AuralPlayer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></a>
+          <button type="button" class="ctl" id="heroNext" aria-label="Emisora siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+        </div>
+        <div class="dots">
+          <button type="button" class="dot on" data-station="0" aria-label="Emisora CUBA"></button>
+          <button type="button" class="dot" data-station="1" aria-label="Emisora INTERNACIONAL"></button>
+        </div>
       </div>
     </div>
 
 
-  <section id="radio" class="reveal">
-    <div class="sec-ico sec-ico--note"><svg viewBox="0 0 24 24"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></div>
-    <h2>Radio Aural en vivo</h2>
-    <p class="sec-sub">Dos emisoras sonando ahora mismo, para todo el mundo a la vez. Entra y escucha lo mismo que los demás, en directo.</p>
-    <div class="radio-grid" id="radioGrid"></div>
-    <p class="radio-status" id="radioStatus">Cargando la radio en vivo…</p>
+  <section id="tendencias" hidden>
+    <div class="sec-ico sec-ico--note"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></div>
+    <h2>Tendencias en Aural</h2>
+    <p class="sec-sub">Lo que más suena en Aural esta semana, con datos anónimos y agregados de la app.</p>
     <div class="stats-block" id="statsBlock" hidden>
       <p class="stats-count" id="statsCount" hidden></p>
       <div id="statsRankings" hidden>
@@ -450,7 +452,6 @@
       </div>
       <p class="stats-privacy">Datos anónimos y agregados de la app: sin nombre, sin cuenta y sin ubicación. Viene encendido y puedes apagarlo en Ajustes → Privacidad. <a href="privacidad.html">Cómo funciona</a>.</p>
     </div>
-    <div class="radio-cta"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Escúchala en AuralPlayer</a></div>
   </section>
 
   <section id="artistas" hidden>
@@ -821,147 +822,157 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <script>
-// Teléfono del hero: letra palabra por palabra + progreso en bucle
-(function(){
-  var el=document.getElementById('heroLyric'); if(!el) return;
-  var lines=[
-    {w:'y la letra brilla palabra por palabra',t:'and the lyric glows word by word'},
-    {w:'sin anuncios y sin cuentas, solo música',t:'no ads, no accounts, just music'},
-    {w:'el sonido, sin ruido, en tu bolsillo',t:'the sound, without noise, in your pocket'}];
-  var li=0;
-  function run(){
-    var L=lines[li%lines.length]; li++;
-    el.innerHTML=L.w.split(' ').map(function(w){return '<span class="w">'+w+'</span>'}).join(' ')+'<span class="tr">'+L.t+'</span>';
-    var ws=el.querySelectorAll('.w'), i=0;
-    var iv=setInterval(function(){
-      if(i>0) ws[i-1].classList.remove('on');
-      if(i>=ws.length){ clearInterval(iv); setTimeout(run,900); return; }
-      ws[i].classList.add('on'); i++;
-    },420);
-  }
-  run();
-  var sec=0, prog=document.getElementById('heroProg'), cur=document.getElementById('heroCur');
-  setInterval(function(){ sec=(sec+1)%205; prog.style.width=(sec/205*100)+'%';
-    cur.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); },1000);
-})();
-</script>
-
-<script>
-// Radio Aural en vivo: datos de GET /rooms del propio puente (mismo
-// origen, sin CORS). Sondeo cada 18 s; la barra avanza en local entre
-// sondeos con position_ms/duration_ms de la respuesta. Si /rooms falla
-// se enseña un estado discreto y se reintenta; nunca rompe la página.
-// OJO: /rooms no trae cola ni siguiente canción; por eso se enseña
-// list_size («N canciones en la lista») en vez de inventar la siguiente.
+// Radio Aural en vivo en el teléfono del hero: datos de GET /rooms
+// del propio puente (mismo origen, sin clave). Sondeo cada 18 s; el
+// slider avanza en local entre sondeos con position_ms/duration_ms.
+// Prev/Next (y los puntos) cambian de emisora al instante con el
+// último dato conocido. Si /rooms falla, el teléfono enseña un
+// estado discreto y reintenta; nunca rompe la página ni inventa
+// canción, oyentes ni siguiente tema.
 (function () {
-  var grid = document.getElementById('radioGrid');
-  var status = document.getElementById('radioStatus');
-  if (!grid || !status) return;
   var STATIONS = ['CUBA', 'INTERNACIONAL'];
-  var state = {}; // code -> {pos, dur, playing, at}
-  var cards = {}; // code -> elementos
-  var gotData = false;
+  var stationEl = document.getElementById('heroStation');
+  var listenersWrap = document.getElementById('heroListenersWrap');
+  var listenersEl = document.getElementById('heroListeners');
+  var coverEl = document.getElementById('heroCover');
+  var songEl = document.getElementById('heroSong');
+  var trackEl = document.getElementById('heroSongTrack');
+  var artistEl = document.getElementById('heroArtist');
+  var metaEl = document.getElementById('heroRadioMeta');
+  var barEl = document.getElementById('heroBar');
+  var progEl = document.getElementById('heroProg');
+  var curEl = document.getElementById('heroCur');
+  var totalEl = document.getElementById('heroTotal');
+  var prevBtn = document.getElementById('heroPrev');
+  var nextBtn = document.getElementById('heroNext');
+  var dots = Array.prototype.slice.call(document.querySelectorAll('.phone .dot'));
+  if (!stationEl || !songEl || !trackEl || !progEl) return;
 
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  }
+  var rooms = {};      // code -> room + _at (cuando llego)
+  var idx = 0;         // emisora elegida
+  var gotData = false;
+  var polling = false;
+  var lastPollAt = 0;
+  var shownTitle = null;
+
   function fmt(ms) {
     if (!isFinite(ms) || ms < 0) ms = 0;
-    var s = Math.floor(ms / 1000);
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    var sec = Math.floor(ms / 1000);
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   }
-
-  function buildCard(code) {
-    var card = el('article', 'radio-card');
-    var head = el('div', 'radio-head');
-    head.appendChild(el('span', 'radio-live'));
-    head.appendChild(el('span', 'radio-name', code));
-    var listeners = el('span', 'radio-listeners', '');
-    head.appendChild(listeners);
-    card.appendChild(head);
-
-    var now = el('div', 'radio-now');
-    var wrap = el('div', 'radio-cover-wrap');
-    wrap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
-    var cover = el('img', 'radio-cover');
-    cover.alt = '';
-    cover.loading = 'lazy';
-    cover.referrerPolicy = 'no-referrer';
-    cover.addEventListener('error', function () { cover.classList.remove('on'); });
-    wrap.appendChild(cover);
-    now.appendChild(wrap);
-    var meta = el('div', 'radio-meta');
-    var title = el('div', 'radio-title', '—');
-    var artist = el('div', 'radio-artist', '');
-    var list = el('div', 'radio-list', '');
-    meta.appendChild(title); meta.appendChild(artist); meta.appendChild(list);
-    now.appendChild(meta);
-    card.appendChild(now);
-
-    var bar = el('div', 'radio-bar');
-    var fill = el('i');
-    bar.appendChild(fill);
-    card.appendChild(bar);
-    var times = el('div', 'radio-times');
-    var cur = el('span', null, '0:00');
-    var total = el('span', null, '0:00');
-    times.appendChild(cur); times.appendChild(total);
-    card.appendChild(times);
-
-    grid.appendChild(card);
-    cards[code] = { listeners: listeners, cover: cover, title: title,
-      artist: artist, list: list, fill: fill, cur: cur, total: total };
+  function safeCover(u) {
+    if (typeof u !== 'string' || !u) return '';
+    try { return new URL(u).protocol === 'https:' ? u : ''; }
+    catch (_) { return ''; }
   }
-  STATIONS.forEach(buildCard);
+  // Marquesina solo si el titulo no cabe: dos copias identicas y
+  // desplazamiento de media pista, como la isla del hero.
+  function setTitle(title) {
+    if (title === shownTitle) return;
+    shownTitle = title;
+    songEl.classList.remove('scroll');
+    songEl.setAttribute('aria-label', title);
+    trackEl.textContent = '';
+    var one = document.createElement('span');
+    one.textContent = title;
+    trackEl.appendChild(one);
+    if (one.scrollWidth > songEl.clientWidth) {
+      var two = document.createElement('span');
+      two.textContent = title;
+      two.setAttribute('aria-hidden', 'true');
+      trackEl.appendChild(two);
+      trackEl.style.animationDuration =
+        Math.max(9, Math.round(title.length * 0.38)) + 's';
+      songEl.classList.add('scroll');
+    }
+  }
+  function setMeta(main, small) {
+    metaEl.textContent = main;
+    if (small) {
+      var sm = document.createElement('small');
+      sm.textContent = small;
+      metaEl.appendChild(sm);
+    }
+  }
+  function current() { return rooms[STATIONS[idx]] || null; }
 
-  function render(room) {
-    var code = room && room.code;
-    if (!cards[code]) return;
-    var c = cards[code];
+  function render() {
+    var code = STATIONS[idx];
+    stationEl.textContent = code;
+    dots.forEach(function (d, i) {
+      d.classList.toggle('on', i === idx);
+      d.setAttribute('aria-current', i === idx ? 'true' : 'false');
+    });
+    var room = current();
+    if (!room) {
+      listenersWrap.hidden = true;
+      if (!gotData) {
+        setTitle('Radio Aural');
+        artistEl.textContent = 'CUBA e INTERNACIONAL, en directo';
+        setMeta('La radio está despertando…',
+          'En cuanto responda, aquí suena lo de la emisora.');
+      }
+      tick();
+      return;
+    }
     var np = room.now_playing || {};
     var track = np.track || {};
-    c.title.textContent = track.title || 'Sin canción ahora';
-    c.artist.textContent = track.artist || '';
+    setTitle(track.title || 'Sin canción ahora');
+    artistEl.textContent = track.artist || 'Radio Aural';
     var n = typeof room.listeners === 'number' ? room.listeners : null;
-    c.listeners.textContent = n == null ? '' :
-      (n === 1 ? '1 oyendo ahora' : n + ' oyendo ahora');
-    var size = typeof room.list_size === 'number' ? room.list_size : null;
-    c.list.textContent = size == null ? '' :
-      (size === 1 ? '1 canción en la lista' : size + ' canciones en la lista');
-    if (track.cover_url && c.cover.getAttribute('src') !== track.cover_url) {
-      c.cover.classList.remove('on');
-      c.cover.onload = function () { c.cover.classList.add('on'); };
-      c.cover.src = track.cover_url;
-    } else if (!track.cover_url) {
-      c.cover.classList.remove('on');
-      c.cover.removeAttribute('src');
+    listenersWrap.hidden = n == null;
+    if (n != null) {
+      listenersEl.textContent = n === 1 ? '1 oyendo ahora' : n + ' oyendo ahora';
     }
-    state[code] = {
-      pos: typeof np.position_ms === 'number' ? np.position_ms : 0,
-      dur: typeof track.duration_ms === 'number' ? track.duration_ms : 0,
-      playing: np.is_playing !== false,
-      at: Date.now()
-    };
+    var cover = safeCover(track.cover_url);
+    if (cover && coverEl.getAttribute('src') !== cover) {
+      coverEl.classList.remove('on');
+      coverEl.onload = function () { coverEl.classList.add('on'); };
+      coverEl.onerror = function () { coverEl.classList.remove('on'); };
+      coverEl.src = cover;
+    } else if (!cover) {
+      coverEl.classList.remove('on');
+      coverEl.removeAttribute('src');
+    }
+    if (np.is_playing === false) {
+      setMeta('La emisora está en pausa.',
+        'Prev y Next cambian de emisora.');
+    } else {
+      var size = typeof room.list_size === 'number' ? room.list_size : null;
+      setMeta('En directo para todo el mundo a la vez.',
+        size == null ? 'Prev y Next cambian de emisora.'
+          : (size === 1 ? '1 canción en la lista' : size + ' canciones en la lista') +
+            ' · Prev y Next cambian de emisora.');
+    }
     tick();
   }
 
   function tick() {
-    STATIONS.forEach(function (code) {
-      var st = state[code], c = cards[code];
-      if (!st || !c) return;
-      var pos = st.pos + (st.playing ? Date.now() - st.at : 0);
-      if (st.dur > 0) pos = Math.min(pos, st.dur);
-      c.fill.style.width = st.dur > 0 ? (pos / st.dur * 100) + '%' : '0%';
-      c.cur.textContent = fmt(pos);
-      c.total.textContent = fmt(st.dur);
-    });
+    var room = current();
+    var np = (room && room.now_playing) || {};
+    var track = np.track || {};
+    var dur = typeof track.duration_ms === 'number' ? track.duration_ms : 0;
+    var pos = typeof np.position_ms === 'number' ? np.position_ms : 0;
+    if (room && np.is_playing !== false) pos += Date.now() - (room._at || Date.now());
+    if (dur > 0) pos = Math.min(pos, dur);
+    var pct = dur > 0 ? (pos / dur * 100) : 0;
+    progEl.style.width = pct + '%';
+    if (barEl) barEl.setAttribute('aria-valuenow', String(Math.round(pct)));
+    curEl.textContent = fmt(pos);
+    totalEl.textContent = fmt(dur);
+    // La cancion debio terminar: pedir dato fresco sin esperar al
+    // sondeo (con freno para no martillar el puente).
+    if (room && dur > 0 && np.is_playing !== false &&
+        pos >= dur && Date.now() - lastPollAt > 6000) {
+      poll();
+    }
   }
   setInterval(tick, 500);
 
   function poll() {
+    if (polling) return;
+    polling = true;
+    lastPollAt = Date.now();
     var nextIn = 18000;
     fetch('/rooms', { headers: { 'Accept': 'application/json' } })
       .then(function (r) {
@@ -969,26 +980,57 @@ document.addEventListener('DOMContentLoaded', function () {
         return r.json();
       })
       .then(function (data) {
-        var rooms = (data && data.rooms) || [];
+        var list = (data && data.rooms) || [];
         var seen = 0;
-        rooms.forEach(function (room) {
-          if (room && cards[room.code]) { render(room); seen++; }
+        list.forEach(function (room) {
+          if (room && STATIONS.indexOf(room.code) !== -1) {
+            room._at = Date.now();
+            rooms[room.code] = room;
+            seen++;
+          }
         });
         if (!seen) throw new Error('sin estaciones');
         gotData = true;
-        status.textContent = '';
+        render();
       })
       .catch(function () {
         nextIn = 15000;
-        status.textContent = gotData
-          ? 'Reconectando con la radio…'
-          : 'La radio está despertando…';
+        if (gotData) {
+          setMeta('Reconectando con la radio…',
+            'Lo último que sonaba sigue en pantalla.');
+        } else {
+          render();
+        }
       })
-      .then(function () { setTimeout(poll, nextIn); });
+      .then(function () {
+        polling = false;
+        setTimeout(poll, nextIn);
+      });
   }
+  function switchTo(i) {
+    idx = ((i % STATIONS.length) + STATIONS.length) % STATIONS.length;
+    render();
+    if (!current()) poll();
+  }
+  if (prevBtn) prevBtn.addEventListener('click', function () { switchTo(idx - 1); });
+  if (nextBtn) nextBtn.addEventListener('click', function () { switchTo(idx + 1); });
+  dots.forEach(function (d) {
+    d.addEventListener('click', function () {
+      switchTo(Number(d.getAttribute('data-station')) || 0);
+    });
+  });
+  window.addEventListener('resize', function () {
+    shownTitle = null;
+    render();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && Date.now() - lastPollAt > 10000) poll();
+  });
+  render();
   poll();
 })();
 </script>
+
 <script>
 // Estadísticas anónimas: una sola petición a GET /stats/resumen del
 // propio puente (mismo origen, como /rooms), sin sondeo continuo.
@@ -1053,6 +1095,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
       block.hidden = false;
+      var sec = document.getElementById('tendencias');
+      if (sec) sec.hidden = false;
       return true;
   }
   // La clave admin nunca se pide en la portada (aquí carga
