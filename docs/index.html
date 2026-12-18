@@ -454,6 +454,11 @@
     </div>
   </section>
 
+  <!-- Artistas afiliados OCULTA por ahora (Dahel, 2026-12-18):
+       aún no es función oficial en la APK (llega en 1.6.1).
+       Para reactivarla: MOSTRAR_ARTISTAS_AFILIADOS = true en
+       el script de abajo. No borrar: servidor, admin y app
+       siguen como están. -->
   <section id="artistas" hidden>
     <div class="sec-ico sec-ico--star"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8L12 3z"/></svg></div>
     <h2>Artistas afiliados</h2>
@@ -1119,6 +1124,12 @@ document.addEventListener('DOMContentLoaded', function () {
 // falla, la sección simplemente no aparece. Todo dato remoto
 // se pinta con textContent y solo se enlazan URL https.
 (function () {
+  // OCULTA por ahora (Dahel, 2026-12-18): artistas afiliados
+  // aún no es función oficial en la APK (llega en 1.6.1).
+  // Reactivar = poner true aquí; la sección, el CSS y todo
+  // el código quedan intactos. En false ni se pide /artistas.
+  var MOSTRAR_ARTISTAS_AFILIADOS = false;
+  if (!MOSTRAR_ARTISTAS_AFILIADOS) return;
   var section = document.getElementById('artistas');
   var grid = document.getElementById('artistasGrid');
   if (!section || !grid || !window.fetch) return;
