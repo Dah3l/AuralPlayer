@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import com.aural.player.ui.theme.HalloweenFontFamily
@@ -127,52 +132,166 @@ fun Modifier.auralPressScale(
 }
 
 /**
- * Pills con highlight que se desliza: posición y ancho se
- * animan juntos hacia la tab pulsada, y si la posición
- * viene de un pager, el highlight sigue el dedo al
- * deslizar. Las etiquetas quedan quietas; solo viaja el
- * fondo. [position] es fraccional (0 = primera pill).
+ * Pills agrupadas con highlight que se desliza: posición
+ * y ancho se animan juntos hacia la pill pulsada, y si la
+ * posición viene de un pager, el highlight sigue el dedo
+ * al deslizar. Las etiquetas quedan quietas; solo viaja
+ * el fondo, sin recomponer la fila ni animar cada pill
+ * por separado. [position] es fraccional (0 = primera
+ * pill; negativo = ninguna seleccionada, sin highlight).
+ * Es el molde único de filas de pills de la app:
+ * Biblioteca, Tendencias, Locales/Online, Descargas,
+ * podcasts, ecualizador y alarma lo comparten con su
+ * mismo aspecto de siempre.
  */
 @Composable
 fun AuralSlidingPills(
     labels: List<String>,
     position: Float,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    showLabels: Boolean = true,
+    equalWeight: Boolean = false,
+    spacing: Dp = 8.dp,
+    trackColor: Color? = null,
+    highlightColor: Color? = null,
+    selectedContentColor: Color? = null,
+    unselectedContentColor: Color? = null,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 6.dp,
+    minHeight: Dp = 0.dp,
+    textStyle: TextStyle? = null,
+    boldSelectedOnly: Boolean = false,
+    shape: Shape = RoundedCornerShape(50),
+    scrollState: ScrollState? = null,
+    autoScrollTo: Int? = null
 ) {
     if (labels.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val track = trackColor ?: scheme.surfaceVariant
+    val highlight = highlightColor ?: scheme.primary
+    val selectedColor = selectedContentColor ?: scheme.onPrimary
+    val unselectedColor =
+        unselectedContentColor ?: scheme.onSurfaceVariant
+    val style = textStyle ?: MaterialTheme.typography.labelLarge
     // x, ancho y alto medidos de cada etiqueta (px).
-    var bounds by remember(labels) {
+    var bounds by remember {
         mutableStateOf<List<Triple<Float, Float, Float>>>(
             emptyList()
         )
     }
-    Box(modifier) {
-        // Carril: las pills sin seleccionar, quietas.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            labels.forEach { label ->
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.surfaceVariant)
-                        .padding(
-                            horizontal = 14.dp, vertical = 6.dp
-                        )
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Transparent
+    // En filas que se desplazan de lado, la pill elegida
+    // se trae a la vista sola si quedó fuera.
+    LaunchedEffect(autoScrollTo, bounds, scrollState) {
+        val target = autoScrollTo ?: return@LaunchedEffect
+        val state = scrollState ?: return@LaunchedEffect
+        if (target !in labels.indices) return@LaunchedEffect
+        if (bounds.size < labels.size) return@LaunchedEffect
+        if (state.maxValue <= 0) return@LaunchedEffect
+        val entry = bounds[target]
+        if (entry.second <= 0f) return@LaunchedEffect
+        val contentWidth = bounds.take(labels.size)
+            .maxOf { it.first + it.second }
+        val viewport = contentWidth - state.maxValue
+        if (viewport <= 0f) return@LaunchedEffect
+        val visibleStart = state.value.toFloat()
+        val visibleEnd = visibleStart + viewport
+        if (entry.first < visibleStart ||
+            entry.first + entry.second > visibleEnd
+        ) {
+            val centered = entry.first + entry.second / 2f -
+                viewport / 2f
+            state.animateScrollTo(
+                centered.roundToInt()
+                    .coerceIn(0, state.maxValue)
+            )
+        }
+    }
+    @Composable
+    fun PillContent(index: Int, label: String, color: Color) {
+        val icon = icons.getOrNull(index)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = if (showLabels) {
+                        null
+                    } else {
+                        label
+                    },
+                    tint = color,
+                    modifier = Modifier.size(
+                        if (showLabels) 18.dp else 22.dp
                     )
+                )
+                if (showLabels) Spacer(Modifier.width(6.dp))
+            }
+            if (showLabels) {
+                Text(
+                    label,
+                    style = style,
+                    fontWeight = if (!boldSelectedOnly ||
+                        abs(position - index) < 0.5f
+                    ) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Normal
+                    },
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+    Box(
+        if (equalWeight) modifier.fillMaxWidth() else modifier
+    ) {
+        // Carril: las pills sin seleccionar, quietas.
+        if (track != Color.Transparent) {
+            Row(
+                horizontalArrangement =
+                    Arrangement.spacedBy(spacing),
+                modifier = if (equalWeight) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                }
+            ) {
+                labels.forEachIndexed { index, label ->
+                    Box(
+                        Modifier
+                            .then(
+                                if (equalWeight) {
+                                    Modifier.weight(1f)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .heightIn(min = minHeight)
+                            .clip(shape)
+                            .background(track)
+                            .padding(
+                                horizontal = horizontalPadding,
+                                vertical = verticalPadding
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PillContent(
+                            index, label, Color.Transparent
+                        )
+                    }
                 }
             }
         }
         // Highlight viajero sobre el carril, bajo las
         // etiquetas.
-        if (bounds.size == labels.size) {
+        if (bounds.size >= labels.size && position >= 0f) {
             val pos = position.coerceIn(
                 0f, labels.lastIndex.toFloat()
             )
@@ -183,22 +302,31 @@ fun AuralSlidingPills(
             val xPx = lerp(bounds[lo].first, bounds[hi].first)
             val wPx = lerp(bounds[lo].second, bounds[hi].second)
             val hPx = lerp(bounds[lo].third, bounds[hi].third)
-            Box(
-                Modifier
-                    .offset(
-                        x = with(density) { xPx.toDp() },
-                        y = 0.dp
-                    )
-                    .size(
-                        width = with(density) { wPx.toDp() },
-                        height = with(density) { hPx.toDp() }
-                    )
-                    .clip(RoundedCornerShape(50))
-                    .background(scheme.primary)
-            )
+            if (wPx > 0f && hPx > 0f) {
+                Box(
+                    Modifier
+                        .offset(
+                            x = with(density) { xPx.toDp() },
+                            y = 0.dp
+                        )
+                        .size(
+                            width = with(density) { wPx.toDp() },
+                            height = with(density) { hPx.toDp() }
+                        )
+                        .clip(shape)
+                        .background(highlight)
+                )
+            }
         }
         // Etiquetas quietas y tocables, con press-scale.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            modifier = if (equalWeight) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+            }
+        ) {
             labels.forEachIndexed { index, label ->
                 val interactionSource = remember {
                     MutableInteractionSource()
@@ -206,15 +334,22 @@ fun AuralSlidingPills(
                 val distance = abs(position - index)
                 val textColor by animateColorAsState(
                     targetValue = if (distance < 0.5f) {
-                        scheme.onPrimary
+                        selectedColor
                     } else {
-                        scheme.onSurfaceVariant
+                        unselectedColor
                     },
                     animationSpec = tween(160),
                     label = "pill_text"
                 )
                 Box(
                     Modifier
+                        .then(
+                            if (equalWeight) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .onGloballyPositioned { coords ->
                             val entry = Triple(
                                 coords.positionInParent().x,
@@ -231,25 +366,83 @@ fun AuralSlidingPills(
                             }
                         }
                         .auralPressScale(interactionSource, 0.94f)
-                        .clip(RoundedCornerShape(50))
+                        .heightIn(min = minHeight)
+                        .clip(shape)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = LocalIndication.current
                         ) { onSelect(index) }
                         .padding(
-                            horizontal = 14.dp, vertical = 6.dp
-                        )
+                            horizontal = horizontalPadding,
+                            vertical = verticalPadding
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = textColor
-                    )
+                    PillContent(index, label, textColor)
                 }
             }
         }
     }
+}
+
+/**
+ * La misma fila cuando la selección es un índice: la
+ * posición viaja con spring suave, rápida pero visible
+ * (~250 ms), interrumpible por estado.
+ */
+@Composable
+fun AuralSlidingPills(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    showLabels: Boolean = true,
+    equalWeight: Boolean = false,
+    spacing: Dp = 8.dp,
+    trackColor: Color? = null,
+    highlightColor: Color? = null,
+    selectedContentColor: Color? = null,
+    unselectedContentColor: Color? = null,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 6.dp,
+    minHeight: Dp = 0.dp,
+    textStyle: TextStyle? = null,
+    boldSelectedOnly: Boolean = false,
+    shape: Shape = RoundedCornerShape(50),
+    scrollState: ScrollState? = null,
+    autoScrollTo: Int? = null
+) {
+    val position by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.85f,
+            stiffness = 700f
+        ),
+        label = "aural_pills"
+    )
+    AuralSlidingPills(
+        labels = labels,
+        position = position,
+        onSelect = onSelect,
+        modifier = modifier,
+        icons = icons,
+        showLabels = showLabels,
+        equalWeight = equalWeight,
+        spacing = spacing,
+        trackColor = trackColor,
+        highlightColor = highlightColor,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        horizontalPadding = horizontalPadding,
+        verticalPadding = verticalPadding,
+        minHeight = minHeight,
+        textStyle = textStyle,
+        boldSelectedOnly = boldSelectedOnly,
+        shape = shape,
+        scrollState = scrollState,
+        autoScrollTo = autoScrollTo
+    )
 }
 
 /**

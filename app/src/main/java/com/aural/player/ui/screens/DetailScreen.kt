@@ -176,8 +176,10 @@ private fun DetailHeader(
     onPeriodFilterChange: (RecentPeriod) -> Unit = {},
     /** Perfil de artista: verificado junto al nombre. */
     titleVerified: Boolean = false,
-    /** Perfil de artista: insignia + chips bajo el subtítulo. */
+    /** Perfil de artista: info en texto bajo el nombre. */
     headerInfo: (@Composable () -> Unit)? = null,
+    /** Perfil afiliado: logo de Aural en la esquina. */
+    headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
     profileActions: (@Composable () -> Unit)? = null,
     /** Tinte suave tras los botones (mesh del perfil). */
@@ -296,6 +298,19 @@ private fun DetailHeader(
                         )
                     )
             )
+            // Esquina del perfil afiliado: logo de Aural
+            // en círculo, sobre la sombra superior para
+            // que contraste con cualquier foto.
+            if (headerCornerBadge != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .alpha(titleAlpha)
+                ) {
+                    headerCornerBadge()
+                }
+            }
             // Sombra inferior + título y subtítulo sobre la imagen
             Box(
                 Modifier
@@ -570,8 +585,10 @@ fun DetailScreen(
     headerSubtitle: String? = null,
     /** Perfil de artista: verificado junto al nombre. */
     titleVerified: Boolean = false,
-    /** Perfil de artista: insignia + chips de infografía. */
+    /** Perfil de artista: info en texto bajo el nombre. */
     headerInfo: (@Composable () -> Unit)? = null,
+    /** Perfil afiliado: logo de Aural en la esquina. */
+    headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
     profileActions: (@Composable () -> Unit)? = null,
     /** Tinte suave tras los botones (mesh del perfil). */
@@ -979,6 +996,7 @@ fun DetailScreen(
                     titleAlpha = bigTitleAlpha,
                     titleVerified = titleVerified,
                     headerInfo = headerInfo,
+                    headerCornerBadge = headerCornerBadge,
                     profileActions = profileActions,
                     headerTint = headerTint,
                     onImageHeightChanged = { imageHeightPx = it },

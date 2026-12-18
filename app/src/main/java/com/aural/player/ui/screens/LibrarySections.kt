@@ -120,6 +120,8 @@ import com.aural.player.data.isBirthdayToday
 import com.aural.player.data.todayDateKey
 import com.aural.player.ui.components.BirthdayModal
 import com.aural.player.ui.components.CoverArt
+import com.aural.player.ui.components.AuralSlidingPills
+import androidx.compose.foundation.horizontalScroll
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -208,39 +210,32 @@ internal fun SearchSourceSelector(
     online: Boolean,
     onChange: (Boolean) -> Unit
 ) {
-    Row(
+    // Highlight que se desliza entre Locales y Online,
+    // etiquetas quietas; mismo aspecto suave de siempre.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(4.dp)
     ) {
-        listOf(false to "Locales", true to "Online").forEach { (value, label) ->
-            val selected = online == value
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary
-                            .copy(alpha = 0.16f)
-                        else Color.Transparent
-                    )
-                    .clickable { onChange(value) }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        AuralSlidingPills(
+            labels = listOf("Locales", "Online"),
+            selectedIndex = if (online) 1 else 0,
+            onSelect = { onChange(it == 1) },
+            equalWeight = true,
+            spacing = 4.dp,
+            trackColor = Color.Transparent,
+            highlightColor = MaterialTheme.colorScheme.primary
+                .copy(alpha = 0.16f),
+            selectedContentColor =
+                MaterialTheme.colorScheme.primary,
+            horizontalPadding = 16.dp,
+            verticalPadding = 6.dp,
+            textStyle = MaterialTheme.typography.titleSmall,
+            boldSelectedOnly = true
+        )
     }
 }
 
@@ -4147,37 +4142,6 @@ internal fun PodcastDetailScreen(
     }
 }
 
-/** Pill de filtro por programa en «Sigue escuchando»:
- *  mismo lenguaje que el selector Locales/Online. */
-@Composable
-private fun PodcastShowFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
 /** Detalle de «Sigue escuchando»: todos los episodios
  *  empezados, del más reciente al más viejo. */
 @Composable
@@ -4227,26 +4191,39 @@ internal fun PodcastContinueScreen(
         }
         if (shows.size > 1) {
             item {
-                LazyRow(
+                // Filtro por programa con highlight que se
+                // desliza a la pill pulsada.
+                val filterScroll = rememberScrollState()
+                val selectedFilter = shows.indexOfFirst {
+                    it.feedUrl == effectiveFeedUrl
+                } + 1
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .horizontalScroll(filterScroll)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    item {
-                        PodcastShowFilterChip(
-                            label = "Todos",
-                            selected = effectiveFeedUrl == null,
-                            onClick = { selectedFeedUrl = null }
-                        )
-                    }
-                    items(shows, key = { it.feedUrl }) { show ->
-                        PodcastShowFilterChip(
-                            label = show.title,
-                            selected = effectiveFeedUrl == show.feedUrl,
-                            onClick = { selectedFeedUrl = show.feedUrl }
-                        )
-                    }
+                    AuralSlidingPills(
+                        labels = listOf("Todos") +
+                            shows.map { it.title },
+                        selectedIndex = selectedFilter,
+                        onSelect = { index ->
+                            selectedFeedUrl = if (index == 0) {
+                                null
+                            } else {
+                                shows[index - 1].feedUrl
+                            }
+                        },
+                        trackColor = MaterialTheme.colorScheme
+                            .surfaceContainerHigh,
+                        horizontalPadding = 14.dp,
+                        verticalPadding = 8.dp,
+                        textStyle = MaterialTheme.typography
+                            .titleSmall,
+                        boldSelectedOnly = true,
+                        scrollState = filterScroll,
+                        autoScrollTo = selectedFilter
+                    )
                 }
             }
         }

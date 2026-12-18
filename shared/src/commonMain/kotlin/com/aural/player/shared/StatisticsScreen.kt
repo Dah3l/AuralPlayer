@@ -199,21 +199,33 @@ fun StatisticsScreen(
                 )
             }
         }
-        // Selector de periodo
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PeriodChip("7 días", period == StatsPeriod.WEEK, Modifier.weight(1f)) {
-                onPeriodChange(StatsPeriod.WEEK)
-            }
-            PeriodChip("30 días", period == StatsPeriod.MONTH, Modifier.weight(1f)) {
-                onPeriodChange(StatsPeriod.MONTH)
-            }
-            PeriodChip("Todo el tiempo", period == StatsPeriod.ALL, Modifier.weight(1f)) {
-                onPeriodChange(StatsPeriod.ALL)
-            }
-        }
+        // Selector de periodo con highlight que se
+        // desliza a la pill pulsada, etiquetas quietas.
+        JamSlidingPills(
+            labels = listOf(
+                "7 días", "30 días", "Todo el tiempo"
+            ),
+            selectedIndex = when (period) {
+                StatsPeriod.WEEK -> 0
+                StatsPeriod.MONTH -> 1
+                StatsPeriod.ALL -> 2
+            },
+            onSelect = { index ->
+                onPeriodChange(
+                    when (index) {
+                        1 -> StatsPeriod.MONTH
+                        2 -> StatsPeriod.ALL
+                        else -> StatsPeriod.WEEK
+                    }
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            equalWeight = true,
+            horizontalPadding = 6.dp,
+            verticalPadding = 8.dp
+        )
         when {
             stats == null -> Box(
                 Modifier.fillMaxSize(), contentAlignment = Alignment.Center
@@ -334,30 +346,6 @@ fun StatisticsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PeriodChip(
-    label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) scheme.primary else scheme.surfaceContainerLow
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant
-        )
     }
 }
 

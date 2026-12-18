@@ -4,13 +4,22 @@
 // online se ven como siempre (detalle simple; online solo
 // foto, nombre, verificado, suscriptores y canciones), sin
 // perfil tipo red social ni enriquecimiento. Cada dato en
-// un solo lugar: la info del perfil va en texto ordenado,
-// sin pills que se salgan de la vista.
+// un solo lugar: la info del perfil va en texto ordenado
+// en un solo bloque, sin pills que se salgan de la vista,
+// y el afiliado se marca con el logo de Aural en círculo,
+// sin texto de insignia.
 package com.aural.player.ui.screens
 
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,7 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
@@ -158,46 +170,51 @@ internal fun CountryFlag(
     }
 }
 
-/** Chip de infografía del perfil/tarjeta. */
+/**
+ * Marca de afiliado: el logo de Aural encerrado en un
+ * círculo, como en la notificación (ic_stat_aural, disco
+ * con el logo recortado). El disco teal contrasta sobre
+ * la foto con su sombra y sobre la tarjeta; el recorte
+ * deja ver el fondo, así el logo se lee en claro y
+ * oscuro sin texto de insignia.
+ */
 @Composable
-internal fun ArtistInfoChip(
-    text: String,
-    onDark: Boolean = true,
-    teal: Boolean = false
+internal fun AuralAffiliateBadge(
+    size: Dp = 22.dp,
+    ring: Boolean = false
 ) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = when {
-            teal -> AffiliateTealDark
-            onDark -> Color.White
-            else -> MaterialTheme.colorScheme.onSurface
-        },
-        maxLines = 1,
+    Image(
+        painter = painterResource(
+            id = com.aural.player.R.drawable.ic_stat_aural
+        ),
+        contentDescription = "Artista afiliada/o",
+        colorFilter = ColorFilter.tint(AffiliateTeal),
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    teal -> AffiliateTeal
-                    onDark -> Color.White.copy(alpha = 0.18f)
-                    else -> MaterialTheme.colorScheme
-                        .surfaceContainerHigh
+            .size(size)
+            .then(
+                if (ring) {
+                    Modifier.border(
+                        1.5.dp,
+                        Color.White.copy(alpha = 0.85f),
+                        CircleShape
+                    )
+                } else {
+                    Modifier
                 }
             )
-            .padding(horizontal = 10.dp, vertical = 5.dp)
     )
 }
 
 /**
- * Info del afiliado en texto bien distribuido y ordenado,
- * un dato por línea: insignia, género, bandera+país y nº
- * de canciones, solo lo que conste y una sola vez (el
- * verificado va junto al nombre y las redes en su fila;
- * no se repiten aquí). Sin pills: si el contenido es
- * largo, el texto baja de línea y nunca se sale de la
- * vista ni pide scroll horizontal.
+ * Info del afiliado en un solo bloque de texto bien
+ * distribuido y ordenado: género · bandera y país ·
+ * nº de canciones, en una línea que baja sola si no
+ * cabe, sin filas separadas ni pills que se salgan de
+ * la vista. Solo lo que conste y una sola vez (el
+ * verificado va junto al nombre, las redes en su fila
+ * y la marca de afiliado es el logo en la esquina).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ArtistInfoText(
     genero: String = "",
@@ -205,7 +222,6 @@ internal fun ArtistInfoText(
     paisCodigo: String = "",
     ciudad: String = "",
     songCount: Int = 0,
-    afiliado: Boolean = false,
     onDark: Boolean = true
 ) {
     val mainColor = if (onDark) {
@@ -218,18 +234,9 @@ internal fun ArtistInfoText(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        if (afiliado) {
-            Text(
-                text = "★ Artista afiliada/o",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = AffiliateTeal
-            )
-        }
-        if (genero.isNotBlank()) {
+    val parts = mutableListOf<@Composable () -> Unit>()
+    if (genero.isNotBlank()) {
+        parts += {
             Text(
                 text = genero,
                 style = MaterialTheme.typography.bodyMedium,
@@ -237,7 +244,9 @@ internal fun ArtistInfoText(
                 color = mainColor
             )
         }
-        if (pais.isNotBlank() || paisCodigo.isNotBlank()) {
+    }
+    if (pais.isNotBlank() || paisCodigo.isNotBlank()) {
+        parts += {
             CountryFlag(
                 pais = listOf(ciudad, pais)
                     .filter { it.isNotBlank() }
@@ -246,7 +255,9 @@ internal fun ArtistInfoText(
                 textColor = softColor
             )
         }
-        if (songCount > 0) {
+    }
+    if (songCount > 0) {
+        parts += {
             Text(
                 text = if (songCount == 1) {
                     "1 canción"
@@ -256,6 +267,22 @@ internal fun ArtistInfoText(
                 style = MaterialTheme.typography.bodyMedium,
                 color = softColor
             )
+        }
+    }
+    if (parts.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        parts.forEachIndexed { index, part ->
+            if (index > 0) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = softColor
+                )
+            }
+            part()
         }
     }
 }
@@ -395,20 +422,6 @@ internal fun FollowShareActions(
     }
 }
 
-/** Iniciales suaves por red, sin logos de colores chillones. */
-private fun redLabel(tipo: String): String = when (tipo) {
-    "instagram" -> "IG"
-    "youtube" -> "YT"
-    "tiktok" -> "TT"
-    "facebook" -> "FB"
-    "x" -> "X"
-    "telegram" -> "TG"
-    "whatsapp_canal" -> "WA"
-    "spotify" -> "SP"
-    "apple_music" -> "AM"
-    else -> "🌐"
-}
-
 private fun redName(tipo: String): String = when (tipo) {
     "instagram" -> "Instagram"
     "youtube" -> "YouTube"
@@ -422,7 +435,232 @@ private fun redName(tipo: String): String = when (tipo) {
     else -> "Web"
 }
 
-/** Fila de redes en círculos suaves; toque abre fuera. */
+/**
+ * Icono real de cada red, dibujado en Canvas con su
+ * forma y colores de marca (sin iniciales ni imágenes
+ * que bajar): Instagram, YouTube, TikTok, Facebook, X,
+ * Telegram, WhatsApp, Spotify, Apple Music y web.
+ */
+@Composable
+private fun RedBrandIcon(tipo: String) {
+    val primary = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(52.dp)) {
+        val u = size.minDimension / 52f
+        fun o(x: Float, y: Float) = Offset(x * u, y * u)
+        fun sz(w: Float, h: Float) = Size(w * u, h * u)
+        fun note(color: Color, dx: Float, dy: Float) {
+            // Nota musical: cabeza, tallo y bandera.
+            drawCircle(color, 6.5f * u, o(20f + dx, 38f + dy))
+            drawRect(
+                color, o(24.5f + dx, 12f + dy), sz(4f, 26f)
+            )
+            val flag = Path().apply {
+                moveTo((28.5f + dx) * u, (12f + dy) * u)
+                quadraticBezierTo(
+                    (38f + dx) * u, (14f + dy) * u,
+                    (39f + dx) * u, (22f + dy) * u
+                )
+                quadraticBezierTo(
+                    (34f + dx) * u, (18f + dy) * u,
+                    (28.5f + dx) * u, (19f + dy) * u
+                )
+                close()
+            }
+            drawPath(flag, color)
+        }
+        when (tipo) {
+            "instagram" -> {
+                val brush = Brush.linearGradient(
+                    listOf(
+                        Color(0xFFFEDA75), Color(0xFFFA7E1E),
+                        Color(0xFFD62976), Color(0xFF962FBF),
+                        Color(0xFF4F5BD5)
+                    )
+                )
+                drawRoundRect(
+                    brush = brush,
+                    topLeft = o(7f, 7f),
+                    size = sz(38f, 38f),
+                    cornerRadius = CornerRadius(11f * u),
+                    style = Stroke(width = 3.6f * u)
+                )
+                drawCircle(
+                    brush = brush,
+                    radius = 9.5f * u,
+                    center = o(26f, 26f),
+                    style = Stroke(width = 3.6f * u)
+                )
+                drawCircle(brush, 2.4f * u, o(37.5f, 14.5f))
+            }
+            "youtube" -> {
+                drawRoundRect(
+                    color = Color(0xFFFF0000),
+                    topLeft = o(5f, 13f),
+                    size = sz(42f, 27f),
+                    cornerRadius = CornerRadius(8f * u)
+                )
+                val play = Path().apply {
+                    moveTo(22f * u, 19.5f * u)
+                    lineTo(34f * u, 26.5f * u)
+                    lineTo(22f * u, 33.5f * u)
+                    close()
+                }
+                drawPath(play, Color.White)
+            }
+            "tiktok" -> {
+                note(Color(0xFF25F4EE), -1.6f, 0f)
+                note(Color(0xFFFE2C55), 1.6f, 0f)
+                note(Color(0xFF111111), 0f, 0f)
+            }
+            "facebook" -> {
+                drawCircle(
+                    Color(0xFF1877F2), 22f * u, o(26f, 26f)
+                )
+                val f = Path().apply {
+                    moveTo(33f * u, 44f * u)
+                    lineTo(33f * u, 30f * u)
+                    lineTo(38f * u, 30f * u)
+                    lineTo(38.8f * u, 24f * u)
+                    lineTo(33f * u, 24f * u)
+                    lineTo(33f * u, 20.5f * u)
+                    quadraticBezierTo(
+                        33f * u, 17f * u, 36.5f * u, 17f * u
+                    )
+                    lineTo(39.5f * u, 17f * u)
+                    lineTo(39.5f * u, 11.5f * u)
+                    lineTo(34f * u, 11.5f * u)
+                    quadraticBezierTo(
+                        26.5f * u, 11.5f * u, 26.5f * u, 19f * u
+                    )
+                    lineTo(26.5f * u, 24f * u)
+                    lineTo(21f * u, 24f * u)
+                    lineTo(21f * u, 30f * u)
+                    lineTo(26.5f * u, 30f * u)
+                    lineTo(26.5f * u, 44f * u)
+                    close()
+                }
+                drawPath(f, Color.White)
+            }
+            "x" -> {
+                drawRoundRect(
+                    color = Color.Black,
+                    topLeft = o(6f, 6f),
+                    size = sz(40f, 40f),
+                    cornerRadius = CornerRadius(10f * u)
+                )
+                drawLine(
+                    Color.White, o(17f, 16f), o(35f, 36f),
+                    strokeWidth = 5f * u
+                )
+                drawLine(
+                    Color.White, o(35f, 16f), o(17f, 36f),
+                    strokeWidth = 5f * u
+                )
+            }
+            "telegram" -> {
+                drawCircle(
+                    Color(0xFF229ED9), 22f * u, o(26f, 26f)
+                )
+                val plane = Path().apply {
+                    moveTo(40f * u, 14f * u)
+                    lineTo(14f * u, 24.5f * u)
+                    lineTo(21.5f * u, 27.5f * u)
+                    lineTo(24f * u, 36.5f * u)
+                    lineTo(28.5f * u, 30.5f * u)
+                    lineTo(35f * u, 34.5f * u)
+                    close()
+                }
+                drawPath(plane, Color.White)
+            }
+            "whatsapp_canal" -> {
+                drawCircle(
+                    Color(0xFF25D366), 22f * u, o(26f, 26f)
+                )
+                drawCircle(
+                    Color.White, 12.5f * u, o(26f, 25f),
+                    style = Stroke(width = 3.4f * u)
+                )
+                val tail = Path().apply {
+                    moveTo(17f * u, 34f * u)
+                    lineTo(15f * u, 41f * u)
+                    lineTo(23f * u, 37.5f * u)
+                    close()
+                }
+                drawPath(tail, Color.White)
+                drawCircle(Color.White, 4.6f * u, o(26f, 25f))
+            }
+            "spotify" -> {
+                drawCircle(
+                    Color(0xFF1DB954), 22f * u, o(26f, 26f)
+                )
+                listOf(
+                    Triple(15f, 21f, 22f),
+                    Triple(17f, 27f, 18f),
+                    Triple(19f, 32.5f, 14f)
+                ).forEach { (x, y, w) ->
+                    drawArc(
+                        color = Color.Black,
+                        startAngle = 200f,
+                        sweepAngle = 140f,
+                        useCenter = false,
+                        topLeft = o(x, y - 6f),
+                        size = sz(w, 12f),
+                        style = Stroke(width = 3.2f * u)
+                    )
+                }
+            }
+            "apple_music" -> {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFFC5C7D), Color(0xFFFA233B)
+                        )
+                    ),
+                    topLeft = o(7f, 7f),
+                    size = sz(38f, 38f),
+                    cornerRadius = CornerRadius(10f * u)
+                )
+                drawCircle(Color.White, 5.5f * u, o(20f, 37f))
+                drawCircle(Color.White, 5.5f * u, o(35f, 34f))
+                drawRect(
+                    Color.White, o(24f, 16f), sz(3.6f, 21f)
+                )
+                drawRect(
+                    Color.White, o(39f, 13f), sz(3.6f, 21f)
+                )
+                val beam = Path().apply {
+                    moveTo(24f * u, 16f * u)
+                    lineTo(42.6f * u, 13f * u)
+                    lineTo(42.6f * u, 19f * u)
+                    lineTo(24f * u, 22f * u)
+                    close()
+                }
+                drawPath(beam, Color.White)
+            }
+            else -> {
+                drawCircle(
+                    primary, 20f * u, o(26f, 26f),
+                    style = Stroke(width = 3.2f * u)
+                )
+                drawArc(
+                    color = primary,
+                    startAngle = 90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = o(17f, 6f),
+                    size = sz(18f, 40f),
+                    style = Stroke(width = 2.6f * u)
+                )
+                drawLine(
+                    primary, o(6f, 26f), o(46f, 26f),
+                    strokeWidth = 2.6f * u
+                )
+            }
+        }
+    }
+}
+
+/** Fila de redes con su icono real; toque abre fuera. */
 @Composable
 internal fun ArtistRedesRow(redes: List<AffiliateRed>) {
     if (redes.isEmpty()) return
@@ -450,30 +688,7 @@ internal fun ArtistRedesRow(redes: List<AffiliateRed>) {
                     }
                 }
             ) {
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme
-                                .surfaceContainerHigh
-                        )
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme
-                                .outlineVariant,
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = redLabel(red.tipo),
-                        style = MaterialTheme.typography
-                            .labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                RedBrandIcon(red.tipo)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = redName(red.tipo),
@@ -808,10 +1023,12 @@ internal fun ArtistProfileBeforeSongs(
 }
 
 /**
- * Tarjeta de afiliado (Inicio y «Más artistas afiliados»):
- * foto sin tapar, insignia teal visible bajo la foto,
- * género, bandera+país y punto teal si es seguido con
- * novedad desde la última visita.
+ * Tarjeta de afiliado (Inicio y «Más artistas
+ * afiliados»): imagen completa encima, a todo el ancho
+ * de la tarjeta, y abajo solo nombre y género, con el
+ * logo de Aural en círculo marcando que es afiliado.
+ * Sin pills ni badge de texto; punto teal sobre la foto
+ * si es seguido con novedad desde la última visita.
  */
 @Composable
 internal fun AffiliateArtistCard(
@@ -832,13 +1049,11 @@ internal fun AffiliateArtistCard(
                 RoundedCornerShape(18.dp)
             )
             .clickable { onClick() }
-            .padding(10.dp)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.15f)
-                .clip(RoundedCornerShape(14.dp))
+                .aspectRatio(4f / 3f)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -876,85 +1091,34 @@ internal fun AffiliateArtistCard(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = artist.nombre,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (artist.verificado) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = artist.nombre,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (artist.verificado) {
+                    Spacer(Modifier.width(6.dp))
+                    VerifiedBadge(Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(6.dp))
-                VerifiedBadge(Modifier.size(18.dp))
+                AuralAffiliateBadge(size = 20.dp)
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        ArtistInfoChip(
-            text = "★ Artista afiliada/o",
-            onDark = false,
-            teal = true
-        )
-        if (artist.genero.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = artist.genero,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (artist.pais.isNotBlank() ||
-            artist.paisCodigo.isNotBlank()
-        ) {
-            Spacer(Modifier.height(4.dp))
-            CountryFlag(
-                pais = listOf(artist.ciudad, artist.pais)
-                    .filter { it.isNotBlank() }
-                    .joinToString(", "),
-                paisCodigo = artist.paisCodigo,
-                textColor = MaterialTheme.colorScheme
-                    .onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (artist.canciones.isNotEmpty()) {
-                ArtistInfoChip(
-                    text = if (artist.canciones.size == 1) {
-                        "1 canción"
-                    } else {
-                        "${artist.canciones.size} canciones"
-                    },
-                    onDark = false
+            if (artist.genero.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = artist.genero,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            if (artist.redes.isNotEmpty()) {
-                ArtistInfoChip(
-                    text = if (artist.redes.size == 1) {
-                        "1 red"
-                    } else {
-                        "${artist.redes.size} redes"
-                    },
-                    onDark = false
-                )
-            }
-        }
-        if (artist.bioCorta.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = artist.bioCorta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -1121,7 +1285,7 @@ internal fun AffiliateArtistProfileScreen(
     DetailScreen(
         viewModel = viewModel,
         title = artist.nombre,
-        subtitle = "Artista afiliada/o",
+        subtitle = "",
         songs = songs,
         coverUri = artist.bannerUrl ?: artist.fotoUrl,
         coverLargeUri = artist.bannerUrl ?: artist.fotoUrl,
@@ -1146,9 +1310,10 @@ internal fun AffiliateArtistProfileScreen(
         } else {
             null
         },
-        // Info en texto ordenado bajo el nombre, sin
-        // pills ni scroll horizontal; el subtítulo va
-        // vacío para no duplicar «Artista afiliada/o».
+        // Info en un solo bloque de texto bajo el nombre,
+        // sin filas separadas ni pills; fuera el texto
+        // «Artista afiliada/o»: la marca es el logo de
+        // Aural en círculo en la esquina de la foto.
         headerSubtitle = "",
         titleVerified = artist.verificado,
         headerInfo = {
@@ -1157,9 +1322,11 @@ internal fun AffiliateArtistProfileScreen(
                 pais = artist.pais,
                 paisCodigo = artist.paisCodigo,
                 ciudad = artist.ciudad,
-                songCount = artist.canciones.size,
-                afiliado = true
+                songCount = artist.canciones.size
             )
+        },
+        headerCornerBadge = {
+            AuralAffiliateBadge(size = 40.dp, ring = true)
         },
         profileActions = {
             FollowShareActions(

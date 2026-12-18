@@ -38,6 +38,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1449,14 +1456,14 @@ private fun JamRoomTabsBar(
             }
             Spacer(Modifier.height(10.dp))
         }
+        val roomTabsScroll = rememberScrollState()
         Row(
             Modifier.fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .horizontalScroll(roomTabsScroll)
         ) {
-            tabs.forEach { tab ->
-                JamChoice(
-                    label = when (tab) {
+            JamSlidingPills(
+                labels = tabs.map { tab ->
+                    when (tab) {
                         JamRoomTab.QUEUE ->
                             "Cola (${state.playback.queue.size})"
                         JamRoomTab.CHAT ->
@@ -1465,10 +1472,15 @@ private fun JamRoomTabsBar(
                             "En sala (${state.participants.size})"
                         JamRoomTab.DJ -> "DJ"
                         JamRoomTab.DIAGNOSTIC -> "Diagnóstico"
-                    },
-                    selected = roomTab == tab
-                ) { onRoomTab(tab) }
-            }
+                    }
+                },
+                selectedIndex = tabs.indexOf(roomTab)
+                    .coerceAtLeast(0),
+                onSelect = { onRoomTab(tabs[it]) },
+                scrollState = roomTabsScroll,
+                autoScrollTo = tabs.indexOf(roomTab)
+                    .takeIf { it >= 0 }
+            )
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -2028,12 +2040,14 @@ private fun LazyListScope.jamLobbyItems(
         item(key = "lobby-pills") {
             // Highlight que se desliza a la pill pulsada,
             // etiquetas quietas.
-            JamSlidingChoices(
+            JamSlidingPills(
                 labels = listOf(
                     "Aural Party online", "Aural Party local"
                 ),
                 selectedIndex = if (localTab) 1 else 0,
-                onSelect = { onLocalTabChange(it == 1) }
+                onSelect = { onLocalTabChange(it == 1) },
+                equalWeight = true,
+                minHeight = 48.dp
             )
         }
     }
@@ -2115,21 +2129,13 @@ private fun LazyListScope.jamLobbyItems(
                 subtitle = "Estéis donde estéis"
             )
             Spacer(Modifier.height(16.dp))
-            Row {
-                JamChoice(
-                    label = "Nueva sala",
-                    selected = !lobbyJoin,
-                    modifier = Modifier.weight(1f),
-                    onCard = true
-                ) { onLobbyJoinChange(false) }
-                Spacer(Modifier.width(8.dp))
-                JamChoice(
-                    label = "Tengo un código",
-                    selected = lobbyJoin,
-                    modifier = Modifier.weight(1f),
-                    onCard = true
-                ) { onLobbyJoinChange(true) }
-            }
+            JamSlidingPills(
+                labels = listOf("Nueva sala", "Tengo un código"),
+                selectedIndex = if (lobbyJoin) 1 else 0,
+                onSelect = { onLobbyJoinChange(it == 1) },
+                equalWeight = true,
+                onCard = true
+            )
             Spacer(Modifier.height(16.dp))
             if (!lobbyJoin) {
                 AuralTextField(
@@ -2139,24 +2145,32 @@ private fun LazyListScope.jamLobbyItems(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                Row {
-                    JamChoice(
-                        label = "Colaborativa",
-                        selected =
-                            createMode == "collaborative",
-                        modifier = Modifier.weight(1f),
-                        icon = AuralIcons.People,
-                        onCard = true
-                    ) { onCreateModeChange("collaborative") }
-                    Spacer(Modifier.width(8.dp))
-                    JamChoice(
-                        label = "Solo anfitrión",
-                        selected = createMode == "host_only",
-                        modifier = Modifier.weight(1f),
-                        icon = AuralIcons.Crown,
-                        onCard = true
-                    ) { onCreateModeChange("host_only") }
-                }
+                JamSlidingPills(
+                    labels = listOf(
+                        "Colaborativa", "Solo anfitrión"
+                    ),
+                    selectedIndex = if (
+                        createMode == "host_only"
+                    ) {
+                        1
+                    } else {
+                        0
+                    },
+                    onSelect = { index ->
+                        onCreateModeChange(
+                            if (index == 1) {
+                                "host_only"
+                            } else {
+                                "collaborative"
+                            }
+                        )
+                    },
+                    icons = listOf(
+                        AuralIcons.People, AuralIcons.Crown
+                    ),
+                    equalWeight = true,
+                    onCard = true
+                )
                 Text(
                     if (createMode == "collaborative") {
                         "Todos pueden añadir canciones."
@@ -2246,21 +2260,13 @@ private fun LazyListScope.jamLobbyItems(
                     subtitle = "Sin internet, en la misma WiFi"
                 )
                 Spacer(Modifier.height(16.dp))
-                Row {
-                    JamChoice(
-                        label = "Crear aquí",
-                        selected = !localJoin,
-                        modifier = Modifier.weight(1f),
-                        onCard = true
-                    ) { onLocalJoinChange(false) }
-                    Spacer(Modifier.width(8.dp))
-                    JamChoice(
-                        label = "Unirme",
-                        selected = localJoin,
-                        modifier = Modifier.weight(1f),
-                        onCard = true
-                    ) { onLocalJoinChange(true) }
-                }
+                JamSlidingPills(
+                    labels = listOf("Crear aquí", "Unirme"),
+                    selectedIndex = if (localJoin) 1 else 0,
+                    onSelect = { onLocalJoinChange(it == 1) },
+                    equalWeight = true,
+                    onCard = true
+                )
                 Spacer(Modifier.height(16.dp))
                 if (!localJoin) {
                     AuralTextField(
@@ -2270,31 +2276,32 @@ private fun LazyListScope.jamLobbyItems(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(12.dp))
-                    Row {
-                        JamChoice(
-                            label = "Colaborativa",
-                            selected = localCreateMode ==
-                                "collaborative",
-                            modifier = Modifier.weight(1f),
-                            icon = AuralIcons.People,
-                            onCard = true
+                    JamSlidingPills(
+                        labels = listOf(
+                            "Colaborativa", "Solo anfitrión"
+                        ),
+                        selectedIndex = if (
+                            localCreateMode == "host_only"
                         ) {
+                            1
+                        } else {
+                            0
+                        },
+                        onSelect = { index ->
                             onLocalCreateModeChange(
-                                "collaborative"
+                                if (index == 1) {
+                                    "host_only"
+                                } else {
+                                    "collaborative"
+                                }
                             )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        JamChoice(
-                            label = "Solo anfitrión",
-                            selected = localCreateMode ==
-                                "host_only",
-                            modifier = Modifier.weight(1f),
-                            icon = AuralIcons.Crown,
-                            onCard = true
-                        ) {
-                            onLocalCreateModeChange("host_only")
-                        }
-                    }
+                        },
+                        icons = listOf(
+                            AuralIcons.People, AuralIcons.Crown
+                        ),
+                        equalWeight = true,
+                        onCard = true
+                    )
                     Text(
                         "Tu teléfono hace de anfitrión y la " +
                             "sala aparecerá sola en los " +
@@ -3054,29 +3061,31 @@ private fun LazyListScope.jamPeopleTab(
     if (state.isHost && room != null && !room.isStation) {
         item(key = "room-mode") {
             Column {
-                Row {
-                    JamChoice(
-                        label = "Colaborativa",
-                        selected = room.isCollaborative,
-                        modifier = Modifier.weight(1f),
-                        icon = AuralIcons.People
+                JamSlidingPills(
+                    labels = listOf(
+                        "Colaborativa", "Solo anfitrión"
+                    ),
+                    selectedIndex = if (
+                        room.isCollaborative
                     ) {
+                        0
+                    } else {
+                        1
+                    },
+                    onSelect = { index ->
                         controller.changeRoomMode(
-                            "collaborative"
+                            if (index == 1) {
+                                "host_only"
+                            } else {
+                                "collaborative"
+                            }
                         )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    JamChoice(
-                        label = "Solo anfitrión",
-                        selected = !room.isCollaborative,
-                        modifier = Modifier.weight(1f),
-                        icon = AuralIcons.Crown
-                    ) {
-                        controller.changeRoomMode(
-                            "host_only"
-                        )
-                    }
-                }
+                    },
+                    icons = listOf(
+                        AuralIcons.People, AuralIcons.Crown
+                    ),
+                    equalWeight = true
+                )
                 Text(
                     if (room.isCollaborative) {
                         "Todos pueden añadir canciones a la cola."
@@ -3611,19 +3620,14 @@ private fun JamStationImportCard(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row {
-                        JamChoice(
-                            label = "Añadir al final",
-                            selected = !replace,
-                            modifier = Modifier.weight(1f)
-                        ) { replace = false }
-                        Spacer(Modifier.width(8.dp))
-                        JamChoice(
-                            label = "Reemplazar",
-                            selected = replace,
-                            modifier = Modifier.weight(1f)
-                        ) { replace = true }
-                    }
+                    JamSlidingPills(
+                        labels = listOf(
+                            "Añadir al final", "Reemplazar"
+                        ),
+                        selectedIndex = if (replace) 1 else 0,
+                        onSelect = { replace = it == 1 },
+                        equalWeight = true
+                    )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (text.isBlank()) {
@@ -3973,19 +3977,14 @@ private fun JamStationListsCard(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row {
-                        JamChoice(
-                            label = "Copiar la que suena",
-                            selected = createCopy,
-                            modifier = Modifier.weight(1f)
-                        ) { createCopy = true }
-                        Spacer(Modifier.width(8.dp))
-                        JamChoice(
-                            label = "Desde cero",
-                            selected = !createCopy,
-                            modifier = Modifier.weight(1f)
-                        ) { createCopy = false }
-                    }
+                    JamSlidingPills(
+                        labels = listOf(
+                            "Copiar la que suena", "Desde cero"
+                        ),
+                        selectedIndex = if (createCopy) 0 else 1,
+                        onSelect = { createCopy = it == 0 },
+                        equalWeight = true
+                    )
                 }
             },
             confirmButton = {
@@ -5708,147 +5707,99 @@ private fun Modifier.jamPressScale(
 }
 
 /**
- * Dos pills con highlight que se desliza a la pulsada:
- * posición animada con spring, etiquetas quietas y solo
- * viaja el fondo. Mismo alto y ancho que las pills de
- * siempre del lobby.
+ * Pills agrupadas con highlight que se desliza a la
+ * pulsada: posición y ancho animados juntos con spring,
+ * etiquetas quietas y solo viaja el fondo, sin animar
+ * cada pill por separado. Molde único en shared: pills
+ * Party online/local, tabs de sala, pares del lobby y
+ * diálogos, y el periodo de Estadísticas.
+ * [onCard]: sobre tarjeta del lobby, seleccionado suave
+ * (primaryContainer) para que el único primary fuerte
+ * del apartado sea su botón de acción.
  */
 @Composable
-private fun JamSlidingChoices(
+internal fun JamSlidingPills(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    equalWeight: Boolean = false,
+    onCard: Boolean = false,
+    spacing: androidx.compose.ui.unit.Dp = 8.dp,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    verticalPadding: androidx.compose.ui.unit.Dp = 10.dp,
+    minHeight: androidx.compose.ui.unit.Dp = 40.dp,
+    scrollState: ScrollState? = null,
+    autoScrollTo: Int? = null
 ) {
+    if (labels.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val track = if (onCard) {
+        scheme.surfaceContainerHigh
+    } else {
+        scheme.surfaceContainerLow
+    }
+    val highlight = if (onCard) {
+        scheme.primaryContainer
+    } else {
+        scheme.primary
+    }
+    val selectedColor = if (onCard) {
+        scheme.onPrimaryContainer
+    } else {
+        scheme.onPrimary
+    }
     val position by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(
             dampingRatio = 0.85f,
             stiffness = Spring.StiffnessMediumLow
         ),
-        label = "party_pills"
+        label = "jam_pills"
     )
-    BoxWithConstraints(
-        modifier.fillMaxWidth().height(48.dp)
-    ) {
-        val cellWidth = (maxWidth - 8.dp) / labels.size
-        Row(Modifier.fillMaxSize()) {
-            labels.forEachIndexed { index, _ ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.surfaceContainerLow)
-                )
-                if (index < labels.lastIndex) {
-                    Spacer(Modifier.width(8.dp))
-                }
-            }
-        }
-        Box(
-            Modifier
-                .offset(x = (cellWidth + 8.dp) * position)
-                .width(cellWidth)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(50))
-                .background(scheme.primary)
+    var bounds by remember {
+        mutableStateOf<List<Triple<Float, Float, Float>>>(
+            emptyList()
         )
-        Row(Modifier.fillMaxSize()) {
-            labels.forEachIndexed { index, label ->
-                val interactionSource = remember {
-                    MutableInteractionSource()
-                }
-                val textColor by animateColorAsState(
-                    targetValue = if (index == selectedIndex) {
-                        scheme.onPrimary
-                    } else {
-                        scheme.onSurfaceVariant
-                    },
-                    animationSpec = tween(160),
-                    label = "party_pill_text"
-                )
-                Box(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .jamPressScale(interactionSource, 0.96f)
-                        .clip(RoundedCornerShape(50))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = LocalIndication.current
-                        ) { onSelect(index) }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (index == selectedIndex) {
-                            FontWeight.Bold
-                        } else {
-                            FontWeight.Normal
-                        },
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (index < labels.lastIndex) {
-                    Spacer(Modifier.width(8.dp))
-                }
-            }
+    }
+    LaunchedEffect(autoScrollTo, bounds, scrollState) {
+        val target = autoScrollTo ?: return@LaunchedEffect
+        val state = scrollState ?: return@LaunchedEffect
+        if (target !in labels.indices) return@LaunchedEffect
+        if (bounds.size < labels.size) return@LaunchedEffect
+        if (state.maxValue <= 0) return@LaunchedEffect
+        val entry = bounds[target]
+        if (entry.second <= 0f) return@LaunchedEffect
+        val contentWidth = bounds.take(labels.size)
+            .maxOf { it.first + it.second }
+        val viewport = contentWidth - state.maxValue
+        if (viewport <= 0f) return@LaunchedEffect
+        val visibleStart = state.value.toFloat()
+        val visibleEnd = visibleStart + viewport
+        if (entry.first < visibleStart ||
+            entry.first + entry.second > visibleEnd
+        ) {
+            val centered = entry.first + entry.second / 2f -
+                viewport / 2f
+            state.animateScrollTo(
+                centered.roundToInt()
+                    .coerceIn(0, state.maxValue)
+            )
         }
     }
-}
-
-@Composable
-private fun JamChoice(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    // Sobre tarjeta del lobby: seleccionado suave
-    // (primaryContainer) para que el único primary fuerte
-    // del apartado sea su botón de acción.
-    onCard: Boolean = false,
-    onClick: () -> Unit
-) {
-    // Mismo chip de periodo de Estadísticas: píldora, seleccionado
-    // en primary/onPrimary, resto surfaceContainerLow. Con icono
-    // opcional (gente/corona en el modo de sala).
-    val scheme = MaterialTheme.colorScheme
-    val contentColor = when {
-        selected && onCard -> scheme.onPrimaryContainer
-        selected -> scheme.onPrimary
-        else -> scheme.onSurfaceVariant
-    }
-    val chipInteraction = remember {
-        MutableInteractionSource()
-    }
-    Box(
-        modifier.jamPressScale(chipInteraction, 0.94f)
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    selected && onCard ->
-                        scheme.primaryContainer
-                    selected -> scheme.primary
-                    onCard -> scheme.surfaceContainerHigh
-                    else -> scheme.surfaceContainerLow
-                }
-            )
-            .heightIn(min = 40.dp)
-            .clickable(
-                interactionSource = chipInteraction,
-                indication = LocalIndication.current,
-                onClick = onClick
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    @Composable
+    fun PillContent(index: Int, label: String, color: Color) {
+        val icon = icons.getOrNull(index)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
             if (icon != null) {
                 Icon(
                     icon, null,
-                    tint = contentColor,
+                    tint = color,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -5856,15 +5807,141 @@ private fun JamChoice(
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) {
+                fontWeight = if (
+                    abs(position - index) < 0.5f
+                ) {
                     FontWeight.Bold
                 } else {
                     FontWeight.Normal
                 },
-                color = contentColor,
+                color = color,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+    Box(
+        if (equalWeight) modifier.fillMaxWidth() else modifier
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            modifier = if (equalWeight) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+            }
+        ) {
+            labels.forEachIndexed { index, label ->
+                Box(
+                    Modifier
+                        .then(
+                            if (equalWeight) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .heightIn(min = minHeight)
+                        .clip(RoundedCornerShape(50))
+                        .background(track)
+                        .padding(
+                            horizontal = horizontalPadding,
+                            vertical = verticalPadding
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PillContent(index, label, Color.Transparent)
+                }
+            }
+        }
+        if (bounds.size >= labels.size && position >= 0f) {
+            val pos = position.coerceIn(
+                0f, labels.lastIndex.toFloat()
+            )
+            val lo = floor(pos).toInt()
+            val hi = ceil(pos).toInt()
+            val frac = pos - lo
+            fun lerp(a: Float, b: Float) = a + (b - a) * frac
+            val xPx = lerp(bounds[lo].first, bounds[hi].first)
+            val wPx = lerp(bounds[lo].second, bounds[hi].second)
+            val hPx = lerp(bounds[lo].third, bounds[hi].third)
+            if (wPx > 0f && hPx > 0f) {
+                Box(
+                    Modifier
+                        .offset(
+                            x = with(density) { xPx.toDp() },
+                            y = 0.dp
+                        )
+                        .width(with(density) { wPx.toDp() })
+                        .height(with(density) { hPx.toDp() })
+                        .clip(RoundedCornerShape(50))
+                        .background(highlight)
+                )
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            modifier = if (equalWeight) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+            }
+        ) {
+            labels.forEachIndexed { index, label ->
+                val interactionSource = remember {
+                    MutableInteractionSource()
+                }
+                val textColor by animateColorAsState(
+                    targetValue = if (
+                        abs(position - index) < 0.5f
+                    ) {
+                        selectedColor
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(160),
+                    label = "jam_pill_text"
+                )
+                Box(
+                    Modifier
+                        .then(
+                            if (equalWeight) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .onGloballyPositioned { coords ->
+                            val entry = Triple(
+                                coords.positionInParent().x,
+                                coords.size.width.toFloat(),
+                                coords.size.height.toFloat()
+                            )
+                            val current = bounds.toMutableList()
+                            while (current.size < labels.size) {
+                                current.add(Triple(0f, 0f, 0f))
+                            }
+                            if (current[index] != entry) {
+                                current[index] = entry
+                                bounds = current
+                            }
+                        }
+                        .jamPressScale(interactionSource, 0.96f)
+                        .heightIn(min = minHeight)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current
+                        ) { onSelect(index) }
+                        .padding(
+                            horizontal = horizontalPadding,
+                            vertical = verticalPadding
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PillContent(index, label, textColor)
+                }
+            }
         }
     }
 }

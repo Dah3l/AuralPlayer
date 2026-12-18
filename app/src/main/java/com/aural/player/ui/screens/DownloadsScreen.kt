@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import com.aural.player.youtube.YTResult
+import com.aural.player.ui.components.AuralSlidingPills
 import com.aural.player.youtube.YouTubeManager
 
 private val YouTubeRed = Color(0xFFE5484D)
@@ -358,41 +359,32 @@ fun DownloadsScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // Subpestañas: lo buscado y lo ya descargado.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                Icons.Filled.Search to "Búsqueda",
-                Icons.Filled.Download to "Descargando",
-                Icons.Filled.CheckCircle to "Completadas"
-            ).forEachIndexed { index, (icon, label) ->
-                val selected = downloadsTab == index
-                Button(
-                    onClick = { downloadsTab = index },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (selected) {
-                            YouTubeRed
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = if (selected) {
-                            Color.White
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Icon(
-                        icon,
-                        contentDescription = label,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
+        // Subpestañas: lo buscado y lo ya descargado, con
+        // highlight que se desliza al icono pulsado.
+        AuralSlidingPills(
+            labels = listOf(
+                "Búsqueda", "Descargando", "Completadas"
+            ),
+            selectedIndex = downloadsTab,
+            onSelect = { downloadsTab = it },
+            icons = listOf(
+                Icons.Filled.Search,
+                Icons.Filled.Download,
+                Icons.Filled.CheckCircle
+            ),
+            showLabels = false,
+            equalWeight = true,
+            trackColor = MaterialTheme.colorScheme
+                .surfaceContainerHigh,
+            highlightColor = YouTubeRed,
+            selectedContentColor = Color.White,
+            unselectedContentColor = MaterialTheme.colorScheme
+                .onSurface,
+            horizontalPadding = 16.dp,
+            verticalPadding = 0.dp,
+            minHeight = 48.dp,
+            shape = RoundedCornerShape(16.dp)
+        )
 
         Spacer(Modifier.height(8.dp))
         }

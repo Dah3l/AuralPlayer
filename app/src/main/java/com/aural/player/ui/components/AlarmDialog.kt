@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
@@ -148,38 +146,30 @@ fun AlarmDialog(
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = mode == "song",
-                        onClick = { mode = "song" },
-                        label = { Text("Una canción") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                    FilterChip(
-                        selected = mode == "playlist",
-                        onClick = { mode = "playlist" },
-                        label = { Text("Una playlist") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = mode == "folder",
-                        onClick = { mode = "folder" },
-                        label = { Text("Una carpeta") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
+                // Modo con highlight que se desliza a la
+                // pill pulsada, etiquetas quietas.
+                AuralSlidingPills(
+                    labels = listOf(
+                        "Una canción", "Una playlist",
+                        "Una carpeta"
+                    ),
+                    selectedIndex = when (mode) {
+                        "playlist" -> 1
+                        "folder" -> 2
+                        else -> 0
+                    },
+                    onSelect = { index ->
+                        mode = when (index) {
+                            1 -> "playlist"
+                            2 -> "folder"
+                            else -> "song"
+                        }
+                    },
+                    equalWeight = true,
+                    horizontalPadding = 6.dp,
+                    verticalPadding = 7.dp,
+                    boldSelectedOnly = true
+                )
                 Spacer(Modifier.height(8.dp))
                 TextButton(
                     onClick = { pickerQuery = ""; showPicker = true },

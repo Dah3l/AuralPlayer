@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aural.player.playback.EqualizerManager
+import com.aural.player.ui.components.AuralSlidingPills
+import androidx.compose.foundation.horizontalScroll
 
 /**
  * v1.0.7: el ecualizador tiene página propia. Incluye las 5 bandas con
@@ -140,26 +138,27 @@ fun EqualizerScreen(
                 val presets = manager.presets
                 if (presets.isNotEmpty()) {
                     EffectCard(title = "Preset") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Presets con highlight que se desliza
+                        // a la pill pulsada.
+                        val presetScroll = rememberScrollState()
+                        Row(
+                            Modifier.horizontalScroll(presetScroll)
                         ) {
-                            itemsIndexed(presets) { i, name ->
-                                FilterChip(
-                                    selected = i == selectedPreset,
-                                    onClick = {
-                                        manager.usePreset(i)
-                                        selectedPreset = i
-                                        refreshTick++
-                                    },
-                                    label = { Text(name) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor =
-                                            MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor =
-                                            MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
-                            }
+                            AuralSlidingPills(
+                                labels = presets,
+                                selectedIndex = selectedPreset,
+                                onSelect = { i ->
+                                    manager.usePreset(i)
+                                    selectedPreset = i
+                                    refreshTick++
+                                },
+                                horizontalPadding = 14.dp,
+                                verticalPadding = 7.dp,
+                                boldSelectedOnly = true,
+                                scrollState = presetScroll,
+                                autoScrollTo = selectedPreset
+                                    .takeIf { it >= 0 }
+                            )
                         }
                     }
                 }

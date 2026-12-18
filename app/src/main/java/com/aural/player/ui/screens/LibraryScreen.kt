@@ -32,6 +32,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
@@ -194,6 +197,73 @@ import androidx.compose.material3.RadioButton
     androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.material.ExperimentalMaterialApi::class
 )
+/**
+ * Tira de pestañas de la Biblioteca con highlight que se
+ * desliza. Lee la fracción del pager aquí dentro para que
+ * el swipe solo recomponga la tira, no la pantalla.
+ */
+@Composable
+private fun LibraryTabPills(
+    tabs: List<String>,
+    selectedTab: Int,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    pagerComposed: Boolean,
+    scrollState: androidx.compose.foundation.ScrollState,
+    onTabSelected: (Int) -> Unit,
+    onCustomize: () -> Unit
+) {
+    val springPosition by animateFloatAsState(
+        targetValue = selectedTab.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.85f,
+            stiffness = 700f
+        ),
+        label = "library_pills"
+    )
+    val position = if (pagerComposed) {
+        pagerState.currentPage +
+            pagerState.currentPageOffsetFraction
+    } else {
+        springPosition
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(scrollState)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AuralSlidingPills(
+            labels = tabs,
+            position = position,
+            onSelect = onTabSelected,
+            trackColor = Color.Transparent,
+            horizontalPadding = 16.dp,
+            verticalPadding = 8.dp,
+            textStyle = MaterialTheme.typography.titleSmall,
+            boldSelectedOnly = true,
+            scrollState = scrollState,
+            autoScrollTo = selectedTab
+        )
+        // v1.0.8: botón para reordenar las pestañas.
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(Color.Transparent)
+                .clickable { onCustomize() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Edit, "Personalizar pestañas",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
 @Composable
 fun LibraryScreen(
     viewModel: AuralViewModel,
@@ -360,7 +430,10 @@ fun LibraryScreen(
     var downloadsRequestedTab by remember { mutableIntStateOf(-1) }
     val radioListState = rememberLazyListState()
     val podcastsListState = rememberLazyListState()
-    val pillsListState = rememberLazyListState()
+    val pillsScrollState = rememberScrollState()
+    // El pager solo está compuesto con biblioteca lista;
+    // sin él, el highlight de las pills viaja por spring.
+    var pagerComposed by remember { mutableStateOf(false) }
     // v1.0.8: orden de pestañas elegido por el usuario (claves estables).
     val tabOrder by viewModel.libraryTabOrder.collectAsStateWithLifecycle()
     val tabs = tabOrder.map { tabLabel(it) }
@@ -423,16 +496,6 @@ fun LibraryScreen(
         weekStats.topSongs.firstOrNull()?.let { top ->
             library.songs.firstOrNull { it.id == top.songId }
         }
-    }
-
-    // La fila de pills se desplaza sola para mostrar la pestaña activa
-    LaunchedEffect(safeSelectedTab, tabOrder) {
-        val layout = pillsListState.layoutInfo
-        val item = layout.visibleItemsInfo.firstOrNull { it.index == safeSelectedTab }
-        val fullyVisible = item != null &&
-            item.offset >= layout.viewportStartOffset &&
-            item.offset + item.size <= layout.viewportEndOffset
-        if (!fullyVisible) pillsListState.animateScrollToItem(safeSelectedTab)
     }
 
     // Al entrar al Inicio, sus secciones se actualizan, pero
@@ -1003,6 +1066,9 @@ fun LibraryScreen(
         }
 
         // ---- Pills de filtros: tira agrupada sobre surfaceContainerHigh ----
+        // Highlight que se desliza: sigue el dedo del pager
+        // al deslizar y viaja a la pill pulsada; etiquetas
+        // quietas, solo viaja el fondo.
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1010,59 +1076,15 @@ fun LibraryScreen(
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
-        LazyRow(
-            state = pillsListState,
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            items(tabs.size) { i ->
-                val selected = safeSelectedTab == i
-                val chipInteraction = remember {
-                    MutableInteractionSource()
-                }
-                Box(
-                    Modifier
-                        .auralPressScale(chipInteraction, 0.94f)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else Color.Transparent
-                        )
-                        .clickable(
-                            interactionSource = chipInteraction,
-                            indication = LocalIndication.current
-                        ) { onTabSelected(i) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tabs[i],
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            // v1.0.8: botón para reordenar las pestañas.
-            item {
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color.Transparent)
-                        .clickable { showTabCustomizer = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Edit, "Personalizar pestañas",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
+            LibraryTabPills(
+                tabs = tabs,
+                selectedTab = safeSelectedTab,
+                pagerState = pagerState,
+                pagerComposed = pagerComposed,
+                scrollState = pillsScrollState,
+                onTabSelected = onTabSelected,
+                onCustomize = { showTabCustomizer = true }
+            )
         } // Cierra la tira de pestañas agrupada
 
         // Selector Locales/Online fijo: siempre visible en
@@ -1114,6 +1136,10 @@ fun LibraryScreen(
             library.songs.isEmpty() && !onlineActive -> EmptyState("No se encontraron canciones en el dispositivo")
 
             else -> {
+                DisposableEffect(Unit) {
+                    pagerComposed = true
+                    onDispose { pagerComposed = false }
+                }
                 // Pager: el swipe mueve la pill página por página; el tap en la pill mueve el pager.
                 // pagerTarget distingue el origen: si el movimiento viene de una pill, se ignoran
                 // las páginas intermedias de la animación; si viene del swipe, cada página actualiza la pill.
