@@ -1627,9 +1627,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         excludeTitle = s.title,
                                         fetchAlbums = {
                                             youTubeManager
-                                                .fetchArtistAlbums(
+                                                ?.fetchArtistAlbums(
                                                     artist
-                                                )
+                                                ) ?: emptyList()
                                         },
                                         onOpenAlbum = { album ->
                                             screen = Screen
@@ -2410,7 +2410,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                     LaunchedEffect(s.collection.url) {
                         if (isAlbumCollection) {
                             onlineAlbumYear = youTubeManager
-                                .fetchAlbumYear(s.collection)
+                                ?.fetchAlbumYear(s.collection)
                                 ?: onlineAlbumYear
                         }
                     }
@@ -2609,7 +2609,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     excludeTitle = s.collection.title,
                                     fetchAlbums = {
                                         youTubeManager
-                                            .fetchArtistAlbums(artist)
+                                            ?.fetchArtistAlbums(artist)
+                                            ?: emptyList()
                                     },
                                     onOpenAlbum = { album ->
                                         screen = Screen
