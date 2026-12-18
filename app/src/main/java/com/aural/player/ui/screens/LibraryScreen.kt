@@ -795,13 +795,13 @@ fun LibraryScreen(
     // podcasts) y episodios nuevos. El ViewModel guarda todo
     // y no recarga al navegar; solo refresca si cambian las
     // semillas de escucha.
-    // Semillas de sugerencias: primero los artistas seguidos
-    // (nombre de sus metadatos; un afiliado seguido sin
-    // metadatos se completa desde el catálogo cacheado) y
-    // luego top/recientes/favoritos como siempre. Sin
-    // seguidos, la lista es idéntica a la de antes. El
-    // ViewModel recorta a 3 en loadMusicSuggestions, así
-    // que aquí también van 3.
+    // Semillas de sugerencias: los artistas seguidos
+    // mandan, ordenados por cuánto los escuchas (top) y
+    // qué tan recientes son; junto a ellos, un hueco para
+    // tu artista más frecuente y otro para el más
+    // reciente, así las sugerencias mezclan seguidos,
+    // frecuencia y recencia sin gastar más búsquedas
+    // (tope de 3 semillas, como siempre).
     val followedSeedNames = remember(
         followedArtists, followedArtistMeta, affiliateArtists
     ) {
@@ -812,21 +812,49 @@ fun LibraryScreen(
                 }?.nombre
         }.map { it.trim() }
             .filter { it.isNotBlank() }
-            .distinct()
-            .sortedBy { it.lowercase() }
+            .distinctBy { it.lowercase() }
     }
     val homeSeeds = remember(
         followedSeedNames, topArtists, recentSongs, favorites, library.songs
     ) {
-        (
-            followedSeedNames +
-                topArtists.map { it.name } +
-                recentSongs.map { it.artist } +
-                viewModel.favoriteSongs().map { it.artist }
-            ).map { it.trim() }
+        fun keyOf(name: String) = name.trim().lowercase()
+        val topNames = topArtists.map { it.name.trim() }
             .filter { it.isNotBlank() }
-            .distinct()
-            .take(3)
+        val recentNames = recentSongs.map { it.artist.trim() }
+            .filter { it.isNotBlank() }
+        val topRank = topNames.withIndex()
+            .associate { keyOf(it.value) to it.index }
+        val recentRank = recentNames.withIndex()
+            .associate { keyOf(it.value) to it.index }
+        // Seguidos por frecuencia y luego recencia; sin
+        // escucha registrada, orden alfabético estable.
+        val followedRanked = followedSeedNames.sortedWith(
+            compareBy<String> {
+                topRank[keyOf(it)] ?: Int.MAX_VALUE
+            }.thenBy {
+                recentRank[keyOf(it)] ?: Int.MAX_VALUE
+            }.thenBy { it.lowercase() }
+        )
+        val seeds = mutableListOf<String>()
+        fun addSeed(name: String?) {
+            val clean = name?.trim().orEmpty()
+            if (clean.isNotBlank() &&
+                seeds.none { keyOf(it) == keyOf(clean) }
+            ) {
+                seeds += clean
+            }
+        }
+        // 1: seguido principal. 2: más frecuente.
+        // 3: más reciente. Si falta alguno, rellenan
+        // seguidos, top, recientes y favoritos.
+        addSeed(followedRanked.firstOrNull())
+        addSeed(topNames.firstOrNull())
+        addSeed(recentNames.firstOrNull())
+        followedRanked.forEach { addSeed(it) }
+        topNames.forEach { addSeed(it) }
+        recentNames.forEach { addSeed(it) }
+        viewModel.favoriteSongs().forEach { addSeed(it.artist) }
+        seeds.take(3)
     }
     LaunchedEffect(homeSeeds) {
         if (!viewModel.hasInternet()) return@LaunchedEffect

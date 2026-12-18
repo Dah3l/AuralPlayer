@@ -33,6 +33,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -2031,7 +2033,10 @@ private fun LazyListScope.jamLobbyItems(
     // Nombre visible: fila discreta, sin tarjeta ni título.
     item(key = "name") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            JamAvatar(name.ifBlank { "?" })
+            JamAvatar(
+                name.ifBlank { "?" },
+                state.profileAvatar
+            )
             Spacer(Modifier.width(12.dp))
             AuralTextField(
                 value = name,
@@ -2886,7 +2891,16 @@ private fun LazyListScope.jamChatTab(
                 if (grouped) {
                     Spacer(Modifier.width(36.dp))
                 } else {
-                    JamAvatar(displayName)
+                    JamAvatar(
+                        displayName,
+                        state.participants.firstOrNull {
+                            it.id == message.userId
+                        }?.avatar ?: if (mine) {
+                            state.profileAvatar
+                        } else {
+                            null
+                        }
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
             }
@@ -3053,7 +3067,16 @@ private fun LazyListScope.jamChatTab(
                 if (grouped) {
                     Spacer(Modifier.width(36.dp))
                 } else {
-                    JamAvatar(displayName)
+                    JamAvatar(
+                        displayName,
+                        state.participants.firstOrNull {
+                            it.id == message.userId
+                        }?.avatar ?: if (mine) {
+                            state.profileAvatar
+                        } else {
+                            null
+                        }
+                    )
                 }
             }
         }
@@ -3208,7 +3231,7 @@ private fun LazyListScope.jamPeopleTab(
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                JamAvatar(person.name)
+                JamAvatar(person.name, person.avatar)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     person.name,
@@ -5323,21 +5346,75 @@ private fun JamNowPlaying(
     }
 }
 
+/** Avatar de sala: foto de perfil si la persona la
+ *  compartió; si no (o cliente viejo), su inicial. */
 @Composable
-private fun JamAvatar(name: String) {
+private fun JamAvatar(name: String, avatar: String? = null) {
     val scheme = MaterialTheme.colorScheme
+    val bitmap = remember(avatar) {
+        avatar?.let { decodeAvatarDataUrl(it) }
+    }
     Box(
         Modifier.size(36.dp).clip(CircleShape)
             .background(scheme.primaryContainer),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            name.trim().firstOrNull()?.uppercase() ?: "?",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onPrimaryContainer
-        )
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                name.trim().firstOrNull()?.uppercase() ?: "?",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onPrimaryContainer
+            )
+        }
     }
+}
+
+/** Decodifica el avatar data URL (JPEG chico, tope
+ *  validado antes) sin librerías nuevas. */
+private fun decodeAvatarDataUrl(
+    dataUrl: String
+): androidx.compose.ui.graphics.ImageBitmap? {
+    val prefix = "data:image/jpeg;base64,"
+    if (!dataUrl.startsWith(prefix) ||
+        dataUrl.length > 8192
+    ) {
+        return null
+    }
+    val encoded = dataUrl.substring(prefix.length)
+    val table = IntArray(128) { -1 }
+    val alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+            "abcdefghijklmnopqrstuvwxyz0123456789+/"
+    alphabet.forEachIndexed { index, char ->
+        table[char.code] = index
+    }
+    val bytes = mutableListOf<Byte>()
+    var buffer = 0
+    var bits = 0
+    for (char in encoded) {
+        if (char == '=') break
+        if (char.code >= 128 || table[char.code] < 0) {
+            return null
+        }
+        buffer = (buffer shl 6) or table[char.code]
+        bits += 6
+        if (bits >= 8) {
+            bits -= 8
+            bytes.add(((buffer shr bits) and 0xFF).toByte())
+        }
+    }
+    if (bytes.isEmpty() || bytes.size > 6144) return null
+    return runCatching {
+        decodeImageBitmap(bytes.toByteArray(), 96)
+    }.getOrNull()
 }
 
 @Composable
@@ -5363,7 +5440,7 @@ private fun JamPersonChip(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        JamAvatar(person.name)
+        JamAvatar(person.name, person.avatar)
         Spacer(Modifier.width(8.dp))
         Column {
             Text(

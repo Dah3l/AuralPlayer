@@ -94,6 +94,7 @@ object LocalJamHost {
             mode = mode,
             hostClientId = hostClientId,
             hostName = name,
+            hostAvatar = controller.profileAvatarDataUrl(),
             onHostEnvelope = { text ->
                 controller.receiveLocalHostEnvelope(text)
             },

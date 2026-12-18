@@ -268,6 +268,10 @@ data class JamParticipant(
     val name: String,
     val role: String = "listener",
     val muted: Boolean = false,
+    /** Foto de perfil chica (data URL JPEG) o null:
+     *  viaja solo al entrar y en la lista inicial;
+     *  clientes viejos la ignoran y cae a inicial. */
+    val avatar: String? = null,
     /** Listo/resuelto en la espera de arranque Jam. */
     val startReady: Boolean = false
 ) {
@@ -477,6 +481,8 @@ data class RadioJamState(
      */
     val hasPreviousTrack: Boolean = false,
     val displayName: String = "",
+    /** Mi foto de perfil chica para Radio/Party. */
+    val profileAvatar: String? = null,
     /**
      * Pausa solo en este teléfono (bloque 7): el oyente que no
      * manda pausó en local y el directo sigue en el servidor
@@ -968,6 +974,35 @@ class RadioJamController(
     private var lastRecordedError: String? = null
     private var lastRecordedErrorAtMs: Long = 0L
     private var displayName: String = ""
+
+    /** Foto de perfil chica (data URL JPEG, tope duro):
+     *  la pone la capa de plataforma al cambiar la foto
+     *  en Ajustes; viaja en join/create y se pinta en
+     *  «En sala», chips y chat. Sin foto, inicial. */
+    private var profileAvatar: String? = null
+
+    fun setProfileAvatar(dataUrl: String?) {
+        val clean = dataUrl?.takeIf {
+            it.length in 1..8192 &&
+                it.startsWith("data:image/jpeg;base64,")
+        }
+        if (clean == profileAvatar) return
+        profileAvatar = clean
+        update { state ->
+            state.copy(
+                profileAvatar = clean,
+                participants = state.participants.map { person ->
+                    if (person.id == state.selfId) {
+                        person.copy(avatar = clean)
+                    } else {
+                        person
+                    }
+                }
+            )
+        }
+    }
+
+    fun profileAvatarDataUrl(): String? = profileAvatar
 
     /** Clave admin en memoria de sesión; jamás a disco. */
     private var adminKey: String? = null
@@ -2228,7 +2263,8 @@ class RadioJamController(
                     JamParticipant(
                         id = sessionClientId,
                         name = displayName,
-                        role = "host"
+                        role = "host",
+                        avatar = profileAvatar
                     )
                 ),
                 selfId = sessionClientId,
@@ -3132,6 +3168,7 @@ class RadioJamController(
             is Intent.Join -> sendEnvelope("join_room", buildJsonObject {
                 put("code", current.code)
                 put("name", displayName)
+                profileAvatar?.let { put("avatar", it) }
                 put("client_id", sessionClientId)
                 put("reconnect_token", sessionReconnectToken)
                 // Solo Party local: el PIN nunca va en claro
@@ -3163,6 +3200,7 @@ class RadioJamController(
             })
             is Intent.Create -> sendEnvelope("create_room", buildJsonObject {
                 put("name", displayName)
+                profileAvatar?.let { put("avatar", it) }
                 put("mode", current.mode)
                 put("room_name", current.roomName)
                 put("client_id", sessionClientId)
@@ -5058,7 +5096,19 @@ class RadioJamController(
                 ) ?: return
                 update { state ->
                     if (state.participants.any { it.id == participant.id }) {
-                        state
+                        state.copy(
+                            participants = state.participants.map {
+                                if (it.id == participant.id) {
+                                    it.copy(
+                                        name = participant.name,
+                                        avatar = participant.avatar
+                                            ?: it.avatar
+                                    )
+                                } else {
+                                    it
+                                }
+                            }
+                        )
                     } else {
                         state.copy(
                             participants = state.participants + participant
@@ -5205,7 +5255,11 @@ class RadioJamController(
                 update { state ->
                     var next = state
                     if (participants != null) {
-                        next = next.copy(participants = participants)
+                        next = next.copy(
+                            participants = mergeParticipantAvatars(
+                                next.participants, participants
+                            )
+                        )
                     } else if (type == "host_changed" && hostId != null) {
                         next = next.copy(
                             participants = next.participants.map {
@@ -5850,8 +5904,17 @@ class RadioJamController(
             ?: payload.trackList("list")
         val isAdmin = payload.bool("is_admin")
             ?: selfObj?.bool("is_admin")
-        val resolvedParticipants = participants.map { person ->
+        val resolvedParticipants = mergeParticipantAvatars(
+            _state.value.participants, participants
+        ).map { person ->
             person.copy(
+                avatar = person.avatar ?: if (
+                    person.id == selfId
+                ) {
+                    profileAvatar
+                } else {
+                    null
+                },
                 role = when (person.id) {
                     roomObj?.str("host_id") -> "host"
                     roomObj?.str("cohost_id") -> "cohost"
@@ -8204,8 +8267,32 @@ class RadioJamController(
                 obj.bool("is_admin") == true -> "admin"
                 else -> "listener"
             },
-            muted = obj.bool("muted") ?: false
+            muted = obj.bool("muted") ?: false,
+            avatar = obj.str("avatar")?.takeIf {
+                it.length in 1..8192 &&
+                    it.startsWith("data:image/jpeg;base64,")
+            }
         )
+    }
+
+    /** Fusiona participantes conservando la foto ya
+     *  conocida si la difusión nueva no la trae (el
+     *  servidor solo la manda al entrar y en sync). */
+    private fun mergeParticipantAvatars(
+        old: List<JamParticipant>,
+        new: List<JamParticipant>
+    ): List<JamParticipant> {
+        if (old.isEmpty()) return new
+        val known = old.associate { it.id to it.avatar }
+        return new.map { person ->
+            if (person.avatar == null &&
+                known[person.id] != null
+            ) {
+                person.copy(avatar = known[person.id])
+            } else {
+                person
+            }
+        }
     }
 
     private fun parseChat(obj: JsonObject): JamChatMessage? {

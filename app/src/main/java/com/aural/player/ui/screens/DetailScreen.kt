@@ -197,8 +197,8 @@ private fun DetailHeader(
     /**
      * Molde perfil (opt-in): foto/portada grande con
      * degradado suave al fondo del tema, título enorme,
-     * info fina y fila de acciones a la izquierda con
-     * aleatorio · Play grande del tema a la derecha.
+     * info fina y fila con Play grande del tema y
+     * aleatorio a la izquierda, acciones a la derecha.
      * Artista, álbum y playlist lo activan; carpeta y
      * mood quedan como siempre.
      */
@@ -451,12 +451,12 @@ private fun DetailHeader(
         // Dahel; el scroll horizontal queda como red en
         // pantallas muy pequeñas.
         if (profileHeader) {
-            // Fila del molde perfil: acciones a la
-            // izquierda (Seguir en artista; Party,
-            // descargar y periodo en álbum/playlist) y
-            // aleatorio · Play grande del tema a la
-            // derecha. Agregar canciones en playlist va
-            // en su botón visible bajo la cabecera.
+            // Fila del molde perfil: Play y aleatorio
+            // a la izquierda; las acciones (Seguir en
+            // artista; Party, descargar y periodo en
+            // álbum/playlist) a la derecha. Agregar
+            // canciones en playlist va en su botón
+            // visible bajo la cabecera.
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -464,6 +464,51 @@ private fun DetailHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                IconButton(
+                    onClick = onPlay,
+                    enabled = hasSongs,
+                    modifier = Modifier
+                        .size(58.dp)
+                        .background(
+                            if (hasSongs) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme
+                                    .surfaceContainerHigh
+                            },
+                            CircleShape
+                        )
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        "Reproducir todo",
+                        tint = if (hasSongs) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        },
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onShuffle,
+                    enabled = hasSongs,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Shuffle, "Aleatorio",
+                        tint = if (hasSongs) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                                .copy(alpha = 0.4f)
+                        },
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 if (profileActions != null) {
                     profileActions()
                 }
@@ -523,51 +568,6 @@ private fun DetailHeader(
                         period = periodFilter,
                         onChange = onPeriodFilterChange,
                         modifier = Modifier.height(44.dp)
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(
-                    onClick = onShuffle,
-                    enabled = hasSongs,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Shuffle, "Aleatorio",
-                        tint = if (hasSongs) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                                .copy(alpha = 0.4f)
-                        },
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onPlay,
-                    enabled = hasSongs,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .background(
-                            if (hasSongs) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme
-                                    .surfaceContainerHigh
-                            },
-                            CircleShape
-                        )
-                ) {
-                    Icon(
-                        Icons.Rounded.PlayArrow,
-                        "Reproducir todo",
-                        tint = if (hasSongs) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        },
-                        modifier = Modifier.size(30.dp)
                     )
                 }
             }
@@ -948,10 +948,12 @@ fun MoreFromArtistSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(albums, key = { it.url }) { album ->
+                    // Tarjeta limpia: sin cuadro ni clip
+                    // exterior que tape título o info;
+                    // solo la portada lleva su radio.
                     Column(
                         Modifier
                             .width(148.dp)
-                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onOpenAlbum(album) }
                     ) {
                         Box(

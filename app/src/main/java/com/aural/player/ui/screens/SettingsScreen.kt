@@ -93,6 +93,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
@@ -105,6 +106,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -214,6 +216,9 @@ fun SettingsScreen(
     // Pila interna de Ajustes: null = lista raíz; si no, la
     // sección abierta. Atrás cae siempre en la raíz, nunca en Home.
     var section by remember { mutableStateOf<SettingsSection?>(null) }
+    // Buscador de la raíz de Ajustes (extra): filtra el
+    // índice de ajustes reales y abre su sección.
+    var settingsQuery by remember { mutableStateOf("") }
     // Temas como pantalla interna (desde Apariencia): atrás
     // cierra Temas y deja ver Apariencia, nunca Home.
     var showThemesInternal by remember { mutableStateOf(false) }
@@ -427,12 +432,14 @@ fun SettingsScreen(
                 ) {
                     when (currentSection) {
                         null -> {
-                            // ---- Raíz: Perfil arriba + secciones ----
-                            // La tarjeta abre «Tu perfil» (foto,
-                            // nombre, cumpleaños y artistas
-                            // seguidos); ya no hay fila suelta
-                            // de seguidos en la raíz.
-                            ProfileCard(
+                            // ---- Raíz tipo captura, identidad
+                            // Aural: foto circular grande
+                            // centrada, nombre debajo, buscador
+                            // y secciones con ícono, título y
+                            // subtítulo. La cabecera abre «Tu
+                            // perfil» (foto, nombre, cumpleaños
+                            // y artistas seguidos dentro).
+                            ProfileHeader(
                                 name = profileName,
                                 birthday = profileBirthday,
                                 photo = profilePhoto,
@@ -441,6 +448,51 @@ fun SettingsScreen(
                                     section = SettingsSection.PROFILE
                                 }
                             )
+                            val clearSearchButton:
+                                (@Composable () -> Unit)? =
+                                if (settingsQuery.isNotEmpty()) {
+                                    {
+                                        IconButton(
+                                            onClick = {
+                                                settingsQuery = ""
+                                            }
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                "Limpiar búsqueda"
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                }
+                            OutlinedTextField(
+                                value = settingsQuery,
+                                onValueChange = {
+                                    settingsQuery = it
+                                },
+                                placeholder = {
+                                    Text("Buscar en Ajustes")
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme
+                                            .colorScheme.primary
+                                    )
+                                },
+                                trailingIcon = clearSearchButton,
+                                singleLine = true,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = 16.dp,
+                                        vertical = 8.dp
+                                    )
+                            )
+                            if (settingsQuery.isBlank()) {
                             SettingsRow(
                                 icon = Icons.Rounded.MusicNote,
                                 title = "Sonido y reproducción",
@@ -525,6 +577,55 @@ fun SettingsScreen(
                                 },
                                 onClick = { section = SettingsSection.ABOUT }
                             )
+                            } else {
+                                val results = settingsSearchIndex
+                                    .filter { entry ->
+                                        val needle =
+                                            normalizeSettingsSearch(
+                                                settingsQuery
+                                            )
+                                        needle.isNotBlank() &&
+                                            normalizeSettingsSearch(
+                                                entry.title + " " +
+                                                    entry.keywords
+                                            ).contains(needle)
+                                    }
+                                if (results.isEmpty()) {
+                                    Text(
+                                        "Sin resultados para " +
+                                            "\"${settingsQuery.trim()}\"",
+                                        style = MaterialTheme
+                                            .typography.bodyMedium,
+                                        color = MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                        modifier = Modifier.padding(
+                                            horizontal = 16.dp,
+                                            vertical = 16.dp
+                                        )
+                                    )
+                                }
+                                results.forEach { entry ->
+                                    SettingsRow(
+                                        icon = entry.icon,
+                                        title = entry.title,
+                                        subtitle = entry.sectionLabel,
+                                        trailing = {
+                                            Icon(
+                                                Icons.Rounded
+                                                    .ChevronRight,
+                                                null,
+                                                tint = MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant
+                                            )
+                                        },
+                                        onClick = {
+                                            section = entry.section
+                                        }
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(24.dp))
                         }
                         SettingsSection.PROFILE -> ProfileSectionContent(
@@ -2241,74 +2342,63 @@ private fun ProfileAvatar(
     }
 }
 
-/** Tarjeta de perfil en la raíz: foto o inicial, nombre y
- *  una línea con cumpleaños y seguidos sin repetir el
- *  nombre. Abre la sección «Tu perfil». */
+/** Cabecera de perfil en la raíz, tipo captura con
+ *  identidad Aural: foto circular grande centrada,
+ *  nombre debajo y una línea fina con cumpleaños y
+ *  seguidos sin repetir el nombre. Abre «Tu perfil». */
 @Composable
-private fun ProfileCard(
+private fun ProfileHeader(
     name: String?,
     birthday: String?,
     photo: String?,
     followedCount: Int,
     onClick: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(16.dp)
-            )
-            .heightIn(min = 72.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ProfileAvatar(
             name = name,
             photo = photo,
-            size = 48.dp,
-            initialStyle = MaterialTheme.typography.titleLarge,
-            iconSize = 28.dp
+            size = 104.dp,
+            initialStyle = MaterialTheme.typography.displayMedium,
+            iconSize = 52.dp
         )
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (name.isNullOrBlank()) "Tu perfil" else name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val subtitleParts = buildList {
-                if (!birthday.isNullOrBlank()) {
-                    add("Cumpleaños: ${formatMonthDay(birthday)}")
-                }
-                when (followedCount) {
-                    0 -> Unit
-                    1 -> add("1 artista seguido")
-                    else -> add("$followedCount artistas seguidos")
-                }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            if (name.isNullOrBlank()) "Tu perfil" else name,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        val subtitleParts = buildList {
+            if (!birthday.isNullOrBlank()) {
+                add("Cumpleaños: ${formatMonthDay(birthday)}")
             }
-            Text(
-                if (subtitleParts.isEmpty()) {
-                    "Foto, nombre, cumpleaños y artistas seguidos"
-                } else {
-                    subtitleParts.joinToString(" · ")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            when (followedCount) {
+                0 -> Unit
+                1 -> add("1 artista seguido")
+                else -> add("$followedCount artistas seguidos")
+            }
         }
-        Icon(
-            Icons.Rounded.ChevronRight, null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (subtitleParts.isEmpty()) {
+                "Foto, nombre, cumpleaños y artistas seguidos"
+            } else {
+                subtitleParts.joinToString(" · ")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -2336,6 +2426,7 @@ private fun ProfileSectionContent(
     // Foto de perfil: mismo picker + recorte que la foto de
     // playlist; el recorte se guarda en archivos de la app.
     var pendingCropUri by remember { mutableStateOf<String?>(null) }
+    var showRemovePhotoDialog by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -2423,17 +2514,53 @@ private fun ProfileSectionContent(
                     shrinkVertically(tween(250))
             ) {
                 TextButton(
-                    onClick = {
-                        viewModel.clearProfilePhoto()
-                        Toast.makeText(
-                            context, "Foto quitada", Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    onClick = { showRemovePhotoDialog = true }
                 ) {
                     Text("Quitar foto")
                 }
             }
         }
+        if (!photo.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Tu foto se muestra en Radio Aural y " +
+                    "en Aural Party.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+    if (showRemovePhotoDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemovePhotoDialog = false },
+            title = { Text("Quitar foto de perfil") },
+            text = {
+                Text(
+                    "Se borra de tu teléfono y deja de " +
+                        "mostrarse en Radio Aural y en " +
+                        "Aural Party. Podrás añadir otra " +
+                        "cuando quieras."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemovePhotoDialog = false
+                        viewModel.clearProfilePhoto()
+                        Toast.makeText(
+                            context, "Foto quitada",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) { Text("Quitar") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showRemovePhotoDialog = false }
+                ) { Text("Cancelar") }
+            }
+        )
     }
     SettingsRow(
         icon = Icons.Rounded.Person,
@@ -2534,6 +2661,66 @@ private fun DownloadQualityOption(
         }
     }
 }
+
+
+/** Entrada del buscador de Ajustes: espejo de una fila
+ *  real; tocarla abre su sección. Si se añade una fila
+ *  nueva a una sección, se añade aquí también. */
+private data class SettingsSearchEntry(
+    val icon: ImageVector,
+    val title: String,
+    val sectionLabel: String,
+    val section: SettingsSection,
+    val keywords: String = ""
+)
+
+private fun normalizeSettingsSearch(value: String): String =
+    java.text.Normalizer.normalize(
+        value.lowercase().trim(),
+        java.text.Normalizer.Form.NFD
+    ).replace(Regex("\\p{Mn}+"), "")
+
+private val settingsSearchIndex = listOf(
+    SettingsSearchEntry(Icons.Rounded.Person, "Foto de perfil", "Tu perfil", SettingsSection.PROFILE, "foto imagen avatar radio party"),
+    SettingsSearchEntry(Icons.Rounded.Person, "Nombre y cumpleaños", "Tu perfil", SettingsSection.PROFILE, "nombre cumpleanos saludo"),
+    SettingsSearchEntry(Icons.Rounded.Favorite, "Artistas seguidos", "Tu perfil", SettingsSection.PROFILE, "seguir seguidos artistas sugerencias"),
+    SettingsSearchEntry(Icons.Rounded.GraphicEq, "Ecualizador", "Sonido y reproducción", SettingsSection.SOUND, "eq bajos agudos normalizar volumen"),
+    SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido entre canciones", "Sonido y reproducción", SettingsSection.SOUND, "crossfade fundido"),
+    SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido al saltar de canción", "Sonido y reproducción", SettingsSection.SOUND, "crossfade saltar"),
+    SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido visual de la portada", "Sonido y reproducción", SettingsSection.SOUND, "portada visual"),
+    SettingsSearchEntry(Icons.Rounded.Tune, "Mezcla DJ", "Sonido y reproducción", SettingsSection.SOUND, "dj tempo bajos beatmatch"),
+    SettingsSearchEntry(Icons.Rounded.FlashOn, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
+    SettingsSearchEntry(Icons.Rounded.Download, "Calidad de descarga", "Datos y descargas", SettingsSection.DATA, "descargar kbps calidad"),
+    SettingsSearchEntry(Icons.Rounded.CloudDownload, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
+    SettingsSearchEntry(Icons.Rounded.CloudDownload, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
+    SettingsSearchEntry(Icons.Rounded.CloudDownload, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
+    SettingsSearchEntry(Icons.Rounded.Mic, "Destello en la letra", "Letras", SettingsSection.LYRICS, "letra palabra destello karaoke"),
+    SettingsSearchEntry(Icons.Rounded.Mic, "Destello aproximado", "Letras", SettingsSection.LYRICS, "aproximado letra"),
+    SettingsSearchEntry(Icons.Rounded.FormatSize, "Tamaño de la letra", "Letras", SettingsSection.LYRICS, "fuente tamano letra"),
+    SettingsSearchEntry(Icons.Rounded.Mic, "Fuente de la letra", "Letras", SettingsSection.LYRICS, "fuente lrclib"),
+    SettingsSearchEntry(Icons.Rounded.Translate, "Traducción automática", "Letras", SettingsSection.LYRICS, "traducir traduccion"),
+    SettingsSearchEntry(Icons.Rounded.Movie, "Resolución de Aural Shorts", "Letras", SettingsSection.LYRICS, "short video resolucion"),
+    SettingsSearchEntry(Icons.Rounded.Palette, "Tema", "Apariencia", SettingsSection.APPEARANCE, "tema color sakura doomsday"),
+    SettingsSearchEntry(Icons.Rounded.PhoneAndroid, "Dynamic Aural", "Apariencia", SettingsSection.APPEARANCE, "isla pildora dynamic island"),
+    SettingsSearchEntry(Icons.Rounded.FlashOn, "Aural Light", "Apariencia", SettingsSection.APPEARANCE, "luz borde pildora"),
+    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de pestañas", "Apariencia", SettingsSection.APPEARANCE, "pestanas biblioteca orden"),
+    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de Canciones", "Apariencia", SettingsSection.APPEARANCE, "orden canciones"),
+    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de Artistas", "Apariencia", SettingsSection.APPEARANCE, "orden artistas"),
+    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de Álbumes", "Apariencia", SettingsSection.APPEARANCE, "orden albumes"),
+    SettingsSearchEntry(Icons.Rounded.Folder, "Carpetas de música", "Biblioteca y datos", SettingsSection.LIBRARY, "carpetas incluidas"),
+    SettingsSearchEntry(Icons.Rounded.Folder, "Carpetas ocultas", "Biblioteca y datos", SettingsSection.LIBRARY, "ocultas carpetas"),
+    SettingsSearchEntry(Icons.Rounded.Backup, "Exportar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup exportar"),
+    SettingsSearchEntry(Icons.Rounded.Restore, "Importar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup importar restaurar"),
+    SettingsSearchEntry(Icons.Rounded.Notifications, "Recordatorios", "Biblioteca y datos", SettingsSection.LIBRARY, "notificaciones racha"),
+    SettingsSearchEntry(Icons.Rounded.Alarm, "Despertador", "Biblioteca y datos", SettingsSection.LIBRARY, "alarma despertador"),
+    SettingsSearchEntry(Icons.Rounded.Lock, "Estadísticas anónimas", "Privacidad", SettingsSection.PRIVACY, "privacidad estadisticas anonimas tendencias"),
+    SettingsSearchEntry(Icons.Rounded.Download, "Buscar actualizaciones", "Acerca de Aural", SettingsSection.ABOUT, "actualizar version"),
+    SettingsSearchEntry(Icons.Rounded.Favorite, "Apoyar a Aural", "Acerca de Aural", SettingsSection.ABOUT, "apoyar donar"),
+    SettingsSearchEntry(Icons.Rounded.Email, "Contacto", "Acerca de Aural", SettingsSection.ABOUT, "whatsapp correo instagram"),
+    SettingsSearchEntry(Icons.Rounded.Info, "Acerca de AuralPlayer", "Acerca de Aural", SettingsSection.ABOUT, "acerca version"),
+    SettingsSearchEntry(Icons.Rounded.Description, "Licencia", "Acerca de Aural", SettingsSection.ABOUT, "licencia gpl"),
+    SettingsSearchEntry(Icons.Rounded.Code, "Repositorio en GitHub", "Acerca de Aural", SettingsSection.ABOUT, "github codigo")
+)
 
 @Composable
 private fun SettingsRow(

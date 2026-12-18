@@ -130,6 +130,8 @@ class LocalJamServer(
      *  como participante desde el arranque, sin socket. */
     private val hostClientId: String,
     private val hostName: String,
+    /** Foto chica del anfitrión (data URL) o null. */
+    private val hostAvatar: String? = null,
     /** Sobres del servidor para el anfitrión, en orden y en
      *  un hilo propio: el controlador los procesa igual que
      *  si llegaran por WebSocket, pero sin red de por medio. */
@@ -334,6 +336,7 @@ class LocalJamServer(
         conn.joined = true
         conn.clientId = clientId
         conn.name = cleanName(hostName)
+        conn.avatar = cleanAvatar(hostAvatar)
         conn.joinedAtMs = nowMs()
         connections.add(conn)
         hostConnection = conn
@@ -767,6 +770,7 @@ class LocalJamServer(
         @Volatile var joined = false
         @Volatile var clientId: String? = null
         @Volatile var name: String = "Oyente"
+        @Volatile var avatar: String? = null
         @Volatile var joinedAtMs: Long = 0L
         var lastChatAtMs = 0L
         var lastPlaybackAtMs = 0L
@@ -1032,6 +1036,22 @@ class LocalJamServer(
     private fun cleanName(value: Any?): String =
         cleanString(value, LOCAL_MAX_NAME).ifBlank { "Oyente" }
 
+    /** Foto de perfil chica: solo data URL JPEG con
+     *  tope duro; cualquier otra cosa se descarta sin
+     *  tumbar la entrada (cae a inicial). */
+    private fun cleanAvatar(value: Any?): String? {
+        val text = value as? String ?: return null
+        return text.takeIf {
+            it.length in 1..8192 &&
+                it.startsWith("data:image/jpeg;base64,") &&
+                it.substring(23).all { char ->
+                    char.isLetterOrDigit() ||
+                        char == '+' || char == '/' ||
+                        char == '='
+                }
+        }
+    }
+
     private fun validClientId(value: Any?): String {
         val text = value as? String
         return if (text != null &&
@@ -1205,6 +1225,9 @@ class LocalJamServer(
     ): JSONObject = JSONObject()
         .put("id", conn.clientId)
         .put("name", conn.name)
+        .apply {
+            conn.avatar?.let { put("avatar", it) }
+        }
         .put("is_host", hostId == conn.clientId)
         .put("is_cohost", cohostId == conn.clientId)
         .put("is_admin", false)
@@ -2072,6 +2095,7 @@ class LocalJamServer(
         conn.joined = true
         conn.clientId = clientId
         conn.name = cleanName(payload.opt("name"))
+        conn.avatar = cleanAvatar(payload.opt("avatar"))
         conn.joinedAtMs = nowMs()
         val pending = pendingStart
         if (pending != null &&

@@ -99,6 +99,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aural.player.youtube.YTResult
+import com.aural.player.youtube.OnlineCollectionResult
 import com.aural.player.youtube.YouTubeManager
 
 /**
@@ -1521,6 +1522,7 @@ internal fun AffiliateArtistProfileScreen(
     onSongMenu: (Song) -> Unit,
     onOpenAffiliate: (AffiliateArtist) -> Unit,
     onOpenJam: () -> Unit,
+    onOpenAlbum: (OnlineCollectionResult) -> Unit = {},
     listState: androidx.compose.foundation.lazy.LazyListState =
         androidx.compose.foundation.lazy.rememberLazyListState()
 ) {
@@ -1662,6 +1664,20 @@ internal fun AffiliateArtistProfileScreen(
             )
         },
         contentAfterSongs = {
+            // «Más de» el afiliado (sus álbumes online)
+            // y luego más artistas afiliados: dos
+            // secciones distintas, sin duplicar datos.
+            MoreFromArtistSection(
+                artist = artist.nombre,
+                sectionTitle = "Más de ${artist.nombre}",
+                excludeTitle = "",
+                fetchAlbums = {
+                    youTubeManager
+                        ?.fetchArtistAlbums(artist.nombre)
+                        ?: emptyList()
+                },
+                onOpenAlbum = onOpenAlbum
+            )
             MoreAffiliateArtists(
                 artists = allArtists,
                 excludeId = artist.id,

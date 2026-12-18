@@ -1805,12 +1805,36 @@ class PlaybackManager(private val context: Context) {
 
     /** Elimina un elemento de la cola. */
     fun removeFromQueue(index: Int) {
-        // La cola en sesión es de la sala (y su segundo
-        // item es la precarga): fuera no se edita.
+        removeFromQueueReturning(index)
+    }
+
+    /**
+     * Elimina de la cola local y devuelve la canción
+     * quitada para poder deshacer. En sesión devuelve
+     * null: la cola es de la sala y manda el servidor.
+     */
+    fun removeFromQueueReturning(index: Int): Song? {
+        if (jamMode) return null
+        val c = controller ?: return null
+        if (index !in 0 until c.mediaItemCount) return null
+        val removed = songAtTimelineIndex(index)
+        c.removeMediaItem(index)
+        publishState()
+        return removed
+    }
+
+    /** Reinserta en la cola local en su índice (deshacer). */
+    fun insertIntoQueue(index: Int, song: Song) {
         if (jamMode) return
         val c = controller ?: return
-        if (index in 0 until c.mediaItemCount) {
-            c.removeMediaItem(index)
+        registerKnownSongs(listOf(song))
+        c.addMediaItem(
+            index.coerceIn(0, c.mediaItemCount),
+            song.toMediaItem()
+        )
+        if (c.mediaItemCount == 1) {
+            c.prepare()
+            c.playWhenReady = true
         }
         publishState()
     }

@@ -387,6 +387,12 @@ private fun AuralSlidingPillsImpl(
     var previousAutoScrollTarget by remember {
         mutableStateOf<Int?>(null)
     }
+    // Margen de respiro al revelar: la pill elegida nunca
+    // queda pegada al borde (la última, Carpetas, se
+    // veía cortada contra el radio del contenedor).
+    val revealMarginPx = with(LocalDensity.current) {
+        14.dp.toPx()
+    }
     var autoScrollDirection by remember { mutableStateOf(0) }
     // En filas que se desplazan de lado, la pill elegida
     // se trae a la vista con su vecina de margen: la fila
@@ -450,9 +456,10 @@ private fun AuralSlidingPillsImpl(
         val visibleStart = state.value.toFloat()
         val visibleEnd = visibleStart + viewport
         val desired = when {
-            reveal.first < visibleStart -> reveal.first
-            reveal.second > visibleEnd ->
-                reveal.second - viewport
+            reveal.first - revealMarginPx < visibleStart ->
+                reveal.first - revealMarginPx
+            reveal.second + revealMarginPx > visibleEnd ->
+                reveal.second + revealMarginPx - viewport
             else -> visibleStart
         }.roundToInt().coerceIn(0, state.maxValue)
         if (abs(desired - state.value) > 1) {

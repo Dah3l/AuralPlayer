@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -1764,6 +1765,26 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 )
                         },
                         profileHeader = true,
+                        // «Más de» también en el artista
+                        // local: búsqueda online, marcada
+                        // con 🌐 como en su álbum.
+                        contentAfterSongs = {
+                            MoreFromArtistSection(
+                                artist = s.name,
+                                sectionTitle =
+                                    "Más de ${s.name} 🌐",
+                                excludeTitle = "",
+                                fetchAlbums = {
+                                    youTubeManager
+                                        ?.fetchArtistAlbums(s.name)
+                                        ?: emptyList()
+                                },
+                                onOpenAlbum = { album ->
+                                    screen = Screen
+                                        .OnlineCollection(album)
+                                }
+                            )
+                        },
                         optionsMenu = { iconTint ->
                             com.aural.player.ui.screens
                                 .ArtistOptionsMenu(
@@ -1818,6 +1839,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 },
                                 onOpenJam = {
                                     showRadioJamScreen = true
+                                },
+                                onOpenAlbum = { album ->
+                                    screen = Screen
+                                        .OnlineCollection(album)
                                 },
                                 listState = detailListState(
                                     "afiliado:${s.slug}"
@@ -2598,6 +2623,28 @@ private fun AuralApp(viewModel: AuralViewModel,
                         },
                         profileHeader = true,
                         contentAfterSongs = if (
+                            isArtistCollection
+                        ) {
+                            // «Más de» en el artista online:
+                            // sus álbumes, sin excluir nada.
+                            val artist = s.collection.title
+                            {
+                                MoreFromArtistSection(
+                                    artist = artist,
+                                    sectionTitle = "Más de $artist",
+                                    excludeTitle = "",
+                                    fetchAlbums = {
+                                        youTubeManager
+                                            ?.fetchArtistAlbums(artist)
+                                            ?: emptyList()
+                                    },
+                                    onOpenAlbum = { album ->
+                                        screen = Screen
+                                            .OnlineCollection(album)
+                                    }
+                                )
+                            }
+                        } else if (
                             isAlbumCollection &&
                             onlineAlbumArtist != null
                         ) {
@@ -3103,7 +3150,20 @@ private fun AuralApp(viewModel: AuralViewModel,
                 playerState.currentSong?.let { viewModel.toggleFavorite(it.id) }
             },
             onPlayQueueItem = viewModel.playback::playAt,
-            onRemoveFromQueue = viewModel.playback::removeFromQueue,
+            onRemoveFromQueue = { index ->
+                // Cola local con deshacer; en Party/Radio
+                // devuelve null y manda el servidor.
+                val removed = viewModel.playback
+                    .removeFromQueueReturning(index)
+                if (removed != null) {
+                    viewModel.showUndoNotice(
+                        "Quitada de la cola"
+                    ) {
+                        viewModel.playback
+                            .insertIntoQueue(index, removed)
+                    }
+                }
+            },
             onMoveQueueItem = viewModel.playback::moveInQueue,
             onOpenEqualizer = { showEqualizerScreen = true },
             youTubeManager = youTubeManager,
@@ -3320,6 +3380,10 @@ private fun AuralApp(viewModel: AuralViewModel,
 
     // ---- Menú contextual de canción: añadir a playlist / favoritos ----
     songMenuTarget?.let { song ->
+        // Capturado antes de cualquier cierre: onDismiss
+        // limpia songMenuPlaylistId y leerlo después
+        // dejaba «Eliminar de la lista» sin hacer nada.
+        val menuPlaylistId = songMenuPlaylistId
         // Menú único de canción (bloque 3): local y online
         // registrada entran igual, con iconos; las
         // capacidades deciden Descargar/Jam/Eliminar de la
@@ -3329,15 +3393,16 @@ private fun AuralApp(viewModel: AuralViewModel,
             playlists = playlists,
             viewModel = viewModel,
             youTubeManager = youTubeManager,
-            removeFromPlaylistId = songMenuPlaylistId,
+            removeFromPlaylistId = menuPlaylistId,
             onOpenJam = { showRadioJamScreen = true },
             onRemoveFromPlaylist = {
-                val pid = songMenuPlaylistId
-                if (pid == FAVORITES_ID) {
-                    viewModel.toggleFavorite(song.id)
+                if (menuPlaylistId == FAVORITES_ID) {
+                    viewModel.removeFavoriteWithUndo(song)
                 } else {
-                    pid?.let {
-                        viewModel.removeFromPlaylist(it, song.id)
+                    menuPlaylistId?.let {
+                        viewModel.removeFromPlaylistWithUndo(
+                            it, song
+                        )
                     }
                 }
             },
@@ -3346,6 +3411,62 @@ private fun AuralApp(viewModel: AuralViewModel,
                 songMenuPlaylistId = null
             }
         )
+    }
+
+    // ---- Barra «Deshacer»: quitar de lista, Favoritas
+    // o cola local. Animación por estado, interrumpible;
+    // vive sobre mini-reproductor y Now Playing.
+    val undoNotice by viewModel.undoNotice
+        .collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = undoNotice != null,
+            enter = slideInVertically { it },
+            exit = androidx.compose.animation
+                .slideOutVertically { it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 96.dp)
+        ) {
+            val notice = undoNotice
+            if (notice != null) {
+                Row(
+                    Modifier
+                        .clip(
+                            androidx.compose.foundation.shape
+                                .RoundedCornerShape(999.dp)
+                        )
+                        .background(
+                            MaterialTheme.colorScheme
+                                .inverseSurface
+                        )
+                        .padding(
+                            start = 20.dp, end = 8.dp,
+                            top = 6.dp, bottom = 6.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        notice.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .inverseOnSurface,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { viewModel.performUndo() }
+                    ) {
+                        Text(
+                            "Deshacer",
+                            color = MaterialTheme.colorScheme
+                                .inversePrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // ---- Diálogo de reporte de crash (diagnóstico temporal) ----

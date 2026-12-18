@@ -797,6 +797,24 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Reinserta una canción en su posición (deshacer
+     *  «Eliminar de la lista»); si ya está, no duplica. */
+    suspend fun insertIntoPlaylist(
+        playlistId: String,
+        songId: Long,
+        index: Int
+    ) = mutatePlaylists { list ->
+        list.map { pl ->
+            if (pl.id == playlistId &&
+                pl.songIds.none { it == songId }
+            ) {
+                val ids = pl.songIds.toMutableList()
+                ids.add(index.coerceIn(0, ids.size), songId)
+                pl.copy(songIds = ids)
+            } else pl
+        }
+    }
+
     /** Mueve una canción dentro de la playlist (reordenar). */
     suspend fun moveSongInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) = mutatePlaylists { list ->
         list.map { pl ->
@@ -902,6 +920,33 @@ class SettingsStore(private val context: Context) {
             current.removeAll(songIds)
             order.removeAll(songIds)
             prefs[KEY_FAVORITES] = JSONArray(current.toList()).toString()
+            prefs[KEY_FAVORITE_ORDER] = JSONArray(order).toString()
+        }
+    }
+
+    /** Restaura favoritas quitadas (deshacer), cada una
+     *  en su posición del orden si había orden guardado. */
+    suspend fun restoreFavorites(
+        entries: List<Pair<Long, Int>>
+    ) {
+        if (entries.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current =
+                decodeFavorites(prefs[KEY_FAVORITES]).toMutableSet()
+            val order =
+                decodeFavoriteOrder(prefs[KEY_FAVORITE_ORDER])
+                    .toMutableList()
+            val hadOrder = order.isNotEmpty()
+            for ((songId, index) in entries.sortedBy { it.second }) {
+                current.add(songId)
+                if (hadOrder && songId !in order) {
+                    order.add(
+                        index.coerceIn(0, order.size), songId
+                    )
+                }
+            }
+            prefs[KEY_FAVORITES] =
+                JSONArray(current.toList()).toString()
             prefs[KEY_FAVORITE_ORDER] = JSONArray(order).toString()
         }
     }

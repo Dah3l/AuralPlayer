@@ -1828,8 +1828,15 @@ internal fun SongActionsSheet(
                                 "Agregar a Favoritas"
                             },
                             onClick = {
+                                // Quitar de Favoritas lleva
+                                // deshacer; agregar, directo.
+                                if (isFavorite) {
+                                    viewModel
+                                        .removeFavoriteWithUndo(song)
+                                } else {
+                                    viewModel.toggleFavorite(song.id)
+                                }
                                 onDismiss()
-                                viewModel.toggleFavorite(song.id)
                             }
                         )
                     }
@@ -1928,15 +1935,20 @@ internal fun SongActionsSheet(
                             label = "Eliminar de la lista",
                             tint = MaterialTheme.colorScheme.error,
                             onClick = {
-                                onDismiss()
+                                // Primero eliminar, después
+                                // cerrar: cerrar antes borraba
+                                // el id de la playlist en el
+                                // padre y no se eliminaba nada.
                                 if (onRemoveFromPlaylist != null) {
                                     onRemoveFromPlaylist()
                                 } else {
-                                    viewModel.removeFromPlaylist(
-                                        caps.removeFromPlaylistId,
-                                        song.id
-                                    )
+                                    viewModel
+                                        .removeFromPlaylistWithUndo(
+                                            caps.removeFromPlaylistId,
+                                            song
+                                        )
                                 }
+                                onDismiss()
                             }
                         )
                     }
@@ -3734,10 +3746,11 @@ private fun CollectionDetailHeader(
     val statusBarTop = WindowInsets.statusBars
         .asPaddingValues()
         .calculateTopPadding()
+    // Molde perfil, como artista/álbum/playlist: portada
+    // grande que se funde en el fondo del tema, sin
+    // tarjeta ni caja dura.
     Column(
-        Modifier
-            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+        Modifier.background(MaterialTheme.colorScheme.background)
     ) {
         Box(
             Modifier
@@ -3783,13 +3796,15 @@ private fun CollectionDetailHeader(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(280.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
                             listOf(
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.8f)
+                                MaterialTheme.colorScheme.background
+                                    .copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.background
                             )
                         )
                     )
@@ -3838,9 +3853,13 @@ private fun CollectionDetailHeader(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.displayMedium
+                        .copy(
+                            fontSize = 44.sp,
+                            lineHeight = 48.sp
+                        ),
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -3848,7 +3867,8 @@ private fun CollectionDetailHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -3883,15 +3903,19 @@ internal fun RadioStationDetailScreen(
             else "Agregar a mis Emisoras",
             onMenuAction = onToggleSaved
         )
+        // Play a la izquierda, acción a la derecha,
+        // como el resto del molde perfil.
         Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconButton(
                 onClick = onPlay,
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(58.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
             ) {
                 Icon(
@@ -3901,6 +3925,7 @@ internal fun RadioStationDetailScreen(
                     modifier = Modifier.size(30.dp)
                 )
             }
+            Spacer(Modifier.weight(1f))
             Button(onClick = onToggleSaved) {
                 Text(if (saved) "Agregada" else "Agregar")
             }
@@ -4013,7 +4038,7 @@ internal fun PodcastDetailScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 100.dp)
     ) {
         item {
@@ -4027,15 +4052,21 @@ internal fun PodcastDetailScreen(
                 else "Agregar a mis Podcasts",
                 onMenuAction = onToggleSaved
             )
+            // Play a la izquierda, acción a la derecha,
+            // como el resto del molde perfil. Sin
+            // aleatorio inventado: un podcast se oye en
+            // orden y su acción real es Agregar.
             Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 IconButton(
                     onClick = onPlayShow,
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(58.dp)
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                 ) {
                     Icon(
@@ -4045,6 +4076,7 @@ internal fun PodcastDetailScreen(
                         modifier = Modifier.size(30.dp)
                     )
                 }
+                Spacer(Modifier.weight(1f))
                 Button(onClick = onToggleSaved) {
                     Text(if (saved) "Agregado" else "Agregar")
                 }

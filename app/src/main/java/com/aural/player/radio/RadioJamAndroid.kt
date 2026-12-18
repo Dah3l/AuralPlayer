@@ -557,6 +557,20 @@ fun RadioJamAndroidScreen(
 ) {
     val context = LocalContext.current
     val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val profilePhoto by viewModel.profilePhoto
+        .collectAsStateWithLifecycle()
+    // Foto de perfil para Radio/Party: se reduce a un
+    // JPEG chico (72 px, tope ~6 KB) fuera del hilo
+    // principal y viaja solo al entrar a una sala o
+    // emisora. Sin foto, inicial como siempre.
+    LaunchedEffect(profilePhoto) {
+        val encoded = withContext(Dispatchers.IO) {
+            profilePhoto?.let {
+                encodeProfileAvatar(context, it)
+            }
+        }
+        viewModel.radioJam.setProfileAvatar(encoded)
+    }
     val themeName by viewModel.appTheme.collectAsStateWithLifecycle()
     val birthday by viewModel.birthday.collectAsStateWithLifecycle()
     val pendingCode by viewModel.pendingJamCode.collectAsState()
@@ -769,5 +783,75 @@ fun RadioJamAndroidScreen(
             onClose = { showQrScanner = false }
         )
     }
+    }
+}
+
+/**
+ * Reduce la foto de perfil a un avatar chico para
+ * Radio/Party: cuadrado 72 px, JPEG con calidad
+ * decreciente hasta caber en ~6 KB (data URL con
+ * tope validado en cliente y servidor). Null si la
+ * foto no se puede leer: se cae a la inicial.
+ */
+private fun encodeProfileAvatar(
+    context: Context,
+    photoUri: String
+): String? {
+    return try {
+        val uri = android.net.Uri.parse(photoUri)
+        val bounds = android.graphics.BitmapFactory.Options()
+            .apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(
+                it, null, bounds
+            )
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null
+        }
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 144 &&
+            bounds.outHeight / (sample * 2) >= 144
+        ) {
+            sample *= 2
+        }
+        val options = android.graphics.BitmapFactory.Options()
+            .apply { inSampleSize = sample }
+        val decoded = context.contentResolver
+            .openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(
+                    it, null, options
+                )
+            } ?: return null
+        val side = minOf(decoded.width, decoded.height)
+        val cropped = android.graphics.Bitmap.createBitmap(
+            decoded,
+            (decoded.width - side) / 2,
+            (decoded.height - side) / 2,
+            side, side
+        )
+        val scaled = android.graphics.Bitmap
+            .createScaledBitmap(cropped, 72, 72, true)
+        var quality = 72
+        var bytes: ByteArray
+        do {
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(
+                android.graphics.Bitmap.CompressFormat.JPEG,
+                quality, out
+            )
+            bytes = out.toByteArray()
+            quality -= 14
+        } while (bytes.size > 6000 && quality >= 30)
+        if (bytes.size > 6144) {
+            null
+        } else {
+            "data:image/jpeg;base64," +
+                android.util.Base64.encodeToString(
+                    bytes, android.util.Base64.NO_WRAP
+                )
+        }
+    } catch (_: Exception) {
+        null
     }
 }

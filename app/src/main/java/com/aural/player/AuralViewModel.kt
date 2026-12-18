@@ -146,6 +146,38 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
 
+    /** Aviso con «Deshacer» (quitar de lista/favoritas/cola). */
+    data class UndoNotice(
+        val id: Long,
+        val text: String,
+        val undo: () -> Unit
+    )
+
+    private val _undoNotice = MutableStateFlow<UndoNotice?>(null)
+    val undoNotice: StateFlow<UndoNotice?> = _undoNotice.asStateFlow()
+    private var undoNoticeSeq = 0L
+
+    fun showUndoNotice(text: String, undo: () -> Unit) {
+        val id = ++undoNoticeSeq
+        _undoNotice.value = UndoNotice(id, text, undo)
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(6_000L)
+            if (_undoNotice.value?.id == id) {
+                _undoNotice.value = null
+            }
+        }
+    }
+
+    fun performUndo() {
+        val notice = _undoNotice.value ?: return
+        _undoNotice.value = null
+        notice.undo()
+    }
+
+    fun dismissUndoNotice() {
+        _undoNotice.value = null
+    }
+
     /** Emisoras guardadas por el usuario. */
     val radioStations: StateFlow<List<RadioStation>> = settings.radioStations.stateIn(
         viewModelScope, SharingStarted.Eagerly, emptyList()
@@ -4869,6 +4901,31 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Quita de Favoritas con deshacer: guarda caras y
+     * posición en el orden para restaurarla tal cual.
+     * Si no era favorita, no hace nada.
+     */
+    fun removeFavoriteWithUndo(song: Song) {
+        viewModelScope.launch {
+            val faces = favoriteFacesOf(song.id)
+            val current = settings.favorites.first()
+            val present = faces.filter { it in current }
+            if (present.isEmpty()) return@launch
+            val order = favoriteOrder.value
+            val entries = present.map { face ->
+                face to (order.indexOf(face)
+                    .takeIf { it >= 0 } ?: Int.MAX_VALUE)
+            }
+            settings.removeFavorites(present)
+            showUndoNotice("Quitada de Favoritas") {
+                viewModelScope.launch {
+                    settings.restoreFavorites(entries)
+                }
+            }
+        }
+    }
+
     /** Favorito de una canción online: se registra primero
      *  (id negativo estable) y entra en Favoritas igual que
      *  una local; favoriteSongs() la resuelve desde el
@@ -5422,6 +5479,40 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             // online antes de que existiera la descarga.
             for (face in favoriteFacesOf(songId)) {
                 settings.removeFromPlaylist(playlistId, face)
+            }
+        }
+    }
+
+    /**
+     * Quita de una playlist con deshacer: captura la
+     * posición de cada cara antes de quitarla y la
+     * reinserta ahí si Dahel deshace.
+     */
+    fun removeFromPlaylistWithUndo(
+        playlistId: String,
+        song: Song
+    ) {
+        val playlist = playlists.value
+            .firstOrNull { it.id == playlistId }
+        val positions = favoriteFacesOf(song.id).mapNotNull { face ->
+            val index = playlist?.songIds?.indexOf(face) ?: -1
+            if (index >= 0) face to index else null
+        }
+        viewModelScope.launch {
+            for (face in favoriteFacesOf(song.id)) {
+                settings.removeFromPlaylist(playlistId, face)
+            }
+            showUndoNotice("Quitada de la lista") {
+                viewModelScope.launch {
+                    // De menor a mayor índice: cada cara
+                    // vuelve a su sitio exacto.
+                    for ((face, index) in
+                        positions.sortedBy { it.second }) {
+                        settings.insertIntoPlaylist(
+                            playlistId, face, index
+                        )
+                    }
+                }
             }
         }
     }
