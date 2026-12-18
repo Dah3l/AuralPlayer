@@ -1780,35 +1780,55 @@ private fun AuralApp(viewModel: AuralViewModel,
                         // Enlace recién abierto sin caché: se
                         // espera al catálogo sin error ni hueco
                         // roto; si no existe, se dice claro.
-                        androidx.compose.foundation.layout.Column(
-                            Modifier
-                                .fillMaxSize()
-                                .padding(24.dp)
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxSize()
                         ) {
                             IconButton(
                                 onClick = {
                                     screen = Screen.Library
-                                }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(16.dp)
                             ) {
                                 Icon(
                                     Icons.Rounded.ArrowBack,
                                     "Volver"
                                 )
                             }
-                            Spacer(Modifier.height(24.dp))
-                            Text(
-                                text = if (
-                                    affiliateArtists.isEmpty()
+                            // Carga en el centro de la
+                            // pantalla, no arriba.
+                            androidx.compose.foundation.layout
+                                .Column(
+                                    Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = 32.dp),
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally
                                 ) {
-                                    "Cargando artista…"
-                                } else {
-                                    "Este artista no está " +
-                                        "disponible ahora."
-                                },
-                                style = MaterialTheme.typography
-                                    .titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
+                                    if (affiliateArtists.isEmpty()) {
+                                        AuralLoadingIndicator(
+                                            color = MaterialTheme
+                                                .colorScheme.primary
+                                        )
+                                        Spacer(
+                                            Modifier.height(24.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (
+                                            affiliateArtists.isEmpty()
+                                        ) {
+                                            "Cargando artista…"
+                                        } else {
+                                            "Este artista no está " +
+                                                "disponible ahora."
+                                        },
+                                        style = MaterialTheme
+                                            .typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                         }
                     }
                 }

@@ -893,12 +893,25 @@ fun DetailScreen(
                 }
             }
 
-            // Placeholder premium para listas vacías
+            // Placeholder premium para listas vacías. Cargando,
+            // el logo-ecualizador va en el centro de la
+            // pantalla, no arriba pegado a la barra.
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 48.dp, horizontal = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = if (isLoading) {
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp, horizontal = 32.dp)
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (isLoading) {
+                    Arrangement.Center
+                } else {
+                    Arrangement.Top
+                }
             ) {
                 if (isLoading) {
                     AuralLoadingIndicator(color = MaterialTheme.colorScheme.primary)
