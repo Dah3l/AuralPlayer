@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aural.player.playback.PlayerUiState
+import com.aural.player.shared.AuralLoadingIndicator
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -128,9 +129,16 @@ fun MiniPlayer(
                         playInteraction, 0.9f
                     )
                 ) {
-                    // El icono muta como en Now Playing:
+                    // Cargando online: solo la carga pequeña,
+                    // sin play/pausa montado debajo, como en
+                    // Now Playing. Si no, el icono muta con
                     // fundido + escala corta, sin cambio seco.
-                    AnimatedContent(
+                    if (song.isOnlineStream && state.isBuffering) {
+                        AuralLoadingIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else AnimatedContent(
                         targetState = state.isPlaying,
                         transitionSpec = {
                             (fadeIn(tween(160)) +

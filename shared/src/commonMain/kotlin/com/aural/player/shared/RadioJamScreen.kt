@@ -1817,20 +1817,32 @@ private fun JamLocalPauseSlot(
                 .clip(CircleShape)
                 .background(scheme.primary)
         ) {
-            Icon(
-                if (paused) {
-                    AuralIcons.Play
-                } else {
-                    AuralIcons.Pause
-                },
-                contentDescription = if (paused) {
-                    "Volver al directo"
-                } else {
-                    "Pausar en tu teléfono"
-                },
-                tint = scheme.onPrimary,
-                modifier = Modifier.size(34.dp)
-            )
+            // Cargando: solo la carga pequeña, sin el
+            // símbolo play/pausa montado debajo.
+            if (!paused && jamAudioLoading(
+                    state, playbackSupported
+                )
+            ) {
+                AuralLoadingIndicator(
+                    Modifier.size(30.dp),
+                    color = scheme.onPrimary
+                )
+            } else {
+                Icon(
+                    if (paused) {
+                        AuralIcons.Play
+                    } else {
+                        AuralIcons.Pause
+                    },
+                    contentDescription = if (paused) {
+                        "Volver al directo"
+                    } else {
+                        "Pausar en tu teléfono"
+                    },
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
         }
         if (paused) {
             Spacer(Modifier.width(12.dp))
@@ -4838,13 +4850,6 @@ private fun JamMiniPlayer(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (loadingAudio) {
-            Spacer(Modifier.width(8.dp))
-            AuralLoadingIndicator(
-                Modifier.size(20.dp),
-                color = scheme.primary,
-            )
-        }
         // Play/pausa según rol, solo si hay algo que mandar
         // o pausar: sin pista o con la sala en pausa siendo
         // oyente no se promete un botón que no hace nada.
@@ -4875,7 +4880,14 @@ private fun JamMiniPlayer(
                     .clip(CircleShape)
                     .background(scheme.primary)
             ) {
-                Icon(
+                // Cargando: la carga va dentro del botón,
+                // pequeña y sin símbolo montado debajo.
+                if (loadingAudio) {
+                    AuralLoadingIndicator(
+                        Modifier.size(22.dp),
+                        color = scheme.onPrimary
+                    )
+                } else Icon(
                     miniAction.first,
                     contentDescription = when {
                         state.localPaused ->
@@ -5273,7 +5285,15 @@ private fun JamNowPlaying(
                         .clip(CircleShape)
                         .background(scheme.primary)
                 ) {
-                    Icon(
+                    // Cargando: solo la carga pequeña, sin
+                    // play/pausa montado debajo; el botón
+                    // sigue respondiendo igual.
+                    if (loadingAudio) {
+                        AuralLoadingIndicator(
+                            Modifier.size(30.dp),
+                            color = scheme.onPrimary
+                        )
+                    } else Icon(
                         if (state.playback.isPlaying ||
                             state.playback.pendingStart !=
                                 null

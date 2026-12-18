@@ -1374,6 +1374,14 @@ fun LibraryScreen(
                             onOpenRadioJam = onOpenRadioJam,
                             affiliateArtists = affiliateArtists,
                             followedArtists = followedArtists,
+                            followedArtistNames =
+                                followedArtistMeta.values
+                                    .map {
+                                        com.aural.player.data
+                                            .normalizedArtistName(
+                                                it.name
+                                            )
+                                    }.toSet(),
                             artistLastSeen = artistLastSeen,
                             onOpenAffiliate = onOpenAffiliate
                         )
@@ -2891,6 +2899,7 @@ private fun HomeTab(
     affiliateArtists: List<com.aural.player.data.AffiliateArtist> =
         emptyList(),
     followedArtists: Set<String> = emptySet(),
+    followedArtistNames: Set<String> = emptySet(),
     artistLastSeen: Map<String, String> = emptyMap(),
     onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {}
 ) {
@@ -2999,6 +3008,24 @@ private fun HomeTab(
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
             )
         }
+        // Artistas afiliados: justo después de la
+        // Sesión DJ, arriba en el feed (pedido de
+        // Dahel). Sin activos la sección no existe.
+        if (affiliateArtists.isNotEmpty()) {
+            item(key = "affiliates") {
+                AffiliateArtistsSection(
+                    artists = affiliateArtists,
+                    followed = followedArtists,
+                    lastSeen = artistLastSeen,
+                    followedNames = followedArtistNames,
+                    onOpenAffiliate = onOpenAffiliate,
+                    modifier = Modifier.padding(
+                        start = 16.dp, top = 8.dp,
+                        bottom = 8.dp, end = 16.dp
+                    )
+                )
+            }
+        }
         // Radio Aural en Inicio: CUBA e INTERNACIONAL con
         // su estado en vivo y entrada directa, la misma
         // tarjeta de la pestaña Emisoras.
@@ -3091,23 +3118,6 @@ private fun HomeTab(
                     songs = songs,
                     customCovers = customCovers,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
-                )
-            }
-        }
-        // Artistas afiliados: tras Tendencias/artistas
-        // favoritos, sin desplazar Para ti. Sin activos
-        // la sección no existe en pantalla.
-        if (affiliateArtists.isNotEmpty()) {
-            item(key = "affiliates") {
-                AffiliateArtistsSection(
-                    artists = affiliateArtists,
-                    followed = followedArtists,
-                    lastSeen = artistLastSeen,
-                    onOpenAffiliate = onOpenAffiliate,
-                    modifier = Modifier.padding(
-                        start = 16.dp, top = 8.dp,
-                        bottom = 8.dp, end = 16.dp
-                    )
                 )
             }
         }

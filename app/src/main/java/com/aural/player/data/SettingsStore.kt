@@ -1456,10 +1456,21 @@ class SettingsStore(private val context: Context) {
 
     // ---------------- Artistas: seguir y perfiles ----------------
 
-    /** Artistas seguidos, solo en este teléfono. */
+    /**
+     * Artistas seguidos, solo en este teléfono, ya
+     * deduplicados por identidad canónica: el mismo
+     * nombre seguido en local, en línea o como afiliado
+     * cuenta una sola vez en lista, conteos y semillas,
+     * aunque en disco queden claves viejas de cada cara.
+     */
     val followedArtists: Flow<Set<String>> =
         context.dataStore.data.map { prefs ->
-            decodeStringSet(prefs[KEY_FOLLOWED_ARTISTS])
+            canonicalFollowedArtists(
+                decodeStringSet(prefs[KEY_FOLLOWED_ARTISTS]),
+                decodeFollowedArtistMeta(
+                    prefs[KEY_FOLLOWED_ARTIST_META]
+                )
+            ).first
         }
 
     suspend fun setArtistFollowed(key: String, followed: Boolean) {
@@ -1467,33 +1478,56 @@ class SettingsStore(private val context: Context) {
             val current = decodeStringSet(
                 prefs[KEY_FOLLOWED_ARTISTS]
             ).toMutableSet()
-            if (followed) current.add(key) else current.remove(key)
-            prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
-            if (!followed) {
-                val meta = decodeFollowedArtistMeta(
-                    prefs[KEY_FOLLOWED_ARTIST_META]
-                ).toMutableMap()
-                if (meta.remove(key) != null) {
-                    prefs[KEY_FOLLOWED_ARTIST_META] =
-                        encodeFollowedArtistMeta(meta)
-                }
+            val metas = decodeFollowedArtistMeta(
+                prefs[KEY_FOLLOWED_ARTIST_META]
+            ).toMutableMap()
+            // Mismo artista, otra cara: seguir no duplica
+            // y dejar de seguir quita todas sus caras.
+            val name = followedArtistNameOf(key, metas)
+            val sameArtist = if (name.isNullOrBlank()) {
+                setOf(key)
+            } else {
+                current.filter { other ->
+                    followedArtistNameOf(other, metas)
+                        ?.let {
+                            normalizedArtistName(it) ==
+                                normalizedArtistName(name)
+                        } == true
+                }.toSet() + key
             }
+            if (followed) {
+                if (sameArtist.none { it in current }) {
+                    current.add(key)
+                }
+            } else {
+                current.removeAll(sameArtist)
+                sameArtist.forEach { metas.remove(it) }
+                prefs[KEY_FOLLOWED_ARTIST_META] =
+                    encodeFollowedArtistMeta(metas)
+            }
+            prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
         }
     }
 
-    /** Metadatos de los seguidos, por clave de seguir. */
+    /** Metadatos de los seguidos canónicos, por clave. */
     val followedArtistMeta:
         Flow<Map<String, FollowedArtistMeta>> =
         context.dataStore.data.map { prefs ->
-            decodeFollowedArtistMeta(
-                prefs[KEY_FOLLOWED_ARTIST_META]
-            )
+            canonicalFollowedArtists(
+                decodeStringSet(prefs[KEY_FOLLOWED_ARTISTS]),
+                decodeFollowedArtistMeta(
+                    prefs[KEY_FOLLOWED_ARTIST_META]
+                )
+            ).second
         }
 
     /**
      * Seguir/dejar de seguir guardando (o borrando) los
      * metadatos en la misma edición: la lista de Ajustes
-     * nunca queda con un seguido sin nombre ni foto.
+     * nunca queda con un seguido sin nombre ni foto. Al
+     * seguir, las otras caras del mismo nombre salen del
+     * disco en la misma edición; al dejar de seguir,
+     * salen todas.
      */
     suspend fun setArtistFollowedWithMeta(
         meta: FollowedArtistMeta,
@@ -1506,12 +1540,18 @@ class SettingsStore(private val context: Context) {
             val metas = decodeFollowedArtistMeta(
                 prefs[KEY_FOLLOWED_ARTIST_META]
             ).toMutableMap()
+            val sameArtist = current.filter { other ->
+                followedArtistNameOf(other, metas)
+                    ?.let {
+                        normalizedArtistName(it) ==
+                            normalizedArtistName(meta.name)
+                    } == true
+            }.toSet() + meta.key
+            current.removeAll(sameArtist)
+            sameArtist.forEach { metas.remove(it) }
             if (followed) {
                 current.add(meta.key)
                 metas[meta.key] = meta
-            } else {
-                current.remove(meta.key)
-                metas.remove(meta.key)
             }
             prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
             prefs[KEY_FOLLOWED_ARTIST_META] =

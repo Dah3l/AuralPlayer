@@ -91,6 +91,7 @@ import com.aural.player.data.Song
 import com.aural.player.data.affiliateFollowKey
 import com.aural.player.data.affiliateShareUrl
 import com.aural.player.data.flagEmoji
+import com.aural.player.data.normalizedArtistName
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.ui.components.auralPressScale
 import androidx.compose.animation.animateContentSize
@@ -311,6 +312,22 @@ internal fun formatSubscribers(count: Long): String {
 }
 
 /**
+ * ¿Ya se sigue a este artista, en cualquiera de sus
+ * caras? La identidad es el nombre normalizado: seguir
+ * en local y abrir el perfil en línea (o al revés) dice
+ * «Siguiendo», nunca ofrece seguirlo otra vez.
+ */
+private fun isFollowingArtist(
+    followed: Set<String>,
+    metas: Map<String, FollowedArtistMeta>,
+    key: String,
+    name: String
+): Boolean = key in followed || metas.values.any {
+    normalizedArtistName(it.name) ==
+        normalizedArtistName(name)
+}
+
+/**
  * Seguir (local, color del tema al seguir, con feedback) + Compartir,
  * en la fila de botones del perfil con cuerpo de 52 dp.
  */
@@ -323,7 +340,11 @@ internal fun FollowShareActions(
 ) {
     val followed by viewModel.followedArtists
         .collectAsStateWithLifecycle()
-    val isFollowing = followKey in followed
+    val followedMeta by viewModel.followedArtistMeta
+        .collectAsStateWithLifecycle()
+    val isFollowing = isFollowingArtist(
+        followed, followedMeta, followKey, artistName
+    )
     val context = LocalContext.current
     val followInteraction = remember {
         MutableInteractionSource()
@@ -444,7 +465,11 @@ internal fun ArtistFollowPill(
 ) {
     val followed by viewModel.followedArtists
         .collectAsStateWithLifecycle()
-    val isFollowing = meta.key in followed
+    val followedMeta by viewModel.followedArtistMeta
+        .collectAsStateWithLifecycle()
+    val isFollowing = isFollowingArtist(
+        followed, followedMeta, meta.key, meta.name
+    )
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
@@ -543,7 +568,11 @@ internal fun ArtistOptionsMenu(
     var showSheet by remember(meta.key) { mutableStateOf(false) }
     val followed by viewModel.followedArtists
         .collectAsStateWithLifecycle()
-    val isFollowing = meta.key in followed
+    val followedMeta by viewModel.followedArtistMeta
+        .collectAsStateWithLifecycle()
+    val isFollowing = isFollowingArtist(
+        followed, followedMeta, meta.key, meta.name
+    )
     val context = LocalContext.current
     IconButton(onClick = { showSheet = true }) {
         Icon(
@@ -740,7 +769,7 @@ private fun redName(tipo: String): String = when (tipo) {
 @Composable
 private fun RedBrandIcon(tipo: String) {
     val primary = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(52.dp)) {
+    Canvas(Modifier.size(46.dp)) {
         val u = size.minDimension / 52f
         fun o(x: Float, y: Float) = Offset(x * u, y * u)
         fun sz(w: Float, h: Float) = Size(w * u, h * u)
@@ -1418,14 +1447,17 @@ internal fun AffiliateArtistsSection(
     artists: List<AffiliateArtist>,
     followed: Set<String>,
     lastSeen: Map<String, String>,
+    followedNames: Set<String> = emptySet(),
     onOpenAffiliate: (AffiliateArtist) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (artists.isEmpty()) return
-    val ordered = remember(artists, followed) {
-        artists.sortedByDescending {
-            affiliateFollowKey(it.id) in followed
-        }
+    fun isFollowed(artist: AffiliateArtist): Boolean =
+        affiliateFollowKey(artist.id) in followed ||
+            normalizedArtistName(artist.nombre) in
+                followedNames
+    val ordered = remember(artists, followed, followedNames) {
+        artists.sortedByDescending { isFollowed(it) }
     }
     Column(
         modifier
@@ -1455,8 +1487,8 @@ internal fun AffiliateArtistsSection(
                 val seen = lastSeen[artist.id]
                 AffiliateArtistCard(
                     artist = artist,
-                    hasNews = affiliateFollowKey(artist.id) in
-                        followed && seen != null &&
+                    hasNews = isFollowed(artist) &&
+                        seen != null &&
                         seen != artist.signature,
                     onClick = { onOpenAffiliate(artist) }
                 )

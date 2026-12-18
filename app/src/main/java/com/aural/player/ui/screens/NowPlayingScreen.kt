@@ -2107,15 +2107,16 @@ fun NowPlayingScreen(
                         )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                    // Cargando online: anillo de espera sobre el
-                    // botón (sigue funcional para pausar).
+                    // Cargando online: solo la carga, un poco
+                    // más pequeña y sin el símbolo play/pausa
+                    // montado debajo (sigue funcional para
+                    // pausar). Al terminar vuelve el símbolo.
                     if (isOnlineStream && state.isBuffering) {
                         AuralLoadingIndicator(
-                            modifier = Modifier.size(56.dp),
+                            modifier = Modifier.size(42.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
-                    }
-                    AnimatedContent(
+                    } else AnimatedContent(
                         targetState = state.isPlaying,
                         transitionSpec = {
                             (fadeIn(tween(160)) + scaleIn(initialScale = 0.7f, animationSpec = tween(160))) togetherWith

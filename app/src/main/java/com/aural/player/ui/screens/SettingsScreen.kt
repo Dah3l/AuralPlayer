@@ -64,6 +64,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -107,6 +108,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -459,7 +461,10 @@ fun SettingsScreen(
                                         ) {
                                             Icon(
                                                 Icons.Rounded.Close,
-                                                "Limpiar búsqueda"
+                                                "Limpiar búsqueda",
+                                                tint = MaterialTheme
+                                                    .colorScheme
+                                                    .onPrimaryContainer
                                             )
                                         }
                                     }
@@ -483,6 +488,45 @@ fun SettingsScreen(
                                     )
                                 },
                                 trailingIcon = clearSearchButton,
+                                // Tono distinto al de las
+                                // tarjetas (surfaceContainerLow):
+                                // contenedor del tema, legible
+                                // en claro y oscuro.
+                                colors = OutlinedTextFieldDefaults
+                                    .colors(
+                                        focusedTextColor =
+                                            MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        unfocusedTextColor =
+                                            MaterialTheme.colorScheme
+                                                .onPrimaryContainer,
+                                        focusedContainerColor =
+                                            MaterialTheme.colorScheme
+                                                .primaryContainer
+                                                .copy(alpha = 0.55f),
+                                        unfocusedContainerColor =
+                                            MaterialTheme.colorScheme
+                                                .primaryContainer
+                                                .copy(alpha = 0.40f),
+                                        cursorColor =
+                                            MaterialTheme.colorScheme
+                                                .primary,
+                                        focusedBorderColor =
+                                            MaterialTheme.colorScheme
+                                                .primary,
+                                        unfocusedBorderColor =
+                                            MaterialTheme.colorScheme
+                                                .primary
+                                                .copy(alpha = 0.35f),
+                                        focusedPlaceholderColor =
+                                            MaterialTheme.colorScheme
+                                                .onPrimaryContainer
+                                                .copy(alpha = 0.65f),
+                                        unfocusedPlaceholderColor =
+                                            MaterialTheme.colorScheme
+                                                .onPrimaryContainer
+                                                .copy(alpha = 0.65f)
+                                    ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(999.dp),
                                 modifier = Modifier
@@ -2361,13 +2405,37 @@ private fun ProfileHeader(
             .padding(horizontal = 16.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        ProfileAvatar(
-            name = name,
-            photo = photo,
-            size = 104.dp,
-            initialStyle = MaterialTheme.typography.displayMedium,
-            iconSize = 52.dp
-        )
+        Box(contentAlignment = Alignment.BottomEnd) {
+            ProfileAvatar(
+                name = name,
+                photo = photo,
+                size = 104.dp,
+                initialStyle =
+                    MaterialTheme.typography.displayMedium,
+                iconSize = 52.dp
+            )
+            // Lapicito fuera, en Ajustes: indica que el
+            // perfil se puede editar al tocar la cabecera.
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(
+                        2.dp,
+                        MaterialTheme.colorScheme.background,
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = "Editar perfil",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Text(
             if (name.isNullOrBlank()) "Tu perfil" else name,
@@ -2468,7 +2536,7 @@ private fun ProfileSectionContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.Edit,
+                    Icons.Rounded.CameraAlt,
                     contentDescription = "Cambiar foto de perfil",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(18.dp)

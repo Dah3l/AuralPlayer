@@ -97,6 +97,107 @@ fun localArtistFollowKey(name: String): String =
 fun onlineArtistFollowKey(url: String): String = "online:$url"
 
 /**
+ * Identidad canónica de un artista seguido: el nombre
+ * normalizado (sin acentos ni mayúsculas, espacios
+ * colapsados). El mismo artista seguido en local, en
+ * línea y como afiliado es UNA sola persona en
+ * «Artistas seguidos», nunca dos o tres filas.
+ */
+fun normalizedArtistName(name: String): String =
+    java.text.Normalizer.normalize(
+        name.trim().lowercase(),
+        java.text.Normalizer.Form.NFD
+    ).replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+/** Nombre conocido de una clave de seguir, si consta. */
+fun followedArtistNameOf(
+    key: String,
+    metas: Map<String, FollowedArtistMeta>
+): String? = metas[key]?.name?.takeIf { it.isNotBlank() }
+    ?: key.removePrefix("local:")
+        .takeIf { key.startsWith("local:") && it.isNotBlank() }
+
+/**
+ * Deduplica seguidos por identidad canónica: de cada
+ * nombre se queda una sola clave —afiliado manda sobre
+ * en línea y en línea sobre local, porque su perfil
+ * trae más datos reales— y los metadatos se completan
+ * entre caras sin inventar nada. Sin nombre conocido
+ * (clave vieja sin metadatos) cada clave va por su
+ * cuenta, como siempre.
+ */
+fun canonicalFollowedArtists(
+    keys: Set<String>,
+    metas: Map<String, FollowedArtistMeta>
+): Pair<Set<String>, Map<String, FollowedArtistMeta>> {
+    fun kindRank(kind: String): Int = when (kind) {
+        "afiliado" -> 0
+        "online" -> 1
+        else -> 2
+    }
+    val groups = keys.groupBy { key ->
+        followedArtistNameOf(key, metas)
+            ?.let { "nombre:" + normalizedArtistName(it) }
+            ?: "clave:$key"
+    }
+    val chosenKeys = linkedSetOf<String>()
+    val chosenMetas =
+        mutableMapOf<String, FollowedArtistMeta>()
+    groups.values.forEach { group ->
+        val chosen = group.sortedWith(
+            compareBy<String> { key ->
+                kindRank(metas[key]?.kind ?: when {
+                    key.startsWith("afiliado:") -> "afiliado"
+                    key.startsWith("online:") -> "online"
+                    else -> "local"
+                })
+            }.thenByDescending { key ->
+                metas[key]?.verified == true
+            }.thenByDescending { key ->
+                !metas[key]?.photoUrl.isNullOrBlank()
+            }.thenByDescending { key ->
+                metas[key]?.subscriberCount ?: 0L
+            }.thenBy { it }
+        ).first()
+        chosenKeys += chosen
+        val base = metas[chosen]
+        if (base != null) {
+            val others = group.mapNotNull { metas[it] }
+            chosenMetas[chosen] = base.copy(
+                photoUrl = base.photoUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?: others.firstNotNullOfOrNull {
+                        it.photoUrl?.takeIf { url ->
+                            url.isNotBlank()
+                        }
+                    },
+                url = base.url.ifBlank {
+                    others.firstOrNull {
+                        it.url.isNotBlank()
+                    }?.url ?: ""
+                },
+                subtitle = base.subtitle.ifBlank {
+                    others.firstOrNull {
+                        it.subtitle.isNotBlank()
+                    }?.subtitle ?: ""
+                },
+                verified = base.verified ||
+                    others.any { it.verified },
+                subscriberCount = maxOf(
+                    base.subscriberCount,
+                    others.maxOfOrNull {
+                        it.subscriberCount
+                    } ?: 0L
+                )
+            )
+        }
+    }
+    return chosenKeys to chosenMetas
+}
+
+/**
  * Metadatos mínimos de un artista seguido, guardados solo
  * en el teléfono para poder listarlo en «Artistas
  * seguidos» y reabrir su perfil sin tenerlo en pantalla.
