@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -343,10 +344,9 @@ fun DownloadsScreen(
                     .scale(scale)
             ) {
                 if (isSearching) {
-                    CircularProgressIndicator(
+                    AuralLoadingIndicator(
                         modifier = Modifier.size(24.dp),
                         color = Color.White,
-                        strokeWidth = 2.dp
                     )
                 } else {
                     Icon(

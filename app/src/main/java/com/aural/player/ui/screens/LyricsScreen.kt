@@ -45,6 +45,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import com.aural.player.data.LrcLine
 import com.aural.player.data.LrcParser
+import com.aural.player.shared.AuralLoadingIndicator
 import com.aural.player.shared.LyricsTranslationError
 import com.aural.player.shared.LyricsTranslationResult
 import com.aural.player.shared.OnlineLyricsTranslator
@@ -622,9 +623,8 @@ fun LyricsScreen(
                 Box {
                     IconButton(onClick = { onTranslateClick() }) {
                         if (translating) {
-                            CircularProgressIndicator(
+                            AuralLoadingIndicator(
                                 modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         } else {
@@ -676,9 +676,8 @@ fun LyricsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator(
+                AuralLoadingIndicator(
                     modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.width(8.dp))
@@ -720,7 +719,7 @@ fun LyricsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    AuralLoadingIndicator()
                 }
             }
             lines.isEmpty() -> {
@@ -896,9 +895,8 @@ fun LyricsScreen(
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        CircularProgressIndicator(
+                                        AuralLoadingIndicator(
                                             modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(

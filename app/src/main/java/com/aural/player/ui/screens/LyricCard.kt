@@ -46,7 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -83,6 +82,7 @@ import androidx.palette.graphics.Palette
 import coil.Coil
 import coil.request.ImageRequest
 import com.aural.player.R
+import com.aural.player.shared.AuralLoadingIndicator
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.theme.colorScheme
 import java.io.File
@@ -703,7 +703,7 @@ fun LyricCardSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         if (sharing) {
-                            CircularProgressIndicator(
+                            AuralLoadingIndicator(
                                 modifier = Modifier.size(20.dp),
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
@@ -763,7 +763,7 @@ fun LyricCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (saving) {
-                        CircularProgressIndicator(
+                        AuralLoadingIndicator(
                             modifier = Modifier.size(20.dp),
                             color = MaterialTheme.colorScheme.primary
                         )

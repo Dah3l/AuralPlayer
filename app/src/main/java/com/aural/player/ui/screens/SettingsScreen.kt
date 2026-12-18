@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
@@ -103,6 +104,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +122,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.aural.player.data.AffiliateArtistsRepository
+import com.aural.player.data.FollowedArtistMeta
 import com.aural.player.data.LyricsSearch
+import com.aural.player.data.affiliateFollowKey
 import com.aural.player.data.installedVersionName
 import com.aural.player.shared.ANONYMOUS_STATS_DEBUG_NOTE
 import com.aural.player.shared.ANONYMOUS_STATS_PRIVACY_TEXT
@@ -143,7 +150,7 @@ import kotlinx.coroutines.withContext
 
 /** Las 7 secciones de Ajustes, cada una con su pantalla propia. */
 private enum class SettingsSection {
-    SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, PRIVACY, ABOUT
+    FOLLOWED_ARTISTS, SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, PRIVACY, ABOUT
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -178,7 +185,9 @@ fun SettingsScreen(
     // (desde Apariencia, atrás cae en Apariencia/Ajustes).
     onOpenDonate: () -> Unit = {},
     onOpenContact: () -> Unit = {},
-    onCheckUpdate: () -> Unit = {}
+    onCheckUpdate: () -> Unit = {},
+    /** Abrir el perfil de un artista seguido (local/online/afiliado). */
+    onOpenFollowedArtist: (FollowedArtistMeta) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -260,6 +269,8 @@ fun SettingsScreen(
     val alarmState by viewModel.alarm.collectAsStateWithLifecycle()
 
     // Subtítulo del perfil según los datos guardados.
+    val followedArtistsCount by viewModel.followedArtists
+        .collectAsStateWithLifecycle()
     val profileName by viewModel.userName.collectAsStateWithLifecycle()
     val profileBirthday by viewModel.birthday.collectAsStateWithLifecycle()
     // Funciones nuevas ya vistas (sin puntito).
@@ -313,6 +324,7 @@ fun SettingsScreen(
     }
     val versionName = installedVersionName(context)
     val sectionTitle = when (section) {
+        SettingsSection.FOLLOWED_ARTISTS -> "Artistas seguidos"
         SettingsSection.SOUND -> "Sonido y reproducción"
         SettingsSection.DATA -> "Datos y descargas"
         SettingsSection.LYRICS -> "Letras"
@@ -415,6 +427,28 @@ fun SettingsScreen(
                                 onClick = { showProfileDialog = true }
                             )
                             SettingsRow(
+                                icon = Icons.Rounded.Person,
+                                title = "Artistas seguidos",
+                                subtitle = when (
+                                    followedArtistsCount.size
+                                ) {
+                                    0 -> "Todavía no sigues a " +
+                                        "ningún artista"
+                                    1 -> "1 artista"
+                                    else -> "${followedArtistsCount.size} artistas"
+                                },
+                                trailing = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight, null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = {
+                                    section =
+                                        SettingsSection.FOLLOWED_ARTISTS
+                                }
+                            )
+                            SettingsRow(
                                 icon = Icons.Rounded.MusicNote,
                                 title = "Sonido y reproducción",
                                 subtitle = "Fundido entre canciones, Mezcla DJ, Ecualizador",
@@ -500,6 +534,11 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(24.dp))
                         }
+                        SettingsSection.FOLLOWED_ARTISTS ->
+                            FollowedArtistsSectionContent(
+                                viewModel = viewModel,
+                                onOpenArtist = onOpenFollowedArtist
+                            )
                         SettingsSection.SOUND -> SoundSectionContent(
                             onOpenEqualizer = onOpenEqualizer,
                             crossfadeEnabled = crossfadeEnabled,
@@ -1945,6 +1984,186 @@ private fun shortResolutionLabel(width: Int): String = when (width) {
 /** Subtítulo de un orden por defecto: criterio + dirección. */
 private fun sortSubtitle(criterionLabel: String, directionLabel: String): String =
     "$criterionLabel · $directionLabel"
+
+/**
+ * «Artistas seguidos» bajo el Perfil: lista para
+ * administrarlos (foto, nombre, tipo, toque abre su
+ * perfil y botón para dejar de seguir). Los afiliados
+ * seguidos antes de guardar metadatos se completan desde
+ * el catálogo cacheado; si ni eso consta, se enseña la
+ * clave legible y se puede dejar de seguir igual.
+ */
+@Composable
+private fun FollowedArtistsSectionContent(
+    viewModel: AuralViewModel,
+    onOpenArtist: (FollowedArtistMeta) -> Unit
+) {
+    val followed by viewModel.followedArtists
+        .collectAsStateWithLifecycle()
+    val metas by viewModel.followedArtistMeta
+        .collectAsStateWithLifecycle()
+    val affiliates by AffiliateArtistsRepository.artists
+        .collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // Completar afiliados seguidos sin metadatos desde
+    // la caché/catálogo, sin bloquear la lista.
+    LaunchedEffect(Unit) {
+        AffiliateArtistsRepository.ensureLoaded(context)
+    }
+    val artists = followed.map { key ->
+        metas[key] ?: affiliates.firstOrNull {
+            affiliateFollowKey(it.id) == key
+        }?.let { artist ->
+            FollowedArtistMeta(
+                key = key,
+                name = artist.nombre,
+                kind = "afiliado",
+                photoUrl = artist.fotoUrl ?: artist.bannerUrl,
+                url = artist.id,
+                subtitle = artist.genero,
+                verified = artist.verificado
+            )
+        } ?: FollowedArtistMeta(
+            key = key,
+            name = key.substringAfter(":")
+                .ifBlank { key },
+            kind = when {
+                key.startsWith("afiliado:") -> "afiliado"
+                key.startsWith("online:") -> "online"
+                else -> "local"
+            },
+            url = key.substringAfter(":", "")
+        )
+    }.sortedBy { it.name.lowercase() }
+    if (artists.isEmpty()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                Icons.Rounded.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+                    .copy(alpha = 0.6f),
+                modifier = Modifier.size(56.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Todavía no sigues a ningún artista",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Entra al perfil de un artista y toca " +
+                    "Seguir: aparecerá aquí para abrirlo o " +
+                    "dejar de seguirlo cuando quieras.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+    artists.forEach { meta ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                )
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .clickable { onOpenArtist(meta) }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                        .copy(alpha = 0.5f),
+                    modifier = Modifier.size(26.dp)
+                )
+                if (!meta.photoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(meta.photoUrl) {
+                            ImageRequest.Builder(context)
+                                .data(Uri.parse(meta.photoUrl))
+                                .size(240)
+                                .diskCacheKey(meta.photoUrl)
+                                .build()
+                        },
+                        contentDescription = null,
+                        contentScale =
+                            androidx.compose.ui.layout
+                                .ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = meta.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (meta.verified) {
+                        Spacer(Modifier.width(6.dp))
+                        VerifiedBadge(Modifier.size(18.dp))
+                    }
+                }
+                Text(
+                    text = meta.kindLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = {
+                    viewModel.setArtistFollowed(
+                        meta.key, false, meta
+                    )
+                    viewModel.playback.showMessage(
+                        "Ya no sigues a ${meta.name}"
+                    )
+                }
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription =
+                        "Dejar de seguir a ${meta.name}",
+                    tint = MaterialTheme.colorScheme
+                        .onSurfaceVariant
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
+}
 
 /** Tarjeta de perfil: inicial en círculo, nombre y
  *  cumpleaños, flecha al diálogo de siempre. */

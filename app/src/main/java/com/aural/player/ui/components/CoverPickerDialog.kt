@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aural.player.data.CoverArtClient
 import com.aural.player.data.CoverArtResult
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlinx.coroutines.launch
 
 @Composable
@@ -120,7 +121,7 @@ fun CoverPickerDialog(
                     when {
                         isLoading -> {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator()
+                                AuralLoadingIndicator()
                                 Spacer(Modifier.height(8.dp))
                                 Text("Buscando portadas...")
                             }

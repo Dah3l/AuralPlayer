@@ -2,6 +2,7 @@
 package com.aural.player
 
 import android.Manifest
+import com.aural.player.shared.AuralLoadingIndicator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -52,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -874,7 +874,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 verticalAlignment =
                                     Alignment.CenterVertically
                             ) {
-                                CircularProgressIndicator(
+                                AuralLoadingIndicator(
                                     Modifier.size(22.dp)
                                 )
                                 Text(
@@ -938,7 +938,7 @@ private fun AuralApp(viewModel: AuralViewModel,
             title = { Text("Playlist recibida") },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp))
+                    AuralLoadingIndicator(Modifier.size(22.dp))
                     Text(
                         "  Analizando la playlist…",
                         style = MaterialTheme.typography.bodyMedium
@@ -1656,20 +1656,77 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 }
                         }
                     }
-                    // Artista local como siempre: detalle
-                    // simple, sin perfil tipo red social. El
-                    // perfil rico es solo del afiliado.
+                    // Artista local con el molde de perfil:
+                    // foto grande, nombre enorme, info fina,
+                    // Seguir en pill, Play teal y menú ⋮ con
+                    // opciones reales (Party si hay canciones,
+                    // por la misma ruta que álbumes).
+                    val localMeta = com.aural.player.data
+                        .FollowedArtistMeta(
+                            key = com.aural.player.data
+                                .localArtistFollowKey(s.name),
+                            name = s.name,
+                            kind = "local",
+                            photoUrl = songs.firstOrNull()
+                                ?.albumArtLargeUri
+                                ?: songs.firstOrNull()?.albumArtUri
+                        )
+                    val localParty: (() -> Unit)? =
+                        if (songs.isNotEmpty()) {
+                            {
+                                viewModel.requestJam(
+                                    title = s.name,
+                                    songs = songs,
+                                    youTubeManager = youTubeManager,
+                                    onOpenJam = {
+                                        showRadioJamScreen = true
+                                    }
+                                )
+                            }
+                        } else {
+                            null
+                        }
                     DetailScreen(
                         viewModel = viewModel,
                         title = s.name,
                         subtitle = "Artista",
                         songs = songs,
                         coverUri = songs.firstOrNull()?.albumArtUri,
+                        coverLargeUri = songs.firstOrNull()
+                            ?.albumArtLargeUri
+                            ?: songs.firstOrNull()?.albumArtUri,
                         listState = detailListState("artist:${s.name}"),
                         onBack = { screen = Screen.Library },
                         onSongMenu = { song ->
                             songMenuTarget = song
                             songMenuPlaylistId = null
+                        },
+                        onStartJam = localParty,
+                        headerSubtitle = "Artista · " +
+                            "${songs.size} " +
+                            if (songs.size == 1) {
+                                "canción"
+                            } else {
+                                "canciones"
+                            },
+                        profileActions = {
+                            com.aural.player.ui.screens
+                                .ArtistFollowPill(
+                                    viewModel = viewModel,
+                                    meta = localMeta
+                                )
+                        },
+                        artistProfile = true,
+                        artistOptionsMenu = { iconTint ->
+                            com.aural.player.ui.screens
+                                .ArtistOptionsMenu(
+                                    viewModel = viewModel,
+                                    meta = localMeta,
+                                    shareText = "🎧 Escucha a " +
+                                        "${s.name} en AuralPlayer",
+                                    iconTint = iconTint,
+                                    onStartParty = localParty
+                                )
                         }
                     )
                 }
@@ -2199,17 +2256,99 @@ private fun AuralApp(viewModel: AuralViewModel,
                     var showSavedDelete by remember(s.collection.url) {
                         mutableStateOf(false)
                     }
-                    // Artista online, simple: foto, nombre,
-                    // verificado junto al nombre, suscriptores
-                    // y canciones en una sola línea. Sin bio,
-                    // redes, seguir, destacada ni
-                    // enriquecimiento de afiliado: el perfil
-                    // rico es solo del afiliado.
+                    // Artista online con el molde de perfil:
+                    // foto grande, nombre enorme, verificado
+                    // junto al nombre, info fina en una línea
+                    // (Artista · canciones · suscriptores si
+                    // constan), Seguir en pill, Play teal y
+                    // menú ⋮ con opciones reales. Sin bio ni
+                    // redes: eso sigue siendo del afiliado.
                     val isArtistCollection = s.collection.kind ==
                         com.aural.player.youtube
                             .OnlineCollectionKind.ARTIST
                     val detailContext =
                         androidx.compose.ui.platform.LocalContext.current
+                    // Party por la misma ruta real de álbumes
+                    // y playlists; en artista va en el menú ⋮
+                    // (y solo si hay canciones que llevar).
+                    val startJamAction: (() -> Unit)? = if (
+                        s.collection.kind ==
+                            com.aural.player.youtube
+                                .OnlineCollectionKind.ALBUM ||
+                        s.collection.kind ==
+                            com.aural.player.youtube
+                                .OnlineCollectionKind.PLAYLIST ||
+                        (isArtistCollection &&
+                            displaySongs.isNotEmpty())
+                    ) {
+                        {
+                            val jamTitle = savedPlaylist
+                                ?.title ?: s.collection.title
+                            if (results.isNotEmpty()) {
+                                viewModel
+                                    .requestJamFromOnlineResults(
+                                        title = jamTitle,
+                                        results = results,
+                                        youTubeManager =
+                                            youTubeManager,
+                                        onOpenJam = {
+                                            showRadioJamScreen =
+                                                true
+                                        }
+                                    )
+                            } else {
+                                viewModel.requestJam(
+                                    title = jamTitle,
+                                    songs = displaySongs,
+                                    youTubeManager =
+                                        youTubeManager,
+                                    onOpenJam = {
+                                        showRadioJamScreen =
+                                            true
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    // Descargar todo: la acción que ya existía
+                    // (confirmación con calidad); en artista
+                    // se ofrece desde el menú ⋮.
+                    val downloadAllAction: (() -> Unit)? = if (
+                        results.isNotEmpty() &&
+                        !playlistFullyDownloaded
+                    ) {
+                        {
+                            when {
+                                albumFullyDownloaded ->
+                                    showAlbumDownloaded = true
+                                albumNameClash ->
+                                    showAlbumNameWarning = true
+                                else ->
+                                    showDownloadAllConfirm = true
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    val onlineMeta = com.aural.player.data
+                        .FollowedArtistMeta(
+                            key = com.aural.player.data
+                                .onlineArtistFollowKey(
+                                    s.collection.url
+                                ),
+                            name = s.collection.title,
+                            kind = "online",
+                            photoUrl = s.collection
+                                .thumbnailLargeUrl
+                                ?: s.collection.thumbnailUrl,
+                            url = s.collection.url,
+                            subtitle = s.collection.subtitle,
+                            verified = s.collection.verified,
+                            subscriberCount =
+                                s.collection.subscriberCount
+                        )
                     DetailScreen(
                         viewModel = viewModel,
                         title = savedPlaylist?.title ?: s.collection.title,
@@ -2235,69 +2374,17 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(list, index, shuffle)
                         },
-                        // Solo álbumes y playlists online; el
-                        // detalle de artista no lleva Jam.
-                        onStartJam = if (
-                            s.collection.kind ==
-                                com.aural.player.youtube
-                                    .OnlineCollectionKind.ALBUM ||
-                            s.collection.kind ==
-                                com.aural.player.youtube
-                                    .OnlineCollectionKind.PLAYLIST
-                        ) {
-                            {
-                                val jamTitle = savedPlaylist
-                                    ?.title ?: s.collection.title
-                                if (results.isNotEmpty()) {
-                                    viewModel
-                                        .requestJamFromOnlineResults(
-                                            title = jamTitle,
-                                            results = results,
-                                            youTubeManager =
-                                                youTubeManager,
-                                            onOpenJam = {
-                                                showRadioJamScreen =
-                                                    true
-                                            }
-                                        )
-                                } else {
-                                    viewModel.requestJam(
-                                        title = jamTitle,
-                                        songs = displaySongs,
-                                        youTubeManager =
-                                            youTubeManager,
-                                        onOpenJam = {
-                                            showRadioJamScreen =
-                                                true
-                                        }
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        onDownloadAll = if (
-                            results.isNotEmpty() && !playlistFullyDownloaded
-                        ) {
-                            {
-                                when {
-                                    albumFullyDownloaded ->
-                                        showAlbumDownloaded = true
-                                    albumNameClash ->
-                                        showAlbumNameWarning = true
-                                    else -> showDownloadAllConfirm = true
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                        onStartJam = startJamAction,
+                        onDownloadAll = downloadAllAction,
                         downloadBadge = when {
                             albumFullyDownloaded -> "Descargado"
                             albumPartiallyDownloaded ->
                                 "Descarga parcial · $albumDownloadedCount/${results.size}"
                             else -> null
                         },
-                        headerMenu = if (savedPlaylist != null) {
+                        headerMenu = if (savedPlaylist != null &&
+                            !isArtistCollection
+                        ) {
                             { iconTint, coverMenuItems ->
                                 var showSavedMenu by remember {
                                     mutableStateOf(false)
@@ -2396,7 +2483,39 @@ private fun AuralApp(viewModel: AuralViewModel,
                             null
                         },
                         titleVerified = isArtistCollection &&
-                            s.collection.verified
+                            s.collection.verified,
+                        profileActions = if (isArtistCollection) {
+                            {
+                                com.aural.player.ui.screens
+                                    .ArtistFollowPill(
+                                        viewModel = viewModel,
+                                        meta = onlineMeta
+                                    )
+                            }
+                        } else {
+                            null
+                        },
+                        artistProfile = isArtistCollection,
+                        artistOptionsMenu = if (isArtistCollection) {
+                            { iconTint ->
+                                com.aural.player.ui.screens
+                                    .ArtistOptionsMenu(
+                                        viewModel = viewModel,
+                                        meta = onlineMeta,
+                                        shareText = "🎧 Escucha a " +
+                                            "${s.collection.title} " +
+                                            "en AuralPlayer: " +
+                                            s.collection.url,
+                                        iconTint = iconTint,
+                                        onStartParty =
+                                            startJamAction,
+                                        onDownloadAll =
+                                            downloadAllAction
+                                    )
+                            }
+                        } else {
+                            null
+                        }
                     )
                     if (showSavedRename && savedPlaylist != null) {
                         com.aural.player.ui.screens.RenamePlaylistDialog(
@@ -2953,6 +3072,43 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     "Revisa tu conexión e inténtalo de nuevo.",
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
+                    }
+                }
+            },
+            // «Artistas seguidos»: abrir su perfil según
+            // el tipo guardado. Online se reconstruye la
+            // colección desde los metadatos (misma ruta de
+            // detalle que al entrar desde la búsqueda).
+            onOpenFollowedArtist = { meta ->
+                showSettingsScreen = false
+                when (meta.kind) {
+                    "afiliado" -> {
+                        screen = Screen.AffiliateArtist(
+                            meta.url.ifBlank {
+                                meta.key.removePrefix("afiliado:")
+                            }
+                        )
+                    }
+                    "online" -> {
+                        screen = Screen.OnlineCollection(
+                            OnlineCollectionResult(
+                                kind = com.aural.player.youtube
+                                    .OnlineCollectionKind.ARTIST,
+                                title = meta.name,
+                                subtitle = meta.subtitle,
+                                url = meta.url.ifBlank {
+                                    meta.key.removePrefix("online:")
+                                },
+                                thumbnailUrl = meta.photoUrl,
+                                thumbnailLargeUrl = meta.photoUrl,
+                                verified = meta.verified,
+                                subscriberCount =
+                                    meta.subscriberCount
+                            )
+                        )
+                    }
+                    else -> {
+                        screen = Screen.Artist(meta.name)
                     }
                 }
             }

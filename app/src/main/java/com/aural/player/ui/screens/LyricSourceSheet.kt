@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -58,6 +57,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.aural.player.LyricSourceState
 import com.aural.player.data.LyricsSearch
+import com.aural.player.shared.AuralLoadingIndicator
 
 /**
  * Burbuja de primera vez (pedido de Dahel): señala el
@@ -362,9 +362,8 @@ internal fun LyricSourceEmptyState(
             status == LyricSourceState.Status.LOADING ||
             status == LyricSourceState.Status.READY
         ) {
-            CircularProgressIndicator(
+            AuralLoadingIndicator(
                 modifier = Modifier.size(28.dp),
-                strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(14.dp))

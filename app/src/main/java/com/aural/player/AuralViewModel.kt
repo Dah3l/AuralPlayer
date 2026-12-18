@@ -10,6 +10,7 @@ import com.aural.player.data.albumCoverKey
 import com.aural.player.data.Artist
 import com.aural.player.data.ArtistsSort
 import com.aural.player.data.Folder
+import com.aural.player.data.FollowedArtistMeta
 import com.aural.player.data.PlayHistoryStore
 import com.aural.player.data.Playlist
 import com.aural.player.data.PodcastClient
@@ -4196,9 +4197,24 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope, SharingStarted.Eagerly, emptySet()
         )
 
-    fun setArtistFollowed(key: String, followed: Boolean) {
+    /** Metadatos de seguidos para «Artistas seguidos». */
+    val followedArtistMeta:
+        StateFlow<Map<String, FollowedArtistMeta>> =
+        settings.followedArtistMeta.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptyMap()
+        )
+
+    fun setArtistFollowed(
+        key: String,
+        followed: Boolean,
+        meta: FollowedArtistMeta? = null
+    ) {
         viewModelScope.launch {
-            settings.setArtistFollowed(key, followed)
+            if (meta != null) {
+                settings.setArtistFollowedWithMeta(meta, followed)
+            } else {
+                settings.setArtistFollowed(key, followed)
+            }
         }
     }
 

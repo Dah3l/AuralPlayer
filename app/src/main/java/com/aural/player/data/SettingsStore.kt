@@ -243,6 +243,10 @@ class SettingsStore(private val context: Context) {
             stringPreferencesKey("followed_artists_json")
         val KEY_ARTIST_LAST_SEEN =
             stringPreferencesKey("artist_last_seen_json")
+        // Metadatos de seguidos (nombre, tipo, foto, url)
+        // para listar y reabrir perfiles desde Ajustes.
+        val KEY_FOLLOWED_ARTIST_META =
+            stringPreferencesKey("followed_artist_meta_json")
     }
 
     /** Flujo reactivo de playlists del usuario. */
@@ -1417,6 +1421,105 @@ class SettingsStore(private val context: Context) {
             ).toMutableSet()
             if (followed) current.add(key) else current.remove(key)
             prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
+            if (!followed) {
+                val meta = decodeFollowedArtistMeta(
+                    prefs[KEY_FOLLOWED_ARTIST_META]
+                ).toMutableMap()
+                if (meta.remove(key) != null) {
+                    prefs[KEY_FOLLOWED_ARTIST_META] =
+                        encodeFollowedArtistMeta(meta)
+                }
+            }
+        }
+    }
+
+    /** Metadatos de los seguidos, por clave de seguir. */
+    val followedArtistMeta:
+        Flow<Map<String, FollowedArtistMeta>> =
+        context.dataStore.data.map { prefs ->
+            decodeFollowedArtistMeta(
+                prefs[KEY_FOLLOWED_ARTIST_META]
+            )
+        }
+
+    /**
+     * Seguir/dejar de seguir guardando (o borrando) los
+     * metadatos en la misma edición: la lista de Ajustes
+     * nunca queda con un seguido sin nombre ni foto.
+     */
+    suspend fun setArtistFollowedWithMeta(
+        meta: FollowedArtistMeta,
+        followed: Boolean
+    ) {
+        context.dataStore.edit { prefs ->
+            val current = decodeStringSet(
+                prefs[KEY_FOLLOWED_ARTISTS]
+            ).toMutableSet()
+            val metas = decodeFollowedArtistMeta(
+                prefs[KEY_FOLLOWED_ARTIST_META]
+            ).toMutableMap()
+            if (followed) {
+                current.add(meta.key)
+                metas[meta.key] = meta
+            } else {
+                current.remove(meta.key)
+                metas.remove(meta.key)
+            }
+            prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
+            prefs[KEY_FOLLOWED_ARTIST_META] =
+                encodeFollowedArtistMeta(metas)
+        }
+    }
+
+    private fun encodeFollowedArtistMeta(
+        metas: Map<String, FollowedArtistMeta>
+    ): String {
+        val root = JSONObject()
+        metas.values.sortedBy { it.key }.forEach { meta ->
+            root.put(
+                meta.key,
+                JSONObject()
+                    .put("name", meta.name)
+                    .put("kind", meta.kind)
+                    .put("photoUrl", meta.photoUrl ?: "")
+                    .put("url", meta.url)
+                    .put("subtitle", meta.subtitle)
+                    .put("verified", meta.verified)
+                    .put("subscriberCount", meta.subscriberCount)
+            )
+        }
+        return root.toString()
+    }
+
+    private fun decodeFollowedArtistMeta(
+        json: String?
+    ): Map<String, FollowedArtistMeta> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val root = JSONObject(json)
+            val result = mutableMapOf<String, FollowedArtistMeta>()
+            root.keys().forEach { key ->
+                val obj = root.optJSONObject(key)
+                    ?: return@forEach
+                val name = obj.optString("name").trim()
+                if (name.isBlank()) return@forEach
+                result[key] = FollowedArtistMeta(
+                    key = key,
+                    name = name,
+                    kind = obj.optString("kind")
+                        .ifBlank { "local" },
+                    photoUrl = obj.optString("photoUrl")
+                        .trim().ifBlank { null },
+                    url = obj.optString("url"),
+                    subtitle = obj.optString("subtitle"),
+                    verified = obj.optBoolean("verified"),
+                    subscriberCount =
+                        obj.optLong("subscriberCount")
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 

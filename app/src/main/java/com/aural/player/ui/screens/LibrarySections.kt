@@ -9,6 +9,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,7 +70,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -138,7 +138,6 @@ import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.components.AlphabetFastScroller
 import com.aural.player.ui.components.animatedAlphabetEndInset
 import com.aural.player.ui.components.rememberAlphabetBarState
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.width
@@ -4003,7 +4002,7 @@ internal fun PodcastDetailScreen(
                         .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
+                    AuralLoadingIndicator(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -4235,7 +4234,7 @@ internal fun PodcastContinueScreen(
                         .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
+                    AuralLoadingIndicator(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aural.player.shared.AuralLoadingIndicator
 
 @Composable
 fun LrcPickerDialog(
@@ -33,7 +34,7 @@ fun LrcPickerDialog(
                             .height(200.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator()
+                        AuralLoadingIndicator()
                     }
                 } else if (lrcFiles.isEmpty()) {
                     Text(

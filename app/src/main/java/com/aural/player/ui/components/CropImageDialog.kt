@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -200,7 +200,7 @@ fun CropImageDialog(
                         if (loadFailed) {
                             Text("No se pudo cargar la imagen.")
                         } else {
-                            CircularProgressIndicator()
+                            AuralLoadingIndicator()
                         }
                     }
                 } else {
@@ -298,7 +298,7 @@ fun CropImageDialog(
                             }
                         ) {
                             if (rendering) {
-                                CircularProgressIndicator(
+                                AuralLoadingIndicator(
                                     modifier = Modifier.size(20.dp),
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )

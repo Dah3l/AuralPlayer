@@ -29,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -156,10 +155,9 @@ fun DownloadsScreen(
                 .height(56.dp)
         ) {
             if (state.youTubeSearching) {
-                CircularProgressIndicator(
+                AuralLoadingIndicator(
                     modifier = Modifier.size(24.dp),
                     color = Color.White,
-                    strokeWidth = 2.dp
                 )
                 Spacer(Modifier.width(8.dp))
                 Text("Buscando...", fontWeight = FontWeight.SemiBold)

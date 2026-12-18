@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -78,7 +78,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.State
@@ -136,13 +135,21 @@ fun Modifier.auralPressScale(
  * y ancho se animan juntos hacia la pill pulsada, y si la
  * posición viene de un pager, el highlight sigue el dedo
  * al deslizar. Las etiquetas quedan quietas; solo viaja
- * el fondo, sin recomponer la fila ni animar cada pill
- * por separado. [position] es fraccional (0 = primera
- * pill; negativo = ninguna seleccionada, sin highlight).
- * Es el molde único de filas de pills de la app:
- * Biblioteca, Tendencias, Locales/Online, Descargas,
- * podcasts, ecualizador y alarma lo comparten con su
- * mismo aspecto de siempre.
+ * el fondo. La posición se lee SOLO en la fase de layout
+ * del highlight (ver [AuralSlidingPillsImpl]): animarla
+ * no recompone la fila por fotograma, y el color y la
+ * negrita cambian discretos por índice elegido, no por
+ * la fracción que va viajando. Es el molde único de
+ * filas de pills de la app: Biblioteca, Tendencias,
+ * Locales/Online, Descargas, podcasts, ecualizador y
+ * alarma lo comparten con su mismo aspecto de siempre.
+ *
+ * Esta variante recibe la posición fraccional ya leída
+ * (0 = primera pill; negativo = ninguna seleccionada,
+ * sin highlight) y el índice discreto se deriva de ella.
+ * Quien tenga la posición en un estado (pager) debe
+ * usar la variante con [State] para no recomponer al
+ * deslizar.
  */
 @Composable
 fun AuralSlidingPills(
@@ -165,11 +172,201 @@ fun AuralSlidingPills(
     boldSelectedOnly: Boolean = false,
     shape: Shape = RoundedCornerShape(50),
     scrollState: ScrollState? = null,
-    autoScrollTo: Int? = null
+    autoScrollTo: Int? = null,
+    autoScrollViewportWidthPx: Int? = null
+) {
+    if (labels.isEmpty()) return
+    val positionState = rememberUpdatedState(position)
+    AuralSlidingPillsImpl(
+        labels = labels,
+        positionState = positionState,
+        selectedIndex = if (position < 0f) {
+            -1
+        } else {
+            position.roundToInt()
+                .coerceIn(0, labels.lastIndex)
+        },
+        onSelect = onSelect,
+        modifier = modifier,
+        icons = icons,
+        showLabels = showLabels,
+        equalWeight = equalWeight,
+        spacing = spacing,
+        trackColor = trackColor,
+        highlightColor = highlightColor,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        horizontalPadding = horizontalPadding,
+        verticalPadding = verticalPadding,
+        minHeight = minHeight,
+        textStyle = textStyle,
+        boldSelectedOnly = boldSelectedOnly,
+        shape = shape,
+        scrollState = scrollState,
+        autoScrollTo = autoScrollTo,
+        autoScrollViewportWidthPx =
+            autoScrollViewportWidthPx
+    )
+}
+
+/**
+ * La misma fila con la posición fraccional en un
+ * [State] (p. ej. derivada del pager): nadie la lee en
+ * composición, así que deslizar páginas solo remide el
+ * highlight en layout y la fila no se recompone por
+ * fotograma. [selectedIndex] manda discreto el color y
+ * la negrita (-1 = ninguna).
+ */
+@Composable
+fun AuralSlidingPills(
+    labels: List<String>,
+    positionState: State<Float>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    showLabels: Boolean = true,
+    equalWeight: Boolean = false,
+    spacing: Dp = 8.dp,
+    trackColor: Color? = null,
+    highlightColor: Color? = null,
+    selectedContentColor: Color? = null,
+    unselectedContentColor: Color? = null,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 6.dp,
+    minHeight: Dp = 0.dp,
+    textStyle: TextStyle? = null,
+    boldSelectedOnly: Boolean = false,
+    shape: Shape = RoundedCornerShape(50),
+    scrollState: ScrollState? = null,
+    autoScrollTo: Int? = null,
+    autoScrollViewportWidthPx: Int? = null
+) {
+    AuralSlidingPillsImpl(
+        labels = labels,
+        positionState = positionState,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        icons = icons,
+        showLabels = showLabels,
+        equalWeight = equalWeight,
+        spacing = spacing,
+        trackColor = trackColor,
+        highlightColor = highlightColor,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        horizontalPadding = horizontalPadding,
+        verticalPadding = verticalPadding,
+        minHeight = minHeight,
+        textStyle = textStyle,
+        boldSelectedOnly = boldSelectedOnly,
+        shape = shape,
+        scrollState = scrollState,
+        autoScrollTo = autoScrollTo,
+        autoScrollViewportWidthPx =
+            autoScrollViewportWidthPx
+    )
+}
+
+/**
+ * La misma fila cuando la selección es un índice: la
+ * posición viaja con spring suave, rápida pero visible
+ * (~250 ms), interrumpible por estado. El spring se
+ * pasa como estado sin leerlo aquí: solo lo lee el
+ * layout del highlight.
+ */
+@Composable
+fun AuralSlidingPills(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    showLabels: Boolean = true,
+    equalWeight: Boolean = false,
+    spacing: Dp = 8.dp,
+    trackColor: Color? = null,
+    highlightColor: Color? = null,
+    selectedContentColor: Color? = null,
+    unselectedContentColor: Color? = null,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 6.dp,
+    minHeight: Dp = 0.dp,
+    textStyle: TextStyle? = null,
+    boldSelectedOnly: Boolean = false,
+    shape: Shape = RoundedCornerShape(50),
+    scrollState: ScrollState? = null,
+    autoScrollTo: Int? = null,
+    autoScrollViewportWidthPx: Int? = null
+) {
+    val positionState = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.85f,
+            stiffness = 700f
+        ),
+        label = "aural_pills"
+    )
+    AuralSlidingPillsImpl(
+        labels = labels,
+        positionState = positionState,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        icons = icons,
+        showLabels = showLabels,
+        equalWeight = equalWeight,
+        spacing = spacing,
+        trackColor = trackColor,
+        highlightColor = highlightColor,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        horizontalPadding = horizontalPadding,
+        verticalPadding = verticalPadding,
+        minHeight = minHeight,
+        textStyle = textStyle,
+        boldSelectedOnly = boldSelectedOnly,
+        shape = shape,
+        scrollState = scrollState,
+        autoScrollTo = autoScrollTo,
+        autoScrollViewportWidthPx =
+            autoScrollViewportWidthPx
+    )
+}
+
+@Composable
+private fun AuralSlidingPillsImpl(
+    labels: List<String>,
+    positionState: State<Float>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    icons: List<ImageVector?> = emptyList(),
+    showLabels: Boolean = true,
+    equalWeight: Boolean = false,
+    spacing: Dp = 8.dp,
+    trackColor: Color? = null,
+    highlightColor: Color? = null,
+    selectedContentColor: Color? = null,
+    unselectedContentColor: Color? = null,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 6.dp,
+    minHeight: Dp = 0.dp,
+    textStyle: TextStyle? = null,
+    boldSelectedOnly: Boolean = false,
+    shape: Shape = RoundedCornerShape(50),
+    scrollState: ScrollState? = null,
+    autoScrollTo: Int? = null,
+    // Ancho real del viewport que desplaza la fila, si el
+    // llamador lo mide: con él el auto-scroll es exacto.
+    // Sin él se estima desde el contenido y el recorrido
+    // máximo del scroll (se queda corto por el relleno
+    // que siga a la fila, y desplaza un pelín de más).
+    autoScrollViewportWidthPx: Int? = null
 ) {
     if (labels.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val track = trackColor ?: scheme.surfaceVariant
     val highlight = highlightColor ?: scheme.primary
     val selectedColor = selectedContentColor ?: scheme.onPrimary
@@ -182,31 +379,84 @@ fun AuralSlidingPills(
             emptyList()
         )
     }
+    // Dónde empieza esta fila dentro del contenido que
+    // se desplaza (el relleno del contenedor): las x de
+    // bounds son de la fila, el scroll cuenta desde el
+    // contenido entero.
+    var contentOffsetX by remember { mutableStateOf(0f) }
+    var previousAutoScrollTarget by remember {
+        mutableStateOf<Int?>(null)
+    }
+    var autoScrollDirection by remember { mutableStateOf(0) }
     // En filas que se desplazan de lado, la pill elegida
-    // se trae a la vista sola si quedó fuera.
-    LaunchedEffect(autoScrollTo, bounds, scrollState) {
+    // se trae a la vista con su vecina de margen: la fila
+    // se mueve antes de que la elegida llegue al borde,
+    // dejando siempre una pill más por delante (y por
+    // detrás si caben las tres), con el desplazamiento
+    // mínimo, sin centrar. En la primera y la última no
+    // hay vecina de ese lado y basta con que se vean.
+    LaunchedEffect(
+        autoScrollTo, bounds, scrollState,
+        contentOffsetX, autoScrollViewportWidthPx
+    ) {
         val target = autoScrollTo ?: return@LaunchedEffect
         val state = scrollState ?: return@LaunchedEffect
         if (target !in labels.indices) return@LaunchedEffect
         if (bounds.size < labels.size) return@LaunchedEffect
-        if (state.maxValue <= 0) return@LaunchedEffect
         val entry = bounds[target]
         if (entry.second <= 0f) return@LaunchedEffect
+        val previousTarget = previousAutoScrollTarget
+        if (previousTarget != null &&
+            target != previousTarget
+        ) {
+            autoScrollDirection =
+                if (target > previousTarget) 1 else -1
+        }
+        previousAutoScrollTarget = target
+        if (state.maxValue <= 0) return@LaunchedEffect
         val contentWidth = bounds.take(labels.size)
             .maxOf { it.first + it.second }
-        val viewport = contentWidth - state.maxValue
+        val viewport = autoScrollViewportWidthPx
+            ?.toFloat()?.takeIf { it > 0f }
+            ?: (contentOffsetX + contentWidth -
+                state.maxValue)
         if (viewport <= 0f) return@LaunchedEffect
+        val prevEntry = bounds.getOrNull(target - 1)
+            ?.takeIf { it.second > 0f }
+        val nextEntry = bounds.getOrNull(target + 1)
+            ?.takeIf { it.second > 0f }
+        val fullStart = contentOffsetX +
+            (prevEntry?.first ?: entry.first)
+        val fullEnd = contentOffsetX +
+            (nextEntry?.let { it.first + it.second }
+                ?: (entry.first + entry.second))
+        // Si no caben elegida y ambas vecinas, manda la
+        // vecina del lado hacia el que se va; sin
+        // dirección (primera vez) basta la elegida.
+        val reveal = when {
+            fullEnd - fullStart <= viewport ->
+                fullStart to fullEnd
+            autoScrollDirection > 0 ->
+                (contentOffsetX + entry.first) to fullEnd
+            autoScrollDirection < 0 ->
+                fullStart to
+                    (contentOffsetX + entry.first +
+                        entry.second)
+            else ->
+                (contentOffsetX + entry.first) to
+                    (contentOffsetX + entry.first +
+                        entry.second)
+        }
         val visibleStart = state.value.toFloat()
         val visibleEnd = visibleStart + viewport
-        if (entry.first < visibleStart ||
-            entry.first + entry.second > visibleEnd
-        ) {
-            val centered = entry.first + entry.second / 2f -
-                viewport / 2f
-            state.animateScrollTo(
-                centered.roundToInt()
-                    .coerceIn(0, state.maxValue)
-            )
+        val desired = when {
+            reveal.first < visibleStart -> reveal.first
+            reveal.second > visibleEnd ->
+                reveal.second - viewport
+            else -> visibleStart
+        }.roundToInt().coerceIn(0, state.maxValue)
+        if (abs(desired - state.value) > 1) {
+            state.animateScrollTo(desired)
         }
     }
     @Composable
@@ -236,7 +486,7 @@ fun AuralSlidingPills(
                     label,
                     style = style,
                     fontWeight = if (!boldSelectedOnly ||
-                        abs(position - index) < 0.5f
+                        index == selectedIndex
                     ) {
                         FontWeight.Bold
                     } else {
@@ -250,7 +500,16 @@ fun AuralSlidingPills(
         }
     }
     Box(
-        if (equalWeight) modifier.fillMaxWidth() else modifier
+        (if (equalWeight) {
+            modifier.fillMaxWidth()
+        } else {
+            modifier
+        }).onGloballyPositioned { coords ->
+            val offsetX = coords.positionInParent().x
+            if (contentOffsetX != offsetX) {
+                contentOffsetX = offsetX
+            }
+        }
     ) {
         // Carril: las pills sin seleccionar, quietas.
         if (track != Color.Transparent) {
@@ -290,34 +549,76 @@ fun AuralSlidingPills(
             }
         }
         // Highlight viajero sobre el carril, bajo las
-        // etiquetas.
-        if (bounds.size >= labels.size && position >= 0f) {
-            val pos = position.coerceIn(
-                0f, labels.lastIndex.toFloat()
-            )
-            val lo = floor(pos).toInt()
-            val hi = ceil(pos).toInt()
-            val frac = pos - lo
-            fun lerp(a: Float, b: Float) = a + (b - a) * frac
-            val xPx = lerp(bounds[lo].first, bounds[hi].first)
-            val wPx = lerp(bounds[lo].second, bounds[hi].second)
-            val hPx = lerp(bounds[lo].third, bounds[hi].third)
-            if (wPx > 0f && hPx > 0f) {
-                Box(
-                    Modifier
-                        .offset(
-                            x = with(density) { xPx.toDp() },
-                            y = 0.dp
+        // etiquetas. La posición se lee solo aquí, en
+        // layout: cada fotograma remide y recoloca este
+        // fondo sin recomponer la fila ni las etiquetas.
+        Box(
+            Modifier
+                .layout { measurable, _ ->
+                    val pos = positionState.value
+                    val measured = bounds
+                    if (measured.size < labels.size ||
+                        pos < 0f
+                    ) {
+                        val placeable = measurable.measure(
+                            Constraints.fixed(0, 0)
                         )
-                        .size(
-                            width = with(density) { wPx.toDp() },
-                            height = with(density) { hPx.toDp() }
+                        layout(0, 0) {
+                            placeable.place(0, 0)
+                        }
+                    } else {
+                        val clamped = pos.coerceIn(
+                            0f, labels.lastIndex.toFloat()
                         )
-                        .clip(shape)
-                        .background(highlight)
-                )
-            }
-        }
+                        val lo = floor(clamped).toInt()
+                        val hi = ceil(clamped).toInt()
+                        val frac = clamped - lo
+                        fun lerp(a: Float, b: Float) =
+                            a + (b - a) * frac
+                        val xPx = lerp(
+                            measured[lo].first,
+                            measured[hi].first
+                        )
+                        val wPx = lerp(
+                            measured[lo].second,
+                            measured[hi].second
+                        )
+                        val hPx = lerp(
+                            measured[lo].third,
+                            measured[hi].third
+                        )
+                        if (wPx <= 0f || hPx <= 0f) {
+                            val placeable =
+                                measurable.measure(
+                                    Constraints.fixed(0, 0)
+                                )
+                            layout(0, 0) {
+                                placeable.place(0, 0)
+                            }
+                        } else {
+                            val placeable =
+                                measurable.measure(
+                                    Constraints.fixed(
+                                        wPx.roundToInt()
+                                            .coerceAtLeast(1),
+                                        hPx.roundToInt()
+                                            .coerceAtLeast(1)
+                                    )
+                                )
+                            layout(
+                                placeable.width,
+                                placeable.height
+                            ) {
+                                placeable.place(
+                                    xPx.roundToInt(), 0
+                                )
+                            }
+                        }
+                    }
+                }
+                .clip(shape)
+                .background(highlight)
+        )
         // Etiquetas quietas y tocables, con press-scale.
         Row(
             horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -331,9 +632,10 @@ fun AuralSlidingPills(
                 val interactionSource = remember {
                     MutableInteractionSource()
                 }
-                val distance = abs(position - index)
                 val textColor by animateColorAsState(
-                    targetValue = if (distance < 0.5f) {
+                    targetValue = if (
+                        index == selectedIndex
+                    ) {
                         selectedColor
                     } else {
                         unselectedColor
@@ -385,65 +687,6 @@ fun AuralSlidingPills(
     }
 }
 
-/**
- * La misma fila cuando la selección es un índice: la
- * posición viaja con spring suave, rápida pero visible
- * (~250 ms), interrumpible por estado.
- */
-@Composable
-fun AuralSlidingPills(
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    icons: List<ImageVector?> = emptyList(),
-    showLabels: Boolean = true,
-    equalWeight: Boolean = false,
-    spacing: Dp = 8.dp,
-    trackColor: Color? = null,
-    highlightColor: Color? = null,
-    selectedContentColor: Color? = null,
-    unselectedContentColor: Color? = null,
-    horizontalPadding: Dp = 14.dp,
-    verticalPadding: Dp = 6.dp,
-    minHeight: Dp = 0.dp,
-    textStyle: TextStyle? = null,
-    boldSelectedOnly: Boolean = false,
-    shape: Shape = RoundedCornerShape(50),
-    scrollState: ScrollState? = null,
-    autoScrollTo: Int? = null
-) {
-    val position by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.85f,
-            stiffness = 700f
-        ),
-        label = "aural_pills"
-    )
-    AuralSlidingPills(
-        labels = labels,
-        position = position,
-        onSelect = onSelect,
-        modifier = modifier,
-        icons = icons,
-        showLabels = showLabels,
-        equalWeight = equalWeight,
-        spacing = spacing,
-        trackColor = trackColor,
-        highlightColor = highlightColor,
-        selectedContentColor = selectedContentColor,
-        unselectedContentColor = unselectedContentColor,
-        horizontalPadding = horizontalPadding,
-        verticalPadding = verticalPadding,
-        minHeight = minHeight,
-        textStyle = textStyle,
-        boldSelectedOnly = boldSelectedOnly,
-        shape = shape,
-        scrollState = scrollState,
-        autoScrollTo = autoScrollTo
-    )
-}
 
 /**
  * Registro de entidades cuya imagen en ALTA ya se pidió
@@ -1244,34 +1487,4 @@ fun SplashScreen(isHalloween: Boolean = false, isChristmas: Boolean = false) {
     }
 }
 
-/**
- * Indicador de carga: tres puntos que rebotan (no un spinner).
- */
-@Composable
-fun AuralLoadingIndicator(modifier: Modifier = Modifier) {
-    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "dots")
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(3) { i ->
-            val offsetY by infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = -10f,
-                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                    animation = androidx.compose.animation.core.tween(400, delayMillis = i * 150),
-                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                ),
-                label = "dot_$i"
-            )
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .graphicsLayer { translationY = offsetY }
-                    .background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape)
-            )
-        }
-    }
-}
 

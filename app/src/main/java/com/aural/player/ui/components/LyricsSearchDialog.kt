@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.aural.player.shared.AuralLoadingIndicator
 
 @Composable
 fun LyricsSearchDialog(
@@ -50,7 +51,7 @@ fun LyricsSearchDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        AuralLoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                 }
                 errorMessage?.let {

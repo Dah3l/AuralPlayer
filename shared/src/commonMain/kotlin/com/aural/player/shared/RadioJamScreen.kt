@@ -25,7 +25,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -39,7 +38,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -80,7 +81,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +99,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,6 +125,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -1457,8 +1459,14 @@ private fun JamRoomTabsBar(
             Spacer(Modifier.height(10.dp))
         }
         val roomTabsScroll = rememberScrollState()
+        var roomTabsViewportPx by remember {
+            mutableIntStateOf(0)
+        }
         Row(
             Modifier.fillMaxWidth()
+                .onSizeChanged {
+                    roomTabsViewportPx = it.width
+                }
                 .horizontalScroll(roomTabsScroll)
         ) {
             JamSlidingPills(
@@ -1479,7 +1487,9 @@ private fun JamRoomTabsBar(
                 onSelect = { onRoomTab(tabs[it]) },
                 scrollState = roomTabsScroll,
                 autoScrollTo = tabs.indexOf(roomTab)
-                    .takeIf { it >= 0 }
+                    .takeIf { it >= 0 },
+                autoScrollViewportWidthPx =
+                    roomTabsViewportPx.takeIf { it > 0 }
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -1907,7 +1917,7 @@ private fun JamNoticeOverlay(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircularProgressIndicator(
+                AuralLoadingIndicator(
                     Modifier.size(18.dp),
                     color = scheme.primary
                 )
@@ -2065,7 +2075,7 @@ private fun LazyListScope.jamLobbyItems(
                     modifier = Modifier.weight(1f)
                 )
                 if (state.loadingStations) {
-                    CircularProgressIndicator(
+                    AuralLoadingIndicator(
                         Modifier.size(18.dp)
                     )
                 } else if (configured) {
@@ -2444,7 +2454,7 @@ private fun LocalJamNearbyJoin(
             color = scheme.onSurface,
             modifier = Modifier.weight(1f)
         )
-        CircularProgressIndicator(Modifier.size(16.dp))
+        AuralLoadingIndicator(Modifier.size(16.dp))
     }
     Spacer(Modifier.height(10.dp))
     if (rooms.isEmpty()) {
@@ -3218,10 +3228,9 @@ private fun LazyListScope.jamPeopleTab(
                             modifier = Modifier.size(20.dp)
                         )
                     } else {
-                        CircularProgressIndicator(
+                        AuralLoadingIndicator(
                             Modifier.size(18.dp),
                             color = scheme.primary,
-                            strokeWidth = 2.dp
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -4808,10 +4817,9 @@ private fun JamMiniPlayer(
         }
         if (loadingAudio) {
             Spacer(Modifier.width(8.dp))
-            CircularProgressIndicator(
+            AuralLoadingIndicator(
                 Modifier.size(20.dp),
                 color = scheme.primary,
-                strokeWidth = 2.dp
             )
         }
         // Play/pausa según rol, solo si hay algo que mandar
@@ -4998,10 +5006,9 @@ private fun JamNowPlaying(
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircularProgressIndicator(
+                AuralLoadingIndicator(
                     Modifier.size(18.dp),
                     color = scheme.primary,
-                    strokeWidth = 2.dp
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -5388,10 +5395,9 @@ private fun JamPersonChip(
                     modifier = Modifier.size(18.dp)
                 )
             } else {
-                CircularProgressIndicator(
+                AuralLoadingIndicator(
                     Modifier.size(16.dp),
                     color = scheme.primary,
-                    strokeWidth = 2.dp
                 )
             }
         }
@@ -5474,7 +5480,7 @@ private fun JamSearchDialog(
                 Spacer(Modifier.height(10.dp))
                 if (searching) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
+                        AuralLoadingIndicator(
                             Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -5710,9 +5716,15 @@ private fun Modifier.jamPressScale(
  * Pills agrupadas con highlight que se desliza a la
  * pulsada: posición y ancho animados juntos con spring,
  * etiquetas quietas y solo viaja el fondo, sin animar
- * cada pill por separado. Molde único en shared: pills
- * Party online/local, tabs de sala, pares del lobby y
- * diálogos, y el periodo de Estadísticas.
+ * cada pill por separado. La posición se lee SOLO en
+ * la fase de layout del highlight: el spring no
+ * recompone la fila por fotograma (en Estadísticas el
+ * cambio de periodo recompone contenido pesado a la
+ * vez y cortaba el slide), y el color y la negrita
+ * cambian discretos por índice elegido. Molde único en
+ * shared: pills Party online/local, tabs de sala,
+ * pares del lobby y diálogos, y el periodo de
+ * Estadísticas.
  * [onCard]: sobre tarjeta del lobby, seleccionado suave
  * (primaryContainer) para que el único primary fuerte
  * del apartado sea su botón de acción.
@@ -5731,11 +5743,15 @@ internal fun JamSlidingPills(
     verticalPadding: androidx.compose.ui.unit.Dp = 10.dp,
     minHeight: androidx.compose.ui.unit.Dp = 40.dp,
     scrollState: ScrollState? = null,
-    autoScrollTo: Int? = null
+    autoScrollTo: Int? = null,
+    // Ancho real del viewport que desplaza la fila, si el
+    // llamador lo mide: con él el auto-scroll es exacto.
+    // Sin él se estima desde el contenido y el recorrido
+    // máximo del scroll.
+    autoScrollViewportWidthPx: Int? = null
 ) {
     if (labels.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val track = if (onCard) {
         scheme.surfaceContainerHigh
     } else {
@@ -5751,7 +5767,9 @@ internal fun JamSlidingPills(
     } else {
         scheme.onPrimary
     }
-    val position by animateFloatAsState(
+    // Sin delegate: nadie lee la posición en composición,
+    // solo el layout del highlight.
+    val positionState = animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(
             dampingRatio = 0.85f,
@@ -5764,29 +5782,82 @@ internal fun JamSlidingPills(
             emptyList()
         )
     }
-    LaunchedEffect(autoScrollTo, bounds, scrollState) {
+    // Dónde empieza esta fila dentro del contenido que
+    // se desplaza: las x de bounds son de la fila, el
+    // scroll cuenta desde el contenido entero.
+    var contentOffsetX by remember { mutableStateOf(0f) }
+    var previousAutoScrollTarget by remember {
+        mutableStateOf<Int?>(null)
+    }
+    var autoScrollDirection by remember { mutableStateOf(0) }
+    // La pill elegida se trae a la vista con su vecina de
+    // margen: la fila se mueve antes de que la elegida
+    // llegue al borde, dejando siempre una pill más por
+    // delante (y por detrás si caben las tres), con el
+    // desplazamiento mínimo, sin centrar. En la primera
+    // y la última no hay vecina de ese lado.
+    LaunchedEffect(
+        autoScrollTo, bounds, scrollState,
+        contentOffsetX, autoScrollViewportWidthPx
+    ) {
         val target = autoScrollTo ?: return@LaunchedEffect
         val state = scrollState ?: return@LaunchedEffect
         if (target !in labels.indices) return@LaunchedEffect
         if (bounds.size < labels.size) return@LaunchedEffect
-        if (state.maxValue <= 0) return@LaunchedEffect
         val entry = bounds[target]
         if (entry.second <= 0f) return@LaunchedEffect
+        val previousTarget = previousAutoScrollTarget
+        if (previousTarget != null &&
+            target != previousTarget
+        ) {
+            autoScrollDirection =
+                if (target > previousTarget) 1 else -1
+        }
+        previousAutoScrollTarget = target
+        if (state.maxValue <= 0) return@LaunchedEffect
         val contentWidth = bounds.take(labels.size)
             .maxOf { it.first + it.second }
-        val viewport = contentWidth - state.maxValue
+        val viewport = autoScrollViewportWidthPx
+            ?.toFloat()?.takeIf { it > 0f }
+            ?: (contentOffsetX + contentWidth -
+                state.maxValue)
         if (viewport <= 0f) return@LaunchedEffect
+        val prevEntry = bounds.getOrNull(target - 1)
+            ?.takeIf { it.second > 0f }
+        val nextEntry = bounds.getOrNull(target + 1)
+            ?.takeIf { it.second > 0f }
+        val fullStart = contentOffsetX +
+            (prevEntry?.first ?: entry.first)
+        val fullEnd = contentOffsetX +
+            (nextEntry?.let { it.first + it.second }
+                ?: (entry.first + entry.second))
+        // Si no caben elegida y ambas vecinas, manda la
+        // vecina del lado hacia el que se va; sin
+        // dirección (primera vez) basta la elegida.
+        val reveal = when {
+            fullEnd - fullStart <= viewport ->
+                fullStart to fullEnd
+            autoScrollDirection > 0 ->
+                (contentOffsetX + entry.first) to fullEnd
+            autoScrollDirection < 0 ->
+                fullStart to
+                    (contentOffsetX + entry.first +
+                        entry.second)
+            else ->
+                (contentOffsetX + entry.first) to
+                    (contentOffsetX + entry.first +
+                        entry.second)
+        }
         val visibleStart = state.value.toFloat()
         val visibleEnd = visibleStart + viewport
-        if (entry.first < visibleStart ||
-            entry.first + entry.second > visibleEnd
-        ) {
-            val centered = entry.first + entry.second / 2f -
-                viewport / 2f
-            state.animateScrollTo(
-                centered.roundToInt()
-                    .coerceIn(0, state.maxValue)
-            )
+        val desired = when {
+            reveal.first < visibleStart -> reveal.first
+            reveal.second > visibleEnd ->
+                reveal.second - viewport
+            else -> visibleStart
+        }.roundToInt().coerceIn(0, state.maxValue)
+        if (abs(desired - state.value) > 1) {
+            state.animateScrollTo(desired)
         }
     }
     @Composable
@@ -5808,7 +5879,7 @@ internal fun JamSlidingPills(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (
-                    abs(position - index) < 0.5f
+                    index == selectedIndex
                 ) {
                     FontWeight.Bold
                 } else {
@@ -5821,7 +5892,16 @@ internal fun JamSlidingPills(
         }
     }
     Box(
-        if (equalWeight) modifier.fillMaxWidth() else modifier
+        (if (equalWeight) {
+            modifier.fillMaxWidth()
+        } else {
+            modifier
+        }).onGloballyPositioned { coords ->
+            val offsetX = coords.positionInParent().x
+            if (contentOffsetX != offsetX) {
+                contentOffsetX = offsetX
+            }
+        }
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -5854,31 +5934,76 @@ internal fun JamSlidingPills(
                 }
             }
         }
-        if (bounds.size >= labels.size && position >= 0f) {
-            val pos = position.coerceIn(
-                0f, labels.lastIndex.toFloat()
-            )
-            val lo = floor(pos).toInt()
-            val hi = ceil(pos).toInt()
-            val frac = pos - lo
-            fun lerp(a: Float, b: Float) = a + (b - a) * frac
-            val xPx = lerp(bounds[lo].first, bounds[hi].first)
-            val wPx = lerp(bounds[lo].second, bounds[hi].second)
-            val hPx = lerp(bounds[lo].third, bounds[hi].third)
-            if (wPx > 0f && hPx > 0f) {
-                Box(
-                    Modifier
-                        .offset(
-                            x = with(density) { xPx.toDp() },
-                            y = 0.dp
+        // Highlight viajero: la posición se lee solo aquí,
+        // en layout; cada fotograma remide y recoloca
+        // este fondo sin recomponer la fila.
+        Box(
+            Modifier
+                .layout { measurable, _ ->
+                    val pos = positionState.value
+                    val measured = bounds
+                    if (measured.size < labels.size ||
+                        pos < 0f
+                    ) {
+                        val placeable = measurable.measure(
+                            Constraints.fixed(0, 0)
                         )
-                        .width(with(density) { wPx.toDp() })
-                        .height(with(density) { hPx.toDp() })
-                        .clip(RoundedCornerShape(50))
-                        .background(highlight)
-                )
-            }
-        }
+                        layout(0, 0) {
+                            placeable.place(0, 0)
+                        }
+                    } else {
+                        val clamped = pos.coerceIn(
+                            0f, labels.lastIndex.toFloat()
+                        )
+                        val lo = floor(clamped).toInt()
+                        val hi = ceil(clamped).toInt()
+                        val frac = clamped - lo
+                        fun lerp(a: Float, b: Float) =
+                            a + (b - a) * frac
+                        val xPx = lerp(
+                            measured[lo].first,
+                            measured[hi].first
+                        )
+                        val wPx = lerp(
+                            measured[lo].second,
+                            measured[hi].second
+                        )
+                        val hPx = lerp(
+                            measured[lo].third,
+                            measured[hi].third
+                        )
+                        if (wPx <= 0f || hPx <= 0f) {
+                            val placeable =
+                                measurable.measure(
+                                    Constraints.fixed(0, 0)
+                                )
+                            layout(0, 0) {
+                                placeable.place(0, 0)
+                            }
+                        } else {
+                            val placeable =
+                                measurable.measure(
+                                    Constraints.fixed(
+                                        wPx.roundToInt()
+                                            .coerceAtLeast(1),
+                                        hPx.roundToInt()
+                                            .coerceAtLeast(1)
+                                    )
+                                )
+                            layout(
+                                placeable.width,
+                                placeable.height
+                            ) {
+                                placeable.place(
+                                    xPx.roundToInt(), 0
+                                )
+                            }
+                        }
+                    }
+                }
+                .clip(RoundedCornerShape(50))
+                .background(highlight)
+        )
         Row(
             horizontalArrangement = Arrangement.spacedBy(spacing),
             modifier = if (equalWeight) {
@@ -5893,7 +6018,7 @@ internal fun JamSlidingPills(
                 }
                 val textColor by animateColorAsState(
                     targetValue = if (
-                        abs(position - index) < 0.5f
+                        index == selectedIndex
                     ) {
                         selectedColor
                     } else {

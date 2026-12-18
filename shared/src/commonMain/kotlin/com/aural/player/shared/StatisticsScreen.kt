@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -176,6 +175,34 @@ fun StatisticsScreen(
             listState.animateScrollToItem(target)
         }
     }
+    // Periodo que enseña la pill: al tocar, la pill se
+    // mueve ya (local) y el cambio de periodo de verdad
+    // se difiere ~280 ms, para que el slide corra fluido
+    // y el contenido pesado cargue aparte, sin cortarlo.
+    // Tocar otra pill cancela el diferido anterior (el
+    // efecto se relanza) y volver a la actual lo anula
+    // sin recargar. El pendiente se limpia solo cuando
+    // el periodo real lo alcanza: limpiar antes haría
+    // parpadear la pill de vuelta a la anterior.
+    var pendingPeriod by remember {
+        mutableStateOf<StatsPeriod?>(null)
+    }
+    val shownPeriod = pendingPeriod ?: period
+    LaunchedEffect(pendingPeriod) {
+        val target = pendingPeriod
+            ?: return@LaunchedEffect
+        delay(280)
+        if (target == period) {
+            pendingPeriod = null
+        } else {
+            onPeriodChange(target)
+        }
+    }
+    LaunchedEffect(period) {
+        if (pendingPeriod == period) {
+            pendingPeriod = null
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -201,23 +228,26 @@ fun StatisticsScreen(
         }
         // Selector de periodo con highlight que se
         // desliza a la pill pulsada, etiquetas quietas.
+        // Manda el periodo local (shownPeriod): la pill
+        // responde al toque y el contenido llega diferido.
         JamSlidingPills(
             labels = listOf(
                 "7 días", "30 días", "Todo el tiempo"
             ),
-            selectedIndex = when (period) {
+            selectedIndex = when (shownPeriod) {
                 StatsPeriod.WEEK -> 0
                 StatsPeriod.MONTH -> 1
                 StatsPeriod.ALL -> 2
             },
             onSelect = { index ->
-                onPeriodChange(
-                    when (index) {
-                        1 -> StatsPeriod.MONTH
-                        2 -> StatsPeriod.ALL
-                        else -> StatsPeriod.WEEK
-                    }
-                )
+                val target = when (index) {
+                    1 -> StatsPeriod.MONTH
+                    2 -> StatsPeriod.ALL
+                    else -> StatsPeriod.WEEK
+                }
+                if (target != shownPeriod) {
+                    pendingPeriod = target
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -229,7 +259,7 @@ fun StatisticsScreen(
         when {
             stats == null -> Box(
                 Modifier.fillMaxSize(), contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator(color = scheme.primary) }
+            ) { AuralLoadingIndicator(color = scheme.primary) }
             stats.totalSeconds <= 0L -> Box(
                 Modifier.fillMaxSize().padding(32.dp),
                 contentAlignment = Alignment.Center

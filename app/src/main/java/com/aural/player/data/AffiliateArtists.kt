@@ -89,6 +89,40 @@ fun affiliateShareUrl(slug: String): String =
 /** Clave local de «seguir» para un afiliado. */
 fun affiliateFollowKey(slug: String): String = "afiliado:$slug"
 
+/** Clave local de «seguir» para un artista de la biblioteca. */
+fun localArtistFollowKey(name: String): String =
+    "local:" + name.trim().lowercase()
+
+/** Clave local de «seguir» para un artista en línea. */
+fun onlineArtistFollowKey(url: String): String = "online:$url"
+
+/**
+ * Metadatos mínimos de un artista seguido, guardados solo
+ * en el teléfono para poder listarlo en «Artistas
+ * seguidos» y reabrir su perfil sin tenerlo en pantalla.
+ * [kind] es "afiliado", "local" u "online"; [url] es el
+ * slug del afiliado o la URL de la colección en línea
+ * (vacío en local, donde manda [name]).
+ */
+data class FollowedArtistMeta(
+    val key: String,
+    val name: String,
+    val kind: String,
+    val photoUrl: String? = null,
+    val url: String = "",
+    val subtitle: String = "",
+    val verified: Boolean = false,
+    val subscriberCount: Long = 0L
+) {
+    /** Etiqueta de tipo para la lista de seguidos. */
+    val kindLabel: String
+        get() = when (kind) {
+            "afiliado" -> "Afiliado"
+            "online" -> "En línea"
+            else -> "Local"
+        }
+}
+
 /**
  * Bandera emoji desde el código ISO de país (CU -> 🇨🇺).
  * Código raro o vacío: sin bandera, nunca un invento.

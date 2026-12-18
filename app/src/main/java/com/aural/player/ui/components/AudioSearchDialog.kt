@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +53,7 @@ import com.aural.player.data.shazam.ShazamSignatureGenerator
 import com.aural.player.data.shazam.ShazamResult
 
 import com.aural.player.data.shazam.ShazamTrack
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -197,7 +197,7 @@ fun AudioSearchDialog(
                         )
                     }
                     AudioSearchState.IDENTIFYING -> {
-                        CircularProgressIndicator()
+                        AuralLoadingIndicator()
                         Spacer(Modifier.height(12.dp))
                         Text("Identificando la canción…")
                     }

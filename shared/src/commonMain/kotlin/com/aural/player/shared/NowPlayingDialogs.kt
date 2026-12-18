@@ -29,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -215,7 +214,7 @@ fun LyricsPickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        AuralLoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                 } else {
                     Button(
@@ -408,7 +407,7 @@ fun CoverPickerDialog(
                 ) {
                     when {
                         isLoading -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
+                            AuralLoadingIndicator()
                             Spacer(Modifier.height(8.dp))
                             Text("Buscando portadas...")
                         }

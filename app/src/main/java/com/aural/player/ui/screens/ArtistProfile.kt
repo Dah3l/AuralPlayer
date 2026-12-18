@@ -1,13 +1,11 @@
-// Perfil rico SOLO para artistas afiliados (1.6.1), sobre
-// el esqueleto de DetailScreen/DetailHeader: datos curados
-// del servidor + insignia teal. El artista local y el
-// online se ven como siempre (detalle simple; online solo
-// foto, nombre, verificado, suscriptores y canciones), sin
-// perfil tipo red social ni enriquecimiento. Cada dato en
-// un solo lugar: la info del perfil va en texto ordenado
-// en un solo bloque, sin pills que se salgan de la vista,
-// y el afiliado se marca con el logo de Aural en círculo,
-// sin texto de insignia.
+// Perfiles de artista con identidad Aural: foto grande
+// con degradado al fondo del tema, nombre enorme, Seguir
+// en pill, aleatorio y Play teal a la derecha, y menú ⋮
+// tipo sheet solo con opciones reales. El afiliado suma
+// logo de Aural en círculo + «Artista afiliado a Aural»,
+// redes, bio, destacada, novedades y galería; el local y
+// el online llevan el mismo molde con su info fina en una
+// línea. Cada dato en un solo lugar, sin cajas duras.
 package com.aural.player.ui.screens
 
 import android.content.Intent
@@ -44,13 +42,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +86,7 @@ import com.aural.player.data.AffiliateArtist
 import com.aural.player.data.AffiliateArtistsRepository
 import com.aural.player.data.AffiliateNovedad
 import com.aural.player.data.AffiliateRed
+import com.aural.player.data.FollowedArtistMeta
 import com.aural.player.data.Song
 import com.aural.player.data.affiliateFollowKey
 import com.aural.player.data.affiliateShareUrl
@@ -187,7 +193,7 @@ internal fun AuralAffiliateBadge(
         painter = painterResource(
             id = com.aural.player.R.drawable.ic_stat_aural
         ),
-        contentDescription = "Artista afiliada/o",
+        contentDescription = "Artista afiliado a Aural",
         colorFilter = ColorFilter.tint(AffiliateTeal),
         modifier = Modifier
             .size(size)
@@ -419,6 +425,292 @@ internal fun FollowShareActions(
                 modifier = Modifier.size(24.dp)
             )
         }
+    }
+}
+
+/**
+ * Seguir en pill con borde (molde del perfil): contorno
+ * fino sin seguir; teal al seguir. Guarda metadatos para
+ * «Artistas seguidos» en la misma acción.
+ */
+@Composable
+internal fun ArtistFollowPill(
+    viewModel: AuralViewModel,
+    meta: FollowedArtistMeta
+) {
+    val followed by viewModel.followedArtists
+        .collectAsStateWithLifecycle()
+    val isFollowing = meta.key in followed
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .auralPressScale(interaction, 0.94f)
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (isFollowing) {
+                    AffiliateTeal.copy(alpha = 0.14f)
+                } else {
+                    Color.Transparent
+                }
+            )
+            .border(
+                1.dp,
+                if (isFollowing) {
+                    AffiliateTeal
+                } else {
+                    MaterialTheme.colorScheme.outline
+                },
+                RoundedCornerShape(50)
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current
+            ) {
+                viewModel.setArtistFollowed(
+                    meta.key, !isFollowing, meta
+                )
+                viewModel.playback.showMessage(
+                    if (!isFollowing) {
+                        "Siguiendo a ${meta.name}"
+                    } else {
+                        "Ya no sigues a ${meta.name}"
+                    }
+                )
+            }
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (isFollowing) "Siguiendo" else "Seguir",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (isFollowing) {
+                AffiliateTeal
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+        )
+    }
+}
+
+/** Fila del sheet de opciones del perfil. */
+@Composable
+private fun ArtistOptionRow(
+    label: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            icon()
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+/**
+ * Menú ⋮ del perfil, tipo sheet: foto y nombre arriba y
+ * SOLO opciones que funcionan de verdad (Compartir,
+ * Seguir/Dejar de seguir y, si la ruta existe de verdad,
+ * Empezar Aural Party y Descargar todo). Nada decorativo.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ArtistOptionsMenu(
+    viewModel: AuralViewModel,
+    meta: FollowedArtistMeta,
+    shareText: String,
+    iconTint: Color,
+    onStartParty: (() -> Unit)? = null,
+    onDownloadAll: (() -> Unit)? = null
+) {
+    var showSheet by remember(meta.key) { mutableStateOf(false) }
+    val followed by viewModel.followedArtists
+        .collectAsStateWithLifecycle()
+    val isFollowing = meta.key in followed
+    val context = LocalContext.current
+    IconButton(onClick = { showSheet = true }) {
+        Icon(
+            Icons.Rounded.MoreVert,
+            contentDescription = "Opciones del artista",
+            tint = iconTint,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+    if (showSheet) {
+        ModalBottomSheet(onDismissRequest = { showSheet = false }) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                                .copy(alpha = 0.5f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        if (!meta.photoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = remember(meta.photoUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(Uri.parse(meta.photoUrl))
+                                        .size(240)
+                                        .diskCacheKey(meta.photoUrl)
+                                        .build()
+                                },
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = meta.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (meta.verified) {
+                            Spacer(Modifier.width(6.dp))
+                            VerifiedBadge(Modifier.size(20.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                ArtistOptionRow(
+                    label = "Compartir",
+                    onClick = {
+                        showSheet = false
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(
+                                intent, "Compartir artista"
+                            )
+                        )
+                    }
+                ) {
+                    Icon(
+                        Icons.Rounded.Share,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                ArtistOptionRow(
+                    label = if (isFollowing) {
+                        "Dejar de seguir"
+                    } else {
+                        "Seguir"
+                    },
+                    onClick = {
+                        showSheet = false
+                        viewModel.setArtistFollowed(
+                            meta.key, !isFollowing, meta
+                        )
+                        viewModel.playback.showMessage(
+                            if (!isFollowing) {
+                                "Siguiendo a ${meta.name}"
+                            } else {
+                                "Ya no sigues a ${meta.name}"
+                            }
+                        )
+                    }
+                ) {
+                    Icon(
+                        if (isFollowing) {
+                            Icons.Rounded.Close
+                        } else {
+                            Icons.Rounded.Add
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (onStartParty != null) {
+                    ArtistOptionRow(
+                        label = "Empezar Aural Party",
+                        onClick = {
+                            showSheet = false
+                            onStartParty()
+                        }
+                    ) {
+                        Icon(
+                            com.aural.player.shared.AuralIcons.People,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (onDownloadAll != null) {
+                    ArtistOptionRow(
+                        label = "Descargar todo",
+                        onClick = {
+                            showSheet = false
+                            onDownloadAll()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Identidad del afiliado bajo el nombre: logo de Aural en
+ * círculo + texto general, sin género en la frase.
+ */
+@Composable
+internal fun AffiliateIdentityLine() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AuralAffiliateBadge(size = 22.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Artista afiliado a Aural",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -678,7 +970,11 @@ internal fun ArtistRedesRow(redes: List<AffiliateRed>) {
         redes.forEach { red ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable {
+                modifier = Modifier
+                    .semantics {
+                        contentDescription = redName(red.tipo)
+                    }
+                    .clickable {
                     try {
                         context.startActivity(
                             Intent(
@@ -691,15 +987,9 @@ internal fun ArtistRedesRow(redes: List<AffiliateRed>) {
                     }
                 }
             ) {
+                // Solo el icono real, sin nombre debajo:
+                // el nombre vive en la descripción accesible.
                 RedBrandIcon(red.tipo)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = redName(red.tipo),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant,
-                    maxLines = 1
-                )
             }
         }
     }
@@ -726,14 +1016,8 @@ internal fun ArtistBioBlock(bioCorta: String, bio: String) {
                     stiffness = Spring.StiffnessMediumLow
                 )
             )
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(16.dp)
-            )
-            .padding(16.dp)
+            // Sin caja dura: la bio respira sobre el fondo.
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Text(
             text = if (expanded && hasMore) bio else short,
@@ -767,11 +1051,9 @@ internal fun ArtistFeaturedCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(
-                1.dp,
-                AffiliateTeal.copy(alpha = 0.55f),
-                RoundedCornerShape(20.dp)
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerLow
+                    .copy(alpha = 0.55f)
             )
             .clickable { onPlay() }
             .padding(12.dp),
@@ -881,11 +1163,7 @@ internal fun ArtistNovedadesBlock(
                     .background(
                         MaterialTheme.colorScheme
                             .surfaceContainerLow
-                    )
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(16.dp)
+                            .copy(alpha = 0.55f)
                     )
                     .then(
                         if (novedad.url != null) {
@@ -1285,6 +1563,29 @@ internal fun AffiliateArtistProfileScreen(
         songs.firstOrNull { it.onlineVideoId == featuredId }
             ?: songs.firstOrNull()
     }
+    val meta = FollowedArtistMeta(
+        key = affiliateFollowKey(artist.id),
+        name = artist.nombre,
+        kind = "afiliado",
+        photoUrl = artist.fotoUrl ?: artist.bannerUrl,
+        url = artist.id,
+        subtitle = artist.genero,
+        verified = artist.verificado
+    )
+    val shareText = "🎧 ${artist.nombre}, artista " +
+        "afiliado a Aural: " + affiliateShareUrl(artist.id)
+    val startParty: (() -> Unit)? = if (songs.isNotEmpty()) {
+        {
+            viewModel.requestJam(
+                title = artist.nombre,
+                songs = songs,
+                youTubeManager = youTubeManager,
+                onOpenJam = onOpenJam
+            )
+        }
+    } else {
+        null
+    }
     DetailScreen(
         viewModel = viewModel,
         title = artist.nombre,
@@ -1301,44 +1602,37 @@ internal fun AffiliateArtistProfileScreen(
         onPlaySongs = { list, index, shuffle ->
             viewModel.playOnlineSongs(list, index, shuffle)
         },
-        onStartJam = if (songs.isNotEmpty()) {
-            {
-                viewModel.requestJam(
-                    title = artist.nombre,
-                    songs = songs,
-                    youTubeManager = youTubeManager,
-                    onOpenJam = onOpenJam
-                )
-            }
-        } else {
-            null
-        },
-        // Info en un solo bloque de texto bajo el nombre,
-        // sin filas separadas ni pills; fuera el texto
-        // «Artista afiliada/o»: la marca es el logo de
-        // Aural en círculo en la esquina de la foto.
+        onStartJam = startParty,
+        // Nombre enorme sobre el degradado al fondo;
+        // debajo, logo de Aural en círculo + identidad
+        // general y la info fina en una línea.
         headerSubtitle = "",
         titleVerified = artist.verificado,
         headerInfo = {
-            ArtistInfoText(
-                genero = artist.genero,
-                pais = artist.pais,
-                paisCodigo = artist.paisCodigo,
-                ciudad = artist.ciudad,
-                songCount = artist.canciones.size
-            )
-        },
-        headerCornerBadge = {
-            AuralAffiliateBadge(size = 40.dp, ring = true)
+            Column {
+                AffiliateIdentityLine()
+                Spacer(Modifier.height(6.dp))
+                ArtistInfoText(
+                    genero = artist.genero,
+                    pais = artist.pais,
+                    paisCodigo = artist.paisCodigo,
+                    ciudad = artist.ciudad,
+                    songCount = artist.canciones.size,
+                    onDark = false
+                )
+            }
         },
         profileActions = {
-            FollowShareActions(
+            ArtistFollowPill(viewModel = viewModel, meta = meta)
+        },
+        artistProfile = true,
+        artistOptionsMenu = { iconTint ->
+            ArtistOptionsMenu(
                 viewModel = viewModel,
-                followKey = affiliateFollowKey(artist.id),
-                artistName = artist.nombre,
-                shareText = "🎧 ${artist.nombre}, artista " +
-                    "afiliada/o en AuralPlayer: " +
-                    affiliateShareUrl(artist.id)
+                meta = meta,
+                shareText = shareText,
+                iconTint = iconTint,
+                onStartParty = startParty
             )
         },
         headerTint = AffiliateTeal,

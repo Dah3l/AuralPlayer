@@ -3,6 +3,7 @@
 package com.aural.player.ui.screens
 
 import android.graphics.Bitmap
+import com.aural.player.shared.AuralLoadingIndicator
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
 import com.aural.player.data.Song
@@ -184,12 +185,25 @@ private fun DetailHeader(
     profileActions: (@Composable () -> Unit)? = null,
     /** Tinte suave tras los botones (mesh del perfil). */
     headerTint: Color? = null,
+    /**
+     * Modo perfil de artista (opt-in): foto grande con
+     * degradado suave al fondo del tema, nombre enorme y
+     * fila Seguir · aleatorio · Play teal a la derecha.
+     * Sin esto, álbumes/playlists/favoritos como siempre.
+     */
+    artistProfile: Boolean = false,
+    /** Hay canciones para Play/aleatorio en modo artista. */
+    hasSongs: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     // Cabecera como un bloque: fondo propio detrás de la fila de botones
     // y esquinas inferiores redondeadas; la foto cubre la parte superior
     // y el fondo solo se ve detrás de los botones.
-    val headerBackground = if (headerTint != null) {
+    val headerBackground = if (artistProfile) {
+        // El perfil respira sobre el fondo del tema: la
+        // foto se funde en él, sin tarjeta ni caja dura.
+        Modifier.background(MaterialTheme.colorScheme.background)
+    } else if (headerTint != null) {
         Modifier.background(
             Brush.verticalGradient(
                 listOf(
@@ -205,7 +219,17 @@ private fun DetailHeader(
     }
     Column(
         modifier
-            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+            .then(
+                if (artistProfile) {
+                    Modifier
+                } else {
+                    Modifier.clip(
+                        RoundedCornerShape(
+                            bottomStart = 24.dp, bottomEnd = 24.dp
+                        )
+                    )
+                }
+            )
             .then(headerBackground)
     ) {
         // Imagen cuadrada a lo ancho (la portada se cambia desde el menú ⋮)
@@ -315,14 +339,30 @@ private fun DetailHeader(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(if (artistProfile) 280.dp else 220.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.8f)
-                            )
+                            if (artistProfile) {
+                                // Degradado suave de la foto
+                                // al fondo del tema: el
+                                // nombre enorme vive ya sobre
+                                // el fondo, legible en claro
+                                // y en oscuro.
+                                listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme
+                                        .background
+                                        .copy(alpha = 0.55f),
+                                    MaterialTheme.colorScheme
+                                        .background
+                                )
+                            } else {
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.8f)
+                                )
+                            }
                         )
                     )
             )
@@ -335,9 +375,21 @@ private fun DetailHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = if (artistProfile) {
+                            MaterialTheme.typography.displayMedium
+                                .copy(
+                                    fontSize = 44.sp,
+                                    lineHeight = 48.sp
+                                )
+                        } else {
+                            MaterialTheme.typography.headlineLarge
+                        },
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = if (artistProfile) {
+                            MaterialTheme.colorScheme.onBackground
+                        } else {
+                            Color.White
+                        },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -354,7 +406,12 @@ private fun DetailHeader(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = if (artistProfile) {
+                            MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        } else {
+                            Color.White.copy(alpha = 0.85f)
+                        }
                     )
                 }
                 if (headerInfo != null) {
@@ -382,7 +439,68 @@ private fun DetailHeader(
         // fila cabe sin desplazar en el teléfono de
         // Dahel; el scroll horizontal queda como red en
         // pantallas muy pequeñas.
-        Row(
+        if (artistProfile) {
+            // Fila del perfil: Seguir a la izquierda,
+            // aleatorio y Play grande teal a la derecha.
+            // Party/descargar viven en el menú ⋮ del
+            // perfil, no como iconos sueltos aquí.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (profileActions != null) {
+                    profileActions()
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = onShuffle,
+                    enabled = hasSongs,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Shuffle, "Aleatorio",
+                        tint = if (hasSongs) {
+                            Color(0xFF2ED3B7)
+                        } else {
+                            MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                                .copy(alpha = 0.4f)
+                        },
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                IconButton(
+                    onClick = onPlay,
+                    enabled = hasSongs,
+                    modifier = Modifier
+                        .size(58.dp)
+                        .background(
+                            if (hasSongs) {
+                                Color(0xFF2ED3B7)
+                            } else {
+                                MaterialTheme.colorScheme
+                                    .surfaceContainerHigh
+                            },
+                            CircleShape
+                        )
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        "Reproducir todo",
+                        tint = if (hasSongs) {
+                            Color(0xFF06302A)
+                        } else {
+                            MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        },
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+        } else Row(
             Modifier
                 .horizontalScroll(
                     androidx.compose.foundation
@@ -598,7 +716,21 @@ fun DetailScreen(
      *  canciones sigue siendo perfil, no lista vacía. */
     contentBeforeSongs: (@Composable () -> Unit)? = null,
     /** Perfil: «Más artistas afiliados» al cierre. */
-    contentAfterSongs: (@Composable () -> Unit)? = null
+    contentAfterSongs: (@Composable () -> Unit)? = null,
+    /**
+     * Modo perfil de artista (opt-in, default apagado):
+     * rediseño foto grande/nombre enorme/Seguir/Play teal.
+     * Álbumes, playlists y favoritos no lo activan y se
+     * ven exactamente como siempre.
+     */
+    artistProfile: Boolean = false,
+    /**
+     * Menú ⋮ del perfil de artista (sheet de opciones):
+     * recibe el tinte de la barra superior. Solo en modo
+     * artista; el ⋮ de gestión sigue siendo headerMenu.
+     */
+    artistOptionsMenu: (@Composable (iconTint: Color) -> Unit)? =
+        null
 ) {
     // Etiqueta Jam: «Jam» cuando hay selector de destino
     // (sala actual no-estación con permiso de añadir).
@@ -702,7 +834,7 @@ fun DetailScreen(
     }
 
     if (visibleSongs.isEmpty() && contentBeforeSongs == null &&
-        profileActions == null
+        profileActions == null && !artistProfile
     ) {
         Column(Modifier.fillMaxSize()) {
             // ---- Barra superior con volver ----
@@ -745,6 +877,11 @@ fun DetailScreen(
                             )
                         }
                     }
+                }
+                if (artistOptionsMenu != null) {
+                    artistOptionsMenu(
+                        MaterialTheme.colorScheme.onSurface
+                    )
                 } else if (playlistCoverId != null) {
                     val pid = playlistCoverId
                     CoverMenuButton(
@@ -764,7 +901,7 @@ fun DetailScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    AuralLoadingIndicator(color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(24.dp))
                     Text(
                         "Cargando…",
@@ -999,6 +1136,8 @@ fun DetailScreen(
                     headerCornerBadge = headerCornerBadge,
                     profileActions = profileActions,
                     headerTint = headerTint,
+                    artistProfile = artistProfile,
+                    hasSongs = visibleSongs.isNotEmpty(),
                     onImageHeightChanged = { imageHeightPx = it },
                     modifier = Modifier.onSizeChanged { headerHeightPx = it.height }
                 )
@@ -1275,6 +1414,15 @@ fun DetailScreen(
                                 )
                             }
                         }
+                    }
+                    if (artistOptionsMenu != null) {
+                        artistOptionsMenu(
+                            lerp(
+                                Color.White,
+                                MaterialTheme.colorScheme.onSurface,
+                                collapseFraction
+                            )
+                        )
                     } else if (playlistCoverId != null) {
                         val pid = playlistCoverId
                         CoverMenuButton(

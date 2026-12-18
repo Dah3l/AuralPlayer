@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.lerp
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlin.math.abs
 import kotlin.math.pow
 import java.io.File
@@ -136,7 +137,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -1486,10 +1486,9 @@ fun NowPlayingScreen(
                                             }
                                         ) {
                                             if (lyricTranslating) {
-                                                CircularProgressIndicator(
+                                                AuralLoadingIndicator(
                                                     modifier = Modifier
                                                         .size(24.dp),
-                                                    strokeWidth = 2.dp,
                                                     color = MaterialTheme
                                                         .colorScheme.primary
                                                 )
@@ -2111,10 +2110,9 @@ fun NowPlayingScreen(
                     // Cargando online: anillo de espera sobre el
                     // botón (sigue funcional para pausar).
                     if (isOnlineStream && state.isBuffering) {
-                        CircularProgressIndicator(
+                        AuralLoadingIndicator(
                             modifier = Modifier.size(56.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 3.dp
                         )
                     }
                     AnimatedContent(
@@ -3746,7 +3744,7 @@ private fun LyricsPickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        AuralLoadingIndicator(modifier = Modifier.size(24.dp))
                     }
                 } else {
                     Button(
@@ -3782,7 +3780,7 @@ private fun LyricsPickerDialog(
                             .height(120.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator()
+                        AuralLoadingIndicator()
                     }
                 } else if (lrcFiles.isEmpty()) {
                     Text(

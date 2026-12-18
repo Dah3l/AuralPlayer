@@ -2,6 +2,7 @@
 package com.aural.player.ui.screens
 
 import android.os.Build
+import com.aural.player.shared.AuralLoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
 import kotlin.math.abs
@@ -35,7 +36,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
@@ -163,6 +163,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import coil.compose.AsyncImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -192,39 +193,40 @@ import androidx.compose.material3.RadioButton
 
 /**
  * Tira de pestañas de la Biblioteca con highlight que se
- * desliza. Al deslizar con el dedo sigue la fracción del
- * pager (leída aquí dentro para que el swipe solo
- * recomponga la tira, no la pantalla); al tocar una pill
- * viaja por spring directo a su destino, sin esperar a
- * que la página cargue ni cortarse a la mitad.
+ * desliza. El highlight sigue SIEMPRE la fracción del
+ * pager, también al tocar una pill: el pager recorre
+ * las páginas intermedias y el highlight viaja con él,
+ * sin spring de salto ni cambio de fuente a mitad de
+ * camino (eso hacía parpadear la primera pill). La
+ * fracción va en un estado derivado que nadie lee en
+ * composición: deslizar solo remide el highlight en
+ * layout. Color y negrita mandan discretos por la
+ * página actual del pager (no por la destino): al
+ * tocar una pill lejana el texto se enciende cuando el
+ * highlight llega a ella recorriendo, no al instante
+ * con el highlight aún lejos. La fila sí se desplaza
+ * ya a la destino con su vecina de margen.
  */
 @Composable
 private fun LibraryTabPills(
     tabs: List<String>,
     selectedTab: Int,
     pagerState: androidx.compose.foundation.pager.PagerState,
-    followPager: Boolean,
     scrollState: androidx.compose.foundation.ScrollState,
     onTabSelected: (Int) -> Unit,
     onCustomize: () -> Unit
 ) {
-    val springPosition by animateFloatAsState(
-        targetValue = selectedTab.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.85f,
-            stiffness = 700f
-        ),
-        label = "library_pills"
-    )
-    val position = if (followPager) {
-        pagerState.currentPage +
-            pagerState.currentPageOffsetFraction
-    } else {
-        springPosition
+    val positionState = remember(pagerState) {
+        derivedStateOf {
+            pagerState.currentPage +
+                pagerState.currentPageOffsetFraction
+        }
     }
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onSizeChanged { viewportWidthPx = it.width }
             .horizontalScroll(scrollState)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -232,7 +234,8 @@ private fun LibraryTabPills(
     ) {
         AuralSlidingPills(
             labels = tabs,
-            position = position,
+            positionState = positionState,
+            selectedIndex = pagerState.currentPage,
             onSelect = onTabSelected,
             trackColor = Color.Transparent,
             horizontalPadding = 16.dp,
@@ -240,7 +243,9 @@ private fun LibraryTabPills(
             textStyle = MaterialTheme.typography.titleSmall,
             boldSelectedOnly = true,
             scrollState = scrollState,
-            autoScrollTo = selectedTab
+            autoScrollTo = selectedTab,
+            autoScrollViewportWidthPx =
+                viewportWidthPx.takeIf { it > 0 }
         )
         // v1.0.8: botón para reordenar las pestañas.
         Box(
@@ -435,20 +440,12 @@ fun LibraryScreen(
     val radioListState = rememberLazyListState()
     val podcastsListState = rememberLazyListState()
     val pillsScrollState = rememberScrollState()
-    // El pager solo está compuesto con biblioteca lista;
-    // sin él, el highlight de las pills viaja por spring.
-    var pagerComposed by remember { mutableStateOf(false) }
-    // Salto por toque en curso: destino del pager. Mientras
-    // dura, el highlight viaja por spring y no sigue al
-    // pager, para que componer la página destino no lo
-    // frene ni lo corte a la mitad.
+    // Recorrido por toque en curso: destino del pager.
+    // Solo sirve para ignorar las páginas intermedias al
+    // actualizar la pestaña elegida mientras el pager las
+    // recorre; el highlight sigue al pager siempre, sin
+    // cambiar de fuente al empezar ni al terminar.
     var pagerJumpTarget by remember {
-        mutableStateOf<Int?>(null)
-    }
-    // Página destino de un salto lejano: enseña el estado
-    // de carga mientras dura el slide y compone su
-    // contenido al llegar, aparte de la animación.
-    var deferredPage by remember {
         mutableStateOf<Int?>(null)
     }
     // v1.0.8: orden de pestañas elegido por el usuario (claves estables).
@@ -1097,8 +1094,6 @@ fun LibraryScreen(
                 tabs = tabs,
                 selectedTab = safeSelectedTab,
                 pagerState = pagerState,
-                followPager = pagerComposed &&
-                    pagerJumpTarget == null,
                 scrollState = pillsScrollState,
                 onTabSelected = onTabSelected,
                 onCustomize = { showTabCustomizer = true }
@@ -1142,7 +1137,7 @@ fun LibraryScreen(
         )
         when {
             library.isLoading -> BoxCentered {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                AuralLoadingIndicator(color = MaterialTheme.colorScheme.primary)
             }
 
             !library.permissionGranted && library.songs.isEmpty() && !onlineActive -> PermissionRequiredState(
@@ -1154,13 +1149,11 @@ fun LibraryScreen(
             library.songs.isEmpty() && !onlineActive -> EmptyState("No se encontraron canciones en el dispositivo")
 
             else -> {
-                DisposableEffect(Unit) {
-                    pagerComposed = true
-                    onDispose { pagerComposed = false }
-                }
-                // Pager: el swipe mueve la pill página por página; el tap en la pill mueve el pager.
-                // pagerJumpTarget distingue el origen: si el movimiento viene de una pill, se ignoran
-                // las páginas intermedias de la animación; si viene del swipe, cada página actualiza la pill.
+                // Pager: el swipe mueve la pill página por página; el tap en la pill mueve el pager
+                // recorriendo las páginas intermedias, como las demás apps. pagerJumpTarget distingue
+                // el origen: si el movimiento viene de una pill, se ignoran las páginas intermedias
+                // del recorrido; si viene del swipe, cada página actualiza la pill. El highlight
+                // sigue la fracción del pager en ambos casos.
                 // pagerReady evita la carrera al montar: al volver de un detalle, la pestaña manda
                 // (p. ej. Descargas=4) y el pager se sincroniza a ella al instante, sin que el efecto
                 // de la página vieja la devuelva a la pestaña anterior.
@@ -1179,63 +1172,38 @@ fun LibraryScreen(
                             if (pagerReady) {
                                 pagerJumpTarget = safeSelectedTab
                                 try {
-                                    // Salto lejano en un solo
-                                    // slide: se aterriza al
-                                    // instante en la página
-                                    // vecina del destino y se
-                                    // desliza una sola página,
-                                    // sin recorrer ni componer
-                                    // las intermedias. La página
-                                    // destino enseña el estado
-                                    // de carga durante el slide
-                                    // y compone su contenido al
-                                    // llegar, aparte de la
-                                    // animación de la pill.
-                                    if (abs(
-                                            safeSelectedTab -
-                                                pagerState.currentPage
-                                        ) > 1
-                                    ) {
-                                        deferredPage =
-                                            safeSelectedTab
-                                        pagerState.scrollToPage(
-                                            if (safeSelectedTab >
-                                                pagerState.currentPage
-                                            ) {
-                                                safeSelectedTab - 1
-                                            } else {
-                                                safeSelectedTab + 1
-                                            }
-                                        )
-                                    }
-                                    // Misma duración y curva que el
-                                    // slide de navegación (240 ms,
-                                    // FastOutSlowIn): al tocar una
-                                    // pill la pestaña que sale y la
-                                    // que entra se deslizan igual de
-                                    // elegantes que Ajustes o
-                                    // Estadísticas, en todas las
-                                    // pestañas por igual.
+                                    // Recorrido completo por las
+                                    // intermedias: 240 ms la
+                                    // página vecina (como el
+                                    // slide de navegación) y un
+                                    // poco más por cada página
+                                    // extra, con tope, para que
+                                    // un salto largo se lea como
+                                    // recorrido y no como un
+                                    // borrón. Interrumpible: un
+                                    // toque nuevo relanza el
+                                    // efecto desde donde va.
+                                    val distance = abs(
+                                        safeSelectedTab -
+                                            pagerState.currentPage
+                                    )
                                     pagerState.animateScrollToPage(
                                         safeSelectedTab,
                                         animationSpec = tween(
-                                            240,
+                                            (240 + 70 *
+                                                (distance - 1))
+                                                .coerceAtMost(550),
                                             easing = FastOutSlowInEasing
                                         )
                                     )
                                 } finally {
                                     // Solo limpia si sigue siendo
-                                    // este salto: un toque nuevo
-                                    // a mitad manda el suyo.
+                                    // este recorrido: un toque
+                                    // nuevo a mitad manda el suyo.
                                     if (pagerJumpTarget ==
                                         safeSelectedTab
                                     ) {
                                         pagerJumpTarget = null
-                                    }
-                                    if (deferredPage ==
-                                        safeSelectedTab
-                                    ) {
-                                        deferredPage = null
                                     }
                                 }
                             } else {
@@ -1253,24 +1221,9 @@ fun LibraryScreen(
                     // composición de la entrante en el primer frame
                     // (Inicio, con sus tarjetas y portadas, era la
                     // que más lo notaba).
-                    // Durante un salto lejano no se precompone
-                    // la vecina del destino: solo viaja el
-                    // slide y el contenido llega al aterrizar.
-                    beyondViewportPageCount =
-                        if (deferredPage != null) 0 else 1,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
-                    if (page == deferredPage) {
-                        // Destino de un salto lejano: estado de
-                        // carga mientras dura el slide; el
-                        // contenido compone al llegar.
-                        BoxCentered {
-                            CircularProgressIndicator(
-                                color = MaterialTheme
-                                    .colorScheme.primary
-                            )
-                        }
-                    } else
                     // v1.0.8: las páginas se resuelven por clave, no por índice fijo.
                     when (tabOrder.getOrNull(page)) {
                         "home" -> HomeTab(
@@ -2741,7 +2694,7 @@ fun LibraryScreen(
                     modifier = Modifier.padding(24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator()
+                    AuralLoadingIndicator()
                     Spacer(Modifier.width(16.dp))
                     Text("Buscando actualizaciones…")
                 }
@@ -3366,14 +3319,20 @@ private fun TrendsPagerSection(
             // Highlight que se desliza: sigue el dedo al
             // deslizar el pager y viaja a la tab pulsada,
             // posición y ancho juntos, etiquetas quietas.
+            val trendsPositionState = remember(pagerState) {
+                derivedStateOf {
+                    pagerState.currentPage +
+                        pagerState.currentPageOffsetFraction
+                }
+            }
             Box(
                 Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 AuralSlidingPills(
                     labels = pages,
-                    position = pagerState.currentPage +
-                        pagerState.currentPageOffsetFraction,
+                    positionState = trendsPositionState,
+                    selectedIndex = pagerState.currentPage,
                     onSelect = { index ->
                         scope.launch {
                             pagerState.animateScrollToPage(index)

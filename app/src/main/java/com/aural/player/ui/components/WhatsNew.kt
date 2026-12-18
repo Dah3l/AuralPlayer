@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.aural.player.data.SettingsStore
 import com.aural.player.data.fetchReleaseNovedades
+import com.aural.player.shared.AuralLoadingIndicator
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -147,9 +147,8 @@ fun NewsModal(
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(
+                            AuralLoadingIndicator(
                                 modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
