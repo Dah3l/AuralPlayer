@@ -17,6 +17,15 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -2017,21 +2026,15 @@ private fun LazyListScope.jamLobbyItems(
     // una muestra solo la información de ese Jam.
     if (localAvailable) {
         item(key = "lobby-pills") {
-            Row {
-                JamChoice(
-                    label = "Aural Party online",
-                    selected = !localTab,
-                    modifier = Modifier.weight(1f)
-                        .heightIn(min = 48.dp)
-                ) { onLocalTabChange(false) }
-                Spacer(Modifier.width(8.dp))
-                JamChoice(
-                    label = "Aural Party local",
-                    selected = localTab,
-                    modifier = Modifier.weight(1f)
-                        .heightIn(min = 48.dp)
-                ) { onLocalTabChange(true) }
-            }
+            // Highlight que se desliza a la pill pulsada,
+            // etiquetas quietas.
+            JamSlidingChoices(
+                labels = listOf(
+                    "Aural Party online", "Aural Party local"
+                ),
+                selectedIndex = if (localTab) 1 else 0,
+                onSelect = { onLocalTabChange(it == 1) }
+            )
         }
     }
 
@@ -4435,15 +4438,22 @@ private fun JamHeader(
                 // componente en Jam y en Radio (cabecera
                 // compartida), legible sobre el mesh en claro
                 // y oscuro porque la pill lleva su fondo.
+                val leaveInteraction = remember {
+                    MutableInteractionSource()
+                }
                 Row(
-                    Modifier.clip(RoundedCornerShape(999.dp))
+                    Modifier.jamPressScale(leaveInteraction, 0.94f)
+                        .clip(RoundedCornerShape(999.dp))
                         .background(scheme.surfaceContainerLow)
                         .border(
                             width = 1.dp,
                             color = scheme.outlineVariant,
                             shape = RoundedCornerShape(999.dp)
                         )
-                        .clickable { onLeave() }
+                        .clickable(
+                            interactionSource = leaveInteraction,
+                            indication = LocalIndication.current
+                        ) { onLeave() }
                         .padding(
                             horizontal = 12.dp, vertical = 8.dp
                         ),
@@ -5672,6 +5682,123 @@ private fun JamPersonAction(
     }
 }
 
+
+/** Botón que se encoge al tocar y vuelve con spring; la
+ *  escala se lee en la capa gráfica, sin recomponer ni
+ *  mover el layout. Interrumpible por estado. */
+@Composable
+private fun Modifier.jamPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.94f
+): Modifier {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.55f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "jam_press"
+    )
+    return this.graphicsLayer {
+        val value = scale.value
+        scaleX = value
+        scaleY = value
+    }
+}
+
+/**
+ * Dos pills con highlight que se desliza a la pulsada:
+ * posición animada con spring, etiquetas quietas y solo
+ * viaja el fondo. Mismo alto y ancho que las pills de
+ * siempre del lobby.
+ */
+@Composable
+private fun JamSlidingChoices(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val position by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.85f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "party_pills"
+    )
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(48.dp)
+    ) {
+        val cellWidth = (maxWidth - 8.dp) / labels.size
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { index, _ ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(scheme.surfaceContainerLow)
+                )
+                if (index < labels.lastIndex) {
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
+        }
+        Box(
+            Modifier
+                .offset(x = (cellWidth + 8.dp) * position)
+                .width(cellWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .background(scheme.primary)
+        )
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { index, label ->
+                val interactionSource = remember {
+                    MutableInteractionSource()
+                }
+                val textColor by animateColorAsState(
+                    targetValue = if (index == selectedIndex) {
+                        scheme.onPrimary
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(160),
+                    label = "party_pill_text"
+                )
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .jamPressScale(interactionSource, 0.96f)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current
+                        ) { onSelect(index) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (index == selectedIndex) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Normal
+                        },
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (index < labels.lastIndex) {
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun JamChoice(
     label: String,
@@ -5693,8 +5820,12 @@ private fun JamChoice(
         selected -> scheme.onPrimary
         else -> scheme.onSurfaceVariant
     }
+    val chipInteraction = remember {
+        MutableInteractionSource()
+    }
     Box(
-        modifier.clip(RoundedCornerShape(50))
+        modifier.jamPressScale(chipInteraction, 0.94f)
+            .clip(RoundedCornerShape(50))
             .background(
                 when {
                     selected && onCard ->
@@ -5705,7 +5836,11 @@ private fun JamChoice(
                 }
             )
             .heightIn(min = 40.dp)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = chipInteraction,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {

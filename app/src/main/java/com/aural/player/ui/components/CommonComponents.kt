@@ -54,6 +54,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.positionInParent
+import kotlin.math.ceil
+import kotlin.math.floor
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -85,6 +92,164 @@ fun formatDuration(ms: Long): String {
     val s = totalSec % 60
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(Locale.US, "%d:%02d", m, s)
+}
+
+
+/** Spring único del press-scale de Aural: encoge al tocar y
+ *  vuelve con un pelín de vida, sin rebotar de más. */
+fun auralPressSpring() = spring<Float>(
+    dampingRatio = 0.55f,
+    stiffness = Spring.StiffnessMediumLow
+)
+
+/**
+ * Botón que se encoge al tocar y vuelve con spring. La
+ * escala se lee en la capa gráfica, no en composición:
+ * animar no recompone la pantalla y el layout no se mueve.
+ * Interrumpible por estado, como todo en Aural.
+ */
+@Composable
+fun Modifier.auralPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.94f
+): Modifier {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = auralPressSpring(),
+        label = "aural_press"
+    )
+    return this.graphicsLayer {
+        val value = scale.value
+        scaleX = value
+        scaleY = value
+    }
+}
+
+/**
+ * Pills con highlight que se desliza: posición y ancho se
+ * animan juntos hacia la tab pulsada, y si la posición
+ * viene de un pager, el highlight sigue el dedo al
+ * deslizar. Las etiquetas quedan quietas; solo viaja el
+ * fondo. [position] es fraccional (0 = primera pill).
+ */
+@Composable
+fun AuralSlidingPills(
+    labels: List<String>,
+    position: Float,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (labels.isEmpty()) return
+    val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    // x, ancho y alto medidos de cada etiqueta (px).
+    var bounds by remember(labels) {
+        mutableStateOf<List<Triple<Float, Float, Float>>>(
+            emptyList()
+        )
+    }
+    Box(modifier) {
+        // Carril: las pills sin seleccionar, quietas.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEach { label ->
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(scheme.surfaceVariant)
+                        .padding(
+                            horizontal = 14.dp, vertical = 6.dp
+                        )
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Transparent
+                    )
+                }
+            }
+        }
+        // Highlight viajero sobre el carril, bajo las
+        // etiquetas.
+        if (bounds.size == labels.size) {
+            val pos = position.coerceIn(
+                0f, labels.lastIndex.toFloat()
+            )
+            val lo = floor(pos).toInt()
+            val hi = ceil(pos).toInt()
+            val frac = pos - lo
+            fun lerp(a: Float, b: Float) = a + (b - a) * frac
+            val xPx = lerp(bounds[lo].first, bounds[hi].first)
+            val wPx = lerp(bounds[lo].second, bounds[hi].second)
+            val hPx = lerp(bounds[lo].third, bounds[hi].third)
+            Box(
+                Modifier
+                    .offset(
+                        x = with(density) { xPx.toDp() },
+                        y = 0.dp
+                    )
+                    .size(
+                        width = with(density) { wPx.toDp() },
+                        height = with(density) { hPx.toDp() }
+                    )
+                    .clip(RoundedCornerShape(50))
+                    .background(scheme.primary)
+            )
+        }
+        // Etiquetas quietas y tocables, con press-scale.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { index, label ->
+                val interactionSource = remember {
+                    MutableInteractionSource()
+                }
+                val distance = abs(position - index)
+                val textColor by animateColorAsState(
+                    targetValue = if (distance < 0.5f) {
+                        scheme.onPrimary
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(160),
+                    label = "pill_text"
+                )
+                Box(
+                    Modifier
+                        .onGloballyPositioned { coords ->
+                            val entry = Triple(
+                                coords.positionInParent().x,
+                                coords.size.width.toFloat(),
+                                coords.size.height.toFloat()
+                            )
+                            val current = bounds.toMutableList()
+                            while (current.size < labels.size) {
+                                current.add(Triple(0f, 0f, 0f))
+                            }
+                            if (current[index] != entry) {
+                                current[index] = entry
+                                bounds = current
+                            }
+                        }
+                        .auralPressScale(interactionSource, 0.94f)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current
+                        ) { onSelect(index) }
+                        .padding(
+                            horizontal = 14.dp, vertical = 6.dp
+                        )
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -324,6 +489,7 @@ fun SongRow(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = auralPressSpring(),
         label = "song_press"
     )
     Row(
@@ -433,6 +599,7 @@ fun MediaGridCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = auralPressSpring(),
         label = "card_press"
     )
     Column(

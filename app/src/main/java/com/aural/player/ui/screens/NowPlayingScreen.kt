@@ -123,6 +123,8 @@ import com.aural.player.ui.components.HalloweenPumpkinThumb
 import com.aural.player.ui.components.WolverineClawMarks
 import com.aural.player.ui.components.HalloweenGhosts
 import com.aural.player.ui.components.formatDuration
+import com.aural.player.ui.components.auralPressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.theme.HalloweenPumpkin
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2089,10 +2091,16 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                // Play/Pausa (botón principal grande)
+                // Play/Pausa (botón principal grande): se
+                // encoge al tocar y vuelve con spring.
+                val playInteraction = remember {
+                    MutableInteractionSource()
+                }
                 IconButton(
                     onClick = onTogglePlay,
+                    interactionSource = playInteraction,
                     modifier = Modifier
+                        .auralPressScale(playInteraction, 0.92f)
                         .size(76.dp)
                         .background(
                             MaterialTheme.colorScheme.primary,

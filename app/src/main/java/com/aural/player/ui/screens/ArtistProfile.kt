@@ -4,7 +4,8 @@
 // online se ven como siempre (detalle simple; online solo
 // foto, nombre, verificado, suscriptores y canciones), sin
 // perfil tipo red social ni enriquecimiento. Cada dato en
-// un solo lugar: nada en texto arriba y repetido en pills.
+// un solo lugar: la info del perfil va en texto ordenado,
+// sin pills que se salgan de la vista.
 package com.aural.player.ui.screens
 
 import android.content.Intent
@@ -73,6 +74,12 @@ import com.aural.player.data.affiliateFollowKey
 import com.aural.player.data.affiliateShareUrl
 import com.aural.player.data.flagEmoji
 import com.aural.player.ui.components.formatDuration
+import com.aural.player.ui.components.auralPressScale
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aural.player.youtube.YTResult
 import com.aural.player.youtube.YouTubeManager
 
@@ -145,7 +152,7 @@ internal fun CountryFlag(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = textColor,
-                maxLines = 1
+                maxLines = 2
             )
         }
     }
@@ -183,13 +190,16 @@ internal fun ArtistInfoChip(
 }
 
 /**
- * Infografías del afiliado: insignia, género, bandera+país
- * y nº de canciones, solo lo que conste y una sola vez
- * (el verificado va junto al nombre y las redes en su
- * fila; no se repiten aquí).
+ * Info del afiliado en texto bien distribuido y ordenado,
+ * un dato por línea: insignia, género, bandera+país y nº
+ * de canciones, solo lo que conste y una sola vez (el
+ * verificado va junto al nombre y las redes en su fila;
+ * no se repiten aquí). Sin pills: si el contenido es
+ * largo, el texto baja de línea y nunca se sale de la
+ * vista ni pide scroll horizontal.
  */
 @Composable
-internal fun ArtistInfoChips(
+internal fun ArtistInfoText(
     genero: String = "",
     pais: String = "",
     paisCodigo: String = "",
@@ -198,56 +208,53 @@ internal fun ArtistInfoChips(
     afiliado: Boolean = false,
     onDark: Boolean = true
 ) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val mainColor = if (onDark) {
+        Color.White
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val softColor = if (onDark) {
+        Color.White.copy(alpha = 0.85f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (afiliado) {
-            ArtistInfoChip(
+            Text(
                 text = "★ Artista afiliada/o",
-                onDark = onDark,
-                teal = true
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = AffiliateTeal
             )
         }
         if (genero.isNotBlank()) {
-            ArtistInfoChip(genero, onDark = onDark)
+            Text(
+                text = genero,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = mainColor
+            )
         }
         if (pais.isNotBlank() || paisCodigo.isNotBlank()) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (onDark) {
-                            Color.White.copy(alpha = 0.18f)
-                        } else {
-                            MaterialTheme.colorScheme
-                                .surfaceContainerHigh
-                        }
-                    )
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                CountryFlag(
-                    pais = listOf(ciudad, pais)
-                        .filter { it.isNotBlank() }
-                        .joinToString(", "),
-                    paisCodigo = paisCodigo,
-                    textColor = if (onDark) {
-                        Color.White
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
-            }
+            CountryFlag(
+                pais = listOf(ciudad, pais)
+                    .filter { it.isNotBlank() }
+                    .joinToString(", "),
+                paisCodigo = paisCodigo,
+                textColor = softColor
+            )
         }
         if (songCount > 0) {
-            ArtistInfoChip(
+            Text(
                 text = if (songCount == 1) {
                     "1 canción"
                 } else {
                     "$songCount canciones"
                 },
-                onDark = onDark
+                style = MaterialTheme.typography.bodyMedium,
+                color = softColor
             )
         }
     }
@@ -281,12 +288,16 @@ internal fun FollowShareActions(
         .collectAsStateWithLifecycle()
     val isFollowing = followKey in followed
     val context = LocalContext.current
+    val followInteraction = remember {
+        MutableInteractionSource()
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
+                .auralPressScale(followInteraction, 0.94f)
                 .height(52.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(
@@ -306,7 +317,10 @@ internal fun FollowShareActions(
                     },
                     RoundedCornerShape(16.dp)
                 )
-                .clickable {
+                .clickable(
+                    interactionSource = followInteraction,
+                    indication = LocalIndication.current
+                ) {
                     viewModel.setArtistFollowed(
                         followKey, !isFollowing
                     )
@@ -486,6 +500,14 @@ internal fun ArtistBioBlock(bioCorta: String, bio: String) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            // Crece desde su sitio al dar «ver más», en
+            // orden y sin saltar; interrumpible por estado.
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.9f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
@@ -1036,7 +1058,7 @@ private fun affiliateThumb(
 
 /**
  * Perfil completo de un afiliado sobre DetailScreen: banner
- * o foto, identidad con bandera, insignia, chips, seguir/
+ * o foto, identidad con bandera en texto, seguir/
  * compartir, Party, redes, bio, destacada, canciones online
  * con el menú online de siempre, galería, novedades y
  * «Más artistas afiliados». Sin conexión enseña lo cacheado.
@@ -1124,12 +1146,13 @@ internal fun AffiliateArtistProfileScreen(
         } else {
             null
         },
-        // Sin línea de texto: género, país y canciones
-        // viven solo en las pills de abajo.
+        // Info en texto ordenado bajo el nombre, sin
+        // pills ni scroll horizontal; el subtítulo va
+        // vacío para no duplicar «Artista afiliada/o».
         headerSubtitle = "",
         titleVerified = artist.verificado,
         headerInfo = {
-            ArtistInfoChips(
+            ArtistInfoText(
                 genero = artist.genero,
                 pais = artist.pais,
                 paisCodigo = artist.paisCodigo,

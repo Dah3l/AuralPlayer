@@ -116,6 +116,8 @@ import com.aural.player.ui.components.DoomsdayWordmark
 import com.aural.player.ui.components.DoomsdayFantasticFourIcon
 import androidx.compose.material.icons.filled.Radio
 import com.aural.player.ui.components.MediaGridCard
+import com.aural.player.ui.components.AuralSlidingPills
+import com.aural.player.ui.components.auralPressScale
 import com.aural.player.ui.components.NewsModal
 import com.aural.player.ui.components.ProfileFormDialog
 import com.aural.player.ui.theme.HalloweenFontFamily
@@ -1016,14 +1018,21 @@ fun LibraryScreen(
         ) {
             items(tabs.size) { i ->
                 val selected = safeSelectedTab == i
+                val chipInteraction = remember {
+                    MutableInteractionSource()
+                }
                 Box(
                     Modifier
+                        .auralPressScale(chipInteraction, 0.94f)
                         .clip(CircleShape)
                         .background(
                             if (selected) MaterialTheme.colorScheme.primary
                             else Color.Transparent
                         )
-                        .clickable { onTabSelected(i) }
+                        .clickable(
+                            interactionSource = chipInteraction,
+                            indication = LocalIndication.current
+                        ) { onTabSelected(i) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -3257,52 +3266,23 @@ private fun TrendsPagerSection(
         }
         if (pages.size > 1) {
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+            // Highlight que se desliza: sigue el dedo al
+            // deslizar el pager y viaja a la tab pulsada,
+            // posición y ancho juntos, etiquetas quietas.
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                pages.forEachIndexed { index, label ->
-                    val selected = pagerState.currentPage == index
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme
-                                        .surfaceVariant
-                                }
-                            )
-                            .clickable {
-                                scope.launch {
-                                    pagerState.animateScrollToPage(
-                                        index
-                                    )
-                                }
-                            }
-                            .padding(
-                                horizontal = 14.dp,
-                                vertical = 6.dp
-                            )
-                    ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme
-                                    .onSurfaceVariant
-                            }
-                        )
+                AuralSlidingPills(
+                    labels = pages,
+                    position = pagerState.currentPage +
+                        pagerState.currentPageOffsetFraction,
+                    onSelect = { index ->
+                        scope.launch {
+                            pagerState.animateScrollToPage(index)
+                        }
                     }
-                    if (index < pages.lastIndex) {
-                        Spacer(Modifier.width(8.dp))
-                    }
-                }
+                )
             }
             Spacer(Modifier.height(8.dp))
             Row(

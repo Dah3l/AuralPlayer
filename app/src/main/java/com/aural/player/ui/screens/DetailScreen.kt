@@ -332,8 +332,8 @@ private fun DetailHeader(
                         VerifiedBadge()
                     }
                 }
-                // Subtítulo vacío = sin línea de texto: el
-                // dato vive solo en las pills (afiliado).
+                // Subtítulo vacío = sin línea duplicada: el
+                // dato vive en el texto de abajo (afiliado).
                 if (subtitle.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(

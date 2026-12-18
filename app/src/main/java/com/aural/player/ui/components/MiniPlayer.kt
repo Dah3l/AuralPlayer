@@ -37,6 +37,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aural.player.playback.PlayerUiState
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 
 /**
  * Barra compacta que muestra la pista actual con progreso,
@@ -109,14 +118,49 @@ fun MiniPlayer(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onTogglePlay) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause
-                        else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
+                val playInteraction = remember {
+                    MutableInteractionSource()
+                }
+                IconButton(
+                    onClick = onTogglePlay,
+                    interactionSource = playInteraction,
+                    modifier = Modifier.auralPressScale(
+                        playInteraction, 0.9f
                     )
+                ) {
+                    // El icono muta como en Now Playing:
+                    // fundido + escala corta, sin cambio seco.
+                    AnimatedContent(
+                        targetState = state.isPlaying,
+                        transitionSpec = {
+                            (fadeIn(tween(160)) +
+                                scaleIn(
+                                    initialScale = 0.7f,
+                                    animationSpec = tween(160)
+                                )) togetherWith
+                                (fadeOut(tween(120)) +
+                                    scaleOut(
+                                        targetScale = 0.7f,
+                                        animationSpec = tween(120)
+                                    ))
+                        },
+                        label = "mini_play_pause"
+                    ) { playing ->
+                        Icon(
+                            imageVector = if (playing) {
+                                Icons.Rounded.Pause
+                            } else {
+                                Icons.Rounded.PlayArrow
+                            },
+                            contentDescription = if (playing) {
+                                "Pausar"
+                            } else {
+                                "Reproducir"
+                            },
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
             }
         }
