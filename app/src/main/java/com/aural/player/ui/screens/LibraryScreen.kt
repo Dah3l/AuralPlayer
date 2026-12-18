@@ -4,6 +4,7 @@ package com.aural.player.ui.screens
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.cos
 import kotlin.math.PI
@@ -191,15 +192,18 @@ import androidx.compose.material3.RadioButton
 
 /**
  * Tira de pestañas de la Biblioteca con highlight que se
- * desliza. Lee la fracción del pager aquí dentro para que
- * el swipe solo recomponga la tira, no la pantalla.
+ * desliza. Al deslizar con el dedo sigue la fracción del
+ * pager (leída aquí dentro para que el swipe solo
+ * recomponga la tira, no la pantalla); al tocar una pill
+ * viaja por spring directo a su destino, sin esperar a
+ * que la página cargue ni cortarse a la mitad.
  */
 @Composable
 private fun LibraryTabPills(
     tabs: List<String>,
     selectedTab: Int,
     pagerState: androidx.compose.foundation.pager.PagerState,
-    pagerComposed: Boolean,
+    followPager: Boolean,
     scrollState: androidx.compose.foundation.ScrollState,
     onTabSelected: (Int) -> Unit,
     onCustomize: () -> Unit
@@ -212,7 +216,7 @@ private fun LibraryTabPills(
         ),
         label = "library_pills"
     )
-    val position = if (pagerComposed) {
+    val position = if (followPager) {
         pagerState.currentPage +
             pagerState.currentPageOffsetFraction
     } else {
@@ -434,6 +438,19 @@ fun LibraryScreen(
     // El pager solo está compuesto con biblioteca lista;
     // sin él, el highlight de las pills viaja por spring.
     var pagerComposed by remember { mutableStateOf(false) }
+    // Salto por toque en curso: destino del pager. Mientras
+    // dura, el highlight viaja por spring y no sigue al
+    // pager, para que componer la página destino no lo
+    // frene ni lo corte a la mitad.
+    var pagerJumpTarget by remember {
+        mutableStateOf<Int?>(null)
+    }
+    // Página destino de un salto lejano: enseña el estado
+    // de carga mientras dura el slide y compone su
+    // contenido al llegar, aparte de la animación.
+    var deferredPage by remember {
+        mutableStateOf<Int?>(null)
+    }
     // v1.0.8: orden de pestañas elegido por el usuario (claves estables).
     val tabOrder by viewModel.libraryTabOrder.collectAsStateWithLifecycle()
     val tabs = tabOrder.map { tabLabel(it) }
@@ -1080,7 +1097,8 @@ fun LibraryScreen(
                 tabs = tabs,
                 selectedTab = safeSelectedTab,
                 pagerState = pagerState,
-                pagerComposed = pagerComposed,
+                followPager = pagerComposed &&
+                    pagerJumpTarget == null,
                 scrollState = pillsScrollState,
                 onTabSelected = onTabSelected,
                 onCustomize = { showTabCustomizer = true }
@@ -1141,29 +1159,55 @@ fun LibraryScreen(
                     onDispose { pagerComposed = false }
                 }
                 // Pager: el swipe mueve la pill página por página; el tap en la pill mueve el pager.
-                // pagerTarget distingue el origen: si el movimiento viene de una pill, se ignoran
+                // pagerJumpTarget distingue el origen: si el movimiento viene de una pill, se ignoran
                 // las páginas intermedias de la animación; si viene del swipe, cada página actualiza la pill.
                 // pagerReady evita la carrera al montar: al volver de un detalle, la pestaña manda
                 // (p. ej. Descargas=4) y el pager se sincroniza a ella al instante, sin que el efecto
                 // de la página vieja la devuelva a la pestaña anterior.
-                var pagerTarget by remember { mutableStateOf<Int?>(null) }
                 var pagerReady by remember { mutableStateOf(false) }
                 LaunchedEffect(pagerState.currentPage) {
                     if (!pagerReady) return@LaunchedEffect
-                    if (pagerTarget == null) {
+                    if (pagerJumpTarget == null) {
                         if (safeSelectedTab != pagerState.currentPage) {
                             onTabSelected(pagerState.currentPage)
                         }
-                    } else if (pagerState.currentPage == pagerTarget) {
-                        pagerTarget = null
                     }
                 }
                 LaunchedEffect(safeSelectedTab) {
                     try {
                         if (pagerState.currentPage != safeSelectedTab) {
                             if (pagerReady) {
-                                pagerTarget = safeSelectedTab
+                                pagerJumpTarget = safeSelectedTab
                                 try {
+                                    // Salto lejano en un solo
+                                    // slide: se aterriza al
+                                    // instante en la página
+                                    // vecina del destino y se
+                                    // desliza una sola página,
+                                    // sin recorrer ni componer
+                                    // las intermedias. La página
+                                    // destino enseña el estado
+                                    // de carga durante el slide
+                                    // y compone su contenido al
+                                    // llegar, aparte de la
+                                    // animación de la pill.
+                                    if (abs(
+                                            safeSelectedTab -
+                                                pagerState.currentPage
+                                        ) > 1
+                                    ) {
+                                        deferredPage =
+                                            safeSelectedTab
+                                        pagerState.scrollToPage(
+                                            if (safeSelectedTab >
+                                                pagerState.currentPage
+                                            ) {
+                                                safeSelectedTab - 1
+                                            } else {
+                                                safeSelectedTab + 1
+                                            }
+                                        )
+                                    }
                                     // Misma duración y curva que el
                                     // slide de navegación (240 ms,
                                     // FastOutSlowIn): al tocar una
@@ -1180,7 +1224,19 @@ fun LibraryScreen(
                                         )
                                     )
                                 } finally {
-                                    pagerTarget = null
+                                    // Solo limpia si sigue siendo
+                                    // este salto: un toque nuevo
+                                    // a mitad manda el suyo.
+                                    if (pagerJumpTarget ==
+                                        safeSelectedTab
+                                    ) {
+                                        pagerJumpTarget = null
+                                    }
+                                    if (deferredPage ==
+                                        safeSelectedTab
+                                    ) {
+                                        deferredPage = null
+                                    }
                                 }
                             } else {
                                 pagerState.scrollToPage(safeSelectedTab)
@@ -1197,9 +1253,24 @@ fun LibraryScreen(
                     // composición de la entrante en el primer frame
                     // (Inicio, con sus tarjetas y portadas, era la
                     // que más lo notaba).
-                    beyondViewportPageCount = 1,
+                    // Durante un salto lejano no se precompone
+                    // la vecina del destino: solo viaja el
+                    // slide y el contenido llega al aterrizar.
+                    beyondViewportPageCount =
+                        if (deferredPage != null) 0 else 1,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
+                    if (page == deferredPage) {
+                        // Destino de un salto lejano: estado de
+                        // carga mientras dura el slide; el
+                        // contenido compone al llegar.
+                        BoxCentered {
+                            CircularProgressIndicator(
+                                color = MaterialTheme
+                                    .colorScheme.primary
+                            )
+                        }
+                    } else
                     // v1.0.8: las páginas se resuelven por clave, no por índice fijo.
                     when (tabOrder.getOrNull(page)) {
                         "home" -> HomeTab(

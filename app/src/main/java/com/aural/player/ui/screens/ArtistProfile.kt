@@ -479,9 +479,9 @@ private fun RedBrandIcon(tipo: String) {
                 )
                 drawRoundRect(
                     brush = brush,
-                    topLeft = o(7f, 7f),
-                    size = sz(38f, 38f),
-                    cornerRadius = CornerRadius(11f * u),
+                    topLeft = o(6f, 6f),
+                    size = sz(40f, 40f),
+                    cornerRadius = CornerRadius(12f * u),
                     style = Stroke(width = 3.6f * u)
                 )
                 drawCircle(
@@ -493,16 +493,19 @@ private fun RedBrandIcon(tipo: String) {
                 drawCircle(brush, 2.4f * u, o(37.5f, 14.5f))
             }
             "youtube" -> {
+                // Todo lo rojo llena el cuadro, como el resto
+                // de iconos: nada panorámico dentro del
+                // contenedor cuadrado.
                 drawRoundRect(
                     color = Color(0xFFFF0000),
-                    topLeft = o(5f, 13f),
-                    size = sz(42f, 27f),
-                    cornerRadius = CornerRadius(8f * u)
+                    topLeft = o(4f, 4f),
+                    size = sz(44f, 44f),
+                    cornerRadius = CornerRadius(12f * u)
                 )
                 val play = Path().apply {
-                    moveTo(22f * u, 19.5f * u)
-                    lineTo(34f * u, 26.5f * u)
-                    lineTo(22f * u, 33.5f * u)
+                    moveTo(21f * u, 16f * u)
+                    lineTo(36f * u, 26f * u)
+                    lineTo(21f * u, 36f * u)
                     close()
                 }
                 drawPath(play, Color.White)
@@ -544,9 +547,9 @@ private fun RedBrandIcon(tipo: String) {
             "x" -> {
                 drawRoundRect(
                     color = Color.Black,
-                    topLeft = o(6f, 6f),
-                    size = sz(40f, 40f),
-                    cornerRadius = CornerRadius(10f * u)
+                    topLeft = o(4f, 4f),
+                    size = sz(44f, 44f),
+                    cornerRadius = CornerRadius(12f * u)
                 )
                 drawLine(
                     Color.White, o(17f, 16f), o(35f, 36f),
@@ -616,9 +619,9 @@ private fun RedBrandIcon(tipo: String) {
                             Color(0xFFFC5C7D), Color(0xFFFA233B)
                         )
                     ),
-                    topLeft = o(7f, 7f),
-                    size = sz(38f, 38f),
-                    cornerRadius = CornerRadius(10f * u)
+                    topLeft = o(4f, 4f),
+                    size = sz(44f, 44f),
+                    cornerRadius = CornerRadius(12f * u)
                 )
                 drawCircle(Color.White, 5.5f * u, o(20f, 37f))
                 drawCircle(Color.White, 5.5f * u, o(35f, 34f))
@@ -639,7 +642,7 @@ private fun RedBrandIcon(tipo: String) {
             }
             else -> {
                 drawCircle(
-                    primary, 20f * u, o(26f, 26f),
+                    primary, 22f * u, o(26f, 26f),
                     style = Stroke(width = 3.2f * u)
                 )
                 drawArc(
