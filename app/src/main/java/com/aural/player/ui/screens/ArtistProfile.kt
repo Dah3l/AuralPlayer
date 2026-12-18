@@ -100,7 +100,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aural.player.youtube.YTResult
+import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.youtube.OnlineCollectionResult
+import com.aural.player.youtube.SimilarArtist
 import com.aural.player.youtube.YouTubeManager
 
 /**
@@ -1491,6 +1493,66 @@ internal fun AffiliateArtistsSection(
                         seen != null &&
                         seen != artist.signature,
                     onClick = { onOpenAffiliate(artist) }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Descubrimiento en Inicio, justo debajo de los
+ * afiliados: artistas similares a los que sigues,
+ * con la procedencia real en cada tarjeta
+ * («Porque sigues a X»). Mismo molde de sección que
+ * afiliados, sin insignia de afiliado. Sin datos no
+ * existe ni deja hueco.
+ */
+@Composable
+internal fun SimilarArtistsSection(
+    similar: List<SimilarArtist>,
+    onOpenArtist: (OnlineCollectionResult) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (similar.isEmpty()) return
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(16.dp)
+            )
+            .padding(vertical = 16.dp)
+    ) {
+        Text(
+            text = "Descubre artistas",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Similares a los que sigues",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(similar, key = { it.artist.url }) { item ->
+                MediaGridCard(
+                    coverUri = item.artist.thumbnailLargeUrl
+                        ?: item.artist.thumbnailUrl,
+                    title = item.artist.title,
+                    subtitle = "Porque sigues a ${item.seedName}",
+                    onClick = { onOpenArtist(item.artist) },
+                    modifier = Modifier.width(168.dp)
                 )
             }
         }

@@ -87,7 +87,71 @@ data class OnlineCollectionResult(
     /** Año real del álbum si la fuente lo da (subtítulo tipo
      *  «Álbum · Artista · 2018», header del browse o descripción
      *  de la lista); null = no consta, nunca inventado. */
-    val year: Int? = null
+    val year: Int? = null,
+    /** Tipo real del lanzamiento según la fuente:
+     *  "album", "ep" o "single"; null = no consta,
+     *  nunca inventado. Solo ordena la discografía:
+     *  álbumes de estudio primero, singles después. */
+    val releaseType: String? = null
+)
+
+/** Tipo desde la etiqueta que la fuente ya trae en el
+ *  subtítulo («Album · Artista · 2018», «Single · …»):
+ *  se captura en vez de tirarla al limpiar el texto. */
+internal fun releaseTypeFromLabel(label: String?): String? =
+    when (label?.trim()?.lowercase()) {
+        "album", "álbum" -> "album"
+        "ep" -> "ep"
+        "single", "sencillo" -> "single"
+        else -> null
+    }
+
+/** Tipo desde el sufijo real del título («- Single»,
+ *  «- EP») cuando la fuente no da etiqueta; el resto
+ *  queda sin tipo, nunca adivinado por conteo. */
+internal fun releaseTypeFromTitle(title: String): String? {
+    val clean = title.trim().lowercase()
+    return when {
+        clean.endsWith("- single") ||
+            clean.endsWith("(single)") ||
+            clean.endsWith("[single]") -> "single"
+        clean.endsWith("- ep") ||
+            clean.endsWith("(ep)") ||
+            clean.endsWith("[ep]") -> "ep"
+        else -> null
+    }
+}
+
+/**
+ * Discografía primero: álbumes de estudio, luego EP,
+ * luego lo que no consta y al final los singles, que
+ * ya no tapan la lista. Orden estable dentro de cada
+ * nivel y nada se esconde: si ningún resultado trae
+ * tipo, la lista sale tal cual vino.
+ */
+internal fun rankAlbumsByReleaseType(
+    albums: List<OnlineCollectionResult>
+): List<OnlineCollectionResult> {
+    if (albums.size < 2) return albums
+    fun tier(album: OnlineCollectionResult): Int =
+        when (album.releaseType
+            ?: releaseTypeFromTitle(album.title)) {
+            "album" -> 0
+            "ep" -> 1
+            "single" -> 3
+            else -> 2
+        }
+    return albums.withIndex()
+        .sortedWith(compareBy({ tier(it.value) }, { it.index }))
+        .map { it.value }
+}
+
+/** Artista similar real (estantería de relacionados de
+ *  la fuente) y de qué seguido salió, para decirlo
+ *  tal cual en Inicio: «Porque sigues a X». */
+data class SimilarArtist(
+    val artist: OnlineCollectionResult,
+    val seedName: String
 )
 
 /** Año suelto (19xx/20xx) como token independiente: no vale
@@ -917,6 +981,9 @@ class YouTubeManager(private val context: Context) {
                     put("thumbnailLargeUrl", it)
                 }
                 collection.year?.let { put("year", it) }
+                collection.releaseType?.let {
+                    put("releaseType", it)
+                }
             })
         }
     }
@@ -987,7 +1054,9 @@ class YouTubeManager(private val context: Context) {
                         // Cachés viejas sin year: se recupera del
                         // subtítulo guardado, sin inventar nada.
                         year = obj.optInt("year", 0).takeIf { it > 0 }
-                            ?: extractStandaloneYear(subtitle)
+                            ?: extractStandaloneYear(subtitle),
+                        releaseType = obj.optString("releaseType")
+                            .takeIf { it.isNotBlank() }
                     )
                 )
             }
@@ -1116,7 +1185,8 @@ class YouTubeManager(private val context: Context) {
             subtitle = subtitle,
             thumbnailUrl = thumbs.small,
             thumbnailLargeUrl = thumbs.large,
-            year = extractStandaloneYear(subtitle)
+            year = extractStandaloneYear(subtitle),
+            releaseType = releaseTypeFromTitle(item.name ?: "")
         )
     }
 
@@ -1305,7 +1375,11 @@ class YouTubeManager(private val context: Context) {
         query: String
     ): List<OnlineCollectionResult> {
         val inner = runCatching { InnerTubeSearch.searchAlbums(query) }.getOrDefault(emptyList())
-        return inner.ifEmpty { searchAlbums(service, query) }
+        // Estudio primero también en el respaldo: si no
+        // trae tipos, el orden queda como vino.
+        return rankAlbumsByReleaseType(
+            inner.ifEmpty { searchAlbums(service, query) }
+        )
     }
 
     private fun searchArtistsHybrid(
@@ -1411,9 +1485,13 @@ class YouTubeManager(private val context: Context) {
             artistAlbumsCache[key]?.let { return@withContext it }
             try {
                 val service: StreamingService = NewPipe.getService("YouTube")
-                val albums = searchAlbumsHybrid(service, clean)
-                    .filter { it.kind == OnlineCollectionKind.ALBUM }
-                    .distinctBy { it.url }
+                val albums = rankAlbumsByReleaseType(
+                    searchAlbumsHybrid(service, clean)
+                        .filter {
+                            it.kind == OnlineCollectionKind.ALBUM
+                        }
+                        .distinctBy { it.url }
+                )
                 // Solo se cachea un resultado con datos: un vacío
                 // transitorio (red/VPN) no debe esconder los
                 // álbumes hasta reiniciar la app.
@@ -1426,6 +1504,261 @@ class YouTubeManager(private val context: Context) {
                 throw e
             } catch (_: Exception) {
                 emptyList()
+            }
+        }
+    }
+
+
+    // --- Descubrimiento: similares a tus seguidos ---
+
+    // Los similares cambian lento: caché de 7 días por
+    // conjunto de semillas seguidas. Coste real: como
+    // mucho 3 browse por semana y solo con seguidos.
+    private val similarArtistsCacheTtlMs =
+        7L * 24L * 60L * 60L * 1000L
+    private val similarArtistsCacheLock = Any()
+    private val similarArtistsRefreshInFlight =
+        mutableSetOf<String>()
+
+    private data class SimilarArtistsCacheEntry(
+        val savedAtMs: Long,
+        val artists: List<SimilarArtist>
+    )
+
+    /**
+     * Artistas similares a los seguidos (semillas ya
+     * ordenadas por frecuencia y recencia, tope 3):
+     * la similitud la calcula la fuente en la página
+     * del artista semilla, Aural no inventa ninguna.
+     * Sin seguidos, sin red y sin caché, o si la
+     * estantería de relacionados no viene, lista vacía
+     * y la sección de Inicio no existe. [seeds] es
+     * nombre to URL conocida del canal (vacía si solo
+     * consta el nombre); [excludeNames] son los ya
+     * seguidos, que nunca se recomiendan.
+     */
+    suspend fun fetchSimilarArtists(
+        seeds: List<Pair<String, String>>,
+        excludeNames: Set<String>,
+        allowNetwork: Boolean = true
+    ): List<SimilarArtist> = withContext(Dispatchers.IO) {
+        val cleanSeeds = seeds
+            .map { it.first.trim() to it.second.trim() }
+            .filter { it.first.isNotBlank() }
+            .distinctBy { normalizeSignal(it.first) }
+            .take(3)
+        if (cleanSeeds.isEmpty()) return@withContext emptyList()
+        val seedKey = cleanSeeds
+            .map { normalizeSignal(it.first) }
+            .sorted().joinToString("|")
+        val cached = loadSimilarArtistsCacheEntry(seedKey)
+        if (cached != null && cached.artists.isNotEmpty()) {
+            val fresh = System.currentTimeMillis() -
+                cached.savedAtMs < similarArtistsCacheTtlMs
+            if (!fresh && allowNetwork) {
+                refreshSimilarArtistsInBackground(
+                    seedKey, cleanSeeds
+                )
+            }
+            return@withContext filterSimilarArtists(
+                cached.artists, cleanSeeds, excludeNames
+            )
+        }
+        if (!allowNetwork) return@withContext emptyList()
+        val built = buildSimilarArtists(cleanSeeds)
+        if (built.isNotEmpty()) {
+            saveSimilarArtistsCacheEntry(seedKey, built)
+        }
+        filterSimilarArtists(built, cleanSeeds, excludeNames)
+    }
+
+    /** Fuera semillas y ya seguidos, sin duplicados
+     *  entre semillas; la procedencia se conserva. */
+    private fun filterSimilarArtists(
+        artists: List<SimilarArtist>,
+        seeds: List<Pair<String, String>>,
+        excludeNames: Set<String>
+    ): List<SimilarArtist> {
+        val excluded = (excludeNames +
+            seeds.map { it.first })
+            .map { normalizeSignal(it) }.toSet()
+        return artists
+            .filter {
+                normalizeSignal(it.artist.title) !in excluded
+            }
+            .distinctBy { it.artist.url }
+            .distinctBy { normalizeSignal(it.artist.title) }
+            .take(12)
+    }
+
+    /** Una página de artista por semilla, en paralelo
+     *  y con techo de tiempo; entrelazados por semilla
+     *  para que el seguido principal no tape al resto. */
+    private suspend fun buildSimilarArtists(
+        cleanSeeds: List<Pair<String, String>>
+    ): List<SimilarArtist> {
+        val perSeed = coroutineScope {
+            cleanSeeds.map { (name, url) ->
+                async {
+                    withTimeoutOrNull(20_000L) {
+                        runCatching {
+                            val channelId =
+                                channelIdFromUrl(url)
+                                    ?: resolveArtistChannelId(name)
+                            if (channelId == null) {
+                                emptyList()
+                            } else {
+                                InnerTubeSearch
+                                    .browseArtistRelated(channelId)
+                                    .map { SimilarArtist(it, name) }
+                            }
+                        }.getOrElse {
+                            if (it is kotlinx.coroutines
+                                    .CancellationException
+                            ) throw it
+                            emptyList()
+                        }
+                    } ?: emptyList()
+                }
+            }.awaitAll()
+        }
+        val interleaved = mutableListOf<SimilarArtist>()
+        val longest = perSeed.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until longest) {
+            perSeed.forEach { list ->
+                list.getOrNull(index)?.let {
+                    interleaved += it
+                }
+            }
+        }
+        return interleaved
+    }
+
+    /** UC… desde la URL conocida del canal seguido. */
+    private fun channelIdFromUrl(url: String): String? =
+        Regex("UC[A-Za-z0-9_-]{10,}")
+            .find(url)?.value
+
+    /** UC… de una semilla sin URL conocida: búsqueda
+     *  de artistas y solo coincidencia exacta de
+     *  nombre normalizado; con homónimos o duda, la
+     *  semilla se salta en vez de adivinar. */
+    private fun resolveArtistChannelId(
+        name: String
+    ): String? {
+        val service: StreamingService =
+            NewPipe.getService("YouTube")
+        val match = searchArtistsHybrid(service, name)
+            .firstOrNull {
+                normalizeSignal(it.title) ==
+                    normalizeSignal(name)
+            } ?: return null
+        return channelIdFromUrl(match.url)
+    }
+
+    private fun similarArtistsCacheFile(): File =
+        File(context.filesDir, "similar_artists_cache.json")
+
+    private fun loadSimilarArtistsCacheEntry(
+        seedKey: String
+    ): SimilarArtistsCacheEntry? =
+        synchronized(similarArtistsCacheLock) {
+            try {
+                val file = similarArtistsCacheFile()
+                if (!file.exists()) {
+                    return@synchronized null
+                }
+                val entry = JSONObject(file.readText())
+                    .optJSONObject(seedKey)
+                    ?: return@synchronized null
+                val artists = decodeCollections(
+                    entry.optJSONArray("artists")
+                )
+                val seedNames = entry.optJSONArray("seeds")
+                val similar = artists.mapIndexedNotNull {
+                        index, artist ->
+                    val seed = seedNames
+                        ?.optString(index)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: return@mapIndexedNotNull null
+                    SimilarArtist(artist, seed)
+                }
+                SimilarArtistsCacheEntry(
+                    savedAtMs = entry.optLong("savedAtMs", 0L),
+                    artists = similar
+                )
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+    private fun saveSimilarArtistsCacheEntry(
+        seedKey: String,
+        artists: List<SimilarArtist>
+    ) {
+        synchronized(similarArtistsCacheLock) {
+            try {
+                val file = similarArtistsCacheFile()
+                val root = if (file.exists()) {
+                    runCatching { JSONObject(file.readText()) }
+                        .getOrDefault(JSONObject())
+                } else {
+                    JSONObject()
+                }
+                root.put(seedKey, JSONObject().apply {
+                    put(
+                        "savedAtMs",
+                        System.currentTimeMillis()
+                    )
+                    put(
+                        "artists",
+                        encodeCollections(
+                            artists.map { it.artist }
+                        )
+                    )
+                    put("seeds", JSONArray().apply {
+                        artists.forEach { put(it.seedName) }
+                    })
+                })
+                val keys = mutableListOf<String>()
+                val iterator = root.keys()
+                while (iterator.hasNext()) keys += iterator.next()
+                keys.sortedByDescending {
+                    root.optJSONObject(it)
+                        ?.optLong("savedAtMs", 0L) ?: 0L
+                }.drop(4).forEach { root.remove(it) }
+                file.writeText(root.toString())
+            } catch (e: Exception) {
+                // Caché oportunista: si no se guarda, los
+                // similares igual salieron esta vez.
+            }
+        }
+    }
+
+    private fun refreshSimilarArtistsInBackground(
+        seedKey: String,
+        cleanSeeds: List<Pair<String, String>>
+    ) {
+        synchronized(similarArtistsCacheLock) {
+            if (!similarArtistsRefreshInFlight.add(seedKey)) {
+                return
+            }
+        }
+        scope.launch {
+            try {
+                val built = buildSimilarArtists(cleanSeeds)
+                // Un refresco vacío no pisa la caché buena.
+                if (built.isNotEmpty()) {
+                    saveSimilarArtistsCacheEntry(seedKey, built)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines
+                        .CancellationException
+                ) throw e
+            } finally {
+                synchronized(similarArtistsCacheLock) {
+                    similarArtistsRefreshInFlight.remove(seedKey)
+                }
             }
         }
     }
@@ -3043,7 +3376,12 @@ object InnerTubeSearch {
             results = run("$query album", null)
             if (results.isEmpty()) results = webSearchAlbums("$query album")
         }
-        return results.distinctBy { it.url }.take(12)
+        // Discografía primero ANTES del corte: ordenar
+        // después perdería los álbumes que quedaron
+        // fuera de los 12 primeros entre singles.
+        return rankAlbumsByReleaseType(
+            results.distinctBy { it.url }
+        ).take(12)
     }
 
     private fun webSearchAlbums(query: String): List<OnlineCollectionResult> {
@@ -3124,7 +3462,11 @@ object InnerTubeSearch {
                 subtitle = subtitle,
                 thumbnailUrl = thumbs.small,
                 thumbnailLargeUrl = thumbs.large,
-                year = extractStandaloneYear(subtitle)
+                year = extractStandaloneYear(subtitle),
+                releaseType = releaseTypeFromTitle(title)
+                    ?: subtitle.split("·")
+                        .firstOrNull()
+                        ?.let { releaseTypeFromLabel(it) }
             )
         }.distinctBy { it.url }
     }
@@ -3199,6 +3541,86 @@ object InnerTubeSearch {
         var results = run(ARTIST_SEARCH_FILTER)
         if (results.isEmpty()) results = run(null)
         return results.distinctBy { it.url }.take(8)
+    }
+
+    /**
+     * Artistas relacionados de la página del artista
+     * (estantería «Fans might also like» y equivalentes):
+     * solo esa estantería, nunca canciones o álbumes
+     * del propio artista disfrazados de similares. Si
+     * la página no la trae, lista vacía y quien llama
+     * simplemente no enseña la sección.
+     */
+    fun browseArtistRelated(
+        channelId: String
+    ): List<OnlineCollectionResult> {
+        if (!channelId.startsWith("UC")) return emptyList()
+        val config = webConfig()
+        val body = org.json.JSONObject()
+            .put("context", clientContext(config, clean = false))
+            .put("browseId", channelId)
+        val root = postJson(
+            "$MUSIC_API/browse?key=${config.apiKey}" +
+                "&prettyPrint=false",
+            body, config
+        ) ?: return emptyList()
+        val shelves = mutableListOf<org.json.JSONObject>()
+        collectShelves(root, shelves)
+        val related = shelves.firstOrNull {
+            shelfTitle(it) in relatedShelfTitles
+        } ?: return emptyList()
+        return parseArtists(related)
+            .filter { it.url !=
+                "https://music.youtube.com/channel/$channelId" }
+            .distinctBy { it.url }
+    }
+
+    private val relatedShelfTitles = setOf(
+        "fans might also like",
+        "similar artists",
+        "related artists",
+        "you might also like",
+        "a los fans también les gusta",
+        "artistas similares",
+        "artistas relacionados"
+    )
+
+    private fun collectShelves(
+        node: Any?,
+        out: MutableList<org.json.JSONObject>
+    ) {
+        when (node) {
+            is org.json.JSONObject -> {
+                node.optJSONObject("musicCarouselShelfRenderer")
+                    ?.let { out += it }
+                node.optJSONObject("musicShelfRenderer")
+                    ?.let { out += it }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    collectShelves(node.opt(keys.next()), out)
+                }
+            }
+            is org.json.JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectShelves(node.opt(i), out)
+                }
+            }
+        }
+    }
+
+    private fun shelfTitle(
+        shelf: org.json.JSONObject
+    ): String {
+        val header = shelf.optJSONObject("header")
+            ?.optJSONObject(
+                "musicCarouselShelfBasicHeaderRenderer"
+            )
+        val fromHeader =
+            runsText(header?.optJSONObject("title")).trim()
+        val title = fromHeader.ifBlank {
+            runsText(shelf.optJSONObject("title")).trim()
+        }
+        return title.lowercase()
     }
 
     fun browseAlbumSongs(browseId: String): List<YTResult> =
@@ -3537,6 +3959,15 @@ object InnerTubeSearch {
                 .map { it.trim() }
                 .filter { it.isNotBlank() && it != "•" && it.lowercase() !in typeLabels }
                 .joinToString(" · ")
+            // La etiqueta de tipo («Album»/«Single»/«EP»)
+            // ya venía en el subtítulo y se tiraba al
+            // limpiarlo: ahora se captura para ordenar
+            // la discografía sin enseñarla dos veces.
+            val releaseType = subtitleRuns
+                .map { it.trim().lowercase() }
+                .firstOrNull { it in typeLabels }
+                ?.let { releaseTypeFromLabel(it) }
+                ?: releaseTypeFromTitle(title)
             val url = when {
                 playlistId?.startsWith("OLAK") == true ->
                     "https://music.youtube.com/playlist?list=$playlistId"
@@ -3553,7 +3984,8 @@ object InnerTubeSearch {
                 thumbnailLargeUrl = thumbs.large,
                 // Subtítulo tipo «Álbum · Artista · 2018»: el año
                 // suelto es el año real del álbum.
-                year = extractStandaloneYear(subtitle)
+                year = extractStandaloneYear(subtitle),
+                releaseType = releaseType
             )
         }
 

@@ -431,6 +431,8 @@ fun LibraryScreen(
         .collectAsStateWithLifecycle()
     val musicSuggestionsSongsUi by viewModel.musicSuggestionsSongsUi
         .collectAsStateWithLifecycle()
+    val similarArtists by viewModel.similarArtists
+        .collectAsStateWithLifecycle()
     val searchFocusRequester = remember { FocusRequester() }
     val dailyPlaylist by viewModel.dailyPlaylist.collectAsStateWithLifecycle()
     val favoriteOrder by viewModel.favoriteOrder.collectAsStateWithLifecycle()
@@ -814,27 +816,38 @@ fun LibraryScreen(
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
     }
-    val homeSeeds = remember(
-        followedSeedNames, topArtists, recentSongs, favorites, library.songs
+    // Seguidos por frecuencia y luego recencia; sin
+    // escucha registrada, orden alfabético estable.
+    // Es la semilla principal de sugerencias y la
+    // única del descubrimiento de similares.
+    val followedRanked = remember(
+        followedSeedNames, topArtists, recentSongs
     ) {
         fun keyOf(name: String) = name.trim().lowercase()
-        val topNames = topArtists.map { it.name.trim() }
+        val topRank = topArtists.map { it.name.trim() }
             .filter { it.isNotBlank() }
-        val recentNames = recentSongs.map { it.artist.trim() }
+            .withIndex()
+            .associate { keyOf(it.value) to it.index }
+        val recentRank = recentSongs.map { it.artist.trim() }
             .filter { it.isNotBlank() }
-        val topRank = topNames.withIndex()
+            .withIndex()
             .associate { keyOf(it.value) to it.index }
-        val recentRank = recentNames.withIndex()
-            .associate { keyOf(it.value) to it.index }
-        // Seguidos por frecuencia y luego recencia; sin
-        // escucha registrada, orden alfabético estable.
-        val followedRanked = followedSeedNames.sortedWith(
+        followedSeedNames.sortedWith(
             compareBy<String> {
                 topRank[keyOf(it)] ?: Int.MAX_VALUE
             }.thenBy {
                 recentRank[keyOf(it)] ?: Int.MAX_VALUE
             }.thenBy { it.lowercase() }
         )
+    }
+    val homeSeeds = remember(
+        followedRanked, topArtists, recentSongs, favorites, library.songs
+    ) {
+        fun keyOf(name: String) = name.trim().lowercase()
+        val topNames = topArtists.map { it.name.trim() }
+            .filter { it.isNotBlank() }
+        val recentNames = recentSongs.map { it.artist.trim() }
+            .filter { it.isNotBlank() }
         val seeds = mutableListOf<String>()
         fun addSeed(name: String?) {
             val clean = name?.trim().orEmpty()
@@ -862,6 +875,40 @@ fun LibraryScreen(
         viewModel.loadRadioSuggestions()
         viewModel.loadPodcastSuggestions()
         viewModel.refreshPodcastNewEpisodes()
+    }
+    // Descubrimiento: solo seguidos como semilla
+    // (tope 3, frecuencia y recencia), con la URL del
+    // canal si ya consta en sus metadatos. Sin
+    // seguidos no se pide nada y la sección no existe;
+    // con caché se enseña aunque no haya conexión.
+    val similarSeeds = remember(
+        followedRanked, followedArtistMeta
+    ) {
+        followedRanked.take(3).map { name ->
+            val url = followedArtistMeta.values
+                .firstOrNull {
+                    com.aural.player.data
+                        .normalizedArtistName(it.name) ==
+                        com.aural.player.data
+                            .normalizedArtistName(name) &&
+                        it.url.contains("/channel/")
+                }?.url ?: ""
+            name to url
+        }
+    }
+    val similarExcludeNames = remember(
+        followedSeedNames, followedArtistMeta
+    ) {
+        (followedSeedNames +
+            followedArtistMeta.values.map { it.name })
+            .map {
+                com.aural.player.data.normalizedArtistName(it)
+            }.toSet()
+    }
+    LaunchedEffect(similarSeeds, similarExcludeNames) {
+        viewModel.loadSimilarArtists(
+            youTubeManager, similarSeeds, similarExcludeNames
+        )
     }
     val homeContinueItem = remember(podcastProgress, podcastShows) {
         homeContinueItemOf(podcastProgress, viewModel.cachedContinueListening())
@@ -1383,7 +1430,8 @@ fun LibraryScreen(
                                             )
                                     }.toSet(),
                             artistLastSeen = artistLastSeen,
-                            onOpenAffiliate = onOpenAffiliate
+                            onOpenAffiliate = onOpenAffiliate,
+                            similarArtists = similarArtists
                         )
 
                         "songs" -> if (searchOnline) {
@@ -1784,63 +1832,70 @@ fun LibraryScreen(
                             )
                             }
                         }
-                    "radio" -> Column(Modifier.fillMaxSize()) {
-                        // CUBA e INTERNACIONAL fijas arriba, siempre
-                        // visibles como las playlists fijas; debajo,
-                        // Radio Browser tal cual.
-                        AuralStationsHeader(
-                            viewModel = viewModel,
-                            onOpenRadioJam = onOpenRadioJam
-                        )
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (searchOnline) {
-                            val showingSuggestions = library.query.isBlank()
-                            RadioSearchTab(
-                                stations = if (showingSuggestions) {
-                                    radioSuggestions
-                                } else {
-                                    radioSearchResults
-                                },
-                                savedIds = radioStations.map { it.id }.toSet(),
-                                searching = if (showingSuggestions) {
-                                    radioSuggestionsLoading
-                                } else {
-                                    radioSearching
-                                },
-                                pending = !showingSuggestions &&
-                                    radioSearchQuery != library.query.trim(),
-                                hasInternet = viewModel.hasInternet(),
-                                onPlay = { viewModel.playRadioStation(it) },
-                                onToggleSaved = { station ->
-                                    if (radioStations.any { it.id == station.id }) {
-                                        viewModel.removeRadioStation(station)
-                                    } else {
-                                        viewModel.addRadioStation(station)
-                                    }
-                                },
-                                listState = radioListState
-                            )
-                        } else RadioTab(
-                            stations = if (library.query.isBlank()) {
-                                radioStations
+                    // CUBA e INTERNACIONAL arriba al entrar,
+                    // pero dentro de la lista: al hacer
+                    // scroll se mueven con ella y Radio
+                    // Browser gana toda la pantalla.
+                    "radio" -> if (searchOnline) {
+                        val showingSuggestions = library.query.isBlank()
+                        RadioSearchTab(
+                            stations = if (showingSuggestions) {
+                                radioSuggestions
                             } else {
-                                radioStations.filter {
-                                    it.name.contains(library.query, true) ||
-                                        it.country.contains(library.query, true) ||
-                                        it.genre.contains(library.query, true)
+                                radioSearchResults
+                            },
+                            savedIds = radioStations.map { it.id }.toSet(),
+                            searching = if (showingSuggestions) {
+                                radioSuggestionsLoading
+                            } else {
+                                radioSearching
+                            },
+                            pending = !showingSuggestions &&
+                                radioSearchQuery != library.query.trim(),
+                            hasInternet = viewModel.hasInternet(),
+                            onPlay = { viewModel.playRadioStation(it) },
+                            onToggleSaved = { station ->
+                                if (radioStations.any { it.id == station.id }) {
+                                    viewModel.removeRadioStation(station)
+                                } else {
+                                    viewModel.addRadioStation(station)
                                 }
                             },
-                            onPlay = { viewModel.playRadioStation(it) },
-                            onRemove = { viewModel.removeRadioStation(it) },
-                            onSearch = {
-                                onTabSelected(tabOrder.indexOf("radio"))
-                                searchFocusRequester.requestFocus()
-                            },
                             listState = radioListState,
-                            onOpenDetail = onOpenRadioStation
+                            headerContent = {
+                                AuralStationsHeader(
+                                    viewModel = viewModel,
+                                    onOpenRadioJam = onOpenRadioJam,
+                                    active = pagerState.currentPage == page
+                                )
+                            }
                         )
+                    } else RadioTab(
+                        stations = if (library.query.isBlank()) {
+                            radioStations
+                        } else {
+                            radioStations.filter {
+                                it.name.contains(library.query, true) ||
+                                    it.country.contains(library.query, true) ||
+                                    it.genre.contains(library.query, true)
+                            }
+                        },
+                        onPlay = { viewModel.playRadioStation(it) },
+                        onRemove = { viewModel.removeRadioStation(it) },
+                        onSearch = {
+                            onTabSelected(tabOrder.indexOf("radio"))
+                            searchFocusRequester.requestFocus()
+                        },
+                        listState = radioListState,
+                        onOpenDetail = onOpenRadioStation,
+                        headerContent = {
+                            AuralStationsHeader(
+                                viewModel = viewModel,
+                                onOpenRadioJam = onOpenRadioJam,
+                                active = pagerState.currentPage == page
+                            )
                         }
-                    }
+                    )
                     "podcasts" -> if (searchOnline) {
                             val showingSuggestions = library.query.isBlank()
                             PodcastSearchTab(
@@ -2901,7 +2956,9 @@ private fun HomeTab(
     followedArtists: Set<String> = emptySet(),
     followedArtistNames: Set<String> = emptySet(),
     artistLastSeen: Map<String, String> = emptyMap(),
-    onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {}
+    onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {},
+    similarArtists: List<com.aural.player.youtube.SimilarArtist> =
+        emptyList()
 ) {
     val homeListState = rememberLazyListState()
     // Punto 14: el odómetro dispara apenas la tarjeta asoma por encima
@@ -3019,6 +3076,21 @@ private fun HomeTab(
                     lastSeen = artistLastSeen,
                     followedNames = followedArtistNames,
                     onOpenAffiliate = onOpenAffiliate,
+                    modifier = Modifier.padding(
+                        start = 16.dp, top = 8.dp,
+                        bottom = 8.dp, end = 16.dp
+                    )
+                )
+            }
+        }
+        // Descubrimiento: similares a tus seguidos,
+        // justo debajo de los afiliados (pedido de
+        // Dahel). Sin similares reales no existe.
+        if (similarArtists.isNotEmpty()) {
+            item(key = "similar_artists") {
+                SimilarArtistsSection(
+                    similar = similarArtists,
+                    onOpenArtist = onOpenOnlineCollection,
                     modifier = Modifier.padding(
                         start = 16.dp, top = 8.dp,
                         bottom = 8.dp, end = 16.dp
@@ -4440,9 +4512,9 @@ private fun PermissionRequiredState(
 
 
 /**
- * Estaciones fijas de Radio Aural (CUBA e INTERNACIONAL) arriba
- * de la pestaña Emisoras, siempre visibles como las playlists
- * fijas de Descargas/Favoritas: tarjeta grande por estación con
+ * Estaciones de Radio Aural (CUBA e INTERNACIONAL): arriba
+ * al entrar en Emisoras e Inicio, dentro de la lista para
+ * moverse con el scroll. Tarjeta grande por estación con
  * portada de lo que suena, oyentes en vivo y modo auto/DJ.
  * Debajo sigue Radio Browser tal cual.
  */

@@ -3525,7 +3525,13 @@ internal fun CollectionRow(
     }
 }
 
-/** Vista general de Emisoras: solo las guardadas por el usuario. */
+/**
+ * Vista general de Emisoras: las de Aural arriba al
+ * entrar y moviéndose con la lista al hacer scroll
+ * (primer item, como en Inicio), y debajo solo las
+ * guardadas por el usuario. Sin guardadas, el estado
+ * guía va debajo de las de Aural, nunca en su lugar.
+ */
 @Composable
 internal fun RadioTab(
     stations: List<RadioStation>,
@@ -3533,38 +3539,44 @@ internal fun RadioTab(
     onRemove: (RadioStation) -> Unit,
     onSearch: () -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
-    onOpenDetail: (RadioStation) -> Unit = onPlay
+    onOpenDetail: (RadioStation) -> Unit = onPlay,
+    headerContent: @Composable () -> Unit = {}
 ) {
-    if (stations.isEmpty()) {
-        CollectionGuideEmptyState(
-            text = "Aquí van tus emisoras. Busca una y agrégala desde su resultado",
-            onSearch = onSearch
-        )
-        return
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 100.dp)
     ) {
-        item {
-            Text(
-                text = "Tuyas",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
-            )
-        }
-        items(stations.distinctBy { it.id }, key = { it.id }) { station ->
-            CollectionRow(
-                title = station.name,
-                subtitle = radioSubtitle(station),
-                coverUri = station.logoUrl,
-                onPlay = { onPlay(station) },
-                onRemove = { onRemove(station) },
-                onClick = { onOpenDetail(station) },
-                menuLabel = "Quitar de mis Emisoras"
-            )
+        item(key = "aural_stations") { headerContent() }
+        if (stations.isEmpty()) {
+            item(key = "radio_empty") {
+                Box(Modifier.fillParentMaxHeight(0.55f)) {
+                    CollectionGuideEmptyState(
+                        text = "Aquí van tus emisoras. Busca una y agrégala desde su resultado",
+                        onSearch = onSearch
+                    )
+                }
+            }
+        } else {
+            item(key = "radio_tuyas") {
+                Text(
+                    text = "Tuyas",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+                )
+            }
+            items(stations.distinctBy { it.id }, key = { it.id }) { station ->
+                CollectionRow(
+                    title = station.name,
+                    subtitle = radioSubtitle(station),
+                    coverUri = station.logoUrl,
+                    onPlay = { onPlay(station) },
+                    onRemove = { onRemove(station) },
+                    onClick = { onOpenDetail(station) },
+                    menuLabel = "Quitar de mis Emisoras"
+                )
+            }
         }
     }
 }
@@ -3638,7 +3650,13 @@ private fun radioSubtitle(station: RadioStation): String {
     return parts.joinToString(" · ").ifBlank { "En vivo" }
 }
 
-/** Resultados de búsqueda de emisoras (Radio Browser). */
+/**
+ * Resultados de búsqueda de emisoras (Radio Browser),
+ * con las de Aural como primer item de la misma lista:
+ * arriba al entrar, fuera de pantalla al scrollear.
+ * Carga, vacío y sin conexión van debajo de ellas en
+ * la misma lista, sin taparlas ni perderlas.
+ */
 @Composable
 internal fun RadioSearchTab(
     stations: List<RadioStation>,
@@ -3648,26 +3666,39 @@ internal fun RadioSearchTab(
     hasInternet: Boolean,
     onPlay: (RadioStation) -> Unit,
     onToggleSaved: (RadioStation) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    headerContent: @Composable () -> Unit = {}
 ) {
-    if (!hasInternet) {
-        OnlineEmptyState(
-            title = "Sin conexión",
-            note = "Sin conexión: resultados en línea no disponibles"
-        )
-    } else if ((searching || pending) && stations.isEmpty()) {
-        OnlineSkeletonList()
-    } else if (stations.isEmpty()) {
-        OnlineEmptyState(
-            note = "Prueba con otro nombre, país o género."
-        )
-    } else {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 100.dp)
-        ) {
-            items(stations.distinctBy { it.id }, key = { it.id }) { station ->
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 100.dp)
+    ) {
+        item(key = "aural_stations") { headerContent() }
+        when {
+            !hasInternet -> item(key = "radio_offline") {
+                Box(Modifier.fillParentMaxHeight(0.55f)) {
+                    OnlineEmptyState(
+                        title = "Sin conexión",
+                        note = "Sin conexión: resultados en línea no disponibles"
+                    )
+                }
+            }
+            (searching || pending) && stations.isEmpty() ->
+                item(key = "radio_skeleton") {
+                    RadioSkeletonRows()
+                }
+            stations.isEmpty() -> item(key = "radio_empty") {
+                Box(Modifier.fillParentMaxHeight(0.55f)) {
+                    OnlineEmptyState(
+                        note = "Prueba con otro nombre, país o género."
+                    )
+                }
+            }
+            else -> items(
+                stations.distinctBy { it.id },
+                key = { it.id }
+            ) { station ->
                 val saved = station.id in savedIds
                 CollectionRow(
                     title = station.name,
@@ -3681,6 +3712,16 @@ internal fun RadioSearchTab(
                 )
             }
         }
+    }
+}
+
+/** Esqueleto de emisoras dentro de la lista (el
+ *  shimmer solo corre mientras se ve). */
+@Composable
+private fun RadioSkeletonRows() {
+    val brush = shimmerBrush()
+    Column {
+        repeat(8) { SearchSkeletonRow(brush) }
     }
 }
 

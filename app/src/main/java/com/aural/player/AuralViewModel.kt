@@ -807,6 +807,66 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Descubrimiento de Inicio: artistas similares a
+     *  los seguidos, con estado propio para no pisar
+     *  las sugerencias. Una carga por sesión y solo
+     *  si cambian las semillas seguidas; la caché de
+     *  7 días vive en YouTubeManager. Sin seguidos o
+     *  sin similares reales, lista vacía y la sección
+     *  no existe. */
+    private val _similarArtists = MutableStateFlow<
+        List<com.aural.player.youtube.SimilarArtist>
+    >(emptyList())
+    val similarArtists: StateFlow<
+        List<com.aural.player.youtube.SimilarArtist>
+    > = _similarArtists.asStateFlow()
+    private var similarArtistsJob: Job? = null
+    private var similarArtistsSeedKey: String? = null
+
+    fun loadSimilarArtists(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        seeds: List<Pair<String, String>>,
+        excludeNames: Set<String>
+    ) {
+        val cleanSeeds = seeds
+            .map { it.first.trim() to it.second.trim() }
+            .filter { it.first.isNotBlank() }
+            .distinctBy { it.first.lowercase() }
+            .take(3)
+        val seedKey = cleanSeeds
+            .joinToString("|") { it.first.lowercase() } +
+            "#" + excludeNames.sorted().joinToString("|")
+        if (similarArtistsSeedKey == seedKey &&
+            _similarArtists.value.isNotEmpty()
+        ) return
+        if (similarArtistsJob?.isActive == true &&
+            similarArtistsSeedKey == seedKey
+        ) return
+        similarArtistsJob?.cancel()
+        similarArtistsSeedKey = seedKey
+        if (cleanSeeds.isEmpty() || youTubeManager == null) {
+            _similarArtists.value = emptyList()
+            return
+        }
+        val allowNetwork = hasInternet()
+        similarArtistsJob = viewModelScope.launch {
+            try {
+                _similarArtists.value = withTimeoutOrNull(
+                    30_000L
+                ) {
+                    youTubeManager.fetchSimilarArtists(
+                        cleanSeeds, excludeNames, allowNetwork
+                    )
+                } ?: emptyList()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines
+                        .CancellationException
+                ) throw e
+                _similarArtists.value = emptyList()
+            }
+        }
+    }
+
     /** Caché de detalles de podcast/emisora: una vez cargados
      *  quedan en memoria; salir y volver no los recarga. El
      *  progreso y las descargas se leen de sus flujos, así
