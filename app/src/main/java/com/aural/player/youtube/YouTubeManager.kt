@@ -83,8 +83,33 @@ data class OnlineCollectionResult(
     /** Solo artista: suscriptores del canal (0 = no consta). */
     val subscriberCount: Long = 0L,
     /** Solo artista: canal verificado según la fuente. */
-    val verified: Boolean = false
+    val verified: Boolean = false,
+    /** Año real del álbum si la fuente lo da (subtítulo tipo
+     *  «Álbum · Artista · 2018», header del browse o descripción
+     *  de la lista); null = no consta, nunca inventado. */
+    val year: Int? = null
 )
+
+/** Año suelto (19xx/20xx) como token independiente: no vale
+ *  pegado a letras/dígitos ni dentro de un número más largo. */
+private val standaloneYearRegex =
+    Regex("(?<![\\p{L}\\p{N}_])(?:19|20)\\d{2}(?![\\p{L}\\p{N}_])")
+
+/** Primer año suelto del texto, o null si no consta. */
+private fun extractStandaloneYear(text: String?): Int? =
+    text?.let { standaloneYearRegex.find(it)?.value?.toIntOrNull() }
+
+/** Año de una descripción libre: solo si hay UN año suelto
+ *  distinto en todo el texto; con varios años distintos el
+ *  dato es ambiguo y no se inventa cuál es el del álbum. */
+private fun extractUnambiguousYear(text: String?): Int? {
+    if (text.isNullOrBlank()) return null
+    val years = standaloneYearRegex.findAll(text)
+        .mapNotNull { it.value.toIntOrNull() }
+        .distinct()
+        .toList()
+    return years.singleOrNull()
+}
 
 /** Secciones de la búsqueda online con texto (abanico perezoso). */
 enum class OnlineSearchSection { SONGS, ALBUMS, PLAYLISTS, ARTISTS }
@@ -891,6 +916,7 @@ class YouTubeManager(private val context: Context) {
                 collection.thumbnailLargeUrl?.let {
                     put("thumbnailLargeUrl", it)
                 }
+                collection.year?.let { put("year", it) }
             })
         }
     }
@@ -947,16 +973,21 @@ class YouTubeManager(private val context: Context) {
                 val kind = runCatching {
                     OnlineCollectionKind.valueOf(obj.optString("kind"))
                 }.getOrNull() ?: continue
+                val subtitle = obj.optString("subtitle")
                 add(
                     OnlineCollectionResult(
                         kind = kind,
                         url = url,
                         title = obj.optString("title"),
-                        subtitle = obj.optString("subtitle"),
+                        subtitle = subtitle,
                         thumbnailUrl = obj.optString("thumbnailUrl")
                             .takeIf { it.isNotBlank() },
                         thumbnailLargeUrl = obj.optString("thumbnailLargeUrl")
-                            .takeIf { it.isNotBlank() }
+                            .takeIf { it.isNotBlank() },
+                        // Cachés viejas sin year: se recupera del
+                        // subtítulo guardado, sin inventar nada.
+                        year = obj.optInt("year", 0).takeIf { it > 0 }
+                            ?: extractStandaloneYear(subtitle)
                     )
                 )
             }
@@ -1084,7 +1115,8 @@ class YouTubeManager(private val context: Context) {
             title = item.name ?: "Sin título",
             subtitle = subtitle,
             thumbnailUrl = thumbs.small,
-            thumbnailLargeUrl = thumbs.large
+            thumbnailLargeUrl = thumbs.large,
+            year = extractStandaloneYear(subtitle)
         )
     }
 
@@ -1298,6 +1330,106 @@ class YouTubeManager(private val context: Context) {
     private fun collectionCacheKey(result: OnlineCollectionResult): String =
         "${result.kind}|${result.url}|${result.title}"
 
+    /** Año real ya conocido por colección (del subtítulo, del
+     *  header del browse MPREb o de la descripción de la lista):
+     *  el detalle lo pide sin volver a la red. */
+    private val collectionYearCache =
+        java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Álbumes online por artista normalizado (perfil del
+     *  artista): salir y volver no repite la búsqueda. */
+    private val artistAlbumsCache =
+        java.util.concurrent.ConcurrentHashMap<String, List<OnlineCollectionResult>>()
+
+    private fun rememberCollectionYear(
+        result: OnlineCollectionResult,
+        year: Int?
+    ) {
+        if (year != null && year > 0) {
+            collectionYearCache[collectionCacheKey(result)] = year
+        }
+    }
+
+    /**
+     * Año real del álbum, o null si no consta (nunca inventado):
+     * primero el que ya trae la colección o la caché; si no
+     * consta y es un álbum InnerTube (/browse/MPREb), se intenta
+     * el browse y se lee el año del header. Fallo = null
+     * silencioso. No bloquea al llamador (IO).
+     */
+    suspend fun fetchAlbumYear(collection: OnlineCollectionResult): Int? {
+        collection.year?.takeIf { it > 0 }?.let { year ->
+            rememberCollectionYear(collection, year)
+            return year
+        }
+        collectionYearCache[collectionCacheKey(collection)]?.let { return it }
+        // Colección reconstruida (p. ej. desde una guardada) cuyo
+        // subtítulo ya trae el año suelto: es el mismo dato real.
+        extractStandaloneYear(collection.subtitle)?.let { year ->
+            rememberCollectionYear(collection, year)
+            return year
+        }
+        if (!collection.url.contains("/browse/MPREb")) return null
+        val browseId = collection.url.substringAfterLast("/")
+            .substringBefore("?").substringBefore("#")
+        if (browseId.isBlank()) return null
+        return withContext(Dispatchers.IO) {
+            try {
+                // Ya que se hace el browse, sus canciones quedan
+                // cacheadas para el detalle (sin segunda petición).
+                val (songs, year) =
+                    InnerTubeSearch.browseAlbumSongsWithYear(browseId)
+                if (songs.isNotEmpty()) {
+                    collectionSongsCache.putIfAbsent(
+                        collectionCacheKey(collection), songs
+                    )
+                }
+                rememberCollectionYear(collection, year)
+                year
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    /**
+     * Álbumes online del artista (para su perfil), reutilizando
+     * la búsqueda híbrida de álbumes con caché en memoria por
+     * artista normalizado. Solo kind ALBUM; fallo = lista vacía
+     * silenciosa. No bloquea al llamador (IO).
+     */
+    suspend fun fetchArtistAlbums(
+        artist: String
+    ): List<OnlineCollectionResult> {
+        val clean = artist.trim()
+        if (clean.isBlank()) return emptyList()
+        val key = normalizeSignal(clean)
+        artistAlbumsCache[key]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            artistAlbumsCache[key]?.let { return@withContext it }
+            try {
+                val service: StreamingService = NewPipe.getService("YouTube")
+                val albums = searchAlbumsHybrid(service, clean)
+                    .filter { it.kind == OnlineCollectionKind.ALBUM }
+                    .distinctBy { it.url }
+                // Solo se cachea un resultado con datos: un vacío
+                // transitorio (red/VPN) no debe esconder los
+                // álbumes hasta reiniciar la app.
+                if (albums.isNotEmpty()) {
+                    artistAlbumsCache[key] = albums
+                    albums.forEach { rememberCollectionYear(it, it.year) }
+                }
+                albums
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+
     /** Canciones ya cacheadas de esa colección, o null si
      *  aún no se cargó (para pintar el detalle sin esqueleto). */
     fun cachedCollectionSongs(result: OnlineCollectionResult): List<YTResult>? =
@@ -1342,23 +1474,38 @@ class YouTubeManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 val service: StreamingService = NewPipe.getService("YouTube")
+                // El año que ya traiga la colección queda cacheado
+                // para el detalle aunque las canciones vengan de red.
+                rememberCollectionYear(result, result.year)
                 if (result.kind == OnlineCollectionKind.ARTIST) {
                     searchSongsHybrid(service, result.title)
                 } else if (result.url.contains("/browse/MPREb")) {
                     // Álbum InnerTube sin playlist OLAK: sus canciones
-                    // salen del browse de YouTube Music.
+                    // salen del browse de YouTube Music, y el año real
+                    // del header de ese mismo browse (sin petición extra).
                     val browseId = result.url.substringAfterLast("/")
-                    val songs = runCatching {
-                        InnerTubeSearch.browseAlbumSongs(browseId)
-                    }.getOrDefault(emptyList())
+                    val (songs, browseYear) = runCatching {
+                        InnerTubeSearch.browseAlbumSongsWithYear(browseId)
+                    }.getOrDefault(emptyList<YTResult>() to null)
+                    rememberCollectionYear(result, browseYear)
                     songs.ifEmpty {
                         val info = PlaylistInfo.getInfo(service, result.url)
+                        rememberCollectionYear(
+                            result,
+                            extractUnambiguousYear(info.description?.content)
+                        )
                         info.relatedItems
                             .filterIsInstance<StreamInfoItem>()
                             .mapNotNull { mapSongItem(it) }
                     }
                 } else {
                     val info = PlaylistInfo.getInfo(service, result.url)
+                    // Año real si la descripción de la lista lo da
+                    // como año suelto (y sin ambigüedad); si no, no consta.
+                    rememberCollectionYear(
+                        result,
+                        extractUnambiguousYear(info.description?.content)
+                    )
                     info.relatedItems
                         .filterIsInstance<StreamInfoItem>()
                         .mapNotNull { mapSongItem(it) }
@@ -2969,13 +3116,15 @@ object InnerTubeSearch {
             val title = webAlbumTitle(item).trim()
                 .takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val thumbs = thumbnailVariants(item)
+            val subtitle = webAlbumSubtitle(item)
             OnlineCollectionResult(
                 kind = OnlineCollectionKind.ALBUM,
                 url = "https://music.youtube.com/playlist?list=$playlistId",
                 title = title,
-                subtitle = webAlbumSubtitle(item),
+                subtitle = subtitle,
                 thumbnailUrl = thumbs.small,
-                thumbnailLargeUrl = thumbs.large
+                thumbnailLargeUrl = thumbs.large,
+                year = extractStandaloneYear(subtitle)
             )
         }.distinctBy { it.url }
     }
@@ -3052,14 +3201,54 @@ object InnerTubeSearch {
         return results.distinctBy { it.url }.take(8)
     }
 
-    fun browseAlbumSongs(browseId: String): List<YTResult> {
+    fun browseAlbumSongs(browseId: String): List<YTResult> =
+        browseAlbumSongsWithYear(browseId).first
+
+    /** Canciones del browse MPREb y, si el header lo da, el año
+     *  real del álbum (null = no consta). Mismo browse de
+     *  siempre: ningún llamador anterior cambia. */
+    fun browseAlbumSongsWithYear(
+        browseId: String
+    ): Pair<List<YTResult>, Int?> {
         val config = webConfig()
         val body = org.json.JSONObject()
             .put("context", clientContext(config, clean = false))
             .put("browseId", browseId)
         val root = postJson("$MUSIC_API/browse?key=${config.apiKey}&prettyPrint=false", body, config)
-            ?: return emptyList()
-        return parseSongs(root).distinctBy { it.videoId }
+            ?: return emptyList<YTResult>() to null
+        return parseSongs(root).distinctBy { it.videoId } to
+            browseHeaderYear(root)
+    }
+
+    /** Año suelto del subtitle del header del browse
+     *  (musicDetailHeaderRenderer / musicImmersiveHeaderRenderer,
+     *  subtítulo tipo «Álbum · Artista · 2018»), esté donde esté
+     *  en el árbol. Null si el header no lo trae. */
+    private fun browseHeaderYear(node: Any?): Int? {
+        when (node) {
+            is org.json.JSONObject -> {
+                for (key in listOf(
+                    "musicDetailHeaderRenderer",
+                    "musicImmersiveHeaderRenderer"
+                )) {
+                    val header = node.optJSONObject(key) ?: continue
+                    extractStandaloneYear(
+                        runsText(header.optJSONObject("subtitle"))
+                    )?.let { return it }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    browseHeaderYear(node.opt(keys.next()))
+                        ?.let { return it }
+                }
+            }
+            is org.json.JSONArray -> {
+                for (i in 0 until node.length()) {
+                    browseHeaderYear(node.opt(i))?.let { return it }
+                }
+            }
+        }
+        return null
     }
 
     // ---- Parseo de renderers de YouTube Music ----
@@ -3361,7 +3550,10 @@ object InnerTubeSearch {
                 title = title,
                 subtitle = subtitle,
                 thumbnailUrl = thumbs.small,
-                thumbnailLargeUrl = thumbs.large
+                thumbnailLargeUrl = thumbs.large,
+                // Subtítulo tipo «Álbum · Artista · 2018»: el año
+                // suelto es el año real del álbum.
+                year = extractStandaloneYear(subtitle)
             )
         }
 

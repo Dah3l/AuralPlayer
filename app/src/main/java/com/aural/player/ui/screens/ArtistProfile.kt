@@ -1,6 +1,6 @@
 // Perfiles de artista con identidad Aural: foto grande
 // con degradado al fondo del tema, nombre enorme, Seguir
-// en pill, aleatorio y Play teal a la derecha, y menú ⋮
+// en pill, aleatorio y Play del tema a la derecha, y menú ⋮
 // tipo sheet solo con opciones reales. El afiliado suma
 // logo de Aural en círculo + «Artista afiliado a Aural»,
 // redes, bio, destacada, novedades y galería; el local y
@@ -101,9 +101,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.aural.player.youtube.YTResult
 import com.aural.player.youtube.YouTubeManager
 
-/** Teal de afiliado/seguir: el mismo de la marca. */
+/**
+ * Teal de marca: SOLO el logo de afiliado en círculo lo
+ * conserva. Seguir, Play, verificado y destacada usan el
+ * color del tema (primary/onPrimary).
+ */
 internal val AffiliateTeal = Color(0xFF2ED3B7)
-private val AffiliateTealDark = Color(0xFF06302A)
 
 /**
  * Bandera de Cuba dibujada en Canvas (franjas, triángulo y
@@ -307,7 +310,7 @@ internal fun formatSubscribers(count: Long): String {
 }
 
 /**
- * Seguir (local, teal al seguir, con feedback) + Compartir,
+ * Seguir (local, color del tema al seguir, con feedback) + Compartir,
  * en la fila de botones del perfil con cuerpo de 52 dp.
  */
 @Composable
@@ -335,7 +338,7 @@ internal fun FollowShareActions(
                 .clip(RoundedCornerShape(16.dp))
                 .background(
                     if (isFollowing) {
-                        AffiliateTeal
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme
                             .surfaceContainerHigh
@@ -344,7 +347,7 @@ internal fun FollowShareActions(
                 .border(
                     1.dp,
                     if (isFollowing) {
-                        AffiliateTeal
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.outlineVariant
                     },
@@ -376,7 +379,7 @@ internal fun FollowShareActions(
                 },
                 contentDescription = null,
                 tint = if (isFollowing) {
-                    AffiliateTealDark
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
@@ -388,7 +391,7 @@ internal fun FollowShareActions(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = if (isFollowing) {
-                    AffiliateTealDark
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }
@@ -430,7 +433,7 @@ internal fun FollowShareActions(
 
 /**
  * Seguir en pill con borde (molde del perfil): contorno
- * fino sin seguir; teal al seguir. Guarda metadatos para
+ * fino sin seguir; color del tema al seguir. Guarda metadatos para
  * «Artistas seguidos» en la misma acción.
  */
 @Composable
@@ -449,7 +452,7 @@ internal fun ArtistFollowPill(
             .clip(RoundedCornerShape(50))
             .background(
                 if (isFollowing) {
-                    AffiliateTeal.copy(alpha = 0.14f)
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 } else {
                     Color.Transparent
                 }
@@ -457,7 +460,7 @@ internal fun ArtistFollowPill(
             .border(
                 1.dp,
                 if (isFollowing) {
-                    AffiliateTeal
+                    MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.outline
                 },
@@ -486,7 +489,7 @@ internal fun ArtistFollowPill(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = if (isFollowing) {
-                AffiliateTeal
+                MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurface
             }
@@ -1096,7 +1099,7 @@ internal fun ArtistFeaturedCard(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = AffiliateTeal
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1124,12 +1127,12 @@ internal fun ArtistFeaturedCard(
             onClick = onPlay,
             modifier = Modifier
                 .size(52.dp)
-                .background(AffiliateTeal, CircleShape)
+                .background(MaterialTheme.colorScheme.primary, CircleShape)
         ) {
             Icon(
                 Icons.Rounded.PlayArrow,
                 contentDescription = "Reproducir destacada",
-                tint = AffiliateTealDark,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -1190,7 +1193,7 @@ internal fun ArtistNovedadesBlock(
                         text = novedad.fecha,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = AffiliateTeal
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(4.dp))
                 }
@@ -1367,7 +1370,7 @@ internal fun AffiliateArtistCard(
                         .padding(8.dp)
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(AffiliateTeal)
+                        .background(MaterialTheme.colorScheme.primary)
                         .border(2.dp, Color.White, CircleShape)
                 )
             }
@@ -1625,8 +1628,8 @@ internal fun AffiliateArtistProfileScreen(
         profileActions = {
             ArtistFollowPill(viewModel = viewModel, meta = meta)
         },
-        artistProfile = true,
-        artistOptionsMenu = { iconTint ->
+        profileHeader = true,
+        optionsMenu = { iconTint ->
             ArtistOptionsMenu(
                 viewModel = viewModel,
                 meta = meta,
@@ -1635,7 +1638,6 @@ internal fun AffiliateArtistProfileScreen(
                 onStartParty = startParty
             )
         },
-        headerTint = AffiliateTeal,
         contentBeforeSongs = {
             ArtistProfileBeforeSongs(
                 redes = artist.redes,

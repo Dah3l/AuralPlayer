@@ -52,6 +52,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -2831,9 +2833,96 @@ internal fun SaveDailyPlaylistDialog(onDismiss: () -> Unit, onConfirm: (String) 
 // --------------------------- Pestaña: Playlists ---------------------------
 
 /**
- * Menú único de una playlist local: la tarjeta y el detalle usan
- * esta misma definición para que nunca diverjan.
+ * Opciones únicas de una playlist local: la tarjeta (dropdown)
+ * y el detalle (sheet ícono+texto) usan esta misma definición
+ * para que nunca diverjan. Solo opciones reales.
  */
+internal fun localPlaylistOptions(
+    hasCover: Boolean,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onRemoveCover: () -> Unit
+): List<DetailMenuOption> = listOf(
+    DetailMenuOption("Renombrar", Icons.Rounded.Edit, onClick = onRename),
+    DetailMenuOption(
+        "Eliminar", Icons.Rounded.Delete,
+        destructive = true, onClick = onDelete
+    ),
+    DetailMenuOption(
+        "Exportar lista", Icons.Rounded.Backup, onClick = onExport
+    ),
+    DetailMenuOption("Compartir", Icons.Rounded.Share, onClick = onShare)
+) + if (hasCover) {
+    listOf(
+        DetailMenuOption(
+            "Quitar foto", Icons.Rounded.Close, onClick = onRemoveCover
+        )
+    )
+} else {
+    emptyList()
+}
+
+/**
+ * Opciones únicas de una playlist de YouTube guardada: la
+ * tarjeta y el detalle comparten definición. «Abrir enlace»
+ * solo si la URL es http de verdad; quitar foto solo si hay
+ * foto local guardada (agregar foto no existe para guardadas:
+ * su portada local es la descargada al guardar).
+ */
+internal fun savedPlaylistOptions(
+    saved: com.aural.player.data.SavedOnlinePlaylist,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onRemoveCover: () -> Unit,
+    onOpenLink: () -> Unit
+): List<DetailMenuOption> = listOf(
+    DetailMenuOption("Renombrar", Icons.Rounded.Edit, onClick = onRename),
+    DetailMenuOption(
+        "Eliminar", Icons.Rounded.Delete,
+        destructive = true, onClick = onDelete
+    ),
+    DetailMenuOption(
+        "Exportar lista", Icons.Rounded.Backup, onClick = onExport
+    ),
+    DetailMenuOption("Compartir", Icons.Rounded.Share, onClick = onShare)
+) + if (saved.localThumbnailPath != null) {
+    listOf(
+        DetailMenuOption(
+            "Quitar foto", Icons.Rounded.Close, onClick = onRemoveCover
+        )
+    )
+} else {
+    emptyList()
+} + if (saved.url.startsWith("http")) {
+    listOf(
+        DetailMenuOption(
+            "Abrir enlace", Icons.Rounded.OpenInNew, onClick = onOpenLink
+        )
+    )
+} else {
+    emptyList()
+}
+
+/** Las mismas opciones en el dropdown de la tarjeta. */
+@Composable
+private fun PlaylistOptionsDropdownItems(
+    options: List<DetailMenuOption>,
+    onDismiss: () -> Unit
+) {
+    options.forEach { option ->
+        DropdownMenuItem(
+            text = { Text(option.label) },
+            leadingIcon = { Icon(option.icon, null) },
+            onClick = { onDismiss(); option.onClick() }
+        )
+    }
+}
+
+/** Menú de tarjeta de playlist local (dropdown). */
 @Composable
 internal fun LocalPlaylistMenuItems(
     hasCover: Boolean,
@@ -2844,34 +2933,20 @@ internal fun LocalPlaylistMenuItems(
     onRemoveCover: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    DropdownMenuItem(
-        text = { Text("Renombrar") },
-        onClick = { onDismiss(); onRename() }
+    PlaylistOptionsDropdownItems(
+        options = localPlaylistOptions(
+            hasCover = hasCover,
+            onRename = onRename,
+            onDelete = onDelete,
+            onExport = onExport,
+            onShare = onShare,
+            onRemoveCover = onRemoveCover
+        ),
+        onDismiss = onDismiss
     )
-    DropdownMenuItem(
-        text = { Text("Eliminar") },
-        onClick = { onDismiss(); onDelete() }
-    )
-    DropdownMenuItem(
-        text = { Text("Exportar lista") },
-        onClick = { onDismiss(); onExport() }
-    )
-    DropdownMenuItem(
-        text = { Text("Compartir") },
-        onClick = { onDismiss(); onShare() }
-    )
-    if (hasCover) {
-        DropdownMenuItem(
-            text = { Text("Quitar foto") },
-            onClick = { onDismiss(); onRemoveCover() }
-        )
-    }
 }
 
-/**
- * Menú único de una playlist de YouTube guardada: la tarjeta y el
- * detalle usan esta misma definición, imagen incluida.
- */
+/** Menú de tarjeta de playlist guardada (dropdown). */
 @Composable
 internal fun SavedPlaylistMenuItems(
     saved: com.aural.player.data.SavedOnlinePlaylist,
@@ -2883,34 +2958,15 @@ internal fun SavedPlaylistMenuItems(
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    DropdownMenuItem(
-        text = { Text("Renombrar") },
-        onClick = { onDismiss(); onRename() }
-    )
-    DropdownMenuItem(
-        text = { Text("Eliminar") },
-        onClick = { onDismiss(); onDelete() }
-    )
-    DropdownMenuItem(
-        text = { Text("Exportar lista") },
-        onClick = { onDismiss(); onExport() }
-    )
-    DropdownMenuItem(
-        text = { Text("Compartir") },
-        onClick = { onDismiss(); onShare() }
-    )
-    if (saved.localThumbnailPath != null) {
-        DropdownMenuItem(
-            text = { Text("Quitar foto") },
-            onClick = { onDismiss(); onRemoveCover() }
-        )
-    }
-    if (saved.url.startsWith("http")) {
-        DropdownMenuItem(
-            text = { Text("Abrir enlace") },
-            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
-            onClick = {
-                onDismiss()
+    PlaylistOptionsDropdownItems(
+        options = savedPlaylistOptions(
+            saved = saved,
+            onRename = onRename,
+            onDelete = onDelete,
+            onExport = onExport,
+            onShare = onShare,
+            onRemoveCover = onRemoveCover,
+            onOpenLink = {
                 runCatching {
                     context.startActivity(
                         android.content.Intent(
@@ -2920,8 +2976,9 @@ internal fun SavedPlaylistMenuItems(
                     )
                 }
             }
-        )
-    }
+        ),
+        onDismiss = onDismiss
+    )
 }
 
 @Composable

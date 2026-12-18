@@ -1,6 +1,8 @@
 // Pantalla de Ajustes (reestructurada 2026-12-11, correcciones de Dahel
 // tras probarla: cada sección es su PROPIA PANTALLA dentro de Ajustes).
-// Raíz: Perfil arriba + 7 filas de sección (Sonido y reproducción,
+// Raíz: Perfil arriba (abre «Tu perfil»: foto, nombre,
+// cumpleaños y artistas seguidos) + 7 filas de sección
+// (Sonido y reproducción,
 // Datos y descargas, Letras, Apariencia, Biblioteca y datos,
 // Privacidad, Acerca de Aural), cada una con subtítulo-resumen de
 // lo que va dentro (no el
@@ -19,6 +21,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -69,6 +72,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Favorite
@@ -141,7 +145,9 @@ import com.aural.player.ui.components.navOverlayExit
 import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
+import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.ProfileFormDialog
+import com.aural.player.ui.components.saveCroppedCover
 import com.aural.player.ui.components.formatMonthDay
 import com.aural.player.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +156,7 @@ import kotlinx.coroutines.withContext
 
 /** Las 7 secciones de Ajustes, cada una con su pantalla propia. */
 private enum class SettingsSection {
-    FOLLOWED_ARTISTS, SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, PRIVACY, ABOUT
+    PROFILE, SOUND, DATA, LYRICS, APPEARANCE, LIBRARY, PRIVACY, ABOUT
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -273,6 +279,7 @@ fun SettingsScreen(
         .collectAsStateWithLifecycle()
     val profileName by viewModel.userName.collectAsStateWithLifecycle()
     val profileBirthday by viewModel.birthday.collectAsStateWithLifecycle()
+    val profilePhoto by viewModel.profilePhoto.collectAsStateWithLifecycle()
     // Funciones nuevas ya vistas (sin puntito).
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
     // Letras: valores actuales para sus filas.
@@ -324,7 +331,7 @@ fun SettingsScreen(
     }
     val versionName = installedVersionName(context)
     val sectionTitle = when (section) {
-        SettingsSection.FOLLOWED_ARTISTS -> "Artistas seguidos"
+        SettingsSection.PROFILE -> "Tu perfil"
         SettingsSection.SOUND -> "Sonido y reproducción"
         SettingsSection.DATA -> "Datos y descargas"
         SettingsSection.LYRICS -> "Letras"
@@ -420,32 +427,18 @@ fun SettingsScreen(
                 ) {
                     when (currentSection) {
                         null -> {
-                            // ---- Raíz: Perfil arriba + 6 secciones ----
+                            // ---- Raíz: Perfil arriba + secciones ----
+                            // La tarjeta abre «Tu perfil» (foto,
+                            // nombre, cumpleaños y artistas
+                            // seguidos); ya no hay fila suelta
+                            // de seguidos en la raíz.
                             ProfileCard(
                                 name = profileName,
                                 birthday = profileBirthday,
-                                onClick = { showProfileDialog = true }
-                            )
-                            SettingsRow(
-                                icon = Icons.Rounded.Person,
-                                title = "Artistas seguidos",
-                                subtitle = when (
-                                    followedArtistsCount.size
-                                ) {
-                                    0 -> "Todavía no sigues a " +
-                                        "ningún artista"
-                                    1 -> "1 artista"
-                                    else -> "${followedArtistsCount.size} artistas"
-                                },
-                                trailing = {
-                                    Icon(
-                                        Icons.Rounded.ChevronRight, null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
+                                photo = profilePhoto,
+                                followedCount = followedArtistsCount.size,
                                 onClick = {
-                                    section =
-                                        SettingsSection.FOLLOWED_ARTISTS
+                                    section = SettingsSection.PROFILE
                                 }
                             )
                             SettingsRow(
@@ -534,11 +527,14 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(24.dp))
                         }
-                        SettingsSection.FOLLOWED_ARTISTS ->
-                            FollowedArtistsSectionContent(
-                                viewModel = viewModel,
-                                onOpenArtist = onOpenFollowedArtist
-                            )
+                        SettingsSection.PROFILE -> ProfileSectionContent(
+                            viewModel = viewModel,
+                            name = profileName,
+                            birthday = profileBirthday,
+                            photo = profilePhoto,
+                            onEditProfile = { showProfileDialog = true },
+                            onOpenArtist = onOpenFollowedArtist
+                        )
                         SettingsSection.SOUND -> SoundSectionContent(
                             onOpenEqualizer = onOpenEqualizer,
                             crossfadeEnabled = crossfadeEnabled,
@@ -833,7 +829,8 @@ fun SettingsScreen(
                 "merece una felicitación. Todo queda guardado solo en tu teléfono.",
             confirmLabel = "Guardar",
             showSkip = false,
-            showDelete = !profileName.isNullOrBlank(),
+            showDelete = !profileName.isNullOrBlank() ||
+                !profilePhoto.isNullOrBlank(),
             onSkip = {},
             onDelete = {
                 showProfileDialog = false
@@ -1986,12 +1983,14 @@ private fun sortSubtitle(criterionLabel: String, directionLabel: String): String
     "$criterionLabel · $directionLabel"
 
 /**
- * «Artistas seguidos» bajo el Perfil: lista para
- * administrarlos (foto, nombre, tipo, toque abre su
- * perfil y botón para dejar de seguir). Los afiliados
- * seguidos antes de guardar metadatos se completan desde
- * el catálogo cacheado; si ni eso consta, se enseña la
- * clave legible y se puede dejar de seguir igual.
+ * «Artistas seguidos» dentro de «Tu perfil»: lista para
+ * administrarlos (foto, nombre, toque abre su perfil y
+ * botón para dejar de seguir), sin etiquetas de tipo
+ * (local/en línea/afiliado quedan internas en kind). Los
+ * afiliados seguidos antes de guardar metadatos se
+ * completan desde el catálogo cacheado; si ni eso consta,
+ * se enseña la clave legible y se puede dejar de seguir
+ * igual.
  */
 @Composable
 private fun FollowedArtistsSectionContent(
@@ -2039,7 +2038,7 @@ private fun FollowedArtistsSectionContent(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 48.dp),
+                .padding(horizontal = 32.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
@@ -2135,12 +2134,32 @@ private fun FollowedArtistsSectionContent(
                         VerifiedBadge(Modifier.size(18.dp))
                     }
                 }
-                Text(
-                    text = meta.kindLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant
-                )
+                // Subtítulo solo si consta y no es la etiqueta
+                // de tipo: género o dato real sí; «Local»,
+                // «En línea» o «Afiliado» sueltos, no.
+                val cleanSubtitle = meta.subtitle.trim()
+                    .takeIf { subtitle ->
+                        subtitle.isNotBlank() &&
+                            !subtitle.equals(
+                                meta.kindLabel, ignoreCase = true
+                            ) &&
+                            subtitle.lowercase() !in setOf(
+                                "local", "en línea", "en linea",
+                                "afiliado", "afiliada", "artista",
+                                "artista afiliado a aural",
+                                "artista afiliada a aural"
+                            )
+                    }
+                if (cleanSubtitle != null) {
+                    Text(
+                        text = cleanSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             IconButton(
                 onClick = {
@@ -2165,12 +2184,72 @@ private fun FollowedArtistsSectionContent(
     Spacer(Modifier.height(24.dp))
 }
 
-/** Tarjeta de perfil: inicial en círculo, nombre y
- *  cumpleaños, flecha al diálogo de siempre. */
+/** Avatar del perfil: foto si existe; si no (o si la ruta
+ *  restaurada está muerta), inicial o icono como siempre.
+ *  El cambio de foto entra con un fundido corto. */
+@Composable
+private fun ProfileAvatar(
+    name: String?,
+    photo: String?,
+    size: androidx.compose.ui.unit.Dp,
+    initialStyle: androidx.compose.ui.text.TextStyle,
+    iconSize: androidx.compose.ui.unit.Dp
+) {
+    val context = LocalContext.current
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        if (name.isNullOrBlank()) {
+            Icon(
+                Icons.Rounded.Person, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(iconSize)
+            )
+        } else {
+            Text(
+                name.trim().first().uppercase(),
+                style = initialStyle,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+        Crossfade(
+            targetState = photo?.takeIf { it.isNotBlank() },
+            animationSpec = tween(250),
+            label = "foto-perfil"
+        ) { currentPhoto ->
+            if (currentPhoto != null) {
+                AsyncImage(
+                    model = remember(currentPhoto) {
+                        ImageRequest.Builder(context)
+                            .data(Uri.parse(currentPhoto))
+                            .size(480)
+                            .diskCacheKey(currentPhoto)
+                            .build()
+                    },
+                    contentDescription = null,
+                    contentScale =
+                        androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+/** Tarjeta de perfil en la raíz: foto o inicial, nombre y
+ *  una línea con cumpleaños y seguidos sin repetir el
+ *  nombre. Abre la sección «Tu perfil». */
 @Composable
 private fun ProfileCard(
     name: String?,
     birthday: String?,
+    photo: String?,
+    followedCount: Int,
     onClick: () -> Unit
 ) {
     Row(
@@ -2189,48 +2268,239 @@ private fun ProfileCard(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            if (name.isNullOrBlank()) {
-                Icon(
-                    Icons.Rounded.Person, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(28.dp)
-                )
-            } else {
-                Text(
-                    name.trim().first().uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
+        ProfileAvatar(
+            name = name,
+            photo = photo,
+            size = 48.dp,
+            initialStyle = MaterialTheme.typography.titleLarge,
+            iconSize = 28.dp
+        )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 if (name.isNullOrBlank()) "Tu perfil" else name,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            val subtitleParts = buildList {
+                if (!birthday.isNullOrBlank()) {
+                    add("Cumpleaños: ${formatMonthDay(birthday)}")
+                }
+                when (followedCount) {
+                    0 -> Unit
+                    1 -> add("1 artista seguido")
+                    else -> add("$followedCount artistas seguidos")
+                }
+            }
             Text(
-                if (birthday.isNullOrBlank()) {
-                    "Añade tu nombre y tu cumpleaños"
+                if (subtitleParts.isEmpty()) {
+                    "Foto, nombre, cumpleaños y artistas seguidos"
                 } else {
-                    "Cumpleaños: ${formatMonthDay(birthday)}"
+                    subtitleParts.joinToString(" · ")
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Icon(
             Icons.Rounded.ChevronRight, null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * «Tu perfil» dentro de Ajustes: foto grande en círculo
+ * (elegir con el picker de siempre, recorte 1:1 existente,
+ * cambiar o quitar), nombre y cumpleaños con el diálogo de
+ * siempre, y los artistas seguidos administrados aquí
+ * mismo, sin etiquetas de tipo.
+ */
+@Composable
+private fun ProfileSectionContent(
+    viewModel: AuralViewModel,
+    name: String?,
+    birthday: String?,
+    photo: String?,
+    onEditProfile: () -> Unit,
+    onOpenArtist: (FollowedArtistMeta) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val followedCount by viewModel.followedArtists
+        .collectAsStateWithLifecycle()
+    // Foto de perfil: mismo picker + recorte que la foto de
+    // playlist; el recorte se guarda en archivos de la app.
+    var pendingCropUri by remember { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { pendingCropUri = it.toString() }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 24.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.BottomEnd) {
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable { photoPicker.launch("image/*") }
+            ) {
+                ProfileAvatar(
+                    name = name,
+                    photo = photo,
+                    size = 112.dp,
+                    initialStyle =
+                        MaterialTheme.typography.displayMedium,
+                    iconSize = 56.dp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(
+                        2.dp,
+                        MaterialTheme.colorScheme.background,
+                        CircleShape
+                    )
+                    .clickable { photoPicker.launch("image/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = "Cambiar foto de perfil",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            if (name.isNullOrBlank()) "Tu perfil" else name,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (birthday.isNullOrBlank()) {
+                "Añade tu nombre y tu cumpleaños"
+            } else {
+                "Cumpleaños: ${formatMonthDay(birthday)}"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            TextButton(onClick = { photoPicker.launch("image/*") }) {
+                Text(
+                    if (photo.isNullOrBlank()) "Añadir foto"
+                    else "Cambiar foto"
+                )
+            }
+            AnimatedVisibility(
+                visible = !photo.isNullOrBlank(),
+                enter = fadeIn(tween(250)) +
+                    expandVertically(tween(250)),
+                exit = fadeOut(tween(250)) +
+                    shrinkVertically(tween(250))
+            ) {
+                TextButton(
+                    onClick = {
+                        viewModel.clearProfilePhoto()
+                        Toast.makeText(
+                            context, "Foto quitada", Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) {
+                    Text("Quitar foto")
+                }
+            }
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Person,
+        title = "Nombre y cumpleaños",
+        // Sin repetir nombre/cumpleaños: ya van en la
+        // cabecera de arriba.
+        subtitle = "Personaliza el saludo y tu felicitación",
+        trailing = {
+            Icon(
+                Icons.Rounded.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        onClick = onEditProfile
+    )
+    Spacer(Modifier.height(20.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Artistas seguidos",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        if (followedCount.isNotEmpty()) {
+            Text(
+                followedCount.size.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    FollowedArtistsSectionContent(
+        viewModel = viewModel,
+        onOpenArtist = onOpenArtist
+    )
+    if (pendingCropUri != null) {
+        CropImageDialog(
+            imageUri = pendingCropUri!!,
+            onDismiss = { pendingCropUri = null },
+            onConfirm = { cropped ->
+                pendingCropUri = null
+                scope.launch {
+                    // Id único por foto: la URI nueva evita que
+                    // la caché de imágenes enseñe el recorte
+                    // anterior con la misma ruta.
+                    val saved = saveCroppedCover(
+                        context,
+                        "perfil-${System.currentTimeMillis()}",
+                        cropped
+                    )
+                    if (saved != null) {
+                        viewModel.setProfilePhoto(saved)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "No se pudo guardar la foto",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
         )
     }
 }

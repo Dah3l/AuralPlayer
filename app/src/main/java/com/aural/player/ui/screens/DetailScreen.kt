@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,11 +46,14 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +103,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import com.aural.player.youtube.OnlineCollectionResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -183,35 +192,28 @@ private fun DetailHeader(
     headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
     profileActions: (@Composable () -> Unit)? = null,
-    /** Tinte suave tras los botones (mesh del perfil). */
-    headerTint: Color? = null,
+    /** «N canciones · duración» bajo la info fina, una sola vez. */
+    countsLine: String? = null,
     /**
-     * Modo perfil de artista (opt-in): foto grande con
-     * degradado suave al fondo del tema, nombre enorme y
-     * fila Seguir · aleatorio · Play teal a la derecha.
-     * Sin esto, álbumes/playlists/favoritos como siempre.
+     * Molde perfil (opt-in): foto/portada grande con
+     * degradado suave al fondo del tema, título enorme,
+     * info fina y fila de acciones a la izquierda con
+     * aleatorio · Play grande del tema a la derecha.
+     * Artista, álbum y playlist lo activan; carpeta y
+     * mood quedan como siempre.
      */
-    artistProfile: Boolean = false,
-    /** Hay canciones para Play/aleatorio en modo artista. */
+    profileHeader: Boolean = false,
+    /** Hay canciones para Play/aleatorio en modo perfil. */
     hasSongs: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     // Cabecera como un bloque: fondo propio detrás de la fila de botones
     // y esquinas inferiores redondeadas; la foto cubre la parte superior
     // y el fondo solo se ve detrás de los botones.
-    val headerBackground = if (artistProfile) {
+    val headerBackground = if (profileHeader) {
         // El perfil respira sobre el fondo del tema: la
         // foto se funde en él, sin tarjeta ni caja dura.
         Modifier.background(MaterialTheme.colorScheme.background)
-    } else if (headerTint != null) {
-        Modifier.background(
-            Brush.verticalGradient(
-                listOf(
-                    headerTint.copy(alpha = 0.20f),
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            )
-        )
     } else {
         Modifier.background(
             MaterialTheme.colorScheme.surfaceContainerLow
@@ -220,7 +222,7 @@ private fun DetailHeader(
     Column(
         modifier
             .then(
-                if (artistProfile) {
+                if (profileHeader) {
                     Modifier
                 } else {
                     Modifier.clip(
@@ -339,11 +341,11 @@ private fun DetailHeader(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(if (artistProfile) 280.dp else 220.dp)
+                    .height(if (profileHeader) 280.dp else 220.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            if (artistProfile) {
+                            if (profileHeader) {
                                 // Degradado suave de la foto
                                 // al fondo del tema: el
                                 // nombre enorme vive ya sobre
@@ -375,7 +377,7 @@ private fun DetailHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        style = if (artistProfile) {
+                        style = if (profileHeader) {
                             MaterialTheme.typography.displayMedium
                                 .copy(
                                     fontSize = 44.sp,
@@ -385,7 +387,7 @@ private fun DetailHeader(
                             MaterialTheme.typography.headlineLarge
                         },
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (artistProfile) {
+                        color = if (profileHeader) {
                             MaterialTheme.colorScheme.onBackground
                         } else {
                             Color.White
@@ -406,12 +408,21 @@ private fun DetailHeader(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (artistProfile) {
+                        color = if (profileHeader) {
                             MaterialTheme.colorScheme
                                 .onSurfaceVariant
                         } else {
                             Color.White.copy(alpha = 0.85f)
                         }
+                    )
+                }
+                if (!countsLine.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = countsLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
                     )
                 }
                 if (headerInfo != null) {
@@ -424,7 +435,7 @@ private fun DetailHeader(
                         text = downloadBadge,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
@@ -439,19 +450,80 @@ private fun DetailHeader(
         // fila cabe sin desplazar en el teléfono de
         // Dahel; el scroll horizontal queda como red en
         // pantallas muy pequeñas.
-        if (artistProfile) {
-            // Fila del perfil: Seguir a la izquierda,
-            // aleatorio y Play grande teal a la derecha.
-            // Party/descargar viven en el menú ⋮ del
-            // perfil, no como iconos sueltos aquí.
+        if (profileHeader) {
+            // Fila del molde perfil: acciones a la
+            // izquierda (Seguir en artista; Party,
+            // descargar y periodo en álbum/playlist) y
+            // aleatorio · Play grande del tema a la
+            // derecha. Agregar canciones en playlist va
+            // en su botón visible bajo la cabecera.
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (profileActions != null) {
                     profileActions()
+                }
+                // Sin canciones no hay Party que empezar.
+                if (onStartJam != null && hasSongs) {
+                    IconButton(
+                        onClick = onStartJam,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.primary
+                                    .copy(alpha = 0.16f)
+                            )
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary
+                                    .copy(alpha = 0.45f),
+                                CircleShape
+                            )
+                    ) {
+                        Icon(
+                            com.aural.player.shared.AuralIcons.People,
+                            contentDescription = jamLabel,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                if (onDownloadAll != null) {
+                    IconButton(
+                        onClick = onDownloadAll,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme
+                                    .surfaceContainerHigh
+                            )
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme
+                                    .outlineVariant,
+                                CircleShape
+                            )
+                    ) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = "Descargar todo",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                if (periodFilter != null) {
+                    PeriodFilterDropdown(
+                        period = periodFilter,
+                        onChange = onPeriodFilterChange,
+                        modifier = Modifier.height(44.dp)
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(
@@ -462,7 +534,7 @@ private fun DetailHeader(
                     Icon(
                         Icons.Rounded.Shuffle, "Aleatorio",
                         tint = if (hasSongs) {
-                            Color(0xFF2ED3B7)
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme
                                 .onSurfaceVariant
@@ -471,7 +543,6 @@ private fun DetailHeader(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                Spacer(Modifier.width(6.dp))
                 IconButton(
                     onClick = onPlay,
                     enabled = hasSongs,
@@ -479,7 +550,7 @@ private fun DetailHeader(
                         .size(58.dp)
                         .background(
                             if (hasSongs) {
-                                Color(0xFF2ED3B7)
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme
                                     .surfaceContainerHigh
@@ -491,7 +562,7 @@ private fun DetailHeader(
                         Icons.Rounded.PlayArrow,
                         "Reproducir todo",
                         tint = if (hasSongs) {
-                            Color(0xFF06302A)
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
                             MaterialTheme.colorScheme
                                 .onSurfaceVariant
@@ -618,22 +689,344 @@ private fun DetailHeader(
     }
 }
 
-/** Insignia de verificado: check blanco en círculo teal. */
+/** Insignia de verificado: check en círculo del tema. */
 @Composable
 internal fun VerifiedBadge(modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(24.dp)
             .clip(CircleShape)
-            .background(Color(0xFF2ED3B7)),
+            .background(MaterialTheme.colorScheme.primary),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = "✓",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.ExtraBold,
-            color = Color(0xFF06302A)
+            color = MaterialTheme.colorScheme.onPrimary
         )
+    }
+}
+
+/**
+ * Opción del menú ⋮ de un detalle (álbum, playlist local,
+ * guardada online): ícono + texto, solo opciones reales.
+ */
+data class DetailMenuOption(
+    val label: String,
+    val icon: ImageVector,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit
+)
+
+/**
+ * El único ⋮ del detalle, tipo sheet como el del artista:
+ * portada y título arriba y filas ícono+texto. Álbum y
+ * playlists lo comparten; nadie pinta un segundo ⋮.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailOptionsMenu(
+    title: String,
+    coverUri: String?,
+    iconTint: Color,
+    options: List<DetailMenuOption>
+) {
+    if (options.isEmpty()) return
+    var showSheet by remember(title) { mutableStateOf(false) }
+    val context = LocalContext.current
+    IconButton(onClick = { showSheet = true }) {
+        Icon(
+            Icons.Rounded.MoreVert,
+            contentDescription = "Opciones",
+            tint = iconTint,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+    if (showSheet) {
+        ModalBottomSheet(onDismissRequest = { showSheet = false }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                                .copy(alpha = 0.5f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        if (!coverUri.isNullOrBlank()) {
+                            AsyncImage(
+                                model = remember(coverUri) {
+                                    ImageRequest.Builder(context)
+                                        .data(Uri.parse(coverUri))
+                                        .size(240)
+                                        .diskCacheKey(coverUri)
+                                        .build()
+                                },
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                options.forEach { option ->
+                    val rowColor = if (option.destructive) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showSheet = false
+                                option.onClick()
+                            }
+                            .padding(
+                                horizontal = 20.dp, vertical = 14.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                option.icon,
+                                contentDescription = null,
+                                tint = rowColor
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = rowColor
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * El ⋮ de la barra superior, uno solo siempre: gestión
+ * (headerMenu) manda; si no, el sheet del artista; si no,
+ * solo las opciones de foto de la playlist. Antes la rama
+ * vacía y la barra colapsada pintaban gestión + portada
+ * como dos ⋮ a la vez.
+ */
+@Composable
+private fun DetailTopMenu(
+    title: String,
+    coverUri: String?,
+    iconTint: Color,
+    headerMenu: (@Composable (
+        iconTint: Color,
+        coverOptions: List<DetailMenuOption>
+    ) -> Unit)?,
+    optionsMenu: (@Composable (iconTint: Color) -> Unit)?,
+    coverOptions: List<DetailMenuOption>
+) {
+    when {
+        headerMenu != null -> headerMenu(iconTint, coverOptions)
+        optionsMenu != null -> optionsMenu(iconTint)
+        coverOptions.isNotEmpty() -> DetailOptionsMenu(
+            title = title,
+            coverUri = coverUri,
+            iconTint = iconTint,
+            options = coverOptions
+        )
+    }
+}
+
+/** Título normalizado para excluir el álbum actual de «Más de». */
+private fun normalizeAlbumTitle(value: String): String =
+    java.text.Normalizer.normalize(
+        value.lowercase().trim(),
+        java.text.Normalizer.Form.NFD
+    ).replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+
+/**
+ * «Más de [artista]» al final del álbum (local y online):
+ * álbumes online en tarjetas horizontales tocables. Carga
+ * elegante sin bloquear la lista; si falla o no hay nada,
+ * la sección simplemente no aparece. El álbum actual se
+ * excluye por título normalizado.
+ */
+@Composable
+fun MoreFromArtistSection(
+    artist: String,
+    sectionTitle: String,
+    excludeTitle: String,
+    fetchAlbums: suspend () -> List<OnlineCollectionResult>,
+    onOpenAlbum: (OnlineCollectionResult) -> Unit
+) {
+    if (artist.isBlank()) return
+    var loading by remember(artist) { mutableStateOf(true) }
+    var albums by remember(artist) {
+        mutableStateOf<List<OnlineCollectionResult>>(emptyList())
+    }
+    LaunchedEffect(artist) {
+        loading = true
+        val fetched = runCatching { fetchAlbums() }
+            .getOrDefault(emptyList())
+        val excluded = normalizeAlbumTitle(excludeTitle)
+        albums = fetched.filter {
+            normalizeAlbumTitle(it.title) != excluded
+        }
+        loading = false
+    }
+    if (!loading && albums.isEmpty()) return
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp)
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.9f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+    ) {
+        Text(
+            text = sectionTitle,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        if (loading) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(72.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AuralLoadingIndicator(
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(albums, key = { it.url }) { album ->
+                    Column(
+                        Modifier
+                            .width(148.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onOpenAlbum(album) }
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    MaterialTheme.colorScheme
+                                        .surfaceVariant
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                                    .copy(alpha = 0.5f),
+                                modifier = Modifier.size(40.dp)
+                            )
+                            val cover = album.thumbnailLargeUrl
+                                ?: album.thumbnailUrl
+                            if (!cover.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = remember(cover) {
+                                        ImageRequest.Builder(context)
+                                            .data(Uri.parse(cover))
+                                            .size(480)
+                                            .diskCacheKey(cover)
+                                            .build()
+                                    },
+                                    contentDescription = album.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = album.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                        val albumYear = album.year
+                            ?.takeIf { it > 0 }
+                        val albumLine = when {
+                            album.subtitle.isBlank() ->
+                                albumYear?.toString() ?: ""
+                            albumYear != null &&
+                                !album.subtitle.contains(
+                                    albumYear.toString()
+                                ) ->
+                                "$albumYear · ${album.subtitle}"
+                            else -> album.subtitle
+                        }
+                        if (albumLine.isNotBlank()) {
+                            Text(
+                                text = albumLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(horizontal = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -673,16 +1066,14 @@ fun DetailScreen(
     downloadBadge: String? = null,
     /**
      * Menú ⋮ de gestión en la barra superior, sobre la
-     * portada: recibe el tinte de la barra y las entradas
-     * de portada a fusionar en el mismo menú (agregar
-     * imagen en playlist local; el quitar ya va en la
-     * gestión). Un solo ⋮ arriba, nada en la fila.
+     * portada: recibe el tinte de la barra y las opciones
+     * de portada a fusionar en el mismo sheet (agregar y
+     * quitar imagen en playlist local). Un solo ⋮ arriba,
+     * nada en la fila: si hay headerMenu, es EL menú.
      */
     headerMenu: (@Composable (
         iconTint: Color,
-        coverMenuItems: @Composable (
-            dismiss: () -> Unit
-        ) -> Unit
+        coverOptions: List<DetailMenuOption>
     ) -> Unit)? = null,
     /** Entradas importadas por resolver (sin archivo ni fuente). */
     unavailableEntries: List<com.aural.player.data.UnavailableSong> = emptyList(),
@@ -709,8 +1100,12 @@ fun DetailScreen(
     headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
     profileActions: (@Composable () -> Unit)? = null,
-    /** Tinte suave tras los botones (mesh del perfil). */
-    headerTint: Color? = null,
+    /**
+     * «N canciones · duración» bajo la info fina (álbum y
+     * playlist). En artista el conteo ya vive en su línea
+     * de identidad: no se duplica.
+     */
+    showCountsLine: Boolean = false,
     /** Perfil: redes/bio/destacada/novedades/galería entre
      *  la cabecera y la lista. Con esto, un perfil sin
      *  canciones sigue siendo perfil, no lista vacía. */
@@ -718,18 +1113,18 @@ fun DetailScreen(
     /** Perfil: «Más artistas afiliados» al cierre. */
     contentAfterSongs: (@Composable () -> Unit)? = null,
     /**
-     * Modo perfil de artista (opt-in, default apagado):
-     * rediseño foto grande/nombre enorme/Seguir/Play teal.
-     * Álbumes, playlists y favoritos no lo activan y se
-     * ven exactamente como siempre.
+     * Molde perfil (opt-in, default apagado): portada o
+     * foto grande con degradado al tema, título enorme,
+     * info fina y Play del tema a la derecha. Artista,
+     * álbum y playlist lo activan.
      */
-    artistProfile: Boolean = false,
+    profileHeader: Boolean = false,
     /**
      * Menú ⋮ del perfil de artista (sheet de opciones):
-     * recibe el tinte de la barra superior. Solo en modo
-     * artista; el ⋮ de gestión sigue siendo headerMenu.
+     * recibe el tinte de la barra superior. Solo se pinta
+     * si no hay headerMenu: nunca dos ⋮.
      */
-    artistOptionsMenu: (@Composable (iconTint: Color) -> Unit)? =
+    optionsMenu: (@Composable (iconTint: Color) -> Unit)? =
         null
 ) {
     // Etiqueta Jam: «Jam» cuando hay selector de destino
@@ -783,6 +1178,35 @@ fun DetailScreen(
     }
     val playlistCovers by viewModel.playlistCovers.collectAsStateWithLifecycle()
 
+    // Opciones de foto de la playlist, para fusionar en el
+    // único sheet de gestión o como menú solo-foto si no
+    // hay gestión (p. ej. Agregadas recientemente).
+    val coverOptions: List<DetailMenuOption> =
+        playlistCoverId?.let { pid ->
+            listOf(
+                DetailMenuOption(
+                    label = "Agregar imagen",
+                    icon = Icons.Rounded.Image
+                ) { coverPicker.launch("image/*") }
+            ) + if (!playlistCovers[pid].isNullOrBlank()) {
+                listOf(
+                    DetailMenuOption(
+                        label = "Quitar foto",
+                        icon = Icons.Rounded.Close
+                    ) { viewModel.setPlaylistCover(pid, "") }
+                )
+            } else {
+                emptyList()
+            }
+        } ?: emptyList()
+
+    // Playlist de usuario editable: lleva el botón visible
+    // «Agregar a esta playlist». Favoritas, Descargas, la
+    // del día y recientes no.
+    val editablePlaylist = removableFromPlaylistId != null &&
+        removableFromPlaylistId != FAVORITES_ID &&
+        !isDownloadsPlaylist
+
     // v1.0.9: el picker de canciones sirve para playlists vacías Y existentes.
     var showPicker by remember { mutableStateOf(false) }
     // v1.0.9: filtro por periodo en Agregadas recientemente.
@@ -833,8 +1257,11 @@ fun DetailScreen(
         )
     }
 
+    // Con molde perfil, una lista vacía o cargando sigue
+    // siendo detalle (cabecera + carga/vacío debajo), no
+    // la pantalla vacía de carpeta/mood.
     if (visibleSongs.isEmpty() && contentBeforeSongs == null &&
-        profileActions == null && !artistProfile
+        profileActions == null && !profileHeader
     ) {
         Column(Modifier.fillMaxSize()) {
             // ---- Barra superior con volver ----
@@ -862,35 +1289,15 @@ fun DetailScreen(
                         onChange = { recentPeriod = it }
                     )
                 }
-                if (headerMenu != null) {
-                    val pid = playlistCoverId
-                    headerMenu(
-                        MaterialTheme.colorScheme.onSurface
-                    ) { dismiss ->
-                        if (pid != null) {
-                            DropdownMenuItem(
-                                text = { Text("Agregar imagen") },
-                                onClick = {
-                                    dismiss()
-                                    coverPicker.launch("image/*")
-                                }
-                            )
-                        }
-                    }
-                }
-                if (artistOptionsMenu != null) {
-                    artistOptionsMenu(
-                        MaterialTheme.colorScheme.onSurface
-                    )
-                } else if (playlistCoverId != null) {
-                    val pid = playlistCoverId
-                    CoverMenuButton(
-                        hasCustomCover = !playlistCovers[pid].isNullOrBlank(),
-                        iconTint = MaterialTheme.colorScheme.onSurface,
-                        onAddImage = { coverPicker.launch("image/*") },
-                        onRemoveImage = { viewModel.setPlaylistCover(pid, "") }
-                    )
-                }
+                DetailTopMenu(
+                    title = title,
+                    coverUri = playlistCoverId
+                        ?.let { playlistCovers[it] } ?: coverUri,
+                    iconTint = MaterialTheme.colorScheme.onSurface,
+                    headerMenu = headerMenu,
+                    optionsMenu = optionsMenu,
+                    coverOptions = coverOptions
+                )
             }
 
             // Placeholder premium para listas vacías. Cargando,
@@ -1025,13 +1432,24 @@ fun DetailScreen(
         // Reorden con sh.calvin.reorderable (la librería de InnerTune/OuterTune):
         // agarradera, auto-scroll de borde y vecinos que se deslizan, de serie.
         // El padding inferior aparta la zona de auto-scroll del MiniPlayer.
+        // Items antes de las canciones: cabecera, contenido
+        // del perfil y botón «Agregar a esta playlist». El
+        // reorden y la pre-resolución descuentan ese offset.
+        val headerItemCount = 1 +
+            (if (contentBeforeSongs != null) 1 else 0) +
+            (if (profileHeader && editablePlaylist) 1 else 0)
         val reorderableState = rememberReorderableLazyListState(
             listState,
             scrollThresholdPadding = PaddingValues(bottom = 96.dp)
         ) { from, to ->
-            // El header ocupa el índice 0 de la lista: las canciones van +1
-            if (reorderable && from.index >= 1 && to.index >= 1) {
-                moveLocal(from.index - 1, to.index - 1)
+            if (reorderable &&
+                from.index >= headerItemCount &&
+                to.index >= headerItemCount
+            ) {
+                moveLocal(
+                    from.index - headerItemCount,
+                    to.index - headerItemCount
+                )
                 detailHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
         }
@@ -1086,7 +1504,7 @@ fun DetailScreen(
             }
         }
         // Pre-resolución solo con el scroll quieto (~600 ms);
-        // el índice 0 de la lista es la cabecera.
+        // las canciones van tras los items de cabecera.
         LaunchedEffect(listState, listSongs) {
             snapshotFlow { listState.isScrollInProgress }
                 .distinctUntilChanged()
@@ -1097,7 +1515,7 @@ fun DetailScreen(
                             val visible =
                                 listState.layoutInfo.visibleItemsInfo
                                     .mapNotNull {
-                                        listSongs.getOrNull(it.index - 1)
+                                        listSongs.getOrNull(it.index - headerItemCount)
                                     }
                             if (visible.isNotEmpty()) {
                                 onVisibleSongsIdle(visible)
@@ -1126,19 +1544,57 @@ fun DetailScreen(
                     coverLargeUri = headerCoverLargeUri,
                     coverEntityKey = headerCoverEntityKey,
                     title = title,
+                    // Info fina de identidad; el conteo va
+                    // en su línea (countsLine) sin duplicar.
+                    // Sin molde perfil, el subtítulo de
+                    // siempre con el conteo.
                     subtitle = headerSubtitle
-                        ?: "${visibleSongs.size} canciones · ${formatDuration(visibleSongs.sumOf { it.durationMs })}",
+                        ?: if (profileHeader) {
+                            ""
+                        } else {
+                            "${visibleSongs.size} canciones · " +
+                                formatDuration(
+                                    visibleSongs.sumOf { it.durationMs }
+                                )
+                        },
+                    countsLine = if (
+                        showCountsLine && visibleSongs.isNotEmpty()
+                    ) {
+                        val count = visibleSongs.size
+                        "$count " + if (count == 1) {
+                            "canción"
+                        } else {
+                            "canciones"
+                        } + " · " + formatDuration(
+                            visibleSongs.sumOf { it.durationMs }
+                        )
+                    } else {
+                        null
+                    },
                     onPlay = { playDetailSongs(visibleSongs, 0, null) },
                     onShuffle = { playDetailSongs(visibleSongs.shuffled(), 0, true) },
-                    // v1.0.8: agregar canciones a playlists de usuario existentes.
-                    onAddSongs = if (removableFromPlaylistId != null &&
-                        removableFromPlaylistId != FAVORITES_ID && !isDownloadsPlaylist
+                    // Agregar en playlist editable va en el
+                    // botón visible bajo la cabecera; el
+                    // icono de la fila queda para el molde
+                    // sin perfil.
+                    onAddSongs = if (
+                        editablePlaylist && !profileHeader
                     ) {
                         { showPicker = true }
                     } else null,
-                    onDownloadAll = onDownloadAll,
+                    // En artista, Party y descargar viven en
+                    // su menú ⋮, no como iconos de la fila.
+                    onDownloadAll = if (profileActions == null) {
+                        onDownloadAll
+                    } else {
+                        null
+                    },
                     downloadBadge = downloadBadge,
-                    onStartJam = onStartJam,
+                    onStartJam = if (profileActions == null) {
+                        onStartJam
+                    } else {
+                        null
+                    },
                     jamLabel = jamLabel,
                     // v1.0.9: selector de periodo (solo Agregadas recientemente).
                     periodFilter = if (showPeriodFilter) recentPeriod else null,
@@ -1148,8 +1604,7 @@ fun DetailScreen(
                     headerInfo = headerInfo,
                     headerCornerBadge = headerCornerBadge,
                     profileActions = profileActions,
-                    headerTint = headerTint,
-                    artistProfile = artistProfile,
+                    profileHeader = profileHeader,
                     hasSongs = visibleSongs.isNotEmpty(),
                     onImageHeightChanged = { imageHeightPx = it },
                     modifier = Modifier.onSizeChanged { headerHeightPx = it.height }
@@ -1158,6 +1613,104 @@ fun DetailScreen(
             if (contentBeforeSongs != null) {
                 item(key = "profile_before_songs") {
                     contentBeforeSongs()
+                }
+            }
+            if (profileHeader && editablePlaylist) {
+                item(key = "add_to_playlist") {
+                    Button(
+                        onClick = { showPicker = true },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = 16.dp, vertical = 8.dp
+                            )
+                            .height(52.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Agregar a esta playlist",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            // Carga visible en la zona de la lista: el
+            // logo ecualizador centrado con altura digna,
+            // sin hueco negro mientras llegan las
+            // canciones (artista incluido).
+            if (isLoading && visibleSongs.isEmpty()) {
+                item(key = "detail_loading") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .padding(horizontal = 32.dp),
+                        horizontalAlignment =
+                            Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        AuralLoadingIndicator(
+                            modifier = Modifier.size(56.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            "Cargando…",
+                            style = MaterialTheme.typography
+                                .titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            } else if (
+                profileHeader && visibleSongs.isEmpty() &&
+                contentBeforeSongs == null &&
+                unavailableEntries.isEmpty()
+            ) {
+                item(key = "detail_empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = 32.dp, vertical = 40.dp
+                            ),
+                        horizontalAlignment =
+                            Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Todo tranquilo por aquí...",
+                            style = MaterialTheme.typography
+                                .headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = when {
+                                showPeriodFilter &&
+                                    songs.isNotEmpty() ->
+                                    "No hay canciones agregadas " +
+                                        "en este periodo. " +
+                                        "Prueba con otro."
+                                editablePlaylist ->
+                                    "Esta playlist está esperando " +
+                                        "su primera canción. " +
+                                        "¿Le damos vida?"
+                                else ->
+                                    "Sin canciones por aquí " +
+                                        "todavía."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
                 }
             }
             if (unavailableEntries.isEmpty()) {
@@ -1404,51 +1957,18 @@ fun DetailScreen(
                             .alpha(collapseFraction),
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (headerMenu != null) {
-                        val pid = playlistCoverId
-                        headerMenu(
-                            lerp(
-                                Color.White,
-                                MaterialTheme.colorScheme.onSurface,
-                                collapseFraction
-                            )
-                        ) { dismiss ->
-                            if (pid != null) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("Agregar imagen")
-                                    },
-                                    onClick = {
-                                        dismiss()
-                                        coverPicker.launch(
-                                            "image/*"
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    if (artistOptionsMenu != null) {
-                        artistOptionsMenu(
-                            lerp(
-                                Color.White,
-                                MaterialTheme.colorScheme.onSurface,
-                                collapseFraction
-                            )
-                        )
-                    } else if (playlistCoverId != null) {
-                        val pid = playlistCoverId
-                        CoverMenuButton(
-                            hasCustomCover = !playlistCovers[pid].isNullOrBlank(),
-                            iconTint = lerp(
-                                Color.White,
-                                MaterialTheme.colorScheme.onSurface,
-                                collapseFraction
-                            ),
-                            onAddImage = { coverPicker.launch("image/*") },
-                            onRemoveImage = { viewModel.setPlaylistCover(pid, "") }
-                        )
-                    }
+                    DetailTopMenu(
+                        title = title,
+                        coverUri = headerCoverUri,
+                        iconTint = lerp(
+                            Color.White,
+                            MaterialTheme.colorScheme.onSurface,
+                            collapseFraction
+                        ),
+                        headerMenu = headerMenu,
+                        optionsMenu = optionsMenu,
+                        coverOptions = coverOptions
+                    )
                 }
             }
         }
@@ -1461,41 +1981,6 @@ fun DetailScreen(
         )
 }
 
-
-/**
- * Menú ⋮ de portada (solo playlists): agregar imagen o eliminar la
- * actual. Sin foto personalizada, el header vuelve a su imagen por
- * defecto (portada de la primera canción o la nota musical).
- */
-@Composable
-private fun CoverMenuButton(
-    hasCustomCover: Boolean,
-    iconTint: Color,
-    onAddImage: () -> Unit,
-    onRemoveImage: () -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Rounded.MoreVert, "Opciones de portada", tint = iconTint)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text("Agregar imagen") },
-                onClick = { expanded = false; onAddImage() }
-            )
-            if (hasCustomCover) {
-                DropdownMenuItem(
-                    text = { Text("Eliminar imagen") },
-                    onClick = { expanded = false; onRemoveImage() }
-                )
-            }
-        }
-    }
-}
 
 /** Muestra el editor de recorte cuando hay una imagen pendiente. */
 @Composable

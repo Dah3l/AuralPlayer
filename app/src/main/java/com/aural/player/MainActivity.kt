@@ -37,7 +37,6 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.Icon
@@ -74,6 +73,10 @@ import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.PeekingSkull
 import com.aural.player.ui.components.DoomsdayAmbient
 import com.aural.player.ui.screens.DetailScreen
+import com.aural.player.ui.screens.DetailOptionsMenu
+import com.aural.player.ui.screens.MoreFromArtistSection
+import com.aural.player.ui.screens.localPlaylistOptions
+import com.aural.player.ui.screens.savedPlaylistOptions
 import com.aural.player.ui.screens.FAVORITES_ID
 import com.aural.player.ui.screens.DAILY_PLAYLIST_ID
 import com.aural.player.ui.screens.RECENTLY_ADDED_ID
@@ -1562,6 +1565,20 @@ private fun AuralApp(viewModel: AuralViewModel,
                     }
                     val albumCovers by viewModel.albumCovers
                         .collectAsStateWithLifecycle()
+                    // Info fina del álbum: artista · Álbum ·
+                    // año solo si consta en los archivos.
+                    val albumArtist = songs.firstOrNull()
+                        ?.artist?.trim().orEmpty()
+                    val albumKnownArtist = albumArtist
+                        .takeIf {
+                            it.isNotBlank() &&
+                                it != "Artista misterioso" &&
+                                it != "Artista desconocido"
+                        }
+                    val albumYear = songs.map { it.year }
+                        .filter { it > 0 }
+                        .groupingBy { it }.eachCount()
+                        .maxByOrNull { it.value }?.key
                     DetailScreen(
                         viewModel = viewModel,
                         title = s.title,
@@ -1580,7 +1597,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                         // puede cambiar al re-indexar y alguna
                         // canción puede quedar solo en la app.
                         headerMenu = if (songs.isEmpty()) null else {
-                            { iconTint, coverMenuItems ->
+                            { iconTint, coverOptions ->
                                 com.aural.player.ui.screens.AlbumDetailMenu(
                                     viewModel = viewModel,
                                     albumTitle = s.title,
@@ -1589,10 +1606,40 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         screen = Screen.Album(newName)
                                     },
                                     iconTint = iconTint,
-                                    extraMenuItems = coverMenuItems
+                                    coverOptions = coverOptions
                                 )
                             }
                         },
+                        profileHeader = true,
+                        headerSubtitle = listOfNotNull(
+                            albumKnownArtist,
+                            "Álbum",
+                            albumYear?.toString()
+                        ).joinToString(" · "),
+                        showCountsLine = true,
+                        contentAfterSongs = albumKnownArtist
+                            ?.let { artist ->
+                                {
+                                    MoreFromArtistSection(
+                                        artist = artist,
+                                        sectionTitle =
+                                            "Más de $artist 🌐",
+                                        excludeTitle = s.title,
+                                        fetchAlbums = {
+                                            youTubeManager
+                                                .fetchArtistAlbums(
+                                                    artist
+                                                )
+                                        },
+                                        onOpenAlbum = { album ->
+                                            screen = Screen
+                                                .OnlineCollection(
+                                                    album
+                                                )
+                                        }
+                                    )
+                                }
+                            },
                         headerCoverOverride = songs.firstNotNullOfOrNull {
                             albumCovers[
                                 com.aural.player.data.albumCoverKey(it)
@@ -1716,8 +1763,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     meta = localMeta
                                 )
                         },
-                        artistProfile = true,
-                        artistOptionsMenu = { iconTint ->
+                        profileHeader = true,
+                        optionsMenu = { iconTint ->
                             com.aural.player.ui.screens
                                 .ArtistOptionsMenu(
                                     viewModel = viewModel,
@@ -1859,6 +1906,12 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // del día, las playlists y la biblioteca).
                     val onlineSongsForDetail by viewModel.onlineSongs
                         .collectAsStateWithLifecycle()
+                    // Dueño de la playlist propia: solo si hay
+                    // nombre en el perfil, nada inventado.
+                    val userName by viewModel.userName
+                        .collectAsStateWithLifecycle()
+                    val playlistCoversForMenu by viewModel
+                        .playlistCovers.collectAsStateWithLifecycle()
                     val songs = remember(
                         allSongs, favorites, favoriteOrder, dailyPlaylist,
                         playlists, s.id, onlineSongsForDetail,
@@ -1962,6 +2015,19 @@ private fun AuralApp(viewModel: AuralViewModel,
                         promptMissingOnline = playlist != null &&
                             !isFavorites && !isDaily && !isRecent &&
                             !isDownloads,
+                        profileHeader = true,
+                        headerSubtitle = when {
+                            isFavorites -> "Tus preferidas"
+                            isDaily -> "Se renueva cada día"
+                            isRecent ->
+                                "Las últimas que llegaron a tu biblioteca"
+                            isDownloads -> "Playlist"
+                            else -> userName
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { "$it · Playlist" }
+                                ?: "Playlist"
+                        },
+                        showCountsLine = true,
                         onDownloadAll = if (
                             playlist != null && !isFavorites && !isDaily &&
                             !isRecent && !isDownloads &&
@@ -1980,79 +2046,45 @@ private fun AuralApp(viewModel: AuralViewModel,
                             playlist != null && !isFavorites &&
                             !isDaily && !isRecent
                         ) {
-                            { iconTint, coverMenuItems ->
-                                var showPlaylistMenu by remember {
-                                    mutableStateOf(false)
-                                }
-                                val playlistCovers by viewModel
-                                    .playlistCovers
-                                    .collectAsStateWithLifecycle()
+                            { iconTint, coverOptions ->
                                 val detailContext =
                                     androidx.compose.ui.platform
                                         .LocalContext.current
-                                androidx.compose.foundation.layout.Box {
-                                    IconButton(
-                                        onClick = {
-                                            showPlaylistMenu = true
+                                DetailOptionsMenu(
+                                    title = playlist.name,
+                                    coverUri =
+                                        playlistCoversForMenu[s.id]
+                                            ?: songs.firstOrNull()
+                                                ?.albumArtUri,
+                                    iconTint = iconTint,
+                                    // Quitar foto llega en
+                                    // coverOptions (con agregar
+                                    // imagen); aquí no se duplica.
+                                    options = localPlaylistOptions(
+                                        hasCover = false,
+                                        onRename = {
+                                            showPlaylistRename = true
+                                        },
+                                        onDelete = {
+                                            showPlaylistDelete = true
+                                        },
+                                        onExport = {
+                                            viewModel.exportPlaylist(
+                                                detailContext, s.id
+                                            )
+                                        },
+                                        onShare = {
+                                            viewModel.sharePlaylist(
+                                                detailContext, s.id
+                                            )
+                                        },
+                                        onRemoveCover = {
+                                            viewModel.setPlaylistCover(
+                                                s.id, ""
+                                            )
                                         }
-                                    ) {
-                                        Icon(
-                                            androidx.compose.material.icons
-                                                .Icons.Rounded.MoreVert,
-                                            "Opciones",
-                                            tint = iconTint,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                    androidx.compose.material3
-                                        .DropdownMenu(
-                                            expanded = showPlaylistMenu,
-                                            onDismissRequest = {
-                                                showPlaylistMenu = false
-                                            }
-                                        ) {
-                                            com.aural.player.ui.screens
-                                                .LocalPlaylistMenuItems(
-                                                    hasCover = playlistCovers
-                                                        .containsKey(s.id),
-                                                    onRename = {
-                                                        showPlaylistRename =
-                                                            true
-                                                    },
-                                                    onDelete = {
-                                                        showPlaylistDelete =
-                                                            true
-                                                    },
-                                                    onExport = {
-                                                        viewModel
-                                                            .exportPlaylist(
-                                                                detailContext,
-                                                                s.id
-                                                            )
-                                                    },
-                                                    onShare = {
-                                                        viewModel
-                                                            .sharePlaylist(
-                                                                detailContext,
-                                                                s.id
-                                                            )
-                                                    },
-                                                    onRemoveCover = {
-                                                        viewModel
-                                                            .setPlaylistCover(
-                                                                s.id, ""
-                                                            )
-                                                    },
-                                                    onDismiss = {
-                                                        showPlaylistMenu =
-                                                            false
-                                                    }
-                                                )
-                                            coverMenuItems {
-                                                showPlaylistMenu = false
-                                            }
-                                        }
-                                }
+                                    ) + coverOptions
+                                )
                             }
                         } else {
                             null
@@ -2369,6 +2401,48 @@ private fun AuralApp(viewModel: AuralViewModel,
                             subscriberCount =
                                 s.collection.subscriberCount
                         )
+                    // Año real del álbum online: el que trae
+                    // la colección o el que resuelva la
+                    // fuente; si no consta, no se inventa.
+                    var onlineAlbumYear by remember(
+                        s.collection.url
+                    ) { mutableStateOf(s.collection.year) }
+                    LaunchedEffect(s.collection.url) {
+                        if (isAlbumCollection) {
+                            onlineAlbumYear = youTubeManager
+                                .fetchAlbumYear(s.collection)
+                                ?: onlineAlbumYear
+                        }
+                    }
+                    // Artista/dueño desde el subtítulo real de
+                    // la colección (o el guardado): se quitan
+                    // tipo, conteo y año, que ya viven en su
+                    // línea. Sin dato, nada inventado.
+                    val subtitleName = (
+                        savedPlaylist?.subtitle
+                            ?.takeIf { it.isNotBlank() }
+                            ?: s.collection.subtitle
+                        ).split("·").map { it.trim() }
+                        .firstOrNull { part ->
+                            part.isNotBlank() &&
+                                part.lowercase() !in setOf(
+                                    "álbum", "album",
+                                    "playlist", "artista"
+                                ) &&
+                                !part.matches(
+                                    Regex("\\d+ canciones?")
+                                ) &&
+                                !part.matches(
+                                    Regex("(19|20)\\d{2}")
+                                )
+                        }
+                    val onlineAlbumArtist = results
+                        .firstOrNull()?.artist?.trim()
+                        ?.takeIf {
+                            it.isNotBlank() &&
+                                it != "Artista misterioso" &&
+                                it != "Artista desconocido"
+                        } ?: subtitleName
                     DetailScreen(
                         viewModel = viewModel,
                         title = savedPlaylist?.title ?: s.collection.title,
@@ -2405,66 +2479,57 @@ private fun AuralApp(viewModel: AuralViewModel,
                         headerMenu = if (savedPlaylist != null &&
                             !isArtistCollection
                         ) {
-                            { iconTint, coverMenuItems ->
-                                var showSavedMenu by remember {
-                                    mutableStateOf(false)
-                                }
-                                androidx.compose.foundation.layout.Box {
-                                    IconButton(
-                                        onClick = { showSavedMenu = true }
-                                    ) {
-                                        Icon(
-                                            androidx.compose.material.icons
-                                                .Icons.Rounded.MoreVert,
-                                            "Opciones",
-                                            tint = iconTint,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                    androidx.compose.material3.DropdownMenu(
-                                        expanded = showSavedMenu,
-                                        onDismissRequest = {
-                                            showSavedMenu = false
+                            { iconTint, coverOptions ->
+                                DetailOptionsMenu(
+                                    title = savedPlaylist.title,
+                                    coverUri =
+                                        savedPlaylist.coverUri(),
+                                    iconTint = iconTint,
+                                    options = savedPlaylistOptions(
+                                        saved = savedPlaylist,
+                                        onRename = {
+                                            showSavedRename = true
+                                        },
+                                        onDelete = {
+                                            showSavedDelete = true
+                                        },
+                                        onExport = {
+                                            viewModel
+                                                .exportSavedOnlinePlaylist(
+                                                    detailContext,
+                                                    s.collection.url
+                                                )
+                                        },
+                                        onShare = {
+                                            viewModel
+                                                .shareSavedOnlinePlaylist(
+                                                    detailContext,
+                                                    s.collection.url
+                                                )
+                                        },
+                                        onRemoveCover = {
+                                            viewModel
+                                                .removeSavedOnlinePlaylistCover(
+                                                    s.collection.url
+                                                )
+                                        },
+                                        onOpenLink = {
+                                            runCatching {
+                                                detailContext
+                                                    .startActivity(
+                                                        Intent(
+                                                            Intent
+                                                                .ACTION_VIEW,
+                                                            Uri.parse(
+                                                                savedPlaylist
+                                                                    .url
+                                                            )
+                                                        )
+                                                    )
+                                            }
                                         }
-                                    ) {
-                                        com.aural.player.ui.screens
-                                            .SavedPlaylistMenuItems(
-                                                saved = savedPlaylist,
-                                                onRename = {
-                                                    showSavedRename = true
-                                                },
-                                                onDelete = {
-                                                    showSavedDelete = true
-                                                },
-                                                onExport = {
-                                                    viewModel
-                                                        .exportSavedOnlinePlaylist(
-                                                            detailContext,
-                                                            s.collection.url
-                                                        )
-                                                },
-                                                onShare = {
-                                                    viewModel
-                                                        .shareSavedOnlinePlaylist(
-                                                            detailContext,
-                                                            s.collection.url
-                                                        )
-                                                },
-                                                onRemoveCover = {
-                                                    viewModel
-                                                        .removeSavedOnlinePlaylistCover(
-                                                            s.collection.url
-                                                        )
-                                                },
-                                                onDismiss = {
-                                                    showSavedMenu = false
-                                                }
-                                            )
-                                        coverMenuItems {
-                                            showSavedMenu = false
-                                        }
-                                    }
-                                }
+                                    ) + coverOptions
+                                )
                             }
                         } else {
                             null
@@ -2499,9 +2564,25 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 }
                             ).filter { it.isNotBlank() }
                                 .joinToString(" · ")
+                        } else if (isAlbumCollection) {
+                            // Artista · Álbum · año si consta;
+                            // el conteo va en su línea.
+                            listOfNotNull(
+                                onlineAlbumArtist,
+                                "Álbum",
+                                onlineAlbumYear
+                                    ?.takeIf { it > 0 }
+                                    ?.toString()
+                            ).joinToString(" · ")
                         } else {
-                            null
+                            // Dueño si consta en el subtítulo
+                            // guardado/de la colección.
+                            listOfNotNull(
+                                subtitleName,
+                                "Playlist"
+                            ).joinToString(" · ")
                         },
+                        showCountsLine = !isArtistCollection,
                         titleVerified = isArtistCollection &&
                             s.collection.verified,
                         profileActions = if (isArtistCollection) {
@@ -2515,8 +2596,31 @@ private fun AuralApp(viewModel: AuralViewModel,
                         } else {
                             null
                         },
-                        artistProfile = isArtistCollection,
-                        artistOptionsMenu = if (isArtistCollection) {
+                        profileHeader = true,
+                        contentAfterSongs = if (
+                            isAlbumCollection &&
+                            onlineAlbumArtist != null
+                        ) {
+                            val artist = onlineAlbumArtist
+                            {
+                                MoreFromArtistSection(
+                                    artist = artist,
+                                    sectionTitle = "Más de $artist",
+                                    excludeTitle = s.collection.title,
+                                    fetchAlbums = {
+                                        youTubeManager
+                                            .fetchArtistAlbums(artist)
+                                    },
+                                    onOpenAlbum = { album ->
+                                        screen = Screen
+                                            .OnlineCollection(album)
+                                    }
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        optionsMenu = if (isArtistCollection) {
                             { iconTint ->
                                 com.aural.player.ui.screens
                                     .ArtistOptionsMenu(

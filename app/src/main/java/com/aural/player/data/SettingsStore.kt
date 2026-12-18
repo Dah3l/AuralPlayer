@@ -2,6 +2,7 @@
 package com.aural.player.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -180,9 +181,11 @@ class SettingsStore(private val context: Context) {
         // v1.1.0: despertador (JSON de AlarmConfig).
         val KEY_ALARM = stringPreferencesKey("alarm_json")
 
-        // Perfil: nombre y cumpleaños (solo día y mes, sin año).
+        // Perfil: nombre, cumpleaños (solo día y mes, sin año)
+        // y foto (URI del recorte guardado en archivos de la app).
         val KEY_USER_NAME = stringPreferencesKey("user_name")
         val KEY_BIRTHDAY = stringPreferencesKey("birthday_md")
+        val KEY_PROFILE_PHOTO = stringPreferencesKey("profile_photo")
         val KEY_PROFILE_ASKED = booleanPreferencesKey("profile_asked")
         val KEY_BIRTHDAY_SHOWN = stringPreferencesKey("birthday_shown_date")
         val KEY_REMINDERS_ENABLED =
@@ -2937,6 +2940,47 @@ class SettingsStore(private val context: Context) {
         prefs[KEY_BIRTHDAY]
     }
 
+    /** Foto de perfil: URI del recorte local. Null = sin foto. */
+    val profilePhoto: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_PROFILE_PHOTO]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Guarda la foto de perfil (null o vacío = quitarla). */
+    suspend fun setProfilePhoto(photoUri: String?) {
+        context.dataStore.edit { prefs ->
+            if (photoUri.isNullOrBlank()) prefs.remove(KEY_PROFILE_PHOTO)
+            else prefs[KEY_PROFILE_PHOTO] = photoUri
+        }
+    }
+
+    /** Quita la foto de perfil y borra su archivo local si consta. */
+    suspend fun clearProfilePhoto() {
+        val current = context.dataStore.data.first()[KEY_PROFILE_PHOTO]
+        deleteProfilePhotoFile(current)
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_PROFILE_PHOTO)
+        }
+    }
+
+    /** Borra el archivo del recorte; una ruta muerta se ignora. */
+    private fun deleteProfilePhotoFile(photoUri: String?) {
+        if (photoUri.isNullOrBlank()) return
+        try {
+            val path = Uri.parse(photoUri).path ?: return
+            val file = File(path)
+            // Solo archivos de la app: nunca una ruta ajena
+            // que viniera de un respaldo restaurado.
+            if (file.absolutePath.startsWith(
+                    context.filesDir.absolutePath
+                )
+            ) {
+                file.delete()
+            }
+        } catch (_: Exception) {
+            // Sin archivo que borrar: la clave se quita igual.
+        }
+    }
+
     /** Si ya se mostró (o se descartó) la tarjeta de bienvenida del perfil. */
     val profileAsked: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_PROFILE_ASKED] ?: false
@@ -2971,11 +3015,14 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    /** Borra nombre y cumpleaños (los datos del perfil se van del teléfono). */
+    /** Borra nombre, cumpleaños y foto (el perfil se va del teléfono). */
     suspend fun clearUserProfile() {
+        val current = context.dataStore.data.first()[KEY_PROFILE_PHOTO]
+        deleteProfilePhotoFile(current)
         context.dataStore.edit { prefs ->
             prefs.remove(KEY_USER_NAME)
             prefs.remove(KEY_BIRTHDAY)
+            prefs.remove(KEY_PROFILE_PHOTO)
         }
     }
 
@@ -3047,7 +3094,11 @@ class SettingsStore(private val context: Context) {
         "aural_light_color" to KEY_AURAL_LIGHT_COLOR,
         "alarm_json" to KEY_ALARM,
         "user_name" to KEY_USER_NAME,
-        "birthday_md" to KEY_BIRTHDAY
+        "birthday_md" to KEY_BIRTHDAY,
+        // Foto de perfil: viaja la URI como en las portadas;
+        // el archivo local no va dentro del JSON y una ruta
+        // muerta al restaurar cae en la inicial de siempre.
+        "profile_photo" to KEY_PROFILE_PHOTO
     )
 
     private val backupBooleanKeys = listOf(

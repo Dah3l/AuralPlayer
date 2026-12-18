@@ -8,19 +8,15 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -51,8 +47,9 @@ import kotlinx.coroutines.launch
  * detalle está mostrando (biblioteca local de MediaStore:
  * ahí no hay canciones en línea sin descargar).
  * [onRenamed] lleva la navegación al nombre nuevo cuando
- * algo cambió. [extraMenuItems] se fusiona en el mismo
- * menú si el detalle aporta entradas de portada.
+ * algo cambió. [coverOptions] se fusiona en el mismo
+ * sheet si el detalle aporta entradas de portada. Un
+ * solo ⋮, sheet ícono+texto como el del artista.
  */
 @Composable
 fun AlbumDetailMenu(
@@ -61,9 +58,7 @@ fun AlbumDetailMenu(
     songs: List<Song>,
     onRenamed: (String) -> Unit,
     iconTint: Color = Color.Unspecified,
-    extraMenuItems: @Composable (
-        dismiss: () -> Unit
-    ) -> Unit = {}
+    coverOptions: List<DetailMenuOption> = emptyList()
 ) {
     if (songs.isEmpty()) return
     val context = LocalContext.current
@@ -75,7 +70,6 @@ fun AlbumDetailMenu(
     val keys = remember(songs) { songs.map { albumCoverKey(it) }.toSet() }
     val hasCustomCover = keys.any { !albumCovers[it].isNullOrBlank() }
 
-    var menuOpen by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showCover by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -156,42 +150,35 @@ fun AlbumDetailMenu(
         }
     }
 
-    Box {
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(
-                Icons.Rounded.MoreVert, "Opciones del álbum",
-                tint = if (iconTint == Color.Unspecified) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    iconTint
-                },
-                modifier = Modifier.size(24.dp)
+    DetailOptionsMenu(
+        title = albumTitle,
+        coverUri = keys.firstNotNullOfOrNull { albumCovers[it] }
+            ?: songs.firstOrNull()?.albumArtUri,
+        iconTint = if (iconTint == Color.Unspecified) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            iconTint
+        },
+        options = listOf(
+            DetailMenuOption(
+                label = "Renombrar álbum",
+                icon = Icons.Rounded.Edit
+            ) { showRename = true },
+            DetailMenuOption(
+                label = "Cambiar foto del álbum",
+                icon = Icons.Rounded.Image
+            ) { showCover = true }
+        ) + if (hasCustomCover) {
+            listOf(
+                DetailMenuOption(
+                    label = "Quitar foto del álbum",
+                    icon = Icons.Rounded.Close
+                ) { viewModel.setAlbumCover(keys, "") }
             )
-        }
-        DropdownMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text("Renombrar álbum") },
-                onClick = { menuOpen = false; showRename = true }
-            )
-            DropdownMenuItem(
-                text = { Text("Cambiar foto del álbum") },
-                onClick = { menuOpen = false; showCover = true }
-            )
-            if (hasCustomCover) {
-                DropdownMenuItem(
-                    text = { Text("Quitar foto del álbum") },
-                    onClick = {
-                        menuOpen = false
-                        viewModel.setAlbumCover(keys, "")
-                    }
-                )
-            }
-            extraMenuItems { menuOpen = false }
-        }
-    }
+        } else {
+            emptyList()
+        } + coverOptions
+    )
 
     if (showRename) {
         var name by remember(albumTitle) { mutableStateOf(albumTitle) }

@@ -1,4 +1,4 @@
-// Indicador de carga de Aural: el logo (punto turquesa + tres
+// Indicador de carga de Aural: el logo (punto + tres
 // barras) con las barras moviéndose como un ecualizador. Sustituye
 // al spinner circular en toda la app.
 package com.aural.player.shared
@@ -24,15 +24,12 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
 
-// Turquesa del logo (el mismo de la marca de afiliado).
-private val AuralLoadingDot = Color(0xFF2ED3B7)
-
 // Alturas mínima y máxima de cada barra, como fracción del lado.
 private val AuralBarMinHeights = floatArrayOf(0.30f, 0.34f, 0.30f)
 private val AuralBarMaxHeights = floatArrayOf(0.62f, 0.92f, 0.74f)
 
 /**
- * Carga con el logo de Aural: punto turquesa a la izquierda y tres
+ * Carga con el logo de Aural: punto a la izquierda y tres
  * barras redondeadas de alturas distintas que suben y bajan como un
  * ecualizador (seno desfasado por barra, onda que viaja).
  *
@@ -72,10 +69,11 @@ fun AuralLoadingIndicator(
         val originY = (size.height - s) / 2f
         val centerY = originY + s / 2f
 
-        // Punto turquesa, con un pulso suave al ritmo de las barras.
+        // Punto del color del tema (el mismo de las barras),
+        // con un pulso suave al ritmo de las barras.
         val dotRadius = s * 0.10f * (1f + 0.10f * sin(phase))
         drawCircle(
-            color = AuralLoadingDot,
+            color = color,
             radius = dotRadius,
             center = Offset(originX + s * 0.16f, centerY)
         )

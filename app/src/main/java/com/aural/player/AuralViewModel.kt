@@ -1062,6 +1062,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.Eagerly, null
     )
 
+    /** Foto de perfil: URI del recorte local (null = sin foto). */
+    val profilePhoto: StateFlow<String?> = settings.profilePhoto.stateIn(
+        viewModelScope, SharingStarted.Eagerly, null
+    )
+
     /**
      * Cliente Radio Aural + Jam: vive en el ViewModel para que la
      * radio siga en directo (y deshaga pausa/salto) aunque salgas
@@ -6809,11 +6814,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         playback.playQueue(songs.shuffled(), 0, true)
     }
 
-    // ---- Perfil (nombre y cumpleaños) ----
+    // ---- Perfil (foto, nombre y cumpleaños) ----
 
     /** Guarda nombre y cumpleaños (birthdayMd null = sin fecha). */
     fun saveUserProfile(name: String, birthdayMd: String?) {
         viewModelScope.launch { settings.setUserProfile(name, birthdayMd) }
+    }
+
+    /** Guarda la foto de perfil ya recortada (URI local). */
+    fun setProfilePhoto(photoUri: String) {
+        viewModelScope.launch { settings.setProfilePhoto(photoUri) }
+    }
+
+    /** Quita la foto de perfil (y su archivo local). */
+    fun clearProfilePhoto() {
+        viewModelScope.launch { settings.clearProfilePhoto() }
     }
 
     /** Marca la tarjeta de bienvenida como vista. */
@@ -6821,7 +6836,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setProfileAsked() }
     }
 
-    /** Borra nombre y cumpleaños del teléfono. */
+    /** Borra nombre, cumpleaños y foto del teléfono. */
     fun clearUserProfile() {
         viewModelScope.launch { settings.clearUserProfile() }
     }

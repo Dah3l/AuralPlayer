@@ -105,6 +105,7 @@ import com.aural.player.data.Playlist
 import com.aural.player.data.Song
 import com.aural.player.data.TopArtist
 import com.aural.player.data.WeekStats
+import com.aural.player.data.affiliateFollowKey
 import com.aural.player.data.birthdayDisplayName
 import com.aural.player.data.greetingDisplayName
 import com.aural.player.data.isBirthdayToday
@@ -471,6 +472,8 @@ fun LibraryScreen(
         .collectAsStateWithLifecycle()
     val followedArtists by viewModel.followedArtists
         .collectAsStateWithLifecycle()
+    val followedArtistMeta by viewModel.followedArtistMeta
+        .collectAsStateWithLifecycle()
     val artistLastSeen by viewModel.artistLastSeen
         .collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
@@ -792,9 +795,32 @@ fun LibraryScreen(
     // podcasts) y episodios nuevos. El ViewModel guarda todo
     // y no recarga al navegar; solo refresca si cambian las
     // semillas de escucha.
-    val homeSeeds = remember(topArtists, recentSongs, favorites, library.songs) {
+    // Semillas de sugerencias: primero los artistas seguidos
+    // (nombre de sus metadatos; un afiliado seguido sin
+    // metadatos se completa desde el catálogo cacheado) y
+    // luego top/recientes/favoritos como siempre. Sin
+    // seguidos, la lista es idéntica a la de antes. El
+    // ViewModel recorta a 3 en loadMusicSuggestions, así
+    // que aquí también van 3.
+    val followedSeedNames = remember(
+        followedArtists, followedArtistMeta, affiliateArtists
+    ) {
+        followedArtists.mapNotNull { key ->
+            followedArtistMeta[key]?.name
+                ?: affiliateArtists.firstOrNull {
+                    affiliateFollowKey(it.id) == key
+                }?.nombre
+        }.map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sortedBy { it.lowercase() }
+    }
+    val homeSeeds = remember(
+        followedSeedNames, topArtists, recentSongs, favorites, library.songs
+    ) {
         (
-            topArtists.map { it.name } +
+            followedSeedNames +
+                topArtists.map { it.name } +
                 recentSongs.map { it.artist } +
                 viewModel.favoriteSongs().map { it.artist }
             ).map { it.trim() }

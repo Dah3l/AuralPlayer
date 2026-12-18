@@ -43,6 +43,9 @@ class MusicRepository(private val context: Context) {
                 add(MediaStore.Audio.Media.DATA)
             }
             add(MediaStore.Audio.Media.DATE_ADDED)
+            // YEAR: año del álbum/pista si el tag lo trae;
+            // puede venir nulo o 0 (no consta).
+            add(MediaStore.Audio.Media.YEAR)
         }.toTypedArray()
 
         // Solo pistas musicales reales, con duración mínima razonable
@@ -64,6 +67,9 @@ class MusicRepository(private val context: Context) {
                 val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                 // DATE_ADDED (segundos): alimenta "Agregadas recientemente". v1.0.9.
                 val dateAddedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
+                // YEAR defensivo: si un proveedor no lo devuelve,
+                // el año queda en 0 (no consta) sin tumbar el escaneo.
+                val yearCol = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -72,6 +78,10 @@ class MusicRepository(private val context: Context) {
                     if (duration < 5_000) continue
 
                     val uri = ContentUris.withAppendedId(collection, id)
+                    // Solo años reales (> 0); nulo/0/negativo = no consta.
+                    val year = if (yearCol >= 0 && !cursor.isNull(yearCol)) {
+                        cursor.getInt(yearCol).takeIf { it > 0 } ?: 0
+                    } else 0
                     songs += Song(
                         id = id,
                         title = cursor.getString(titleCol) ?: "Artista misterioso",
@@ -87,7 +97,8 @@ class MusicRepository(private val context: Context) {
                         else folderPathFromData(
                             if (dataCol >= 0) cursor.getString(dataCol) else null
                         ),
-                        dateAddedSec = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0
+                        dateAddedSec = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0,
+                        year = year
                     )
                 }
             }

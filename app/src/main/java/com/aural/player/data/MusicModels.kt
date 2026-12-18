@@ -16,6 +16,8 @@ package com.aural.player.data
  * @param folderPath    Ruta relativa de la carpeta (MediaStore RELATIVE_PATH)
  * @param dateAddedSec  Segundos desde epoch en que el archivo se agregó a
  *                      MediaStore (DATE_ADDED); ordena "Agregadas recientemente"
+ * @param year          Año de la pista según MediaStore (YEAR);
+ *                      0 = no consta, nunca inventado
  */
 data class Song(
     val id: Long,
@@ -45,7 +47,9 @@ data class Song(
     /** GUID del episodio si la pista es un episodio. */
     val podcastGuid: String? = null,
     /** URL remota del episodio (para descargar aunque suene local). */
-    val podcastAudioUrl: String? = null
+    val podcastAudioUrl: String? = null,
+    /** Año de la pista (MediaStore YEAR); 0 = no consta. */
+    val year: Int = 0
 ) {
     /** True si la pista se reproduce en línea (streaming), no desde un archivo. */
     val isOnline: Boolean get() = onlineVideoId != null
