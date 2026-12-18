@@ -190,14 +190,6 @@ import androidx.compose.material3.RadioButton
 /** Pestañas de la biblioteca (el orden lo elige el usuario, v1.0.8). */
 
 /**
- * Pantalla de biblioteca. Recibe callbacks para acciones globales
- * (reproducir cola, abrir detalle, menú de canción).
- */
-@OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material.ExperimentalMaterialApi::class
-)
-/**
  * Tira de pestañas de la Biblioteca con highlight que se
  * desliza. Lee la fracción del pager aquí dentro para que
  * el swipe solo recomponga la tira, no la pantalla.
@@ -264,6 +256,14 @@ private fun LibraryTabPills(
     }
 }
 
+/**
+ * Pantalla de biblioteca. Recibe callbacks para acciones globales
+ * (reproducir cola, abrir detalle, menú de canción).
+ */
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material.ExperimentalMaterialApi::class
+)
 @Composable
 fun LibraryScreen(
     viewModel: AuralViewModel,
