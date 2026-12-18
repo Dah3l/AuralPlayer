@@ -1,15 +1,10 @@
-// Perfil de artista por capas (1.6.1): la MISMA casa para
-// afiliado, online/YouTube y local, sobre el esqueleto de
-// DetailScreen/DetailHeader. Cada capa enseña lo que tiene
-// y oculta lo que no, sin huecos ni datos inventados:
-//  - Afiliado: datos curados del servidor + insignia teal.
-//  - Online: avatar/descripción/suscriptores/verificado del
-//    canal que ya resuelve la búsqueda; si coincide con un
-//    afiliado se enriquece con lo curado, sin duplicar.
-//  - Local: lo del usuario manda (foto/nombre), lo local
-//    rellena (destacada más escuchada, dato de escucha) e
-//    internet enriquece opcional y cacheado, con
-//    «No es este artista» que no se vuelve a bajar.
+// Perfil rico SOLO para artistas afiliados (1.6.1), sobre
+// el esqueleto de DetailScreen/DetailHeader: datos curados
+// del servidor + insignia teal. El artista local y el
+// online se ven como siempre (detalle simple; online solo
+// foto, nombre, verificado, suscriptores y canciones), sin
+// perfil tipo red social ni enriquecimiento. Cada dato en
+// un solo lugar: nada en texto arriba y repetido en pills.
 package com.aural.player.ui.screens
 
 import android.content.Intent
@@ -40,23 +35,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,20 +68,13 @@ import com.aural.player.data.AffiliateArtist
 import com.aural.player.data.AffiliateArtistsRepository
 import com.aural.player.data.AffiliateNovedad
 import com.aural.player.data.AffiliateRed
-import com.aural.player.data.ArtistEnrichment
-import com.aural.player.data.ArtistEnrichmentCache
 import com.aural.player.data.Song
 import com.aural.player.data.affiliateFollowKey
 import com.aural.player.data.affiliateShareUrl
 import com.aural.player.data.flagEmoji
-import com.aural.player.data.matchAffiliate
-import com.aural.player.data.normalizeArtistName
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.youtube.YTResult
 import com.aural.player.youtube.YouTubeManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Teal de afiliado/seguir: el mismo de la marca. */
 internal val AffiliateTeal = Color(0xFF2ED3B7)
@@ -199,9 +183,10 @@ internal fun ArtistInfoChip(
 }
 
 /**
- * Infografías del artista (corrección de Dahel): insignia
- * de afiliada/o, género, bandera+país, nº de canciones,
- * redes, verificado y suscriptores, solo lo que conste.
+ * Infografías del afiliado: insignia, género, bandera+país
+ * y nº de canciones, solo lo que conste y una sola vez
+ * (el verificado va junto al nombre y las redes en su
+ * fila; no se repiten aquí).
  */
 @Composable
 internal fun ArtistInfoChips(
@@ -210,10 +195,7 @@ internal fun ArtistInfoChips(
     paisCodigo: String = "",
     ciudad: String = "",
     songCount: Int = 0,
-    redesCount: Int = 0,
-    verificado: Boolean = false,
     afiliado: Boolean = false,
-    subscriberCount: Long = 0L,
     onDark: Boolean = true
 ) {
     Row(
@@ -268,26 +250,6 @@ internal fun ArtistInfoChips(
                 onDark = onDark
             )
         }
-        if (redesCount > 0) {
-            ArtistInfoChip(
-                text = if (redesCount == 1) {
-                    "1 red"
-                } else {
-                    "$redesCount redes"
-                },
-                onDark = onDark
-            )
-        }
-        if (subscriberCount > 0) {
-            ArtistInfoChip(
-                text = "${formatSubscribers(subscriberCount)} " +
-                    "suscriptores",
-                onDark = onDark
-            )
-        }
-        if (verificado) {
-            ArtistInfoChip("✓ Verificado", onDark = onDark)
-        }
     }
 }
 
@@ -302,25 +264,6 @@ internal fun formatSubscribers(count: Long): String {
         count >= 1_000L -> oneDecimal(count / 1_000.0) + " mil"
         else -> count.toString()
     }
-}
-
-/** Línea de identidad bajo el nombre: género · bandera país. */
-internal fun artistIdentityLine(
-    genero: String,
-    pais: String,
-    paisCodigo: String,
-    ciudad: String = "",
-    fallback: String = "Artista"
-): String {
-    val place = listOf(
-        ciudad,
-        listOf(flagEmoji(paisCodigo), pais)
-            .filter { it.isNotBlank() }.joinToString(" ")
-    ).filter { it.isNotBlank() }.joinToString(", ")
-    val parts = listOf(genero, place)
-        .filter { it.isNotBlank() }
-    return if (parts.isEmpty()) fallback
-    else parts.joinToString(" · ")
 }
 
 /**
@@ -795,8 +738,8 @@ internal fun ArtistGalleryRow(fotos: List<String>) {
 }
 
 /**
- * Bloque de perfil entre cabecera y lista, compartido por
- * afiliado/online/local: redes, bio, destacada, novedades
+ * Bloque del perfil afiliado entre cabecera y lista:
+ * redes, bio, destacada, novedades
  * y galería, cada uno solo si hay dato.
  */
 @Composable
@@ -1181,13 +1124,9 @@ internal fun AffiliateArtistProfileScreen(
         } else {
             null
         },
-        headerSubtitle = artistIdentityLine(
-            genero = artist.genero,
-            pais = artist.pais,
-            paisCodigo = artist.paisCodigo,
-            ciudad = artist.ciudad,
-            fallback = "Artista afiliada/o"
-        ),
+        // Sin línea de texto: género, país y canciones
+        // viven solo en las pills de abajo.
+        headerSubtitle = "",
         titleVerified = artist.verificado,
         headerInfo = {
             ArtistInfoChips(
@@ -1196,8 +1135,6 @@ internal fun AffiliateArtistProfileScreen(
                 paisCodigo = artist.paisCodigo,
                 ciudad = artist.ciudad,
                 songCount = artist.canciones.size,
-                redesCount = artist.redes.size,
-                verificado = artist.verificado,
                 afiliado = true
             )
         },
@@ -1241,305 +1178,6 @@ internal fun AffiliateArtistProfileScreen(
                 excludeId = artist.id,
                 onOpenAffiliate = onOpenAffiliate
             )
-        }
-    )
-}
-
-/**
- * Perfil local por capas: foto/nombre del usuario mandan,
- * destacada = su más escuchada y dato de escucha si existe,
- * enriquecimiento opcional cacheado (afiliado si coincide;
- * si no, canal de YouTube) con «No es este artista».
- */
-@Composable
-internal fun LocalArtistProfileScreen(
-    viewModel: AuralViewModel,
-    name: String,
-    songs: List<Song>,
-    youTubeManager: YouTubeManager?,
-    onBack: () -> Unit,
-    onSongMenu: (Song) -> Unit,
-    onOpenAffiliate: (AffiliateArtist) -> Unit,
-    onOpenJam: () -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState =
-        androidx.compose.foundation.lazy.rememberLazyListState()
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val affiliates by AffiliateArtistsRepository.artists
-        .collectAsStateWithLifecycle()
-    val match = remember(affiliates, name) {
-        matchAffiliate(affiliates, name)
-    }
-    val enrichEnabled by viewModel.enrichArtistProfiles
-        .collectAsStateWithLifecycle()
-    val rejected by viewModel.rejectedArtistEnrichment
-        .collectAsStateWithLifecycle()
-    val enrichKey = remember(name) {
-        "local:" + normalizeArtistName(name)
-    }
-    var enrichment by remember(name) {
-        mutableStateOf<ArtistEnrichment?>(null)
-    }
-    LaunchedEffect(name) {
-        AffiliateArtistsRepository.ensureLoaded(context)
-        viewModel.refreshListenedSeconds()
-        enrichment = withContext(Dispatchers.IO) {
-            ArtistEnrichmentCache.read(context, enrichKey)
-        }
-    }
-    // Enriquecimiento de canal: solo si el interruptor está
-    // encendido, no fue rechazado, no hay afiliado que ya
-    // enriquezca y el dato cacheado tiene más de un día.
-    // Máximo una petición por artista y día.
-    LaunchedEffect(
-        name, enrichEnabled, rejected, match?.id
-    ) {
-        if (!enrichEnabled || enrichKey in rejected ||
-            match != null
-        ) {
-            return@LaunchedEffect
-        }
-        val cached = withContext(Dispatchers.IO) {
-            ArtistEnrichmentCache.read(context, enrichKey)
-        }
-        if (cached != null) enrichment = cached
-        val age = System.currentTimeMillis() -
-            (cached?.fetchedAtMs ?: 0L)
-        if (cached != null &&
-            age < ArtistEnrichmentCache.MAX_AGE_MS
-        ) {
-            return@LaunchedEffect
-        }
-        val found = youTubeManager?.findOnlineArtist(name)
-            ?: return@LaunchedEffect
-        // Homónimos: solo se guarda si el canal es este
-        // artista por nombre; si no, queda marcador vacío
-        // para no re-pedir hasta mañana.
-        val sameArtist = normalizeArtistName(found.title) ==
-            normalizeArtistName(name)
-        val fresh = ArtistEnrichment(
-            channelUrl = if (sameArtist) found.url else "",
-            avatarUrl = if (sameArtist) {
-                found.thumbnailLargeUrl ?: found.thumbnailUrl
-            } else {
-                null
-            },
-            description = if (sameArtist) {
-                found.description
-            } else {
-                ""
-            },
-            subscriberCount = if (sameArtist) {
-                found.subscriberCount
-            } else {
-                0L
-            },
-            verified = sameArtist && found.verified,
-            fetchedAtMs = System.currentTimeMillis()
-        )
-        withContext(Dispatchers.IO) {
-            ArtistEnrichmentCache.write(
-                context, enrichKey, fresh
-            )
-        }
-        enrichment = fresh
-    }
-    val showEnrichment = enrichEnabled &&
-        enrichKey !in rejected
-    val activeEnrichment = if (showEnrichment) {
-        enrichment?.takeIf { it.channelUrl.isNotBlank() }
-    } else {
-        null
-    }
-    val customCovers by viewModel.customCovers
-        .collectAsStateWithLifecycle()
-    val listened by viewModel.listenedSeconds
-        .collectAsStateWithLifecycle()
-    val topArtists by viewModel.topArtists
-        .collectAsStateWithLifecycle()
-    // Lo del usuario manda: su foto primero; el banner/foto
-    // de internet solo rellena si no hay imagen local.
-    val localCover = songs.firstNotNullOfOrNull { song ->
-        customCovers[song.id] ?: song.albumArtUri
-    }
-    val cover = localCover ?: match?.bannerUrl
-        ?: match?.fotoUrl ?: activeEnrichment?.avatarUrl
-    val destacada = remember(songs, listened) {
-        songs.maxByOrNull { listened[it.id] ?: 0L }
-            ?.takeIf { (listened[it.id] ?: 0L) > 0L }
-    }
-    val listenText = remember(topArtists, name) {
-        val top = topArtists.firstOrNull {
-            normalizeArtistName(it.name) ==
-                normalizeArtistName(name)
-        }
-        if (top == null || top.seconds <= 0L) {
-            ""
-        } else {
-            val hours = top.seconds / 3600L
-            val minutes = (top.seconds % 3600L) / 60L
-            val amount = when {
-                hours > 0L -> "$hours h $minutes min"
-                minutes > 0L -> "$minutes min"
-                else -> "${top.seconds} s"
-            }
-            "Entre tus artistas más oídos: $amount " +
-                "de escucha en 30 días"
-        }
-    }
-    val redes = when {
-        match != null -> match.redes
-        activeEnrichment != null -> listOf(
-            AffiliateRed(
-                tipo = "youtube",
-                url = activeEnrichment.channelUrl,
-                orden = 0
-            )
-        )
-        else -> emptyList()
-    }
-    var menuExpanded by remember(name) { mutableStateOf(false) }
-    DetailScreen(
-        viewModel = viewModel,
-        title = name,
-        subtitle = "Artista",
-        songs = songs,
-        coverUri = cover,
-        coverLargeUri = cover,
-        listState = listState,
-        onBack = onBack,
-        onSongMenu = onSongMenu,
-        onStartJam = if (songs.isNotEmpty()) {
-            {
-                viewModel.requestJam(
-                    title = name,
-                    songs = songs,
-                    youTubeManager = youTubeManager,
-                    onOpenJam = onOpenJam
-                )
-            }
-        } else {
-            null
-        },
-        headerMenu = if (activeEnrichment != null) {
-            { iconTint, _ ->
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true }
-                    ) {
-                        Icon(
-                            Icons.Rounded.MoreVert,
-                            contentDescription = "Más opciones",
-                            tint = iconTint
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = {
-                            menuExpanded = false
-                        }
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text("No es este artista")
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                viewModel
-                                    .setArtistEnrichmentRejected(
-                                        enrichKey, true
-                                    )
-                                enrichment = null
-                                scope.launch(Dispatchers.IO) {
-                                    ArtistEnrichmentCache.delete(
-                                        context, enrichKey
-                                    )
-                                }
-                                viewModel.playback.showMessage(
-                                    "Datos de internet quitados " +
-                                        "para $name"
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-        } else {
-            null
-        },
-        headerSubtitle = artistIdentityLine(
-            genero = match?.genero ?: "",
-            pais = match?.pais ?: "",
-            paisCodigo = match?.paisCodigo ?: "",
-            ciudad = match?.ciudad ?: "",
-            fallback = "Artista · ${songs.size} " +
-                if (songs.size == 1) "canción" else "canciones"
-        ),
-        titleVerified = match?.verificado == true ||
-            activeEnrichment?.verified == true,
-        headerInfo = {
-            ArtistInfoChips(
-                genero = match?.genero ?: "",
-                pais = match?.pais ?: "",
-                paisCodigo = match?.paisCodigo ?: "",
-                ciudad = match?.ciudad ?: "",
-                songCount = songs.size,
-                redesCount = redes.size,
-                verificado = match?.verificado == true ||
-                    activeEnrichment?.verified == true,
-                afiliado = match != null,
-                subscriberCount =
-                    activeEnrichment?.subscriberCount ?: 0L
-            )
-        },
-        profileActions = {
-            FollowShareActions(
-                viewModel = viewModel,
-                followKey = enrichKey,
-                artistName = name,
-                shareText = if (match != null) {
-                    "🎧 $name, artista afiliada/o en " +
-                        "AuralPlayer: " +
-                        affiliateShareUrl(match.id)
-                } else {
-                    "🎧 Escucha a $name en AuralPlayer: " +
-                        "https://auralplayer.onrender.com"
-                }
-            )
-        },
-        headerTint = AffiliateTeal,
-        contentBeforeSongs = {
-            ArtistProfileBeforeSongs(
-                redes = redes,
-                bioCorta = match?.bioCorta ?: "",
-                bio = match?.bio
-                    ?: activeEnrichment?.description ?: "",
-                destacada = destacada,
-                destacadaLabel = "Tu más escuchada",
-                onPlayDestacada = {
-                    val index = songs.indexOfFirst {
-                        it.id == destacada?.id
-                    }
-                    if (index >= 0) {
-                        viewModel.playSongs(songs, index, null)
-                    }
-                },
-                novedades = match?.novedades ?: emptyList(),
-                fotos = match?.fotos ?: emptyList(),
-                extraText = listenText
-            )
-        },
-        contentAfterSongs = if (match != null) {
-            {
-                MoreAffiliateArtists(
-                    artists = affiliates,
-                    excludeId = match.id,
-                    onOpenAffiliate = onOpenAffiliate
-                )
-            }
-        } else {
-            null
         }
     )
 }

@@ -4,7 +4,7 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
-- **Artistas afiliados**: Aural recomienda artistas afiliados administrables desde la web, sin actualizar la app para cada uno. En el Inicio aparece su sección con foto, insignia, género y bandera de su país, y su perfil completo enseña infografía, redes, bio si la hay, canción destacada y sus canciones para oír, descargar o meter en Party, con seguir guardado solo en tu teléfono y enlace para compartir. El mismo perfil nuevo sirve para artistas online y de tu biblioteca, por capas: lo tuyo manda, internet solo enriquece si quieres (interruptor en Ajustes) y sin conexión todo abre con lo guardado. Primera afiliada: Nicolie Kohly, Indie/Pop de Cuba, con «ASTROS» destacada.
+- **Artistas afiliados**: Aural recomienda artistas afiliados administrables desde la web, sin actualizar la app para cada uno. En el Inicio aparece su sección con foto, insignia, género y bandera de su país, y su perfil completo enseña infografía, redes, bio si la hay, canción destacada y sus canciones para oír, descargar o meter en Party, con seguir guardado solo en tu teléfono y enlace para compartir. El perfil completo es solo de los afiliados: tus artistas locales se ven como siempre y el artista online enseña solo foto, nombre, verificado, suscriptores y sus canciones, sin bio ni redes, y cada dato en un solo lugar, sin repetirse en texto y en pastillas. Primera afiliada: Nicolie Kohly, Indie/Pop de Cuba, con «ASTROS» destacada.
 
 ## v1.6.0 — 2026-12-16
 

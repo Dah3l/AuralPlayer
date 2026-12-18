@@ -235,21 +235,14 @@ class SettingsStore(private val context: Context) {
         val KEY_ANONYMOUS_STATS_TRENDS_MS =
             longPreferencesKey("anonymous_stats_trends_ms")
 
-        // Artistas afiliados y perfiles (1.6.1): seguir vive
-        // SOLO en el teléfono (claves "afiliado:<slug>",
-        // "online:<url>", "local:<nombre>"), sin envíos.
-        // Última huella vista por afiliado para el punto teal
-        // de novedad, interruptor de enriquecimiento de
-        // perfiles locales (encendido por defecto) y los
-        // «No es este artista» que no se vuelven a bajar.
+        // Artistas afiliados (1.6.1): seguir vive SOLO en
+        // el teléfono (claves "afiliado:<slug>"), sin
+        // envíos. Última huella vista por afiliado para el
+        // punto teal de novedad.
         val KEY_FOLLOWED_ARTISTS =
             stringPreferencesKey("followed_artists_json")
         val KEY_ARTIST_LAST_SEEN =
             stringPreferencesKey("artist_last_seen_json")
-        val KEY_ENRICH_ARTIST_PROFILES =
-            booleanPreferencesKey("enrich_artist_profiles")
-        val KEY_ARTIST_ENRICHMENT_REJECTED =
-            stringPreferencesKey("artist_enrichment_rejected_json")
     }
 
     /** Flujo reactivo de playlists del usuario. */
@@ -1440,38 +1433,6 @@ class SettingsStore(private val context: Context) {
             ).toMutableMap()
             current[slug] = signature
             prefs[KEY_ARTIST_LAST_SEEN] = encodeStringMap(current)
-        }
-    }
-
-    /** Enriquecer perfiles locales con datos del canal. */
-    val enrichArtistProfiles: Flow<Boolean> =
-        context.dataStore.data.map { prefs ->
-            prefs[KEY_ENRICH_ARTIST_PROFILES] ?: true
-        }
-
-    suspend fun setEnrichArtistProfiles(enabled: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[KEY_ENRICH_ARTIST_PROFILES] = enabled
-        }
-    }
-
-    /** «No es este artista»: claves que no se re-bajan. */
-    val rejectedArtistEnrichment: Flow<Set<String>> =
-        context.dataStore.data.map { prefs ->
-            decodeStringSet(prefs[KEY_ARTIST_ENRICHMENT_REJECTED])
-        }
-
-    suspend fun setArtistEnrichmentRejected(
-        key: String,
-        rejected: Boolean
-    ) {
-        context.dataStore.edit { prefs ->
-            val current = decodeStringSet(
-                prefs[KEY_ARTIST_ENRICHMENT_REJECTED]
-            ).toMutableSet()
-            if (rejected) current.add(key) else current.remove(key)
-            prefs[KEY_ARTIST_ENRICHMENT_REJECTED] =
-                encodeStringSet(current)
         }
     }
 

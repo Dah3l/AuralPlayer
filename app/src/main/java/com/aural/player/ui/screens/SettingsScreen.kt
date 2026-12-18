@@ -1780,30 +1780,6 @@ private fun LibrarySectionContent(
         },
         onClick = onToggleReminders
     )
-    // Perfiles de artista: enriquecimiento opcional con
-    // datos del canal (bio/redes), cacheado en el teléfono.
-    // Apagado, el perfil local queda completo sin pedir nada.
-    val enrichArtistProfiles by viewModel.enrichArtistProfiles
-        .collectAsStateWithLifecycle()
-    SettingsRow(
-        icon = Icons.Rounded.MusicNote,
-        title = "Enriquecer perfiles de artistas",
-        subtitle = "Suma bio y redes del canal a tus " +
-            "artistas locales; se guarda en el teléfono",
-        trailing = {
-            Switch(
-                checked = enrichArtistProfiles,
-                onCheckedChange = {
-                    viewModel.setEnrichArtistProfiles(it)
-                }
-            )
-        },
-        onClick = {
-            viewModel.setEnrichArtistProfiles(
-                !enrichArtistProfiles
-            )
-        }
-    )
     SettingsRow(
         icon = Icons.Rounded.Alarm,
         title = "Despertador",

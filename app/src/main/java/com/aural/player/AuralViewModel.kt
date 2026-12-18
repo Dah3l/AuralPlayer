@@ -4214,33 +4214,6 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Enriquecer perfiles locales (encendido por defecto). */
-    val enrichArtistProfiles: StateFlow<Boolean> =
-        settings.enrichArtistProfiles.stateIn(
-            viewModelScope, SharingStarted.Eagerly, true
-        )
-
-    fun setEnrichArtistProfiles(enabled: Boolean) {
-        viewModelScope.launch {
-            settings.setEnrichArtistProfiles(enabled)
-        }
-    }
-
-    /** «No es este artista»: no se vuelve a bajar para él. */
-    val rejectedArtistEnrichment: StateFlow<Set<String>> =
-        settings.rejectedArtistEnrichment.stateIn(
-            viewModelScope, SharingStarted.Eagerly, emptySet()
-        )
-
-    fun setArtistEnrichmentRejected(
-        key: String,
-        rejected: Boolean
-    ) {
-        viewModelScope.launch {
-            settings.setArtistEnrichmentRejected(key, rejected)
-        }
-    }
-
     /** Canciones online registradas (id negativo -> registro). */
     val onlineSongs: StateFlow<Map<Long, com.aural.player.data.OnlineSongRecord>> =
         settings.onlineSongs.stateIn(

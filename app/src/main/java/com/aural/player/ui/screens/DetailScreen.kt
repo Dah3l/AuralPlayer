@@ -332,12 +332,16 @@ private fun DetailHeader(
                         VerifiedBadge()
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f)
-                )
+                // Subtítulo vacío = sin línea de texto: el
+                // dato vive solo en las pills (afiliado).
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
                 if (headerInfo != null) {
                     Spacer(Modifier.height(10.dp))
                     headerInfo()

@@ -12,7 +12,6 @@ import android.content.Context
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,34 +100,6 @@ fun flagEmoji(paisCodigo: String): String {
     val first = Character.toChars(base + (code[0] - 'A'))
     val second = Character.toChars(base + (code[1] - 'A'))
     return String(first) + String(second)
-}
-
-/**
- * Nombre normalizado para emparejar afiliado/online/local:
- * minúsculas, sin tildes, sin «feat.» ni signos.
- */
-fun normalizeArtistName(name: String): String {
-    val withoutFeat = name.lowercase()
-        .substringBefore(" feat")
-        .substringBefore(" ft.")
-        .substringBefore(" (")
-    val decomposed = Normalizer.normalize(
-        withoutFeat, Normalizer.Form.NFD
-    ).replace(Regex("\\p{Mn}+"), "")
-    return decomposed.replace(Regex("[^a-z0-9 ]"), " ")
-        .replace(Regex("\\s+"), " ").trim()
-}
-
-/** Afiliado que coincide por nombre, o null. Sin duplicar. */
-fun matchAffiliate(
-    artists: List<AffiliateArtist>,
-    name: String
-): AffiliateArtist? {
-    val key = normalizeArtistName(name)
-    if (key.isBlank()) return null
-    return artists.firstOrNull {
-        normalizeArtistName(it.nombre) == key
-    }
 }
 
 /**
@@ -433,87 +404,5 @@ fun parseAffiliateArtists(
         )
     } catch (_: Exception) {
         null
-    }
-}
-
-/**
- * Enriquecimiento de un perfil local/online desde su canal
- * de YouTube (lo que la búsqueda de canales ya resuelve sin
- * claves: avatar, descripción, suscriptores, verificado).
- * Cacheado en disco por artista: máximo una petición al día.
- * Sin fuente real no hay bloque: nunca se inventa bio/género.
- */
-data class ArtistEnrichment(
-    val channelUrl: String,
-    val avatarUrl: String?,
-    val description: String,
-    val subscriberCount: Long,
-    val verified: Boolean,
-    val fetchedAtMs: Long
-)
-
-object ArtistEnrichmentCache {
-
-    const val MAX_AGE_MS: Long = 24L * 60L * 60L * 1000L
-
-    private fun fileFor(context: Context, key: String): File {
-        val safe = key.lowercase()
-            .replace(Regex("[^a-z0-9]+"), "-")
-            .trim('-').take(48).ifBlank { "artista" }
-        val hash = key.hashCode().toUInt().toString(16)
-        val dir = File(context.filesDir, "artist_enrichment")
-        return File(dir, "$safe-$hash.json")
-    }
-
-    fun read(context: Context, key: String): ArtistEnrichment? {
-        return try {
-            val file = fileFor(context, key)
-            if (!file.exists()) return null
-            val obj = JSONObject(file.readText(Charsets.UTF_8))
-            ArtistEnrichment(
-                channelUrl = obj.optString("channelUrl"),
-                avatarUrl = obj.optString("avatarUrl")
-                    .takeIf { it.isNotBlank() },
-                description = obj.optString("description"),
-                subscriberCount = obj.optLong("subscriberCount"),
-                verified = obj.optBoolean("verified"),
-                fetchedAtMs = obj.optLong("fetchedAtMs")
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    fun write(
-        context: Context,
-        key: String,
-        enrichment: ArtistEnrichment
-    ) {
-        try {
-            val file = fileFor(context, key)
-            file.parentFile?.mkdirs()
-            val obj = JSONObject()
-                .put("channelUrl", enrichment.channelUrl)
-                .put("avatarUrl", enrichment.avatarUrl ?: "")
-                .put("description", enrichment.description)
-                .put(
-                    "subscriberCount",
-                    enrichment.subscriberCount
-                )
-                .put("verified", enrichment.verified)
-                .put("fetchedAtMs", enrichment.fetchedAtMs)
-            file.writeText(obj.toString(), Charsets.UTF_8)
-        } catch (_: Exception) {
-            // Extra opcional: sin caché se reintenta mañana.
-        }
-    }
-
-    /** «No es este artista»: lo bajado se borra de verdad. */
-    fun delete(context: Context, key: String) {
-        try {
-            fileFor(context, key).delete()
-        } catch (_: Exception) {
-            // Nada que borrar.
-        }
     }
 }

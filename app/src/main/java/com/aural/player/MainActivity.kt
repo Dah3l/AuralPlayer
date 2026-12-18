@@ -1656,31 +1656,22 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 }
                         }
                     }
-                    // Perfil local por capas sobre el mismo
-                    // esqueleto de detalle (1.6.1).
-                    com.aural.player.ui.screens
-                        .LocalArtistProfileScreen(
-                            viewModel = viewModel,
-                            name = s.name,
-                            songs = songs,
-                            youTubeManager = youTubeManager,
-                            onBack = { screen = Screen.Library },
-                            onSongMenu = { song ->
-                                songMenuTarget = song
-                                songMenuPlaylistId = null
-                            },
-                            onOpenAffiliate = { artist ->
-                                screen = Screen.AffiliateArtist(
-                                    artist.id
-                                )
-                            },
-                            onOpenJam = {
-                                showRadioJamScreen = true
-                            },
-                            listState = detailListState(
-                                "artist:${s.name}"
-                            )
-                        )
+                    // Artista local como siempre: detalle
+                    // simple, sin perfil tipo red social. El
+                    // perfil rico es solo del afiliado.
+                    DetailScreen(
+                        viewModel = viewModel,
+                        title = s.name,
+                        subtitle = "Artista",
+                        songs = songs,
+                        coverUri = songs.firstOrNull()?.albumArtUri,
+                        listState = detailListState("artist:${s.name}"),
+                        onBack = { screen = Screen.Library },
+                        onSongMenu = { song ->
+                            songMenuTarget = song
+                            songMenuPlaylistId = null
+                        }
+                    )
                 }
 
                 is Screen.AffiliateArtist -> {
@@ -2208,28 +2199,15 @@ private fun AuralApp(viewModel: AuralViewModel,
                     var showSavedDelete by remember(s.collection.url) {
                         mutableStateOf(false)
                     }
-                    // Perfil de artista online (1.6.1): misma
-                    // casa que el afiliado. Si coincide con un
-                    // afiliado se enriquece con lo curado sin
-                    // duplicar pantalla; si no, lo que el
-                    // canal ya da (avatar, descripción,
-                    // suscriptores, verificado) y nada inventado.
+                    // Artista online, simple: foto, nombre,
+                    // verificado junto al nombre, suscriptores
+                    // y canciones en una sola línea. Sin bio,
+                    // redes, seguir, destacada ni
+                    // enriquecimiento de afiliado: el perfil
+                    // rico es solo del afiliado.
                     val isArtistCollection = s.collection.kind ==
                         com.aural.player.youtube
                             .OnlineCollectionKind.ARTIST
-                    val affiliateArtistsOnline by com.aural.player
-                        .data.AffiliateArtistsRepository.artists
-                        .collectAsStateWithLifecycle()
-                    val affiliateMatchOnline = if (
-                        isArtistCollection
-                    ) {
-                        com.aural.player.data.matchAffiliate(
-                            affiliateArtistsOnline,
-                            s.collection.title
-                        )
-                    } else {
-                        null
-                    }
                     val detailContext =
                         androidx.compose.ui.platform.LocalContext.current
                     DetailScreen(
@@ -2238,13 +2216,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                         subtitle = s.collection.subtitle,
                         songs = displaySongs,
                         coverUri = savedPlaylist?.coverUri()
-                            ?: affiliateMatchOnline?.bannerUrl
-                            ?: affiliateMatchOnline?.fotoUrl
                             ?: s.collection.thumbnailUrl
                             ?: songs.firstOrNull()?.albumArtUri,
                         coverLargeUri = savedPlaylist?.coverLargeUri()
-                            ?: affiliateMatchOnline?.bannerUrl
-                            ?: affiliateMatchOnline?.fotoUrl
                             ?: s.collection.thumbnailLargeUrl
                             ?: songs.firstOrNull()?.albumArtLargeUri
                             ?: songs.firstOrNull()?.albumArtUri,
@@ -2261,18 +2235,15 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(list, index, shuffle)
                         },
-                        // Álbumes, playlists y el perfil de
-                        // artista online llevan Party.
+                        // Solo álbumes y playlists online; el
+                        // detalle de artista no lleva Jam.
                         onStartJam = if (
                             s.collection.kind ==
                                 com.aural.player.youtube
                                     .OnlineCollectionKind.ALBUM ||
                             s.collection.kind ==
                                 com.aural.player.youtube
-                                    .OnlineCollectionKind.PLAYLIST ||
-                            s.collection.kind ==
-                                com.aural.player.youtube
-                                    .OnlineCollectionKind.ARTIST
+                                    .OnlineCollectionKind.PLAYLIST
                         ) {
                             {
                                 val jamTitle = savedPlaylist
@@ -2399,202 +2370,33 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 }
                             )
                         },
+                        // Online simple: cada dato una sola
+                        // vez, en esta línea (sin pills).
                         headerSubtitle = if (isArtistCollection) {
-                            com.aural.player.ui.screens
-                                .artistIdentityLine(
-                                    genero =
-                                        affiliateMatchOnline
-                                            ?.genero ?: "",
-                                    pais = affiliateMatchOnline
-                                        ?.pais ?: "",
-                                    paisCodigo =
-                                        affiliateMatchOnline
-                                            ?.paisCodigo ?: "",
-                                    ciudad =
-                                        affiliateMatchOnline
-                                            ?.ciudad ?: "",
-                                    fallback = "Artista"
-                                )
+                            val subs = s.collection
+                                .subscriberCount
+                            listOf(
+                                "Artista",
+                                "${displaySongs.size} " +
+                                    if (displaySongs.size == 1) {
+                                        "canción"
+                                    } else {
+                                        "canciones"
+                                    },
+                                if (subs > 0L) {
+                                    com.aural.player.ui.screens
+                                        .formatSubscribers(subs) +
+                                        " suscriptores"
+                                } else {
+                                    ""
+                                }
+                            ).filter { it.isNotBlank() }
+                                .joinToString(" · ")
                         } else {
                             null
                         },
                         titleVerified = isArtistCollection &&
-                            (s.collection.verified ||
-                                affiliateMatchOnline
-                                    ?.verificado == true),
-                        headerInfo = if (isArtistCollection) {
-                            {
-                                com.aural.player.ui.screens
-                                    .ArtistInfoChips(
-                                        genero =
-                                            affiliateMatchOnline
-                                                ?.genero ?: "",
-                                        pais =
-                                            affiliateMatchOnline
-                                                ?.pais ?: "",
-                                        paisCodigo =
-                                            affiliateMatchOnline
-                                                ?.paisCodigo ?: "",
-                                        ciudad =
-                                            affiliateMatchOnline
-                                                ?.ciudad ?: "",
-                                        songCount =
-                                            displaySongs.size,
-                                        redesCount =
-                                            affiliateMatchOnline
-                                                ?.redes?.size ?: 1,
-                                        verificado =
-                                            s.collection.verified ||
-                                                affiliateMatchOnline
-                                                    ?.verificado ==
-                                                    true,
-                                        afiliado =
-                                            affiliateMatchOnline !=
-                                                null,
-                                        subscriberCount =
-                                            s.collection
-                                                .subscriberCount
-                                    )
-                            }
-                        } else {
-                            null
-                        },
-                        profileActions = if (isArtistCollection) {
-                            {
-                                com.aural.player.ui.screens
-                                    .FollowShareActions(
-                                        viewModel = viewModel,
-                                        followKey =
-                                            affiliateMatchOnline
-                                                ?.let {
-                                                    com.aural.player
-                                                        .data
-                                                        .affiliateFollowKey(
-                                                            it.id
-                                                        )
-                                                }
-                                                ?: "online:" +
-                                                    s.collection.url,
-                                        artistName =
-                                            s.collection.title,
-                                        shareText =
-                                            affiliateMatchOnline
-                                                ?.let {
-                                                    "🎧 " +
-                                                        s.collection
-                                                            .title +
-                                                        ", artista " +
-                                                        "afiliada/o " +
-                                                        "en " +
-                                                        "AuralPlayer: " +
-                                                        com.aural
-                                                            .player
-                                                            .data
-                                                            .affiliateShareUrl(
-                                                                it.id
-                                                            )
-                                                }
-                                                ?: "🎧 " +
-                                                    s.collection
-                                                        .title +
-                                                    " en " +
-                                                    "AuralPlayer: " +
-                                                    s.collection.url
-                                    )
-                            }
-                        } else {
-                            null
-                        },
-                        headerTint = if (isArtistCollection) {
-                            com.aural.player.ui.screens
-                                .AffiliateTeal
-                        } else {
-                            null
-                        },
-                        contentBeforeSongs = if (
-                            isArtistCollection
-                        ) {
-                            {
-                                com.aural.player.ui.screens
-                                    .ArtistProfileBeforeSongs(
-                                        redes =
-                                            affiliateMatchOnline
-                                                ?.redes
-                                                ?: listOf(
-                                                    com.aural
-                                                        .player.data
-                                                        .AffiliateRed(
-                                                            tipo =
-                                                                "youtube",
-                                                            url = s
-                                                                .collection
-                                                                .url,
-                                                            orden = 0
-                                                        )
-                                                ),
-                                        bioCorta =
-                                            affiliateMatchOnline
-                                                ?.bioCorta ?: "",
-                                        bio =
-                                            affiliateMatchOnline
-                                                ?.bio
-                                                ?: s.collection
-                                                    .description,
-                                        destacada =
-                                            displaySongs
-                                                .firstOrNull(),
-                                        destacadaLabel =
-                                            "La más popular",
-                                        onPlayDestacada = {
-                                            if (
-                                                displaySongs
-                                                    .isNotEmpty()
-                                            ) {
-                                                viewModel
-                                                    .playOnlineSongs(
-                                                        displaySongs,
-                                                        0,
-                                                        null
-                                                    )
-                                            }
-                                        },
-                                        novedades =
-                                            affiliateMatchOnline
-                                                ?.novedades
-                                                ?: emptyList(),
-                                        fotos =
-                                            affiliateMatchOnline
-                                                ?.fotos
-                                                ?: emptyList(),
-                                        showVpnNotice = true,
-                                        viewModel = viewModel
-                                    )
-                            }
-                        } else {
-                            null
-                        },
-                        contentAfterSongs = if (
-                            affiliateMatchOnline != null
-                        ) {
-                            {
-                                com.aural.player.ui.screens
-                                    .MoreAffiliateArtists(
-                                        artists =
-                                            affiliateArtistsOnline,
-                                        excludeId =
-                                            affiliateMatchOnline.id,
-                                        onOpenAffiliate = {
-                                            artist ->
-                                            screen = Screen
-                                                .AffiliateArtist(
-                                                    artist.id
-                                                )
-                                        }
-                                    )
-                            }
-                        } else {
-                            null
-                        }
+                            s.collection.verified
                     )
                     if (showSavedRename && savedPlaylist != null) {
                         com.aural.player.ui.screens.RenamePlaylistDialog(
