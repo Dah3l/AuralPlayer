@@ -936,7 +936,11 @@ internal fun HomeOnlineCard(
  *  pedir canciones (0 peticiones/0 B). Sin descripción:
  *  solo «Tu mood» + nombre, con el icono protagonista y
  *  aire; la descripción vive en el modal y la página.
- *  Al tocar abre su lista propia y recién ahí carga. */
+ *  Sin botón Play (Playlist/Porque sí lo conservan): el
+ *  espacio es para el nombre completo en una sola línea,
+ *  autoajustado hacia abajo hasta 14 sp legibles y solo
+ *  entonces elipsis. Al tocar abre su lista propia y
+ *  recién ahí carga. */
 @Composable
 internal fun MoodHomeCard(
     mood: AuralMoodOption,
@@ -978,7 +982,7 @@ internal fun MoodHomeCard(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .padding(
-                    start = 14.dp, end = 66.dp,
+                    start = 14.dp, end = 14.dp,
                     bottom = 14.dp
                 )
         ) {
@@ -990,30 +994,33 @@ internal fun MoodHomeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // Nombre en máximo 1 línea, nunca partido
+            // («Automátic/o» no): si no cabe, el tamaño
+            // baja paso a paso hasta el umbral legible
+            // de 14 sp; si aún no cabe, elipsis.
+            val baseMoodSize =
+                MaterialTheme.typography.titleLarge.fontSize
+            var moodFontSize by remember(mood.label) {
+                mutableStateOf(baseMoodSize)
+            }
             Text(
                 text = mood.label,
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge
+                    .copy(fontSize = moodFontSize),
                 color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(12.dp)
-                .size(44.dp)
-                .background(
-                    MaterialTheme.colorScheme.primary,
-                    CircleShape
-                )
-        ) {
-            Icon(
-                Icons.Rounded.PlayArrow,
-                "Abrir Tu mood",
-                tint = MaterialTheme.colorScheme.onPrimary
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (result.hasVisualOverflow &&
+                        moodFontSize > 14.sp
+                    ) {
+                        moodFontSize =
+                            (moodFontSize.value - 1f)
+                                .coerceAtLeast(14f).sp
+                    }
+                }
             )
         }
         Box(
