@@ -104,6 +104,7 @@ import com.aural.player.youtube.YTResult
 import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.youtube.OnlineCollectionResult
 import com.aural.player.youtube.SimilarArtist
+import com.aural.player.youtube.SimilarSeedReason
 import com.aural.player.youtube.YouTubeManager
 
 /**
@@ -1540,7 +1541,8 @@ internal fun AffiliateArtistsSection(
  * Descubrimiento en Inicio, justo debajo de los
  * afiliados: artistas similares a los que sigues,
  * con la procedencia real en cada tarjeta
- * («Porque sigues a X»). Mismo molde de sección que
+ * («Porque sigues/escuchas a X»). Mismo molde de
+ * sección que
  * afiliados, sin insignia de afiliado. Sin datos no
  * existe ni deja hueco.
  */
@@ -1572,7 +1574,17 @@ internal fun SimilarArtistsSection(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Similares a los que sigues",
+            text = when {
+                similar.all {
+                    it.seedReason ==
+                        SimilarSeedReason.LISTENED
+                } -> "Similares a los que escuchas"
+                similar.all {
+                    it.seedReason ==
+                        SimilarSeedReason.FOLLOWED
+                } -> "Similares a los que sigues"
+                else -> "Similares a tu escucha"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -1587,7 +1599,7 @@ internal fun SimilarArtistsSection(
                     coverUri = item.artist.thumbnailLargeUrl
                         ?: item.artist.thumbnailUrl,
                     title = item.artist.title,
-                    subtitle = "Porque sigues a ${item.seedName}",
+                    subtitle = item.seedLabel,
                     onClick = { onOpenArtist(item.artist) },
                     modifier = Modifier.width(168.dp)
                 )

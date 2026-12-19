@@ -151,12 +151,45 @@ internal fun rankAlbumsByReleaseType(
         .map { it.value }
 }
 
-/** Artista similar real (estantería de relacionados de
- *  la fuente) y de qué seguido salió, para decirlo
- *  tal cual en Inicio: «Porque sigues a X». */
+/** De dónde salió la semilla de Descubre artistas. */
+enum class SimilarSeedReason {
+    FOLLOWED,
+    LISTENED
+}
+
+/** Semilla de descubrimiento: nombre, URL del canal si
+ *  ya consta y procedencia honesta para la etiqueta. */
+data class SimilarSeed(
+    val name: String,
+    val url: String = "",
+    val reason: SimilarSeedReason =
+        SimilarSeedReason.FOLLOWED
+)
+
+/** Artista similar real (relacionados de la fuente) y
+ *  de qué semilla salió, para decirlo tal cual en
+ *  Inicio: «Porque sigues a X» o «Porque escuchas a X». */
 data class SimilarArtist(
     val artist: OnlineCollectionResult,
-    val seedName: String
+    val seedName: String,
+    val seedReason: SimilarSeedReason =
+        SimilarSeedReason.FOLLOWED
+) {
+    val seedLabel: String
+        get() = when (seedReason) {
+            SimilarSeedReason.FOLLOWED ->
+                "Porque sigues a $seedName"
+            SimilarSeedReason.LISTENED ->
+                "Porque escuchas a $seedName"
+        }
+}
+
+/** Resultado de Descubre con diagnóstico honesto: un
+ *  vacío por fallo no se disfraza de «sin sugeridos». */
+data class SimilarArtistsResult(
+    val artists: List<SimilarArtist>,
+    val diagnostic: String? = null,
+    val failed: Boolean = false
 )
 
 /** Año suelto (19xx/20xx) como token independiente: no vale
@@ -4296,33 +4329,47 @@ private data class DownloadsSearchCacheEntry(
     )
 
     /**
-     * Artistas similares a los seguidos (semillas ya
-     * ordenadas por frecuencia y recencia, tope 3):
+     * Artistas similares a las semillas (seguidos o,
+     * si no hay, escuchados frecuentes/recientes;
+     * tope 3):
      * la similitud la calcula la fuente en la página
      * del artista semilla, Aural no inventa ninguna.
-     * Sin seguidos, sin red y sin caché, o si la
-     * estantería de relacionados no viene, lista vacía
-     * y la sección de Inicio no existe. [seeds] es
-     * nombre to URL conocida del canal (vacía si solo
-     * consta el nombre); [excludeNames] son los ya
-     * seguidos, que nunca se recomiendan.
+     * Sin red y sin caché, o si la fuente no trae
+     * relacionados, resultado vacío con diagnóstico
+     * honesto y sin cachear ausencia. [excludeNames]
+     * son los ya seguidos, que nunca se recomiendan.
      */
     suspend fun fetchSimilarArtists(
-        seeds: List<Pair<String, String>>,
+        seeds: List<SimilarSeed>,
         excludeNames: Set<String>,
         allowNetwork: Boolean = true,
         origin: String = "acceso"
-    ): List<SimilarArtist> = withContext(Dispatchers.IO) {
+    ): SimilarArtistsResult = withContext(Dispatchers.IO) {
         val startedElapsedMs =
             android.os.SystemClock.elapsedRealtime()
         val cleanSeeds = seeds
-            .map { it.first.trim() to it.second.trim() }
-            .filter { it.first.isNotBlank() }
-            .distinctBy { normalizeSignal(it.first) }
+            .map {
+                it.copy(
+                    name = it.name.trim(),
+                    url = it.url.trim()
+                )
+            }
+            .filter { it.name.isNotBlank() }
+            .distinctBy { normalizeSignal(it.name) }
             .take(3)
-        if (cleanSeeds.isEmpty()) return@withContext emptyList()
+        if (cleanSeeds.isEmpty()) {
+            return@withContext SimilarArtistsResult(
+                artists = emptyList(),
+                diagnostic = "Sin artistas semilla: sigue " +
+                    "a un artista o escucha música para " +
+                    "que Aural pueda descubrir similares."
+            )
+        }
         val seedKey = cleanSeeds
-            .map { normalizeSignal(it.first) }
+            .map {
+                normalizeSignal(it.name) + ":" +
+                    it.reason.name
+            }
             .sorted().joinToString("|")
         val cached = loadSimilarArtistsCacheEntry(seedKey)
         if (cached != null && cached.artists.isNotEmpty()) {
@@ -4333,13 +4380,23 @@ private data class DownloadsSearchCacheEntry(
                     seedKey, cleanSeeds
                 )
             }
-            return@withContext filterSimilarArtists(
+            val filtered = filterSimilarArtists(
                 cached.artists, cleanSeeds, excludeNames
+            )
+            return@withContext SimilarArtistsResult(
+                artists = filtered,
+                diagnostic = if (filtered.isEmpty()) {
+                    "Los relacionados guardados ya los " +
+                        "sigues o son las propias semillas."
+                } else {
+                    null
+                }
             )
         }
         if (!allowNetwork) {
             // Preview de Inicio sin caché: placeholder,
-            // cero browse/search completo.
+            // cero browse/search completo. En acceso, el
+            // ViewModel explica ahorro/sin conexión.
             FeedDiagnostic.record(
                 FeedDiagnostic.Event(
                     surface = "inicio-preview-portada",
@@ -4359,27 +4416,64 @@ private data class DownloadsSearchCacheEntry(
                     networkBytes = 0L
                 )
             )
-            return@withContext emptyList()
+            return@withContext SimilarArtistsResult(
+                artists = emptyList(),
+                diagnostic = if (origin == "acceso") {
+                    "No se pidió la lista: revisa la " +
+                        "conexión o el ahorro de datos."
+                } else {
+                    null
+                },
+                failed = origin == "acceso"
+            )
+        }
+        val interactive = origin == "acceso"
+        // La generación interactiva vigente se lee aquí:
+        // el ViewModel marca la intención en la puerta,
+        // pero esta clase guardaba una generación vieja y
+        // la puerta cancelaba Descubre como consulta
+        // reemplazada aunque hubiera conexión.
+        val generation = if (interactive) {
+            noteInteractiveIntent()
+        } else {
+            0L
         }
         val built = buildSimilarArtists(
             cleanSeeds,
-            interactive = origin == "acceso"
+            interactive = interactive,
+            generation = generation
         )
-        if (built.isNotEmpty()) {
-            saveSimilarArtistsCacheEntry(seedKey, built)
+        if (built.artists.isNotEmpty()) {
+            saveSimilarArtistsCacheEntry(
+                seedKey, built.artists
+            )
         }
-        filterSimilarArtists(built, cleanSeeds, excludeNames)
+        val filtered = filterSimilarArtists(
+            built.artists, cleanSeeds, excludeNames
+        )
+        SimilarArtistsResult(
+            artists = filtered,
+            diagnostic = when {
+                filtered.isNotEmpty() -> null
+                built.artists.isNotEmpty() ->
+                    "La fuente devolvió relacionados, " +
+                        "pero ya los sigues o son las " +
+                        "propias semillas."
+                else -> built.diagnostic
+            },
+            failed = filtered.isEmpty() && built.failed
+        )
     }
 
     /** Fuera semillas y ya seguidos, sin duplicados
      *  entre semillas; la procedencia se conserva. */
     private fun filterSimilarArtists(
         artists: List<SimilarArtist>,
-        seeds: List<Pair<String, String>>,
+        seeds: List<SimilarSeed>,
         excludeNames: Set<String>
     ): List<SimilarArtist> {
         val excluded = (excludeNames +
-            seeds.map { it.first })
+            seeds.map { it.name })
             .map { normalizeSignal(it) }.toSet()
         return artists
             .filter {
@@ -4390,17 +4484,35 @@ private data class DownloadsSearchCacheEntry(
             .take(12)
     }
 
+    private data class SimilarBuild(
+        val artists: List<SimilarArtist>,
+        val diagnostic: String?,
+        val failed: Boolean
+    )
+
+    private data class SimilarSeedBuild(
+        val artists: List<SimilarArtist>,
+        val diagnostic: String?,
+        val failed: Boolean
+    )
+
     /** Una página de artista por semilla, en paralelo
      *  y con techo de tiempo; entrelazados por semilla
-     *  para que el seguido principal no tape al resto. */
+     *  para que la semilla principal no tape al resto.
+     *  Cada semilla deja diagnóstico: canal no resuelto,
+     *  estantería ausente, radio relacionada o error,
+     *  en vez de morir en silencio como lista vacía. */
     private suspend fun buildSimilarArtists(
-        cleanSeeds: List<Pair<String, String>>,
-        interactive: Boolean = false
-    ): List<SimilarArtist> {
+        cleanSeeds: List<SimilarSeed>,
+        interactive: Boolean = false,
+        generation: Long = 0L
+    ): SimilarBuild {
         val perSeed = coroutineScope {
-            cleanSeeds.map { (name, url) ->
+            cleanSeeds.map { seed ->
                 async {
-                    withTimeoutOrNull(20_000L) {
+                    val outcome = withTimeoutOrNull(
+                        25_000L
+                    ) {
                         runCatching {
                             withFeedOperation(
                                 priority = if (interactive) {
@@ -4415,44 +4527,100 @@ private data class DownloadsSearchCacheEntry(
                                 } else {
                                     "inicio/descubre"
                                 },
-                                deadlineMs = 20_000L
+                                generation = generation,
+                                deadlineMs = 25_000L
                             ) {
                                 val channelId =
-                                    channelIdFromUrl(url)
+                                    channelIdFromUrl(seed.url)
                                         ?: resolveArtistChannelId(
-                                            name
+                                            seed.name
                                         )
                                 if (channelId == null) {
-                                    emptyList()
+                                    SimilarSeedBuild(
+                                        artists = emptyList(),
+                                        diagnostic =
+                                            "${seed.name}: " +
+                                                "no se resolvió " +
+                                                "su canal con " +
+                                                "seguridad",
+                                        failed = true
+                                    )
                                 } else {
-                                    InnerTubeSearch
-                                        .browseArtistRelated(
-                                            channelId
-                                        ).map {
-                                            SimilarArtist(it, name)
-                                        }
+                                    val related =
+                                        InnerTubeSearch
+                                            .browseArtistRelatedDetailed(
+                                                channelId
+                                            )
+                                    SimilarSeedBuild(
+                                        artists = related.artists
+                                            .map {
+                                                SimilarArtist(
+                                                    artist = it,
+                                                    seedName =
+                                                        seed.name,
+                                                    seedReason =
+                                                        seed.reason
+                                                )
+                                            },
+                                        diagnostic =
+                                            if (related.artists
+                                                    .isEmpty()
+                                            ) {
+                                                "${seed.name}: " +
+                                                    related
+                                                        .diagnostic
+                                            } else {
+                                                null
+                                            },
+                                        failed = related.artists
+                                            .isEmpty() &&
+                                            related.failed
+                                    )
                                 }
                             }.first
-                        }.getOrElse {
-                            if (it is kotlinx.coroutines
+                        }.getOrElse { error ->
+                            if (error is kotlinx.coroutines
                                     .CancellationException
-                            ) throw it
-                            emptyList()
+                            ) throw error
+                            SimilarSeedBuild(
+                                artists = emptyList(),
+                                diagnostic = "${seed.name}: " +
+                                    "falló la petición (" +
+                                    error.javaClass
+                                        .simpleName + ")",
+                                failed = true
+                            )
                         }
-                    } ?: emptyList()
+                    }
+                    outcome ?: SimilarSeedBuild(
+                        artists = emptyList(),
+                        diagnostic = "${seed.name}: " +
+                            "la fuente tardó demasiado",
+                        failed = true
+                    )
                 }
             }.awaitAll()
         }
+        val lists = perSeed.map { it.artists }
         val interleaved = mutableListOf<SimilarArtist>()
-        val longest = perSeed.maxOfOrNull { it.size } ?: 0
+        val longest = lists.maxOfOrNull { it.size } ?: 0
         for (index in 0 until longest) {
-            perSeed.forEach { list ->
+            lists.forEach { list ->
                 list.getOrNull(index)?.let {
                     interleaved += it
                 }
             }
         }
-        return interleaved
+        val diagnostics = perSeed
+            .mapNotNull { it.diagnostic }
+            .distinct()
+        return SimilarBuild(
+            artists = interleaved,
+            diagnostic = diagnostics
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString(" · "),
+            failed = perSeed.any { it.failed }
+        )
     }
 
     /** UC… desde la URL conocida del canal seguido. */
@@ -4496,13 +4664,24 @@ private data class DownloadsSearchCacheEntry(
                     entry.optJSONArray("artists")
                 )
                 val seedNames = entry.optJSONArray("seeds")
+                val seedReasons =
+                    entry.optJSONArray("seedReasons")
                 val similar = artists.mapIndexedNotNull {
                         index, artist ->
                     val seed = seedNames
                         ?.optString(index)
                         ?.takeIf { it.isNotBlank() }
                         ?: return@mapIndexedNotNull null
-                    SimilarArtist(artist, seed)
+                    val reason = runCatching {
+                        SimilarSeedReason.valueOf(
+                            seedReasons
+                                ?.optString(index)
+                                .orEmpty()
+                        )
+                    }.getOrDefault(
+                        SimilarSeedReason.FOLLOWED
+                    )
+                    SimilarArtist(artist, seed, reason)
                 }
                 SimilarArtistsCacheEntry(
                     savedAtMs = entry.optLong("savedAtMs", 0L),
@@ -4540,6 +4719,11 @@ private data class DownloadsSearchCacheEntry(
                     put("seeds", JSONArray().apply {
                         artists.forEach { put(it.seedName) }
                     })
+                    put("seedReasons", JSONArray().apply {
+                        artists.forEach {
+                            put(it.seedReason.name)
+                        }
+                    })
                 })
                 val keys = mutableListOf<String>()
                 val iterator = root.keys()
@@ -4558,7 +4742,7 @@ private data class DownloadsSearchCacheEntry(
 
     private fun refreshSimilarArtistsInBackground(
         seedKey: String,
-        cleanSeeds: List<Pair<String, String>>
+        cleanSeeds: List<SimilarSeed>
     ) {
         synchronized(similarArtistsCacheLock) {
             if (!similarArtistsRefreshInFlight.add(seedKey)) {
@@ -4569,8 +4753,10 @@ private data class DownloadsSearchCacheEntry(
             try {
                 val built = buildSimilarArtists(cleanSeeds)
                 // Un refresco vacío no pisa la caché buena.
-                if (built.isNotEmpty()) {
-                    saveSimilarArtistsCacheEntry(seedKey, built)
+                if (built.artists.isNotEmpty()) {
+                    saveSimilarArtistsCacheEntry(
+                        seedKey, built.artists
+                    )
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines
@@ -7916,18 +8102,33 @@ object InnerTubeSearch {
         )
     }
 
+    data class RelatedArtistsResult(
+        val artists: List<OnlineCollectionResult>,
+        val diagnostic: String,
+        val failed: Boolean
+    )
+
     /**
-     * Artistas relacionados de la página del artista
-     * (estantería «Fans might also like» y equivalentes):
-     * solo esa estantería, nunca canciones o álbumes
-     * del propio artista disfrazados de similares. Si
-     * la página no la trae, lista vacía y quien llama
-     * simplemente no enseña la sección.
+     * Artistas relacionados de la página del artista:
+     * primero la estantería de relacionados («Fans might
+     * also like» y equivalentes, por título normalizado o
+     * por estructura de tarjetas de artista); si la
+     * página no la trae, artistas de la radio relacionada
+     * de su canción principal (cola `next` RDAMVM), que
+     * es relación real de la fuente, no búsqueda por
+     * nombre disfrazada de similitud. Solo se pide la
+     * radio cuando la estantería falta o viene vacía.
      */
-    fun browseArtistRelated(
+    fun browseArtistRelatedDetailed(
         channelId: String
-    ): List<OnlineCollectionResult> {
-        if (!channelId.startsWith("UC")) return emptyList()
+    ): RelatedArtistsResult {
+        if (!channelId.startsWith("UC")) {
+            return RelatedArtistsResult(
+                artists = emptyList(),
+                diagnostic = "canal no válido",
+                failed = true
+            )
+        }
         val config = webConfig()
         val body = org.json.JSONObject()
             .put("context", clientContext(config, clean = false))
@@ -7936,26 +8137,358 @@ object InnerTubeSearch {
             "$MUSIC_API/browse?key=${config.apiKey}" +
                 "&prettyPrint=false",
             body, config
-        ) ?: return emptyList()
+        ) ?: return RelatedArtistsResult(
+            artists = emptyList(),
+            diagnostic = "la página del artista no respondió",
+            failed = true
+        )
         val shelves = mutableListOf<org.json.JSONObject>()
         collectShelves(root, shelves)
-        val related = shelves.firstOrNull {
-            shelfTitle(it) in relatedShelfTitles
-        } ?: return emptyList()
-        return parseArtists(related)
-            .filter { it.url !=
-                "https://music.youtube.com/channel/$channelId" }
-            .distinctBy { it.url }
+        val titled = shelves.firstOrNull {
+            normalizeShelfTitle(shelfTitle(it)) in
+                relatedShelfTitles
+        }
+        val fromShelf = titled?.let {
+            parseArtistCards(it, channelId)
+        }.orEmpty()
+        if (fromShelf.isNotEmpty()) {
+            return RelatedArtistsResult(
+                artists = fromShelf,
+                diagnostic = "estantería de relacionados",
+                failed = false
+            )
+        }
+        // Título cambiado o localizado distinto: una
+        // estantería cuyas tarjetas son casi todas de
+        // artista y cuyo título no es canciones/álbumes/
+        // vídeos es la de relacionados aunque se llame
+        // de otra manera.
+        val structural = shelves.firstNotNullOfOrNull { shelf ->
+            val title = normalizeShelfTitle(shelfTitle(shelf))
+            if (title in nonRelatedShelfTitles) {
+                return@firstNotNullOfOrNull null
+            }
+            val cards = parseArtistCards(shelf, channelId)
+            val total = renderers(shelf).size
+            if (cards.size >= 2 && total > 0 &&
+                cards.size * 2 >= total
+            ) {
+                cards
+            } else {
+                null
+            }
+        }
+        if (!structural.isNullOrEmpty()) {
+            return RelatedArtistsResult(
+                artists = structural,
+                diagnostic = "estantería de artistas " +
+                    "relacionados",
+                failed = false
+            )
+        }
+        val shelfNames = shelves
+            .map { shelfTitle(it).trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(6)
+        val shelfNote = if (shelfNames.isEmpty()) {
+            "sin estanterías en la página"
+        } else {
+            "secciones: " + shelfNames.joinToString(", ")
+        }
+        val topVideoId = parseSongs(root)
+            .firstOrNull()?.videoId
+            ?.takeIf { it.isNotBlank() }
+            ?: return RelatedArtistsResult(
+                artists = emptyList(),
+                diagnostic = "sin estantería de " +
+                    "relacionados ($shelfNote) y sin " +
+                    "canción principal para la radio",
+                failed = false
+            )
+        val radio = radioRelatedArtists(
+            topVideoId, channelId, config
+        )
+        return if (radio.isNotEmpty()) {
+            RelatedArtistsResult(
+                artists = radio,
+                diagnostic = "radio relacionada",
+                failed = false
+            )
+        } else {
+            RelatedArtistsResult(
+                artists = emptyList(),
+                diagnostic = "sin estantería de " +
+                    "relacionados ($shelfNote) y la " +
+                    "radio relacionada no devolvió artistas",
+                failed = true
+            )
+        }
+    }
+
+    /** Artistas de la cola radio (`next` RDAMVM) de una
+     *  canción: relación real de escucha de la fuente.
+     *  Se cuentan apariciones y manda la frecuencia,
+     *  sin inventar similitud por nombre. */
+    private fun radioRelatedArtists(
+        videoId: String,
+        seedChannelId: String,
+        config: WebConfig
+    ): List<OnlineCollectionResult> {
+        val body = org.json.JSONObject()
+            .put("context", clientContext(config, clean = false))
+            .put("enablePersistentPlaylistPanel", true)
+            .put("isAudioOnly", true)
+            .put(
+                "tunerSettingValue",
+                "AUTOMIX_SETTING_NORMAL"
+            )
+            .put("videoId", videoId)
+            .put("playlistId", "RDAMVM$videoId")
+            .put("params", "wAEB")
+            .put(
+                "watchEndpointMusicSupportedConfigs",
+                org.json.JSONObject().put(
+                    "watchEndpointMusicConfig",
+                    org.json.JSONObject()
+                        .put(
+                            "hasPersistentPlaylistPanel",
+                            true
+                        )
+                        .put(
+                            "musicVideoType",
+                            "MUSIC_VIDEO_TYPE_ATV"
+                        )
+                )
+            )
+        val root = postJson(
+            "$MUSIC_API/next?key=${config.apiKey}" +
+                "&prettyPrint=false",
+            body, config
+        ) ?: return emptyList()
+        val items = mutableListOf<org.json.JSONObject>()
+        collectPlaylistPanelItems(root, items)
+        data class Counted(
+            val artist: OnlineCollectionResult,
+            var count: Int,
+            val firstIndex: Int
+        )
+        val counted = linkedMapOf<String, Counted>()
+        items.forEachIndexed { index, item ->
+            val bylines = listOf(
+                item.optJSONObject("longBylineText"),
+                item.optJSONObject("shortBylineText")
+            )
+            for (byline in bylines) {
+                val runs = byline?.optJSONArray("runs")
+                    ?: continue
+                for (i in 0 until runs.length()) {
+                    val run = runs.optJSONObject(i)
+                        ?: continue
+                    val name = run.optString("text").trim()
+                    val browseId = run
+                        .optJSONObject("navigationEndpoint")
+                        ?.optJSONObject("browseEndpoint")
+                        ?.optString("browseId")
+                        ?.takeIf { it.startsWith("UC") }
+                        ?: continue
+                    if (name.isBlank() ||
+                        browseId == seedChannelId
+                    ) {
+                        continue
+                    }
+                    val existing = counted[browseId]
+                    if (existing != null) {
+                        existing.count++
+                    } else {
+                        val thumbs = thumbnailVariants(item)
+                        counted[browseId] = Counted(
+                            artist = OnlineCollectionResult(
+                                kind =
+                                    OnlineCollectionKind
+                                        .ARTIST,
+                                url = "https://music." +
+                                    "youtube.com/channel/" +
+                                    browseId,
+                                title = name,
+                                subtitle = "Artista",
+                                thumbnailUrl = thumbs.small,
+                                thumbnailLargeUrl =
+                                    thumbs.large
+                            ),
+                            count = 1,
+                            firstIndex = index
+                        )
+                    }
+                }
+                // longByline ya trae los artistas; el
+                // corto repetiría los mismos.
+                break
+            }
+        }
+        return counted.values
+            .sortedWith(
+                compareByDescending<Counted> { it.count }
+                    .thenBy { it.firstIndex }
+            )
+            .map { it.artist }
+            .take(12)
+    }
+
+    private fun collectPlaylistPanelItems(
+        node: Any?,
+        out: MutableList<org.json.JSONObject>
+    ) {
+        when (node) {
+            is org.json.JSONObject -> {
+                node.optJSONObject(
+                    "playlistPanelVideoRenderer"
+                )?.let { out += it }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    collectPlaylistPanelItems(
+                        node.opt(keys.next()), out
+                    )
+                }
+            }
+            is org.json.JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectPlaylistPanelItems(
+                        node.opt(i), out
+                    )
+                }
+            }
+        }
+    }
+
+    /** Tarjetas de artista estrictas: el browseId UC
+     *  tiene que ser el destino de la tarjeta o de su
+     *  título, no un artista enlazado dentro de una
+     *  fila de canción. */
+    private fun parseArtistCards(
+        shelf: org.json.JSONObject,
+        seedChannelId: String
+    ): List<OnlineCollectionResult> =
+        renderers(shelf).mapNotNull { item ->
+            fun browseOf(
+                endpoint: org.json.JSONObject?
+            ): String? = endpoint
+                ?.optJSONObject("browseEndpoint")
+                ?.optString("browseId")
+                ?.takeIf { it.startsWith("UC") }
+            var browseId = browseOf(
+                item.optJSONObject("navigationEndpoint")
+            )
+            if (browseId == null) {
+                val titleRuns = item
+                    .optJSONObject("title")
+                    ?.optJSONArray("runs")
+                if (titleRuns != null) {
+                    for (i in 0 until titleRuns.length()) {
+                        browseId = browseOf(
+                            titleRuns.optJSONObject(i)
+                                ?.optJSONObject(
+                                    "navigationEndpoint"
+                                )
+                        )
+                        if (browseId != null) break
+                    }
+                }
+            }
+            if (browseId == null) {
+                val columns = item
+                    .optJSONArray("flexColumns")
+                val firstRuns = columns
+                    ?.optJSONObject(0)
+                    ?.optJSONObject(
+                        "musicResponsiveListItemFlexColumnRenderer"
+                    )
+                    ?.optJSONObject("text")
+                    ?.optJSONArray("runs")
+                if (firstRuns != null) {
+                    for (i in 0 until firstRuns.length()) {
+                        browseId = browseOf(
+                            firstRuns.optJSONObject(i)
+                                ?.optJSONObject(
+                                    "navigationEndpoint"
+                                )
+                        )
+                        if (browseId != null) break
+                    }
+                }
+            }
+            val id = browseId
+                ?.takeIf { it != seedChannelId }
+                ?: return@mapNotNull null
+            val columns = flexRuns(item)
+            val title = (
+                columns.getOrNull(0)
+                    ?.joinToString("")?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: runsText(item.optJSONObject("title"))
+                        .trim()
+                        .takeIf { it.isNotBlank() }
+                ) ?: return@mapNotNull null
+            val thumbs = thumbnailVariants(item)
+            OnlineCollectionResult(
+                kind = OnlineCollectionKind.ARTIST,
+                url = "https://music.youtube.com/channel/$id",
+                title = title,
+                subtitle = "Artista",
+                thumbnailUrl = thumbs.small,
+                thumbnailLargeUrl = thumbs.large
+            )
+        }.distinctBy { it.url }
+
+    private fun normalizeShelfTitle(raw: String): String {
+        val noAccents = java.text.Normalizer.normalize(
+            raw,
+            java.text.Normalizer.Form.NFD
+        ).replace(
+            Regex("\\p{InCombiningDiacriticalMarks}+"),
+            ""
+        )
+        return noAccents.lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 
     private val relatedShelfTitles = setOf(
         "fans might also like",
+        "fans also like",
         "similar artists",
         "related artists",
         "you might also like",
-        "a los fans también les gusta",
+        "you may also like",
+        "listeners also like",
+        "a los fans tambien les gusta",
         "artistas similares",
-        "artistas relacionados"
+        "artistas relacionados",
+        "tambien te puede gustar",
+        "relacionados"
+    )
+
+    private val nonRelatedShelfTitles = setOf(
+        "top songs",
+        "songs",
+        "canciones",
+        "albums",
+        "albumes",
+        "singles",
+        "sencillos",
+        "eps",
+        "videos",
+        "playlists",
+        "listas",
+        "about",
+        "acerca de",
+        "shows",
+        "podcasts",
+        "episodes",
+        "episodios",
+        "latest release",
+        "ultimo lanzamiento"
     )
 
     private fun collectShelves(
@@ -7967,6 +8500,8 @@ object InnerTubeSearch {
                 node.optJSONObject("musicCarouselShelfRenderer")
                     ?.let { out += it }
                 node.optJSONObject("musicShelfRenderer")
+                    ?.let { out += it }
+                node.optJSONObject("musicGridRenderer")
                     ?.let { out += it }
                 val keys = node.keys()
                 while (keys.hasNext()) {
@@ -7993,7 +8528,7 @@ object InnerTubeSearch {
         val title = fromHeader.ifBlank {
             runsText(shelf.optJSONObject("title")).trim()
         }
-        return title.lowercase()
+        return title
     }
 
     fun browseAlbumSongs(browseId: String): List<YTResult> =

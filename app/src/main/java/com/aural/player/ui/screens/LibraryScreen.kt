@@ -291,7 +291,7 @@ fun LibraryScreen(
         seeds: List<String>, coverUri: String?
     ) -> Unit = { _, _, _, _ -> },
     onOpenSimilarDetail: (
-        seeds: List<Pair<String, String>>,
+        seeds: List<com.aural.player.youtube.SimilarSeed>,
         excludeNames: Set<String>
     ) -> Unit = { _, _ -> },
     onOpenRadioStation: (com.aural.player.data.RadioStation) -> Unit = {},
@@ -962,16 +962,19 @@ fun LibraryScreen(
             viewModel.refreshPodcastNewEpisodes()
         }
     }
-    // Descubrimiento: solo seguidos como semilla
-    // (tope 3, frecuencia y recencia), con la URL del
-    // canal si ya consta en sus metadatos. Sin
-    // seguidos no se pide nada y la sección no existe;
-    // con caché se enseña aunque no haya conexión.
+    // Descubrimiento: seguidos como semilla (tope 3,
+    // frecuencia y recencia), con la URL del canal si
+    // ya consta. Si no sigue a nadie, semillas de lo
+    // frecuente y luego lo reciente, etiquetadas
+    // «Porque escuchas a X»: la similitud sigue
+    // viniendo de la fuente, no se inventa. Inicio
+    // solo preview de caché; la lista carga al abrir.
     val similarSeeds = remember(
-        followedRanked, followedArtistMeta
+        followedRanked, followedArtistMeta,
+        topArtists, recentSongs
     ) {
-        followedRanked.take(3).map { name ->
-            val url = followedArtistMeta.values
+        fun urlFor(name: String): String =
+            followedArtistMeta.values
                 .firstOrNull {
                     com.aural.player.data
                         .normalizedArtistName(it.name) ==
@@ -979,7 +982,34 @@ fun LibraryScreen(
                             .normalizedArtistName(name) &&
                         it.url.contains("/channel/")
                 }?.url ?: ""
-            name to url
+        if (followedRanked.isNotEmpty()) {
+            followedRanked.take(3).map { name ->
+                com.aural.player.youtube.SimilarSeed(
+                    name = name,
+                    url = urlFor(name),
+                    reason = com.aural.player.youtube
+                        .SimilarSeedReason.FOLLOWED
+                )
+            }
+        } else {
+            val listened = (
+                topArtists.map { it.name.trim() } +
+                    recentSongs.map { it.artist.trim() }
+                )
+                .filter { it.isNotBlank() }
+                .distinctBy {
+                    com.aural.player.data
+                        .normalizedArtistName(it)
+                }
+                .take(3)
+            listened.map { name ->
+                com.aural.player.youtube.SimilarSeed(
+                    name = name,
+                    url = urlFor(name),
+                    reason = com.aural.player.youtube
+                        .SimilarSeedReason.LISTENED
+                )
+            }
         }
     }
     val similarExcludeNames = remember(
@@ -3391,9 +3421,10 @@ private fun HomeTab(
                 )
             }
         }
-        // Descubrimiento: similares a tus seguidos,
-        // justo debajo de los afiliados (pedido de
-        // Dahel). Sin similares reales no existe.
+        // Descubrimiento: similares a tus seguidos o
+        // a tu escucha, justo debajo de los afiliados
+        // (pedido de Dahel). Sin similares reales ni
+        // caché, placeholder ligero que abre la lista.
         if (similarArtists.isNotEmpty()) {
             item(key = "similar_artists") {
                 SimilarArtistsSection(

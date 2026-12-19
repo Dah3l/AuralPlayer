@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +53,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.text.font.FontWeight
@@ -149,7 +151,7 @@ private sealed class Screen {
         val coverUri: String?
     ) : Screen()
     data class SimilarDetail(
-        val seeds: List<Pair<String, String>>,
+        val seeds: List<com.aural.player.youtube.SimilarSeed>,
         val excludeNames: Set<String>
     ) : Screen()
     // Perfil de artista afiliado por slug (Inicio o enlace).
@@ -2465,6 +2467,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                     val similarLoading by viewModel
                         .similarArtistsLoading
                         .collectAsStateWithLifecycle()
+                    val similarDiagnostic by viewModel
+                        .similarArtistsDiagnostic
+                        .collectAsStateWithLifecycle()
                     LaunchedEffect(s.seeds, s.excludeNames) {
                         viewModel.loadSimilarArtists(
                             youTubeManager, s.seeds,
@@ -2512,23 +2517,44 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 }
                             }
                             similar.isEmpty() -> {
-                                Box(
+                                Column(
                                     Modifier.fillMaxSize()
                                         .padding(24.dp),
-                                    contentAlignment =
-                                        Alignment.Center
+                                    horizontalAlignment =
+                                        Alignment
+                                            .CenterHorizontally,
+                                    verticalArrangement =
+                                        Arrangement.Center
                                 ) {
                                     Text(
-                                        "Sin artistas sugeridos " +
-                                            "por ahora. Vuelve " +
-                                            "a intentarlo con " +
-                                            "conexión.",
+                                        similarDiagnostic
+                                            ?: "Sin artistas " +
+                                                "sugeridos por " +
+                                                "ahora.",
                                         style = MaterialTheme
                                             .typography.bodyMedium,
                                         color = MaterialTheme
                                             .colorScheme
                                             .onSurfaceVariant
                                     )
+                                    Spacer(
+                                        Modifier.height(16.dp)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            viewModel
+                                                .loadSimilarArtists(
+                                                    youTubeManager,
+                                                    s.seeds,
+                                                    s.excludeNames,
+                                                    force = true
+                                                )
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 52.dp)
+                                    ) {
+                                        Text("Reintentar")
+                                    }
                                 }
                             }
                             else -> {
@@ -2598,8 +2624,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                             .Ellipsis
                                                 )
                                                 Text(
-                                                    "Porque sigues a " +
-                                                        item.seedName,
+                                                    item.seedLabel,
                                                     style =
                                                         MaterialTheme
                                                             .typography

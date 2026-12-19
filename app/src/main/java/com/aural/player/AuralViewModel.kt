@@ -2112,12 +2112,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Descubrimiento de Inicio: artistas similares a
-     *  los seguidos, con estado propio para no pisar
-     *  las sugerencias. Una carga por sesión y solo
-     *  si cambian las semillas seguidas; la caché de
-     *  7 días vive en YouTubeManager. Sin seguidos o
-     *  sin similares reales, lista vacía y la sección
-     *  no existe. */
+     *  los seguidos o, si no hay, a los escuchados
+     *  frecuentes/recientes, con estado propio para no
+     *  pisar las sugerencias. Inicio solo preview de
+     *  caché; la lista carga una vez al abrir. Caché
+     *  de 7 días en YouTubeManager; un vacío por fallo
+     *  deja diagnóstico y reintento, no consume. */
     private val _similarArtists = MutableStateFlow<
         List<com.aural.player.youtube.SimilarArtist>
     >(emptyList())
@@ -2126,62 +2126,83 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     > = _similarArtists.asStateFlow()
     private var similarArtistsJob: Job? = null
     private var similarArtistsSeedKey: String? = null
+    private var similarArtistsLoadGeneration = 0L
     private val _similarArtistsLoading = MutableStateFlow(false)
     val similarArtistsLoading: StateFlow<Boolean> =
         _similarArtistsLoading.asStateFlow()
+    private val _similarArtistsDiagnostic =
+        MutableStateFlow<String?>(null)
+    val similarArtistsDiagnostic: StateFlow<String?> =
+        _similarArtistsDiagnostic.asStateFlow()
 
     /** [previewOnly]: Inicio solo pinta avatar/portada
      *  desde caché local; la lista completa carga al
      *  abrir la sección (acceso interactivo, sin
-     *  presupuesto de fondo). */
+     *  presupuesto de fondo). [force] es Reintentar. */
     fun loadSimilarArtists(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
-        seeds: List<Pair<String, String>>,
+        seeds: List<com.aural.player.youtube.SimilarSeed>,
         excludeNames: Set<String>,
-        previewOnly: Boolean = false
+        previewOnly: Boolean = false,
+        force: Boolean = false
     ) {
         val cleanSeeds = seeds
-            .map { it.first.trim() to it.second.trim() }
-            .filter { it.first.isNotBlank() }
-            .distinctBy { it.first.lowercase() }
+            .map {
+                it.copy(
+                    name = it.name.trim(),
+                    url = it.url.trim()
+                )
+            }
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.name.lowercase() }
             .take(3)
         val seedKey = cleanSeeds
-            .joinToString("|") { it.first.lowercase() } +
+            .joinToString("|") {
+                it.name.lowercase() + ":" + it.reason.name
+            } +
             "#" + excludeNames.sorted().joinToString("|")
-        if (!previewOnly &&
+        if (!force && !previewOnly &&
             similarArtistsSeedKey == seedKey &&
             _similarArtists.value.isNotEmpty()
         ) return
-        if (previewOnly &&
+        if (!force && previewOnly &&
             similarArtistsSeedKey == seedKey
         ) return
-        if (similarArtistsJob?.isActive == true &&
+        if (!force &&
+            similarArtistsJob?.isActive == true &&
             similarArtistsSeedKey == seedKey
         ) return
         similarArtistsJob?.cancel()
+        val loadGeneration = ++similarArtistsLoadGeneration
         if (!previewOnly) {
             similarArtistsSeedKey = seedKey
         }
         if (cleanSeeds.isEmpty() || youTubeManager == null) {
             _similarArtists.value = emptyList()
+            _similarArtistsDiagnostic.value =
+                "Sin artistas semilla: sigue a un " +
+                    "artista o escucha música para que " +
+                    "Aural pueda descubrir similares."
+            _similarArtistsLoading.value = false
             return
         }
+        val saverActive = DataSaverGate.active(
+            getApplication<Application>()
+        )
         val allowNetwork = !previewOnly &&
-            hasInternet() &&
-            !DataSaverGate.active(
-                getApplication<Application>()
-            )
-        if (!previewOnly &&
-            _similarArtists.value.isEmpty()
-        ) {
-            _similarArtistsLoading.value = true
+            hasInternet() && !saverActive
+        if (!previewOnly) {
+            _similarArtistsDiagnostic.value = null
+            if (_similarArtists.value.isEmpty()) {
+                _similarArtistsLoading.value = true
+            }
         }
         similarArtistsJob = viewModelScope.launch {
             try {
                 val load: suspend () ->
-                    List<com.aural.player.youtube
-                        .SimilarArtist> = {
-                    withTimeoutOrNull(30_000L) {
+                    com.aural.player.youtube
+                        .SimilarArtistsResult = {
+                    withTimeoutOrNull(35_000L) {
                         youTubeManager.fetchSimilarArtists(
                             cleanSeeds, excludeNames,
                             allowNetwork,
@@ -2191,9 +2212,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                 "acceso"
                             }
                         )
-                    } ?: emptyList()
+                    } ?: com.aural.player.youtube
+                        .SimilarArtistsResult(
+                            artists = emptyList(),
+                            diagnostic = "La fuente tardó " +
+                                "demasiado en responder.",
+                            failed = true
+                        )
                 }
-                val loaded = if (previewOnly) {
+                val result = if (previewOnly) {
                     load()
                 } else {
                     // Apertura de la sección: interactivo,
@@ -2201,22 +2228,52 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     noteFeedInteractiveIntent()
                     load()
                 }
-                if (loaded.isNotEmpty() ||
+                if (result.artists.isNotEmpty() ||
                     _similarArtists.value.isEmpty()
                 ) {
-                    _similarArtists.value = loaded
+                    _similarArtists.value = result.artists
                 }
-                if (loaded.isEmpty() && !previewOnly) {
-                    // Vacío no consume: reintento al reentrar.
+                if (!previewOnly) {
+                    _similarArtistsDiagnostic.value =
+                        if (result.artists.isEmpty() &&
+                            !allowNetwork
+                        ) {
+                            if (saverActive) {
+                                "Ahorro de datos activo: " +
+                                    "no se pidió la lista. " +
+                                    "Desactívalo o reintenta " +
+                                    "con Wi-Fi."
+                            } else {
+                                "Sin conexión para pedir " +
+                                    "artistas similares."
+                            }
+                        } else {
+                            result.diagnostic
+                        }
+                }
+                if (result.artists.isEmpty() &&
+                    !previewOnly
+                ) {
+                    // Vacío no consume: reintento al
+                    // reentrar o con Reintentar.
                     similarArtistsSeedKey = null
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines
                         .CancellationException
                 ) throw e
-                _similarArtists.value = emptyList()
+                if (_similarArtists.value.isEmpty()) {
+                    _similarArtistsDiagnostic.value =
+                        "Falló la carga de artistas " +
+                            "similares (${e.javaClass.simpleName})."
+                }
+                similarArtistsSeedKey = null
             } finally {
-                _similarArtistsLoading.value = false
+                if (loadGeneration ==
+                    similarArtistsLoadGeneration
+                ) {
+                    _similarArtistsLoading.value = false
+                }
             }
         }
     }

@@ -13,13 +13,12 @@ import android.content.Context
 import java.io.BufferedInputStream
 import java.io.File
 import java.net.ConnectException
-import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
-import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.text.Normalizer
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.CancellationException
@@ -32,6 +31,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -96,6 +98,21 @@ object MeaningClient {
     private const val USER_AGENT =
         "AuralPlayer/1.6.1 (Android; " +
             "+https://auralplayer.onrender.com)"
+
+    // OkHttp estándar de la app (ya dependencia fijada),
+    // con la misma identidad honesta de siempre: sin UA
+    // de navegador, sin Sec-Fetch, sin ciphers a medida.
+    // Akamai rechazaba el cliente HttpURLConnection del
+    // teléfono aunque el navegador entraba con y sin VPN;
+    // se prueba el transporte OkHttp tal cual, sin
+    // disfrazar la petición. Redirecciones a mano para
+    // no salir de letras.com y gzip transparente de
+    // OkHttp (no se fija Accept-Encoding).
+    private val httpClient: OkHttpClient =
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
 
     private data class Identity(
         val artist: String,
@@ -1085,15 +1102,14 @@ object MeaningClient {
         private val deadlineMs: Long,
         job: Job?
     ) {
-        private val current =
-            AtomicReference<HttpURLConnection?>()
+        private val current = AtomicReference<Call?>()
 
         // Job no tiene invokeOnCancellation (eso es de
         // CancellableContinuation): un vigilante hijo
-        // suspendido en awaitCancellation desconecta el
-        // HTTP bloqueante en cuanto el trabajo que pidió
-        // el significado se cancela, sin esperar a que
-        // venza el timeout de lectura. UNDISPATCHED +
+        // suspendido en awaitCancellation cancela la Call
+        // de OkHttp en curso en cuanto el trabajo que
+        // pidió el significado se cancela, sin esperar a
+        // que venza el timeout de lectura. UNDISPATCHED +
         // Unconfined para que el vigilante quede armado
         // al crear el Fetcher y reaccione en el hilo que
         // cancela; close() lo cancela al terminar.
@@ -1103,14 +1119,14 @@ object MeaningClient {
                     try {
                         awaitCancellation()
                     } catch (e: CancellationException) {
-                        current.get()?.disconnect()
+                        current.get()?.cancel()
                     }
                 }
         }
 
         fun close() {
             cancellation?.cancel()
-            current.get()?.disconnect()
+            current.get()?.cancel()
             current.set(null)
         }
 
@@ -1122,81 +1138,88 @@ object MeaningClient {
                 if (remaining <= 0) return HttpOutcome.Failed
                 val resolved = resolveLetrasUrl(url)
                     ?: return HttpOutcome.Failed
-                var connection: HttpURLConnection? = null
-                try {
-                    connection = URL(resolved)
-                        .openConnection() as HttpURLConnection
-                    current.set(connection)
-                    connection.requestMethod = "GET"
-                    connection.instanceFollowRedirects = false
-                    connection.connectTimeout =
-                        remaining.coerceIn(1_000L, 8_000L)
-                            .toInt()
-                    connection.readTimeout =
-                        remaining.coerceIn(1_000L, 10_000L)
-                            .toInt()
-                    connection.setRequestProperty(
-                        "User-Agent",
-                        USER_AGENT
-                    )
-                    connection.setRequestProperty(
+                val request = Request.Builder()
+                    .url(resolved)
+                    .header("User-Agent", USER_AGENT)
+                    .header(
                         "Accept",
                         "text/html,application/xhtml+xml"
                     )
-                    connection.setRequestProperty(
+                    .header(
                         "Accept-Language",
                         "es-ES,es;q=0.9"
                     )
-                    connection.setRequestProperty(
-                        "Accept-Encoding",
-                        "gzip"
+                    .build()
+                val call = httpClient.newBuilder()
+                    .connectTimeout(
+                        remaining.coerceIn(1_000L, 8_000L),
+                        TimeUnit.MILLISECONDS
                     )
-                    val code = connection.responseCode
-                    if (code in 300..399) {
-                        val location = connection
-                            .getHeaderField("Location")
-                            ?: return HttpOutcome.Failed
-                        if (redirectCount == 3) {
-                            return HttpOutcome.Failed
-                        }
-                        url = URI(resolved)
-                            .resolve(location)
-                            .toString()
-                        return@repeat
-                    }
-                    return when (code) {
-                        200 -> {
-                            val body = readBody(connection)
-                                ?: return HttpOutcome.Failed
-                            HttpOutcome.Ok(
-                                body = body,
-                                finalUrl = resolved
-                            )
-                        }
-                        404, 410 -> HttpOutcome.NotFound
-                        401, 403, 429 -> {
-                            // Se lee el cuerpo de error acotado
-                            // solo para distinguir un captcha
-                            // confirmado de un rechazo seco del
-                            // cortafuegos; no se salta nada.
-                            val errorBody = try {
-                                readBody(
-                                    connection,
-                                    errorStream = true,
-                                    maxBytes = 512_000
-                                )
-                            } catch (e: Exception) {
-                                null
+                    .readTimeout(
+                        remaining.coerceIn(1_000L, 10_000L),
+                        TimeUnit.MILLISECONDS
+                    )
+                    .callTimeout(
+                        remaining,
+                        TimeUnit.MILLISECONDS
+                    )
+                    .build()
+                    .newCall(request)
+                current.set(call)
+                try {
+                    return call.execute().use { response ->
+                        val code = response.code
+                        if (code in 300..399) {
+                            val location =
+                                response.header("Location")
+                                    ?: return@use HttpOutcome
+                                        .Failed
+                            if (redirectCount == 3) {
+                                return@use HttpOutcome.Failed
                             }
-                            HttpOutcome.Blocked(
-                                httpCode = code,
-                                captchaConfirmed = errorBody
-                                    ?.let {
-                                        isCaptchaConfirmedHtml(it)
-                                    } ?: false
-                            )
+                            url = URI(resolved)
+                                .resolve(location)
+                                .toString()
+                            return@repeat
                         }
-                        else -> HttpOutcome.Failed
+                        when (code) {
+                            200 -> {
+                                val body = readBody(response)
+                                    ?: return@use HttpOutcome
+                                        .Failed
+                                HttpOutcome.Ok(
+                                    body = body,
+                                    finalUrl = resolved
+                                )
+                            }
+                            404, 410 -> HttpOutcome.NotFound
+                            401, 403, 429 -> {
+                                // Cuerpo de error acotado
+                                // solo para distinguir un
+                                // captcha confirmado de un
+                                // rechazo seco del
+                                // cortafuegos; no se salta
+                                // nada.
+                                val errorBody = try {
+                                    readBody(
+                                        response,
+                                        maxBytes = 512_000
+                                    )
+                                } catch (e: Exception) {
+                                    null
+                                }
+                                HttpOutcome.Blocked(
+                                    httpCode = code,
+                                    captchaConfirmed =
+                                        errorBody?.let {
+                                            isCaptchaConfirmedHtml(
+                                                it
+                                            )
+                                        } ?: false
+                                )
+                            }
+                            else -> HttpOutcome.Failed
+                        }
                     }
                 } catch (e: UnknownHostException) {
                     return HttpOutcome.Offline
@@ -1207,21 +1230,21 @@ object MeaningClient {
                 } catch (e: Exception) {
                     return HttpOutcome.Failed
                 } finally {
-                    if (current.get() === connection) {
+                    if (current.get() === call) {
                         current.set(null)
                     }
-                    connection?.disconnect()
                 }
             }
             return HttpOutcome.Failed
         }
 
         private fun readBody(
-            connection: HttpURLConnection,
-            errorStream: Boolean = false,
+            response: okhttp3.Response,
             maxBytes: Int = MAX_HTML_BYTES
         ): String? {
-            val contentType = connection.contentType
+            val body = response.body ?: return null
+            val contentType = response
+                .header("Content-Type")
                 ?.lowercase().orEmpty()
             if (contentType.isNotBlank() &&
                 !contentType.contains("text/html") &&
@@ -1229,15 +1252,12 @@ object MeaningClient {
             ) {
                 return null
             }
-            val raw = BufferedInputStream(
-                if (errorStream) {
-                    connection.errorStream ?: return null
-                } else {
-                    connection.inputStream
-                }
-            )
+            val raw = BufferedInputStream(body.byteStream())
+            // Sin Accept-Encoding manual, OkHttp pide gzip
+            // y descomprime él; si aun así el servidor
+            // declara gzip, se descomprime aquí.
             val stream = if (
-                connection.contentEncoding
+                response.header("Content-Encoding")
                     ?.contains("gzip", ignoreCase = true) ==
                     true
             ) {
@@ -1258,18 +1278,20 @@ object MeaningClient {
                 }
                 output.toByteArray()
             }
-            val charset = Regex("charset=([^;\\s]+)")
-                .find(contentType)
-                ?.groupValues?.get(1)
-                ?.trim('"', '\'')
-                ?.let { name ->
-                    try {
-                        charset(name)
-                    } catch (e: Exception) {
-                        Charsets.UTF_8
-                    }
-                } ?: Charsets.UTF_8
+            val charset = body.contentType()?.charset()
+                ?: Regex("charset=([^;\\s]+)")
+                    .find(contentType)
+                    ?.groupValues?.get(1)
+                    ?.trim('"', '\'')
+                    ?.let { name ->
+                        try {
+                            charset(name)
+                        } catch (e: Exception) {
+                            Charsets.UTF_8
+                        }
+                    } ?: Charsets.UTF_8
             return String(bytes, charset)
         }
     }
+
 }
