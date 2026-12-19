@@ -4437,13 +4437,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     fun setStreamingQuality(quality: String) {
+        if (streamingQuality.value == quality) return
         viewModelScope.launch {
             settings.setStreamingQuality(quality)
-            // La próxima resolución ya usa la calidad nueva;
-            // las candidatas válidas se conservan y la
-            // canción que suena no se reinicia.
             com.aural.player.youtube.YouTubeStreamResolver
-                .onStreamingPreferenceChanged()
+                .onStreamingPreferenceChanged(
+                    preferQuality = quality == "quality",
+                    format = com.aural.player.youtube
+                        .StreamingFormatPreference.fromSetting(
+                            streamingFormat.value
+                        )
+                )
         }
     }
 
@@ -4455,10 +4459,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         )
 
     fun setStreamingFormat(format: String) {
+        if (streamingFormat.value == format) return
         viewModelScope.launch {
             settings.setStreamingFormat(format)
             com.aural.player.youtube.YouTubeStreamResolver
-                .onStreamingPreferenceChanged()
+                .onStreamingPreferenceChanged(
+                    preferQuality =
+                        streamingQuality.value == "quality",
+                    format = com.aural.player.youtube
+                        .StreamingFormatPreference.fromSetting(format)
+                )
         }
     }
 

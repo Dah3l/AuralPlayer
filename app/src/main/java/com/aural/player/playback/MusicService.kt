@@ -671,18 +671,25 @@ class MusicService : MediaSessionService() {
         // cambio pagando la resolución entera. Las demás
         // siguen cediendo la conexión a la que suena.
         val seen = mutableSetOf<String>()
-        fun prefetchItem(item: MediaItem?, sessionNext: Boolean) {
+        fun prefetchItem(
+            item: MediaItem?,
+            sessionNext: Boolean,
+            immediateNext: Boolean = false
+        ) {
             onlineVideoId(item)?.let { videoId ->
                 if (seen.add(videoId)) {
                     YouTubeStreamResolver.prefetch(
                         videoId, streamingQualityCache,
                         streamingFormatCache,
-                        sessionNext = sessionNext
+                        sessionNext = sessionNext,
+                        immediateNext = immediateNext
                     )
                 }
             }
         }
-        prefetchItem(player.currentMediaItem, sessionNext = false)
+        if (!jamSessionActive()) {
+            prefetchItem(player.currentMediaItem, sessionNext = false)
+        }
         val timeline = player.currentTimeline
         if (timeline.windowCount == 0) return
         var index = player.currentMediaItemIndex
@@ -698,9 +705,12 @@ class MusicService : MediaSessionService() {
                 return
             }
             step++
+            val inSession = jamSessionActive()
+            if (inSession && step > 1) return
             prefetchItem(
                 player.getMediaItemAt(index),
-                sessionNext = step == 1
+                sessionNext = step == 1 && inSession,
+                immediateNext = step == 1 && !inSession
             )
         }
     }
@@ -925,12 +935,32 @@ class MusicService : MediaSessionService() {
             }
         }
         serviceScope.launch {
-            app.settings.streamingQuality.collect { streamingQualityCache = it == "quality" }
+            var firstQuality = true
+            app.settings.streamingQuality.collect {
+                streamingQualityCache = it == "quality"
+                if (!firstQuality) {
+                    // Deja que la generación nueva cancele lo
+                    // viejo antes de preparar la siguiente.
+                    delay(300L)
+                    sessionRawPlayer()?.let { player ->
+                        prefetchOnlineAround(player)
+                    }
+                }
+                firstQuality = false
+            }
         }
         serviceScope.launch {
+            var firstFormat = true
             app.settings.streamingFormat.collect {
                 streamingFormatCache =
                     StreamingFormatPreference.fromSetting(it)
+                if (!firstFormat) {
+                    delay(300L)
+                    sessionRawPlayer()?.let { player ->
+                        prefetchOnlineAround(player)
+                    }
+                }
+                firstFormat = false
             }
         }
         serviceScope.launch {
@@ -1094,6 +1124,19 @@ class MusicService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (!isSessionPlayer(owner)) return
+            onlineVideoId(mediaItem)?.let { videoId ->
+                YouTubeStreamResolver.notePlaybackIntent(
+                    videoId,
+                    when {
+                        jamSessionActive() -> "Radio/Party"
+                        crossfadeActive -> "fundido"
+                        reason ==
+                            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ->
+                            "preload/auto"
+                        else -> "foreground"
+                    }
+                )
+            }
             // Ítem nuevo: el colchón de arranque adaptativo
             // vuelve a aplicar si la red viene lenta.
             coldGateOnline = onlineVideoId(mediaItem) != null

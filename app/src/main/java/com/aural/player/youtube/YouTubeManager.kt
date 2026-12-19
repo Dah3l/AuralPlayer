@@ -188,9 +188,10 @@ data class OnlineSearchResults(
     val artists: List<OnlineCollectionResult> = emptyList()
 )
 
-/** Formato elegido para streaming. M4A es el de siempre y
- *  el valor por defecto; OPUS solo entra si el usuario lo
- *  elige en Ajustes. Las descargas no usan esta preferencia. */
+/** Formato elegido para streaming. M4A es el defecto; en
+ *  Ahorro, OPUS ~50 puede entrar como respaldo si no hay
+ *  M4A de ahorro, para no gastar 128. Las descargas no
+ *  usan esta preferencia y siguen en M4A. */
 enum class StreamingFormatPreference {
     M4A,
     OPUS;
@@ -3504,30 +3505,6 @@ class YouTubeManager(private val context: Context) {
             var cancelled = false
             var finalDetail: com.aural.player.data.ActiveDownload = initialDetail
             try {
-                val service: StreamingService = NewPipe.getService("YouTube")
-                val streamInfo = StreamInfo.getInfo(
-                    service,
-                    "https://www.youtube.com/watch?v=${result.videoId}"
-                )
-                // Cancelada mientras se resolvía: no se baja nada.
-                if (!_downloading.value.contains(result.videoId)) {
-                    cancelled = true
-                    throw java.io.IOException("Descarga cancelada")
-                }
-
-                // SOLO audio puro — sin fallback a video. Calidad
-                // elegida en Ajustes → Sonido (ahorro 48 Kbps por
-                // defecto; calidad 128 Kbps). Se sigue prefiriendo el
-                // m4a porque es el único al que se le incrustan título,
-                // artista y portada.
-                // OJO UNIDADES: NewPipe reporta averageBitrate en KBPS
-                // (139→48, 140→128, 141→256, 251→160), NO en bps — por
-                // eso el viejo ">= 48000" NUNCA matcheaba y todo caía
-                // en el fallback (el más chico antes de tanda 1; el más
-                // grande = Opus 251 tras tanda 1; el mejor m4a = 141
-                // en c5aa71c = archivos enormes y descargas lentas).
-                // La selección se hace por FORMATO (MediaFormat.M4A),
-                // no por el "mime=" de la URL, y por bitrate en kbps.
                 val preferQuality = if (qualityOverride != null) {
                     qualityOverride == "quality"
                 } else try {
@@ -3535,18 +3512,80 @@ class YouTubeManager(private val context: Context) {
                 } catch (_: Exception) {
                     false
                 }
+                // Caché/single-flight compartido con streaming:
+                // si ya hay M4A válida no se paga otra
+                // extracción. La descarga sigue siendo M4A.
+                YouTubeStreamResolver
+                    .cancelSpeculativeForDownload(result.videoId)
+                // Single-flight con streaming: mismo candado
+                // por video y re-chequeo de caché tras
+                // adquirir el permiso en serie del gate.
+                val (cachedDownload, streamInfo) =
+                    YouTubeStreamResolver.withVideoLock(
+                        result.videoId
+                    ) {
+                        val firstCached = YouTubeStreamResolver
+                            .cachedM4aForDownload(
+                                result.videoId, preferQuality
+                            )
+                        if (firstCached != null) {
+                            firstCached to null
+                        } else {
+                            YouTubeStreamResolver
+                                .ensureNewPipeInitialized()
+                            val service: StreamingService =
+                                NewPipe.getService("YouTube")
+                            var rechecked:
+                                YouTubeStreamResolver.ResolvedStream? =
+                                null
+                            val info = NewPipeHttpGate.withPriority(
+                                NewPipeRequestPriority.OTHER,
+                                result.videoId
+                            ) {
+                                rechecked = YouTubeStreamResolver
+                                    .cachedM4aForDownload(
+                                        result.videoId,
+                                        preferQuality
+                                    )
+                                if (rechecked != null) {
+                                    null
+                                } else {
+                                    StreamInfo.getInfo(
+                                        service,
+                                        "https://www.youtube.com/watch?v=${result.videoId}"
+                                    )
+                                }
+                            }
+                            if (info != null) {
+                                YouTubeStreamResolver
+                                    .cacheExtractedStreamInfo(
+                                        result.videoId, info
+                                    )
+                            }
+                            rechecked to info
+                        }
+                    }
+                if (!_downloading.value.contains(result.videoId)) {
+                    cancelled = true
+                    throw java.io.IOException("Descarga cancelada")
+                }
                 val minKbps = if (preferQuality) 128 else 48
-                val mp4Streams = streamInfo.audioStreams
-                    .filter { it.format == MediaFormat.M4A }
+                val mp4Streams = streamInfo?.audioStreams
+                    ?.filter { it.format == MediaFormat.M4A }
+                    ?: emptyList()
                 val audioStream = mp4Streams
                     .sortedBy { it.averageBitrate }
                     .firstOrNull { it.averageBitrate >= minKbps }
-                    // Fallback: el mejor m4a, y si no hay m4a, el mejor
-                    // disponible (nunca Opus si hay m4a).
                     ?: mp4Streams.maxByOrNull { it.averageBitrate }
-                    ?: streamInfo.audioStreams.maxByOrNull { it.averageBitrate }
+                val downloadUrl = cachedDownload?.url
+                    ?: audioStream?.content
+                val downloadFormat = if (cachedDownload != null) {
+                    MediaFormat.M4A
+                } else {
+                    audioStream?.format
+                }
 
-                if (audioStream != null) {
+                if (downloadUrl != null && downloadFormat != null) {
                     // Si el resultado llegó sin álbum (respaldo
                     // NewPipe, playlist guardada, candidato), se
                     // busca el álbum real por el id del video
@@ -3560,11 +3599,12 @@ class YouTubeManager(private val context: Context) {
                         effectiveAlbum = rescue?.album
                         rescuedCoverUrl = rescue?.coverUrl
                     }
-                    val ext = if (audioStream.format == MediaFormat.M4A) "m4a" else "webm"
+                    // Descarga solo M4A, explícito.
+                    val ext = "m4a"
                     val fileName = sanitize("${result.artist} - ${result.title}.$ext")
                     var lastPercent = -1
                     var lastNotificationMs = 0L
-                    val mediaId = downloadToMusic(audioStream.content, fileName, result, result.videoId, effectiveAlbum, trackNumber) { detail ->
+                    val mediaId = downloadToMusic(downloadUrl, fileName, result, result.videoId, effectiveAlbum, trackNumber) { detail ->
                         finalDetail = detail
                         _progress.value = _progress.value +
                             (result.videoId to detail.fraction)
@@ -5194,7 +5234,19 @@ object YouTubeStreamResolver {
         /** Toque/resolución hasta URL entregada. */
         val durationMs: Long = 0L,
         /** Resumen de peticiones del extractor sin secretos. */
-        val requestSummary: String = ""
+        val requestSummary: String = "",
+        val videoId: String = "",
+        val requestedQuality: String = quality,
+        val requestedFormat: String = formatLabel,
+        val candidatesSummary: String = "",
+        val chosenReason: String = "",
+        val source: String = if (fromCache) "caché" else "extracción",
+        val queueWaitMs: Long = 0L,
+        val lockWaitMs: Long = 0L,
+        val probeCount: Int = 0,
+        val probeMs: Long = 0L,
+        val priority: String = "",
+        val preferenceGeneration: Long = 0L
     )
 
     private val lastResolutionInfos =
@@ -5236,26 +5288,112 @@ object YouTubeStreamResolver {
     fun loadedUntilMs(videoId: String): Long =
         loadedUntilMsByVideo[videoId] ?: 0L
 
-    /** Tiempos honestos de arranque por video: inicio de
-     *  carga de Media3, primera carga completada y primer
-     *  sonido. No se inventa un «primer byte» que Media3
-     *  no expone aquí. */
+    /** Arranque por fases y generación de intención. No se
+     *  resetea por cada rango ni mezcla canciones: una
+     *  intención nueva crea otra traza y las pausas antes
+     *  del primer sonido se descuentan/anotan. */
     private data class StreamTiming(
-        val loadStartedElapsedMs: Long,
-        var firstLoadMs: Long? = null,
-        var firstSoundMs: Long? = null
+        val videoId: String,
+        val generation: Long,
+        val origin: String,
+        val intentElapsedMs: Long,
+        var resolutionStartedElapsedMs: Long? = null,
+        var resolutionFinishedElapsedMs: Long? = null,
+        var loadStartedElapsedMs: Long? = null,
+        var firstLoadCompletedElapsedMs: Long? = null,
+        var firstLoadDurationMs: Long? = null,
+        var cushionReadyElapsedMs: Long? = null,
+        var firstSoundElapsedMs: Long? = null,
+        var pausedAccumMs: Long = 0L,
+        var pauseStartedElapsedMs: Long? = null,
+        val pauseIntervals: MutableList<LongRange> =
+            java.util.Collections.synchronizedList(mutableListOf()),
+        var retries: Int = 0,
+        var lastError: String? = null
     )
 
     private val streamTimings =
         java.util.concurrent.ConcurrentHashMap<String, StreamTiming>()
+    private val streamTimingGeneration =
+        java.util.concurrent.atomic.AtomicLong(0L)
+
+    private fun timingFor(videoId: String): StreamTiming? =
+        streamTimings[videoId]
+
+    fun notePlaybackIntent(videoId: String, origin: String) {
+        if (videoId.isBlank()) return
+        if (soundingVideoId != null &&
+            soundingVideoId != videoId
+        ) {
+            soundingVideoId = null
+        }
+        val existing = streamTimings[videoId]
+        // Una transición automática sobre una traza ya
+        // sonada sí es intención nueva; antes de sonar,
+        // otra superficie que nombra la misma intención
+        // no reinicia el reloj ni borra la resolución.
+        if (existing != null &&
+            existing.firstSoundElapsedMs == null
+        ) {
+            return
+        }
+        if (streamTimings.size > 32) {
+            streamTimings.keys.firstOrNull()
+                ?.let { streamTimings.remove(it) }
+        }
+        streamTimings[videoId] = StreamTiming(
+            videoId = videoId,
+            generation = streamTimingGeneration.incrementAndGet(),
+            origin = origin,
+            intentElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+        )
+    }
+
+    internal fun noteResolutionStarted(videoId: String) {
+        val timing = timingFor(videoId) ?: run {
+            notePlaybackIntent(videoId, "preload")
+            timingFor(videoId)
+        } ?: return
+        if (timing.firstSoundElapsedMs != null) return
+        if (timing.resolutionStartedElapsedMs == null ||
+            timing.lastError != null
+        ) {
+            timing.resolutionStartedElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+            timing.resolutionFinishedElapsedMs = null
+            timing.lastError = null
+        }
+    }
+
+    internal fun noteResolutionFinished(
+        videoId: String,
+        error: String? = null
+    ) {
+        val timing = timingFor(videoId) ?: return
+        if (error != null) {
+            timing.retries++
+            timing.lastError = error
+            return
+        }
+        if (timing.firstSoundElapsedMs != null ||
+            timing.resolutionFinishedElapsedMs != null
+        ) {
+            return
+        }
+        timing.resolutionFinishedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
+    }
 
     fun noteLoadStarted(videoId: String) {
         if (videoId.isBlank()) return
-        val existing = streamTimings[videoId]
-        if (existing == null || existing.firstSoundMs != null) {
-            streamTimings[videoId] = StreamTiming(
+        val timing = timingFor(videoId) ?: run {
+            notePlaybackIntent(videoId, "carga")
+            timingFor(videoId)
+        } ?: return
+        if (timing.loadStartedElapsedMs == null) {
+            timing.loadStartedElapsedMs =
                 android.os.SystemClock.elapsedRealtime()
-            )
         }
     }
 
@@ -5265,20 +5403,81 @@ object YouTubeStreamResolver {
         loadDurationMs: Long
     ) {
         if (videoId.isBlank() || bytesLoaded <= 0L) return
-        val timing = streamTimings[videoId] ?: return
-        if (timing.firstLoadMs == null) {
-            timing.firstLoadMs = loadDurationMs
+        val timing = timingFor(videoId) ?: return
+        if (timing.firstLoadCompletedElapsedMs == null) {
+            timing.firstLoadCompletedElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+            timing.firstLoadDurationMs = loadDurationMs
         }
+    }
+
+    fun noteCushionReady(videoId: String) {
+        val timing = timingFor(videoId) ?: return
+        if (timing.cushionReadyElapsedMs == null) {
+            timing.cushionReadyElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun notePlaybackPaused(videoId: String) {
+        val timing = timingFor(videoId) ?: return
+        if (timing.firstSoundElapsedMs == null &&
+            timing.pauseStartedElapsedMs == null
+        ) {
+            timing.pauseStartedElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun notePlaybackResumed(videoId: String) {
+        val timing = timingFor(videoId) ?: return
+        val pausedAt = timing.pauseStartedElapsedMs ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        timing.pausedAccumMs += now - pausedAt
+        timing.pauseIntervals += pausedAt..now
+        timing.pauseStartedElapsedMs = null
+    }
+
+    fun notePlaybackError(videoId: String, error: String) {
+        val timing = timingFor(videoId) ?: return
+        timing.retries++
+        timing.lastError = error
     }
 
     fun noteFirstSound(videoId: String) {
         if (videoId.isBlank()) return
-        val timing = streamTimings[videoId] ?: return
-        if (timing.firstSoundMs == null) {
-            timing.firstSoundMs =
-                android.os.SystemClock.elapsedRealtime() -
-                    timing.loadStartedElapsedMs
+        soundingVideoId = videoId
+        val timing = timingFor(videoId) ?: return
+        if (timing.firstSoundElapsedMs == null) {
+            notePlaybackResumed(videoId)
+            timing.firstSoundElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
         }
+    }
+
+    private fun StreamTiming.phaseMs(
+        atElapsedMs: Long?
+    ): String {
+        if (atElapsedMs == null) return "no medido"
+        var paused = 0L
+        synchronized(pauseIntervals) {
+            pauseIntervals.forEach { interval ->
+                val overlapStart =
+                    maxOf(interval.first, intentElapsedMs)
+                val overlapEnd =
+                    minOf(interval.last, atElapsedMs)
+                if (overlapEnd > overlapStart) {
+                    paused += overlapEnd - overlapStart
+                }
+            }
+        }
+        pauseStartedElapsedMs?.let { pausedAt ->
+            if (atElapsedMs > pausedAt) {
+                paused += atElapsedMs - pausedAt
+            }
+        }
+        return "${(atElapsedMs - intentElapsedMs - paused)
+            .coerceAtLeast(0L)} ms"
     }
 
     private val BROWSER_HEADERS: Map<String, String> = mapOf(
@@ -5368,6 +5567,11 @@ object YouTubeStreamResolver {
     }
 
     private val cache = java.util.concurrent.ConcurrentHashMap<String, CachedUrl>()
+    // Set completo publicado de una vez: un lector sin
+    // candado nunca ve medio set marcado completo.
+    private val candidateSets =
+        java.util.concurrent.ConcurrentHashMap<
+            String, List<StreamCandidate>>()
 
     // Caché de resolución persistente: sobrevive al proceso
     // para que reabrir la app no vuelva a pagar la extracción
@@ -5439,7 +5643,7 @@ object YouTubeStreamResolver {
      *  ahorro no se llama, nada especulativo. */
     fun warmUpExtractorConnection() {
         ensureNewPipeInitialized()
-        prefetchExecutor.execute {
+        utilityExecutor.execute {
             NewPipeHttpGate.warmConnection()
         }
     }
@@ -5456,11 +5660,25 @@ object YouTubeStreamResolver {
             if (resolutions.isNotEmpty()) {
                 appendLine()
                 appendLine("Últimas resoluciones:")
-                resolutions.forEach { (_, info) ->
+                resolutions.forEach { (videoId, info) ->
                     appendLine(
-                        "${info.formatLabel} ${info.bitrateKbps} kbps · " +
-                            (if (info.fromCache) "caché" else "extracción") +
-                            " · ${info.durationMs} ms" +
+                        "video ${videoId.take(6)}… · pedido " +
+                            "${info.requestedQuality}/${info.requestedFormat} · " +
+                            "efectivo ${info.quality} · gen ${info.preferenceGeneration} · " +
+                            "candidatas ${info.candidatesSummary.ifBlank { "no consta" }} · " +
+                            "elegido ${info.formatLabel} ${info.bitrateKbps} kbps · " +
+                            "${info.source} · ${info.durationMs} ms" +
+                            (info.chosenReason.takeIf { it.isNotBlank() }
+                                ?.let { " · $it" } ?: "") +
+                            " · cola ${info.queueWaitMs} ms" +
+                            " · candado ${info.lockWaitMs} ms" +
+                            if (info.probeCount > 0) {
+                                " · sondas ${info.probeCount}/${info.probeMs} ms"
+                            } else {
+                                ""
+                            } +
+                            (info.priority.takeIf { it.isNotBlank() }
+                                ?.let { " · $it" } ?: "") +
                             if (info.requestSummary.isNotBlank()) {
                                 " · ${info.requestSummary}"
                             } else {
@@ -5470,17 +5688,43 @@ object YouTubeStreamResolver {
                 }
             }
             val timings = streamTimings.values
-                .sortedByDescending { it.loadStartedElapsedMs }
+                .sortedByDescending { it.intentElapsedMs }
                 .take(4)
             if (timings.isNotEmpty()) {
                 appendLine()
-                appendLine("Arranques recientes:")
+                appendLine("Arranques recientes por fases:")
                 timings.forEach { timing ->
                     appendLine(
-                        "carga→primera carga " +
-                            "${timing.firstLoadMs ?: -1} ms · " +
-                            "carga→primer sonido " +
-                            "${timing.firstSoundMs ?: -1} ms"
+                        "video ${timing.videoId.take(6)}… · " +
+                            "${timing.origin} · gen ${timing.generation} · " +
+                            "resolución " +
+                            if (timing.resolutionStartedElapsedMs != null &&
+                                timing.resolutionFinishedElapsedMs != null
+                            ) {
+                                "${timing.resolutionFinishedElapsedMs!! - timing.resolutionStartedElapsedMs!!} ms"
+                            } else {
+                                "no medido"
+                            } +
+                            " · primera carga " +
+                            timing.phaseMs(
+                                timing.firstLoadCompletedElapsedMs
+                            ) +
+                            " · colchón listo " +
+                            timing.phaseMs(timing.cushionReadyElapsedMs) +
+                            " · primer sonido " +
+                            timing.phaseMs(timing.firstSoundElapsedMs) +
+                            " · primer byte no medido" +
+                            if (timing.pausedAccumMs > 0L) {
+                                " · pausa descontada ${timing.pausedAccumMs} ms"
+                            } else {
+                                ""
+                            } +
+                            if (timing.retries > 0) {
+                                " · reintentos ${timing.retries}" +
+                                    (timing.lastError?.let { " · $it" } ?: "")
+                            } else {
+                                ""
+                            }
                     )
                 }
             }
@@ -5547,6 +5791,20 @@ object YouTubeStreamResolver {
                     completeSet = obj.optBoolean("completeSet", false)
                 )
             }
+            // Publicar sets completos de disco de una vez.
+            val byVideo = cache.entries.groupBy { entry ->
+                entry.value.diskKey.split(":").getOrNull(1) ?: ""
+            }
+            byVideo.forEach { (videoId, entries) ->
+                if (videoId.isNotBlank()) {
+                    publishCandidateSet(
+                        videoId,
+                        cachedCandidates(
+                            videoId, System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -5585,39 +5843,57 @@ object YouTubeStreamResolver {
     }
 
     private fun persistDiskCacheAsync() {
-        prefetchExecutor.execute { persistDiskCache() }
+        utilityExecutor.execute { persistDiskCache() }
     }
 
-    /** Bitrate real (KBPS) del stream resuelto por video: la
-     *  pill de calidad del Now Playing lo lee de aquí vía
-     *  PlaybackManager. Se actualiza al resolver y al
-     *  refrescar a otro formato; se olvida al invalidar. */
-    private val streamBitrates = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Estado publicado para la pill: solo lo escribe una
+     *  resolución urgente/montada, nunca un prefetch. La
+     *  generación evita enseñar como vigente una candidata
+     *  resuelta con preferencias viejas; la canción que ya
+     *  suena conserva su formato real hasta terminar. */
+    private data class MountedStreamState(
+        val bitrateKbps: Int,
+        val formatLabel: String,
+        val saverForced: Boolean,
+        val preferenceGeneration: Long
+    )
 
-    /** Bitrate del stream ya resuelto de ese video, o null si
-     *  aún no se resolvió. */
-    fun streamBitrateKbps(videoId: String): Int? = streamBitrates[videoId]
+    private val mountedStreamStates =
+        java.util.concurrent.ConcurrentHashMap<String, MountedStreamState>()
 
-    /** Videos cuyo stream vigente salió del ahorro temporal
-     *  (ajuste en Calidad pero el ahorro forzó un bitrate
-     *  menor habiendo M4A mayor): la pill del Now Playing va
-     *  naranja solo en ese caso. Se olvida al invalidar. */
-    private val streamSaverForced =
-        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    @Volatile
+    private var soundingVideoId: String? = null
 
-    /** Si el stream vigente de ese video salió del ahorro
-     *  temporal (false si responde al ajuste del usuario o si
-     *  el video no ofrece un M4A mayor). */
+    private val preferenceGeneration =
+        java.util.concurrent.atomic.AtomicLong(0L)
+
+    @Volatile
+    private var currentPreferenceQuality: Boolean = false
+
+    @Volatile
+    private var currentPreferenceFormat:
+        StreamingFormatPreference = StreamingFormatPreference.M4A
+
+    private fun mountedStateFor(videoId: String): MountedStreamState? {
+        val state = mountedStreamStates[videoId] ?: return null
+        return if (state.preferenceGeneration ==
+            preferenceGeneration.get() ||
+            videoId == soundingVideoId
+        ) {
+            state
+        } else {
+            null
+        }
+    }
+
+    fun streamBitrateKbps(videoId: String): Int? =
+        mountedStateFor(videoId)?.bitrateKbps?.takeIf { it > 0 }
+
     fun streamSaverForced(videoId: String): Boolean =
-        streamSaverForced[videoId] == true
-
-    /** Formato real del stream vigente por video (M4A/OPUS):
-     *  la pill lo enseña junto al bitrate, sin adivinar. */
-    private val streamFormats =
-        java.util.concurrent.ConcurrentHashMap<String, String>()
+        mountedStateFor(videoId)?.saverForced == true
 
     fun streamFormatLabel(videoId: String): String? =
-        streamFormats[videoId]
+        mountedStateFor(videoId)?.formatLabel
 
     /** Opus de plataforma desde Android 10 (API 29). En
      *  API 26–28 se cae a M4A sin tocar el ajuste guardado. */
@@ -5631,13 +5907,20 @@ object YouTubeStreamResolver {
             java.util.concurrent.ConcurrentHashMap<String, Boolean>()
         )
 
-    /** Cambiar calidad/formato en Ajustes NO tira las
-     *  candidatas válidas: la caché guarda todas las de la
-     *  extracción y la próxima resolución elige la que toca
-     *  sin re-resolver. La canción que suena no se reinicia
-     *  y su pill sigue enseñando su formato real. */
-    fun onStreamingPreferenceChanged() {
-        // Sin limpieza destructiva a propósito.
+    /** Cambiar calidad/formato: generación nueva, se cancela
+     *  lo especulativo con preferencias viejas y la
+     *  siguiente/preload se re-resuelve desde MusicService
+     *  con el ajuste nuevo. Las candidatas válidas se
+     *  conservan; la canción que suena no se corta. */
+    fun onStreamingPreferenceChanged(
+        preferQuality: Boolean = currentPreferenceQuality,
+        format: StreamingFormatPreference = currentPreferenceFormat
+    ) {
+        currentPreferenceQuality = preferQuality
+        currentPreferenceFormat = format
+        preferenceGeneration.incrementAndGet()
+        cancelSpeculativePrefetchTasks()
+        NewPipeHttpGate.cancelAllSpeculative()
     }
 
     @Deprecated("Las candidatas válidas se conservan")
@@ -5734,13 +6017,26 @@ object YouTubeStreamResolver {
 
     private fun lockFor(videoId: String): Any =
         videoLocks.computeIfAbsent(videoId) { Any() }
-    // Pool pequeño: pre-resolver varias canciones visibles a
-    // la vez (resultados + cola) sin serializarlas en un solo
-    // hilo; los candados por video ya evitan duplicar la
-    // misma canción.
+    // Pool de tareas; la extracción especulativa se
+    // serializa en NewPipeHttpGate. El pool solo evita que
+    // una tarea en espera bloquee persistencia/calentado.
     private val prefetchExecutor = java.util.concurrent.Executors.newFixedThreadPool(3) { runnable ->
         Thread(runnable, "aural-stream-prefetch").apply { isDaemon = true }
     }
+    // La siguiente protegida no espera detrás de visibles
+    // en el pool; persistencia/calentado tampoco.
+    private val sessionPrefetchExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "aural-stream-session").apply {
+                isDaemon = true
+            }
+        }
+    private val utilityExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "aural-stream-utility").apply {
+                isDaemon = true
+            }
+        }
 
     /** Tras un rebuffer real, la siguiente resolución baja a ahorro
      *  durante unos minutos; el ajuste del usuario sigue siendo el
@@ -5795,46 +6091,83 @@ object YouTubeStreamResolver {
         val formatKey: String get() = "$formatToken:$bitrateKbps"
     }
 
+    private data class ResolutionContext(
+        val priority: NewPipeRequestPriority,
+        val queueWaitMs: Long = 0L,
+        val lockWaitMs: Long = 0L,
+        val preferenceGeneration: Long =
+            preferenceGeneration.get(),
+        val refresh: Boolean = false
+    )
+
     private class PrefetchTask(
         val videoId: String,
-        @Volatile var sessionNext: Boolean
+        @Volatile var priority: NewPipeRequestPriority,
+        val preferenceGeneration: Long,
+        val submittedElapsedMs: Long
     ) {
         @Volatile var future: java.util.concurrent.Future<*>? = null
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val protectedSession: Boolean
+            get() = priority == NewPipeRequestPriority.SESSION_NEXT
     }
 
     private val prefetchTasks =
         java.util.concurrent.ConcurrentHashMap<String, PrefetchTask>()
 
-    /** Cancela prefetch especulativo aún en cola de otras
-     *  canciones. El que ya corre lo cancela el gate de
-     *  OkHttp; la siguiente de sesión nunca se toca. */
-    private fun cancelQueuedSpeculativeExcept(videoId: String) {
+    private val speculativeFailureUntilElapsedMs =
+        java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun cancelSpeculativePrefetchTasks(
+        exceptVideoId: String? = null
+    ) {
         prefetchTasks.values.forEach { task ->
-            if (task.videoId != videoId && !task.sessionNext) {
+            if (task.videoId != exceptVideoId &&
+                !task.protectedSession
+            ) {
+                task.cancelled.set(true)
                 task.future?.cancel(false)
             }
         }
     }
 
+    private fun cancelQueuedSpeculativeExcept(videoId: String) {
+        cancelSpeculativePrefetchTasks(videoId)
+    }
+
     /**
-     * Pre-resuelve en segundo plano. Devuelve true si fue
-     * ACEPTADO (en curso) y false si se descartó, para que
-     * quien pide no consuma su clave ni lo dé por hecho.
-     * La siguiente de una sesión Radio/Party ([sessionNext])
-     * está exenta de la pausa especulativa y del backoff:
-     * es la que va a sonar al cambiar. Lo demás (visibles,
-     * cola lejana) cede ante la canción tocada y ante un
-     * bloqueo temporal del extractor.
+     * Pre-resuelve en segundo plano, en serie para lo
+     * especulativo. [sessionNext] es solo la siguiente
+     * protegida de Radio/Party; [immediateNext] es la
+     * siguiente de cola normal: no se descarta por colchón
+     * bajo, pero cede ante la canción tocada.
      */
     fun prefetch(
         videoId: String,
         preferQuality: Boolean,
         format: StreamingFormatPreference =
             StreamingFormatPreference.M4A,
-        sessionNext: Boolean = false
+        sessionNext: Boolean = false,
+        immediateNext: Boolean = false
     ): Boolean {
         if (videoId.isBlank()) return false
-        if (speculativePausedFlag && !sessionNext) {
+        val priority = when {
+            sessionNext -> NewPipeRequestPriority.SESSION_NEXT
+            immediateNext -> NewPipeRequestPriority.QUEUE_NEXT
+            else -> NewPipeRequestPriority.SPECULATIVE
+        }
+        if (hasUsableCachedCandidate(
+                videoId, preferQuality, format
+            )
+        ) {
+            lastPrefetchInfos[videoId] = PrefetchInfo(
+                "caché lista", System.currentTimeMillis()
+            )
+            return true
+        }
+        if (!sessionNext && !immediateNext &&
+            speculativePausedFlag
+        ) {
             lastPrefetchInfos[videoId] = PrefetchInfo(
                 "descartado (colchón bajo)",
                 System.currentTimeMillis()
@@ -5850,31 +6183,109 @@ object YouTubeStreamResolver {
             )
             return false
         }
-        val existing = prefetchTasks[videoId]
-        if (existing != null &&
-            existing.future?.isDone == false
-        ) {
-            if (sessionNext) existing.sessionNext = true
-            return true
+        if (!sessionNext) {
+            val cooldownUntil =
+                speculativeFailureUntilElapsedMs[videoId] ?: 0L
+            if (android.os.SystemClock.elapsedRealtime() <
+                cooldownUntil
+            ) {
+                lastPrefetchInfos[videoId] = PrefetchInfo(
+                    "descartado (cooldown fallo)",
+                    System.currentTimeMillis()
+                )
+                return false
+            }
         }
-        val task = PrefetchTask(videoId, sessionNext)
-        prefetchTasks[videoId] = task
+        val task = PrefetchTask(
+            videoId = videoId,
+            priority = priority,
+            preferenceGeneration = preferenceGeneration.get(),
+            submittedElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+        )
+        while (true) {
+            val existing = prefetchTasks.putIfAbsent(videoId, task)
+            if (existing == null) break
+            if (!existing.cancelled.get() &&
+                (existing.future == null ||
+                    existing.future?.isDone == false)
+            ) {
+                if (existing.preferenceGeneration !=
+                    preferenceGeneration.get()
+                ) {
+                    // Protegida de la urgente, no de las
+                    // preferencias viejas: se cancela y se
+                    // reencola con la generación vigente.
+                    existing.cancelled.set(true)
+                    existing.future?.cancel(false)
+                    NewPipeHttpGate.cancelContextsForVideo(videoId)
+                    if (prefetchTasks.replace(
+                            videoId, existing, task
+                        )
+                    ) {
+                        break
+                    }
+                    continue
+                }
+                if (sessionNext) {
+                    existing.priority =
+                        NewPipeRequestPriority.SESSION_NEXT
+                    NewPipeHttpGate.promoteToSessionNext(videoId)
+                } else if (immediateNext &&
+                    existing.priority ==
+                    NewPipeRequestPriority.SPECULATIVE
+                ) {
+                    existing.priority =
+                        NewPipeRequestPriority.QUEUE_NEXT
+                }
+                return true
+            }
+            if (prefetchTasks.replace(videoId, existing, task)) {
+                break
+            }
+        }
         lastPrefetchInfos[videoId] = PrefetchInfo(
             "en curso", System.currentTimeMillis()
         )
-        task.future = prefetchExecutor.submit(Runnable {
+        val executor = if (sessionNext) {
+            sessionPrefetchExecutor
+        } else {
+            prefetchExecutor
+        }
+        task.future = executor.submit(Runnable {
+            val startedElapsedMs =
+                android.os.SystemClock.elapsedRealtime()
+            var lockWaitMs = 0L
             val ok = try {
-                synchronized(lockFor(videoId)) {
-                    resolveStreamInternal(
-                        videoId, preferQuality, format,
-                        forceFresh = false,
-                        excludeUrl = null,
-                        priority = if (task.sessionNext) {
-                            NewPipeRequestPriority.SESSION_NEXT
+                if (task.cancelled.get()) {
+                    false
+                } else {
+                    val lockStarted =
+                        android.os.SystemClock.elapsedRealtime()
+                    synchronized(lockFor(videoId)) {
+                        lockWaitMs =
+                            android.os.SystemClock.elapsedRealtime() -
+                                lockStarted
+                        if (task.cancelled.get()) {
+                            false
                         } else {
-                            NewPipeRequestPriority.SPECULATIVE
+                            resolveStreamInternal(
+                                videoId, preferQuality, format,
+                                forceFresh = false,
+                                excludeUrl = null,
+                                priority = task.priority,
+                                context = ResolutionContext(
+                                    priority = task.priority,
+                                    queueWaitMs =
+                                        startedElapsedMs -
+                                            task.submittedElapsedMs,
+                                    lockWaitMs = lockWaitMs,
+                                    preferenceGeneration =
+                                        task.preferenceGeneration
+                                )
+                            ) != null
                         }
-                    ) != null
+                    }
                 }
             } catch (_: Exception) {
                 false
@@ -5882,8 +6293,22 @@ object YouTubeStreamResolver {
             if (prefetchTasks[videoId] === task) {
                 prefetchTasks.remove(videoId)
             }
+            if (!ok && !task.protectedSession &&
+                !task.cancelled.get() &&
+                NewPipeHttpGate
+                    .speculativeBackoffRemainingMs() == 0L &&
+                NewPipeHttpGate.urgentInFlightCount() == 0
+            ) {
+                speculativeFailureUntilElapsedMs[videoId] =
+                    android.os.SystemClock.elapsedRealtime() +
+                        90_000L
+            }
             lastPrefetchInfos[videoId] = PrefetchInfo(
-                if (ok) "caché lista" else "falló",
+                when {
+                    ok -> "caché lista"
+                    task.cancelled.get() -> "cancelado"
+                    else -> "falló"
+                },
                 System.currentTimeMillis()
             )
         })
@@ -5897,9 +6322,11 @@ object YouTubeStreamResolver {
             StreamingFormatPreference.M4A
     ): String? = resolveStream(videoId, preferQuality, format)?.url
 
-    /** Resolución urgente: la canción tocada manda. Promueve
-     *  la misma si ya se pre-resolvía (single-flight por
-     *  video) y cancela lo especulativo de otras. */
+    /** Resolución urgente: la canción tocada manda. Un hit
+     *  de caché válido no espera el candado de una
+     *  extracción especulativa de la misma canción; si hay
+     *  que extraer, promueve la misma y cancela lo
+     *  especulativo de otras. */
     fun resolveStream(
         videoId: String,
         preferQuality: Boolean,
@@ -5907,24 +6334,54 @@ object YouTubeStreamResolver {
             StreamingFormatPreference.M4A
     ): ResolvedStream? {
         if (videoId.isBlank()) return null
+        val generation = preferenceGeneration.get()
+        noteResolutionStarted(videoId)
         cancelQueuedSpeculativeExcept(videoId)
-        NewPipeHttpGate.promote(videoId)
-        NewPipeHttpGate.cancelSpeculativeExcept(videoId)
-        return synchronized(lockFor(videoId)) {
+        NewPipeHttpGate.beginUrgentIntent(videoId)
+        try {
+        val cached = resolveStreamInternal(
+            videoId, preferQuality, format,
+            forceFresh = false, excludeUrl = null,
+            priority = NewPipeRequestPriority.URGENT,
+            cacheOnly = true,
+            context = ResolutionContext(
+                priority = NewPipeRequestPriority.URGENT,
+                preferenceGeneration = generation
+            )
+        )
+        if (cached != null) {
+            noteResolutionFinished(videoId)
+            return cached
+        }
+        val lockStarted = android.os.SystemClock.elapsedRealtime()
+        val resolved = synchronized(lockFor(videoId)) {
             resolveStreamInternal(
                 videoId, preferQuality, format,
                 forceFresh = false, excludeUrl = null,
-                priority = NewPipeRequestPriority.URGENT
+                priority = NewPipeRequestPriority.URGENT,
+                context = ResolutionContext(
+                    priority = NewPipeRequestPriority.URGENT,
+                    lockWaitMs =
+                        android.os.SystemClock.elapsedRealtime() -
+                            lockStarted,
+                    preferenceGeneration = generation
+                )
             )
+        }
+        noteResolutionFinished(
+            videoId,
+            if (resolved == null) "resolución sin candidata" else null
+        )
+        return resolved
+        } finally {
+            NewPipeHttpGate.endUrgentIntent()
         }
     }
 
-    /** Tras un 403/410 o corte: primero candidatas ya
-     *  cacheadas en orden mismo formato/bitrate, otro del
-     *  formato y último cruzado, sondeadas porque ya hubo
-     *  un fallo; si ninguna responde, extracción fresca
-     *  excluyendo la URL muerta. Las demás candidatas no
-     *  se tiran. */
+    /** Tras un fallo: candidatas cacheadas sondeadas con
+     *  presupuesto corto; el exacto mismo formato/bitrate
+     *  solo manda si satisface la preferencia actual o no
+     *  hay alternativa que la satisfaga. */
     fun refreshStream(
         videoId: String,
         preferQuality: Boolean,
@@ -5933,10 +6390,13 @@ object YouTubeStreamResolver {
         failedKey: String? = null
     ): ResolvedStream? {
         if (videoId.isBlank()) return null
+        val generation = preferenceGeneration.get()
+        noteResolutionStarted(videoId)
         cancelQueuedSpeculativeExcept(videoId)
-        NewPipeHttpGate.promote(videoId)
-        NewPipeHttpGate.cancelSpeculativeExcept(videoId)
-        return synchronized(lockFor(videoId)) {
+        NewPipeHttpGate.beginUrgentIntent(videoId)
+        try {
+        val lockStarted = android.os.SystemClock.elapsedRealtime()
+        val resolved = synchronized(lockFor(videoId)) {
             if (!failedUrl.isNullOrBlank()) {
                 lastFailedUrls[videoId] = failedUrl
                 removeCandidateUrl(videoId, failedUrl)
@@ -5949,8 +6409,24 @@ object YouTubeStreamResolver {
                 sameFormatKey = formatKeyOf(failedKey),
                 priority = NewPipeRequestPriority.URGENT,
                 probeCachedFirst = true,
-                freshIfCacheMisses = true
+                freshIfCacheMisses = true,
+                context = ResolutionContext(
+                    priority = NewPipeRequestPriority.URGENT,
+                    lockWaitMs =
+                        android.os.SystemClock.elapsedRealtime() -
+                            lockStarted,
+                    preferenceGeneration = generation,
+                    refresh = true
+                )
             )
+        }
+        noteResolutionFinished(
+            videoId,
+            if (resolved == null) "refresco sin candidata" else null
+        )
+        return resolved
+        } finally {
+            NewPipeHttpGate.endUrgentIntent()
         }
     }
 
@@ -5967,12 +6443,37 @@ object YouTubeStreamResolver {
         cache.entries.removeAll {
             it.key.startsWith(prefix) && it.value.url == url
         }
+        candidateSets[videoId]?.let { set ->
+            candidateSets[videoId] =
+                set.filter { it.url != url }
+        }
+    }
+
+    private fun publishCandidateSet(
+        videoId: String,
+        candidates: List<StreamCandidate>
+    ) {
+        candidateSets[videoId] = candidates.toList()
+    }
+
+    /** Candado por video para que la descarga comparta
+     *  single-flight con la resolución de streaming. */
+    fun <T> withVideoLock(videoId: String, block: () -> T): T =
+        synchronized(lockFor(videoId)) { block() }
+
+    fun cancelSpeculativeForDownload(exceptVideoId: String) {
+        cancelSpeculativePrefetchTasks(exceptVideoId)
     }
 
     private fun cachedCandidates(
         videoId: String,
         now: Long
     ): List<StreamCandidate> {
+        candidateSets[videoId]?.let { set ->
+            return set.filter {
+                it.expiresAtMs > now + 30_000L
+            }
+        }
         val prefix = "yt:$videoId:"
         return cache.entries
             .filter {
@@ -6002,14 +6503,10 @@ object YouTubeStreamResolver {
             .distinctBy { it.url }
     }
 
-    /** Orden de candidatas según ajuste. M4A como hoy.
-     *  Ahorro+Opus: ~50, ~70, M4A de respaldo y solo al
-     *  final un Opus alto que gastaría de más. Calidad+Opus:
-     *  mayor hasta ~160, ~70, M4A 128 de respaldo y un Opus
-     *  mayor de 160 solo al final, sin gastar en silencio.
-     *  Bitrate desconocido nunca gana por orden. En refresco
-     *  manda mismo formato/bitrate, luego mismo formato y
-     *  último cruzado, para conservar offsets si se puede. */
+    /** Orden de candidatas. En Ahorro manda el gasto de
+     *  datos antes que el formato: si no hay M4A 48, OPUS
+     *  ~50 gana a M4A 128. En Calidad manda el formato
+     *  elegido y el otro formato es respaldo honesto. */
     private fun orderCandidates(
         candidates: List<StreamCandidate>,
         effectiveQuality: Boolean,
@@ -6019,19 +6516,8 @@ object YouTubeStreamResolver {
     ): List<StreamCandidate> {
         val opusAllowed = opusSupported() &&
             videoId !in opusRejectedVideos
-        val sameToken = sameFormatKey?.substringBefore(":")
         val eligible = candidates.filter { candidate ->
-            when {
-                candidate.formatLabel != "OPUS" -> true
-                !opusAllowed -> false
-                format == StreamingFormatPreference.OPUS -> true
-                // Refresco de lo que ya sonaba en Opus aunque
-                // el ajuste haya cambiado: conservar formato
-                // conserva offsets; la próxima canción ya
-                // nace en el formato guardado.
-                sameToken == candidate.formatToken -> true
-                else -> false
-            }
+            candidate.formatLabel != "OPUS" || opusAllowed
         }.distinctBy { it.url }
         fun known(list: List<StreamCandidate>) =
             list.filter { it.bitrateKbps > 0 }
@@ -6049,6 +6535,9 @@ object YouTubeStreamResolver {
         val opusSaver = known(opus)
             .filter { it.bitrateKbps <= 70 }
             .sortedBy { it.bitrateKbps }
+        val opusMid = known(opus)
+            .filter { it.bitrateKbps in 71..160 }
+            .sortedBy { it.bitrateKbps }
         val opusQuality = known(opus)
             .filter { it.bitrateKbps <= 160 }
             .sortedByDescending { it.bitrateKbps }
@@ -6059,19 +6548,28 @@ object YouTubeStreamResolver {
             .filter { it.bitrateKbps <= 0 }
             .sortedBy { it.formatLabel }
         val preferred = when {
-            format == StreamingFormatPreference.OPUS &&
-                opusAllowed && effectiveQuality ->
-                opusQuality + m4aQuality + m4aSaverDesc +
-                    opusHigh + unknown
-            format == StreamingFormatPreference.OPUS &&
+            !effectiveQuality &&
+                format == StreamingFormatPreference.OPUS &&
                 opusAllowed ->
                 opusSaver + m4aSaver + m4aQuality +
+                    opusMid + opusHigh + unknown
+            !effectiveQuality && opusAllowed ->
+                m4aSaver + opusSaver + m4aQuality +
+                    opusMid + opusHigh + unknown
+            !effectiveQuality ->
+                m4aSaver + m4aQuality + unknown
+            format == StreamingFormatPreference.OPUS &&
+                opusAllowed ->
+                opusQuality + m4aQuality + m4aSaverDesc +
                     opusHigh + unknown
-            effectiveQuality ->
+            opusAllowed ->
+                m4aQuality + opusQuality + m4aSaverDesc +
+                    opusHigh + unknown
+            else ->
                 m4aQuality + m4aSaverDesc + unknown
-            else -> m4aSaver + m4aQuality + unknown
         }.distinctBy { it.url }
         if (sameFormatKey == null) return preferred
+        val sameToken = sameFormatKey.substringBefore(":")
         val targetBitrate = sameFormatKey
             .substringAfter(":", "")
             .toIntOrNull()
@@ -6093,7 +6591,30 @@ object YouTubeStreamResolver {
         val rest = preferred.filter {
             it.formatToken != sameToken
         }
-        return (exact + sameFormat + rest).distinctBy { it.url }
+        val exactFirst = exact + sameFormat + rest
+        val satisfying = preferred.filter {
+            candidateSatisfiesPreference(
+                it, effectiveQuality, format, videoId
+            )
+        }
+        // Conservar offsets no puede violar Ahorro/Calidad
+        // si existe una alternativa que sí cumple. Tras el
+        // exacto manda la preferencia, no la cercanía de
+        // formato: M4A256 no gana a OPUS50 en Ahorro.
+        val exactSatisfying = exact.filter {
+            candidateSatisfiesPreference(
+                it, effectiveQuality, format, videoId
+            )
+        }
+        return when {
+            exactSatisfying.isNotEmpty() ->
+                (exactSatisfying + satisfying + preferred)
+                    .distinctBy { it.url }
+            satisfying.isNotEmpty() ->
+                (satisfying + exactFirst)
+                    .distinctBy { it.url }
+            else -> exactFirst.distinctBy { it.url }
+        }
     }
 
     private fun candidateSatisfiesPreference(
@@ -6102,20 +6623,92 @@ object YouTubeStreamResolver {
         format: StreamingFormatPreference,
         videoId: String
     ): Boolean {
-        val opusWanted = format == StreamingFormatPreference.OPUS &&
-            opusSupported() && videoId !in opusRejectedVideos
-        if (opusWanted && candidate.formatLabel != "OPUS") {
-            return false
-        }
-        if (!opusWanted && candidate.formatLabel == "OPUS") {
+        if (candidate.formatLabel == "OPUS" &&
+            (!opusSupported() || videoId in opusRejectedVideos)
+        ) {
             return false
         }
         return if (effectiveQuality) {
-            candidate.bitrateKbps >= 70
+            when (format) {
+                StreamingFormatPreference.OPUS ->
+                    candidate.formatLabel == "OPUS" &&
+                        candidate.bitrateKbps >= 128
+                StreamingFormatPreference.M4A ->
+                    candidate.formatLabel == "M4A" &&
+                        candidate.bitrateKbps >= 128
+            }
         } else {
-            candidate.bitrateKbps in 1..127
+            // Ahorro es promesa de datos en cualquier
+            // formato. Umbral de caché estricto: un 96/70
+            // parcial no bloquea buscar 48/50 completo.
+            candidate.bitrateKbps in 1..70
         }
     }
+
+    private fun hasUsableCachedCandidate(
+        videoId: String,
+        preferQuality: Boolean,
+        format: StreamingFormatPreference
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        val cached = cachedCandidates(videoId, now)
+        if (cached.isEmpty()) return false
+        val effectiveQuality =
+            preferQuality && now >= temporarySaverUntilMs
+        val ordered = orderCandidates(
+            cached, effectiveQuality, format, videoId, null
+        ).filter { it.url != lastFailedUrls[videoId] }
+        val first = ordered.firstOrNull() ?: return false
+        return cached.any { it.completeSet } ||
+            candidateSatisfiesPreference(
+                first, effectiveQuality, format, videoId
+            )
+    }
+
+    private fun candidatesSummary(
+        candidates: List<StreamCandidate>
+    ): String = candidates
+        .distinctBy { it.formatLabel to it.bitrateKbps }
+        .sortedWith(
+            compareBy<StreamCandidate> { it.formatLabel }
+                .thenBy { it.bitrateKbps }
+        )
+        .joinToString(", ") {
+            "${it.formatLabel}${it.bitrateKbps}"
+        }
+        .ifBlank { "ninguna" }
+
+    private fun chosenReason(
+        candidate: StreamCandidate,
+        allCandidates: List<StreamCandidate>,
+        effectiveQuality: Boolean,
+        format: StreamingFormatPreference,
+        fromCache: Boolean,
+        context: ResolutionContext
+    ): String = when {
+        context.refresh &&
+            candidateSatisfiesPreference(
+                candidate, effectiveQuality, format,
+                candidateVideoId(candidate)
+            ) -> "refresh respeta preferencia"
+        !effectiveQuality &&
+            format == StreamingFormatPreference.M4A &&
+            candidate.formatLabel == "OPUS" &&
+            allCandidates.none {
+                it.formatLabel == "M4A" &&
+                    it.bitrateKbps in 1..127
+            } -> "sin M4A48; OPUS ahorro antes que M4A128"
+        !effectiveQuality && candidate.bitrateKbps >= 128 ->
+            "sin candidata de ahorro"
+        !opusSupported() && candidate.formatLabel == "M4A" ->
+            "Android 8/9 sin OPUS"
+        fromCache -> "caché completa/válida"
+        else -> "extracción"
+    }
+
+    private fun candidateVideoId(
+        candidate: StreamCandidate
+    ): String = candidate.diskKey.split(":").getOrNull(1) ?: ""
 
     private fun deliverCandidate(
         videoId: String,
@@ -6124,7 +6717,11 @@ object YouTubeStreamResolver {
         preferQuality: Boolean,
         effectiveQuality: Boolean,
         fromCache: Boolean,
-        startedElapsedMs: Long
+        startedElapsedMs: Long,
+        format: StreamingFormatPreference,
+        context: ResolutionContext,
+        probeCount: Int = 0,
+        probeMs: Long = 0L
     ): ResolvedStream {
         val saverForced = preferQuality && !effectiveQuality &&
             candidate.bitrateKbps in 1..127 &&
@@ -6134,18 +6731,28 @@ object YouTubeStreamResolver {
                         it.formatLabel == "OPUS" &&
                         it.bitrateKbps > candidate.bitrateKbps)
             }
-        if (candidate.bitrateKbps > 0) {
-            streamBitrates[videoId] = candidate.bitrateKbps
-            lastStreamBitrateKbps = candidate.bitrateKbps
-        } else {
-            streamBitrates.remove(videoId)
+        // Prefetch no escribe la pill. Solo la resolución
+        // urgente que monta/suena publica formato real.
+        if (context.priority == NewPipeRequestPriority.URGENT) {
+            lastFailedUrls.remove(videoId)
+            speculativeFailureUntilElapsedMs.remove(videoId)
+            mountedStreamStates[videoId] = MountedStreamState(
+                bitrateKbps = candidate.bitrateKbps,
+                formatLabel = candidate.formatLabel,
+                saverForced = saverForced,
+                preferenceGeneration =
+                    context.preferenceGeneration
+            )
+            if (candidate.bitrateKbps > 0) {
+                lastStreamBitrateKbps = candidate.bitrateKbps
+            }
         }
-        streamFormats[videoId] = candidate.formatLabel
-        streamSaverForced[videoId] = saverForced
-        val metrics = NewPipeHttpGate.metricsSince(startedElapsedMs)
-        lastResolutionInfos[videoId] = ResolutionInfo(
+        val metrics = NewPipeHttpGate.metricsFor(
+            videoId, context.priority, startedElapsedMs
+        )
+        val info = ResolutionInfo(
             fromCache = fromCache,
-            resolvedAtMs = candidate.resolvedAtMs,
+            resolvedAtMs = System.currentTimeMillis(),
             quality = if (effectiveQuality) "quality" else "saver",
             formatLabel = candidate.formatLabel,
             bitrateKbps = candidate.bitrateKbps,
@@ -6157,9 +6764,45 @@ object YouTubeStreamResolver {
                 "${metrics.size} peticiones · " +
                     "${metrics.sumOf { it.durationMs }} ms · " +
                     "${metrics.sumOf { it.responseBytes }} B cuerpo"
-            }
+            },
+            videoId = videoId,
+            requestedQuality =
+                if (preferQuality) "quality" else "saver",
+            requestedFormat = format.name,
+            candidatesSummary = candidatesSummary(
+                allCandidates.filter { candidate ->
+                    candidate.formatLabel != "OPUS" ||
+                        (opusSupported() &&
+                            videoId !in opusRejectedVideos)
+                }
+            ),
+            chosenReason = chosenReason(
+                candidate, allCandidates, effectiveQuality,
+                format, fromCache, context
+            ),
+            source = when {
+                probeCount > 0 && fromCache -> "caché+sonda"
+                probeCount > 0 -> "extracción+sonda"
+                fromCache -> "caché"
+                else -> "extracción"
+            },
+            queueWaitMs = context.queueWaitMs,
+            lockWaitMs = context.lockWaitMs,
+            probeCount = probeCount,
+            probeMs = probeMs,
+            priority = context.priority.name.lowercase(),
+            preferenceGeneration = context.preferenceGeneration
         )
-        lastFailedUrls.remove(videoId)
+        if (context.priority == NewPipeRequestPriority.URGENT ||
+            context.priority ==
+            NewPipeRequestPriority.SESSION_NEXT
+        ) {
+            if (lastResolutionInfos.size > 32) {
+                lastResolutionInfos.keys.firstOrNull()
+                    ?.let { lastResolutionInfos.remove(it) }
+            }
+            lastResolutionInfos[videoId] = info
+        }
         return ResolvedStream(
             candidate.url,
             candidate.diskKey,
@@ -6178,7 +6821,9 @@ object YouTubeStreamResolver {
         priority: NewPipeRequestPriority =
             NewPipeRequestPriority.URGENT,
         probeCachedFirst: Boolean = false,
-        freshIfCacheMisses: Boolean = true
+        freshIfCacheMisses: Boolean = true,
+        cacheOnly: Boolean = false,
+        context: ResolutionContext = ResolutionContext(priority)
     ): ResolvedStream? {
         if (videoId.isBlank()) return null
         val startedElapsedMs =
@@ -6195,7 +6840,7 @@ object YouTubeStreamResolver {
             ).sortedBy { it.url == effectiveExclude }
             val usable = ordered.filter {
                 it.url != effectiveExclude
-            }.ifEmpty { ordered }
+            }
             val first = usable.firstOrNull()
             val complete = cached.any { it.completeSet }
             // Una caché vieja de un solo candidato no debe
@@ -6208,30 +6853,48 @@ object YouTubeStreamResolver {
                         first, effectiveQuality, format, videoId
                     ))
             if (cacheUsable) {
-                var considered = 0
+                var probeCount = 0
+                var probeMs = 0L
+                val probeDeadline =
+                    android.os.SystemClock.elapsedRealtime() + 1_500L
                 for (candidate in usable) {
-                    considered++
-                    if (considered > 6) break
-                    if (probeCachedFirst &&
-                        !probeCandidate(
+                    if (probeCachedFirst) {
+                        if (probeCount >= 2) break
+                        val remaining = probeDeadline -
+                            android.os.SystemClock.elapsedRealtime()
+                        if (remaining <= 0L) break
+                        val probeStarted =
+                            android.os.SystemClock.elapsedRealtime()
+                        probeCount++
+                        val ok = probeCandidate(
                             candidate.url,
-                            candidate.requestHeaders
+                            candidate.requestHeaders,
+                            remaining
                         )
-                    ) {
-                        removeCandidateUrl(videoId, candidate.url)
-                        continue
+                        probeMs +=
+                            android.os.SystemClock.elapsedRealtime() -
+                                probeStarted
+                        if (!ok) {
+                            removeCandidateUrl(videoId, candidate.url)
+                            continue
+                        }
                     }
                     return deliverCandidate(
                         videoId, candidate, cached,
                         preferQuality, effectiveQuality,
                         fromCache = true,
-                        startedElapsedMs = startedElapsedMs
+                        startedElapsedMs = startedElapsedMs,
+                        format = format,
+                        context = context,
+                        probeCount = probeCount,
+                        probeMs = probeMs
                     )
                 }
                 persistDiskCacheAsync()
-                if (!freshIfCacheMisses) return null
+                if (!freshIfCacheMisses || cacheOnly) return null
             }
         }
+        if (cacheOnly) return null
         return try {
             ensureNewPipeInitialized()
             val service: StreamingService =
@@ -6263,6 +6926,7 @@ object YouTubeStreamResolver {
             // con su expiración: cambiar formato/calidad o
             // caer a respaldo no re-resuelve. La clave de
             // bytes sigue separada por formato+bitrate.
+            publishCandidateSet(videoId, allCandidates)
             val prefix = "yt:$videoId:"
             cache.keys.removeAll { it.startsWith(prefix) }
             allCandidates.forEach { candidate ->
@@ -6289,24 +6953,42 @@ object YouTubeStreamResolver {
             ).sortedBy { it.url == effectiveExclude }
             val usable = ordered.filter {
                 it.url != effectiveExclude
-            }.ifEmpty { ordered }
+            }
             var considered = 0
+            var probeCount = 0
+            var probeMs = 0L
+            val probeDeadline =
+                android.os.SystemClock.elapsedRealtime() + 1_500L
             for (candidate in usable) {
                 considered++
                 if (considered > 6) break
-                if (considered > 1 &&
-                    !probeCandidate(
+                if (considered > 1) {
+                    if (probeCount >= 2) break
+                    val remaining = probeDeadline -
+                        android.os.SystemClock.elapsedRealtime()
+                    if (remaining <= 0L) break
+                    val probeStarted =
+                        android.os.SystemClock.elapsedRealtime()
+                    probeCount++
+                    val ok = probeCandidate(
                         candidate.url,
-                        candidate.requestHeaders
+                        candidate.requestHeaders,
+                        remaining
                     )
-                ) {
-                    continue
+                    probeMs +=
+                        android.os.SystemClock.elapsedRealtime() -
+                            probeStarted
+                    if (!ok) continue
                 }
                 return deliverCandidate(
                     videoId, candidate, allCandidates,
                     preferQuality, effectiveQuality,
                     fromCache = false,
-                    startedElapsedMs = startedElapsedMs
+                    startedElapsedMs = startedElapsedMs,
+                    format = format,
+                    context = context,
+                    probeCount = probeCount,
+                    probeMs = probeMs
                 )
             }
             android.util.Log.e(
@@ -6385,15 +7067,23 @@ object YouTubeStreamResolver {
      *  del rango inicial. La primera candidata ya no se
      *  sondea (arranque rápido); esto solo filtra respaldos
      *  muertos sin pagar una descarga que se bota. */
-    private fun probeCandidate(url: String, headers: Map<String, String>): Boolean =
-        probeRange(url, 0L, headers).ok
+    private fun probeCandidate(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Long = 1_500L
+    ): Boolean = probeRange(url, 0L, headers, timeoutMs).ok
 
     private data class ProbeRangeResult(val ok: Boolean, val totalLength: Long?)
 
     /** Lee como máximo [PROBE_BYTES] del rango pedido (o
      *  hasta el fin del archivo si es menor): ok solo si
      *  llegan todos los bytes pedidos. */
-    private fun probeRange(url: String, start: Long, headers: Map<String, String>): ProbeRangeResult {
+    private fun probeRange(
+        url: String,
+        start: Long,
+        headers: Map<String, String>,
+        timeoutMs: Long = 1_500L
+    ): ProbeRangeResult {
         val requestBuilder = okhttp3.Request.Builder()
             .url(url)
             .header("Range", "bytes=$start-${start + PROBE_BYTES - 1}")
@@ -6401,8 +7091,12 @@ object YouTubeStreamResolver {
             requestBuilder.header(name, value)
         }
         return try {
-            sharedHttpClient.newCall(requestBuilder.build())
-                .execute().use { response ->
+            val call = sharedHttpClient.newCall(requestBuilder.build())
+            call.timeout().timeout(
+                timeoutMs.coerceAtLeast(1L),
+                java.util.concurrent.TimeUnit.MILLISECONDS
+            )
+            call.execute().use { response ->
                     if (response.code !in 200..299) {
                         ProbeRangeResult(false, null)
                     } else {
@@ -6439,12 +7133,87 @@ object YouTubeStreamResolver {
         }
     }
 
+    /** Descarga: reutiliza una M4A ya resuelta si cumple
+     *  la calidad pedida o si el set completo prueba que
+     *  no hay mejor. Nunca entrega OPUS como descarga. */
+    fun cachedM4aForDownload(
+        videoId: String,
+        preferQuality: Boolean
+    ): ResolvedStream? {
+        val cached = cachedCandidates(
+            videoId, System.currentTimeMillis()
+        ).filter {
+            it.formatLabel == "M4A" &&
+                it.url != lastFailedUrls[videoId] &&
+                it.expiresAtMs >
+                System.currentTimeMillis() + 600_000L
+        }
+        if (cached.isEmpty()) return null
+        val complete = cached.any { it.completeSet }
+        val chosen = if (preferQuality) {
+            cached.filter { it.bitrateKbps >= 128 }
+                .minByOrNull { it.bitrateKbps }
+                ?: if (complete) {
+                    cached.maxByOrNull { it.bitrateKbps }
+                } else {
+                    null
+                }
+        } else {
+            cached.filter { it.bitrateKbps in 1..127 }
+                .minByOrNull { it.bitrateKbps }
+                ?: if (complete) {
+                    cached.minByOrNull { it.bitrateKbps }
+                } else {
+                    null
+                }
+        } ?: return null
+        return ResolvedStream(
+            chosen.url, chosen.diskKey, false,
+            chosen.requestHeaders
+        )
+    }
+
+    /** Una extracción de descarga también deja el set
+     *  completo en caché de streaming: tocarla después no
+     *  vuelve a pagar NewPipe. */
+    fun cacheExtractedStreamInfo(
+        videoId: String,
+        streamInfo: StreamInfo
+    ) {
+        val candidates = allStreamCandidates(
+            videoId, streamInfo, System.currentTimeMillis()
+        )
+        if (candidates.isEmpty()) return
+        synchronized(lockFor(videoId)) {
+            publishCandidateSet(videoId, candidates)
+            val prefix = "yt:$videoId:"
+            cache.keys.removeAll { it.startsWith(prefix) }
+            candidates.forEach { candidate ->
+                cache[candidateCacheKey(
+                    videoId,
+                    candidate.formatLabel,
+                    candidate.bitrateKbps,
+                    candidate.url
+                )] = CachedUrl(
+                    url = candidate.url,
+                    expiresAtMs = candidate.expiresAtMs,
+                    diskKey = candidate.diskKey,
+                    bitrateKbps = candidate.bitrateKbps,
+                    requestHeaders = candidate.requestHeaders,
+                    resolvedAtMs = candidate.resolvedAtMs,
+                    formatLabel = candidate.formatLabel,
+                    completeSet = true
+                )
+            }
+            persistDiskCacheAsync()
+        }
+    }
+
     fun invalidate(videoId: String) {
         synchronized(lockFor(videoId)) {
+            candidateSets.remove(videoId)
             cache.keys.removeAll { it.startsWith("yt:$videoId:") }
-            streamBitrates.remove(videoId)
-            streamFormats.remove(videoId)
-            streamSaverForced.remove(videoId)
+            mountedStreamStates.remove(videoId)
             persistDiskCacheAsync()
         }
     }
@@ -6456,8 +7225,8 @@ object YouTubeStreamResolver {
     fun markFailed(videoId: String) {
         synchronized(lockFor(videoId)) {
             val prefix = "yt:$videoId:"
-            val currentFormat = streamFormats[videoId]
-            val currentBitrate = streamBitrates[videoId]
+            val currentFormat = mountedStreamStates[videoId]?.formatLabel
+            val currentBitrate = mountedStreamStates[videoId]?.bitrateKbps
             val current = cache.entries
                 .filter { it.key.startsWith(prefix) }
                 .map { it.value }
@@ -6482,7 +7251,9 @@ object YouTubeStreamResolver {
      *  lo vigente era Opus y hay caída posible. */
     fun markOpusDecoderRejected(videoId: String): Boolean {
         synchronized(lockFor(videoId)) {
-            if (streamFormats[videoId] != "OPUS") return false
+            if (mountedStreamStates[videoId]?.formatLabel != "OPUS") {
+                return false
+            }
             opusRejectedVideos += videoId
             return true
         }

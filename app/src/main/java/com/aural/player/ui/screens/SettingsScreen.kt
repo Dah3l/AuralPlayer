@@ -1383,6 +1383,8 @@ private fun DataSectionContent(
     var showStreamingFormat by remember { mutableStateOf(false) }
     var showStreamingDiagnostic by remember { mutableStateOf(false) }
     val opusSelected = streamingFormat == "opus"
+    val opusSupported = com.aural.player.youtube
+        .YouTubeStreamResolver.opusSupported()
     SettingsRow(
         icon = Icons.Rounded.Download,
         title = "Calidad de descarga",
@@ -1426,12 +1428,15 @@ private fun DataSectionContent(
         icon = Icons.Rounded.PlayArrow,
         title = "Calidad de streaming",
         subtitle = when {
-            streamingQuality == "quality" && opusSelected ->
+            streamingQuality == "quality" && opusSelected && opusSupported ->
                 "Calidad · Opus hasta ~160 Kbps"
             streamingQuality == "quality" ->
                 "Calidad · M4A 128 Kbps"
-            opusSelected -> "Ahorro de datos · Opus ~50 Kbps"
-            else -> "Ahorro de datos · M4A 48 Kbps"
+            opusSelected && opusSupported ->
+                "Ahorro de datos · Opus ~50 Kbps"
+            opusSupported ->
+                "Ahorro de datos · M4A 48 u Opus ~50 Kbps"
+            else -> "Ahorro de datos · M4A disponible"
         },
         trailing = { DropdownChevron(expanded = showStreamingQuality) },
         onClick = { showStreamingQuality = !showStreamingQuality }
@@ -1456,18 +1461,25 @@ private fun DataSectionContent(
         ) {
             DownloadQualityOption(
                 title = "Ahorro de datos",
-                subtitle = if (opusSelected) {
-                    "Opus ~50 Kbps · casi los mismos datos que M4A 48."
-                } else {
-                    "M4A 48 Kbps · gasta menos datos al escuchar en línea."
+                subtitle = when {
+                    opusSelected && opusSupported ->
+                        "Opus ~50 Kbps si existe; si no, la de ahorro disponible sin subir a 128."
+                    opusSupported ->
+                        "M4A 48 Kbps si existe; si no, Opus ~50/70 Kbps " +
+                            "para no gastar 128."
+                    else ->
+                        "M4A de ahorro si existe; en Android 8/9, " +
+                            "si solo hay M4A 128, sonará esa."
                 },
                 selected = streamingQuality != "quality",
                 onClick = { viewModel.setStreamingQuality("data_saver") }
             )
             DownloadQualityOption(
                 title = "Calidad",
-                subtitle = if (opusSelected) {
+                subtitle = if (opusSelected && opusSupported) {
                     "Opus hasta ~160 Kbps · hasta 25 % más datos que M4A 128."
+                } else if (opusSelected) {
+                    "En Android 8/9 suena M4A 128 Kbps."
                 } else {
                     "M4A 128 Kbps · suena mejor y gasta más datos."
                 },
@@ -1509,17 +1521,30 @@ private fun DataSectionContent(
         ) {
             DownloadQualityOption(
                 title = "M4A",
-                subtitle = "El de siempre: 48 Kbps en Ahorro y 128 Kbps en Calidad.",
+                subtitle = if (opusSupported) {
+                    "El de siempre: en Ahorro, M4A 48 si existe; " +
+                        "si no, Opus ~50 para no gastar 128. " +
+                        "En Calidad, M4A 128."
+                } else {
+                    "El de siempre: en Ahorro, M4A disponible; " +
+                        "en Calidad, M4A 128."
+                },
                 selected = !opusSelected,
                 onClick = { viewModel.setStreamingFormat("m4a") }
             )
             DownloadQualityOption(
                 title = "OPUS",
-                subtitle = "Ahorro ~50 Kbps, casi igual que M4A 48. " +
-                    "Calidad hasta ~160 Kbps, hasta 25 % más datos " +
-                    "que M4A 128. Si no está disponible o tu Android " +
-                    "no lo reproduce, Aural cae a M4A solo. " +
-                    "Las descargas siguen en M4A.",
+                subtitle = if (opusSupported) {
+                    "Ahorro ~50 Kbps, casi igual que M4A 48. " +
+                        "Calidad hasta ~160 Kbps, hasta 25 % más " +
+                        "datos que M4A 128. Si no está disponible, " +
+                        "Aural cae a M4A solo. Las descargas " +
+                        "siguen en M4A."
+                } else {
+                    "Tu Android 8/9 no reproduce Opus en Aural: " +
+                        "sonará M4A disponible. Las descargas " +
+                        "siguen en M4A."
+                },
                 selected = opusSelected,
                 onClick = { viewModel.setStreamingFormat("opus") }
             )

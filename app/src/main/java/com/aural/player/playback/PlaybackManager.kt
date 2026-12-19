@@ -438,7 +438,7 @@ class PlaybackManager(private val context: Context) {
             com.aural.player.youtube.YouTubeStreamResolver
                 .streamFormatLabel(videoId) == "OPUS"
         ) {
-            70
+            50
         } else {
             48
         }
@@ -800,12 +800,22 @@ class PlaybackManager(private val context: Context) {
             if (isPlaying) {
                 _state.value.currentSong?.onlineVideoId?.let {
                     com.aural.player.youtube.YouTubeStreamResolver
+                        .notePlaybackResumed(it)
+                    com.aural.player.youtube.YouTubeStreamResolver
                         .noteFirstSound(it)
                 }
                 // El día de racha cuenta al comenzar a escuchar.
                 ioScope.launch { playHistory.markDayStarted() }
                 startTicker()
             } else {
+                // Buffering también pone isPlaying=false: solo
+                // es pausa del usuario si playWhenReady cayó.
+                if (controller?.playWhenReady == false) {
+                    _state.value.currentSong?.onlineVideoId?.let {
+                        com.aural.player.youtube.YouTubeStreamResolver
+                            .notePlaybackPaused(it)
+                    }
+                }
                 stopTicker()
                 flushTracking()
             }
@@ -823,6 +833,8 @@ class PlaybackManager(private val context: Context) {
                     onlineRetryAttempts.remove(videoId)
                     endRetryVideoIds.remove(videoId)
                     com.aural.player.youtube.YouTubeStreamResolver.clearFailed(videoId)
+                    com.aural.player.youtube.YouTubeStreamResolver
+                        .noteCushionReady(videoId)
                 }
             }
             // Traba en curso: si el ahorro temporal está activo,
@@ -889,6 +901,12 @@ class PlaybackManager(private val context: Context) {
             // posición. Si aun así falla, aviso corto y salto.
             val c = controller ?: return
             val current = currentSongFor(c) ?: return
+            current.onlineVideoId?.let { videoId ->
+                com.aural.player.youtube.YouTubeStreamResolver
+                    .notePlaybackError(
+                        videoId, "error ${error.errorCode}"
+                    )
+            }
             if (!current.isOnline) {
                 // En Radio/Jam, si esta pista sonaba desde el
                 // archivo local, el fallo no marca la pista ni
@@ -1254,8 +1272,12 @@ class PlaybackManager(private val context: Context) {
             startPositionMs.coerceAtLeast(0L)
         )
         if (shuffle != null) c.shuffleModeEnabled = shuffle
-        c.prepare()
         val startSong = songs[startIndex.coerceIn(0, items.size - 1)]
+        startSong.onlineVideoId?.let { videoId ->
+            com.aural.player.youtube.YouTubeStreamResolver
+                .notePlaybackIntent(videoId, "foreground")
+        }
+        c.prepare()
         c.playWhenReady = true
         armMp2Watchdog(startSong)
         publishState()
@@ -1321,6 +1343,10 @@ class PlaybackManager(private val context: Context) {
         )
         c.shuffleModeEnabled = false
         c.repeatMode = Player.REPEAT_MODE_OFF
+        songs[safeStart].onlineVideoId?.let { videoId ->
+            com.aural.player.youtube.YouTubeStreamResolver
+                .notePlaybackIntent(videoId, "Radio/Party")
+        }
         c.prepare()
         c.playWhenReady = playing
         publishState()
@@ -1836,8 +1862,12 @@ class PlaybackManager(private val context: Context) {
         }
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
-            c.seekTo(index, 0L)
             val target = songAtTimelineIndex(index)
+            target?.onlineVideoId?.let { videoId ->
+                com.aural.player.youtube.YouTubeStreamResolver
+                    .notePlaybackIntent(videoId, "foreground")
+            }
+            c.seekTo(index, 0L)
             c.playWhenReady = true
             if (target != null) armMp2Watchdog(target)
         }
@@ -2117,14 +2147,17 @@ class PlaybackManager(private val context: Context) {
                     c.playbackState ==
                     Player.STATE_BUFFERING),
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
-            streamBitrateKbps = current?.onlineVideoId?.let { videoId ->
+            streamBitrateKbps = current?.takeIf { it.isOnline }
+                ?.onlineVideoId?.let { videoId ->
                 com.aural.player.youtube.YouTubeStreamResolver.streamBitrateKbps(videoId)
-            } ?: current?.streamBitrateKbps,
-            streamFormatLabel = current?.onlineVideoId?.let { videoId ->
+            } ?: current?.takeIf { !it.isOnline }?.streamBitrateKbps,
+            streamFormatLabel = current?.takeIf { it.isOnline }
+                ?.onlineVideoId?.let { videoId ->
                 com.aural.player.youtube.YouTubeStreamResolver
                     .streamFormatLabel(videoId)
             },
-            streamSaverForced = current?.onlineVideoId?.let { videoId ->
+            streamSaverForced = current?.takeIf { it.isOnline }
+                ?.onlineVideoId?.let { videoId ->
                 com.aural.player.youtube.YouTubeStreamResolver.streamSaverForced(videoId)
             } ?: false,
             connectionLevel = connectionLevelFor(c, current),

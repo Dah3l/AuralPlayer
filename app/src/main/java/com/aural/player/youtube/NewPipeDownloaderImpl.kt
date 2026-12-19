@@ -10,7 +10,9 @@ import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import okhttp3.Call
@@ -30,6 +32,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 enum class NewPipeRequestPriority {
     URGENT,
     SESSION_NEXT,
+    QUEUE_NEXT,
     SPECULATIVE,
     OTHER
 }
@@ -46,7 +49,12 @@ data class NewPipeRequestMetric(
     val durationMs: Long,
     val responseBytes: Long,
     val priority: NewPipeRequestPriority,
-    val atElapsedMs: Long
+    val atElapsedMs: Long,
+    val videoId: String? = null,
+    val clientLabel: String = "extractor",
+    val errorClass: String? = null,
+    val wireBytes: Long? = null,
+    val contentEncoding: String? = null
 )
 
 /**
@@ -67,6 +75,7 @@ object NewPipeHttpGate {
         val videoId: String?
     ) {
         val cancelled = AtomicBoolean(false)
+        val countedUrgent = AtomicBoolean(false)
     }
 
     private data class ActiveCall(
@@ -96,6 +105,68 @@ object NewPipeHttpGate {
     private val activeCalls: MutableSet<ActiveCall> =
         Collections.newSetFromMap(ConcurrentHashMap<ActiveCall, Boolean>())
     private val metrics = ArrayDeque<NewPipeRequestMetric>()
+    private val activeContexts: MutableSet<RequestContext> =
+        Collections.newSetFromMap(
+            ConcurrentHashMap<RequestContext, Boolean>()
+        )
+    private val urgentInFlight = AtomicInteger(0)
+    private val protectedInFlight = AtomicInteger(0)
+
+    /** Una sola extracción especulativa/de cola a la vez:
+     *  tres visibles en paralelo multiplicaban el coste
+     *  completo de NewPipe y competían con la tocada. */
+    private val speculativePermit = Semaphore(1, true)
+    private val queueNextWaiting = AtomicInteger(0)
+
+    /** Búsquedas/descargas sin contexto urgente tampoco
+     *  lanzan peticiones del extractor en tromba. */
+    private val otherRequestPermit = Semaphore(1, true)
+
+    fun urgentInFlightCount(): Int = urgentInFlight.get()
+
+    /** Intención urgente registrada antes de caché/candado:
+     *  ningún speculative nuevo nace mientras la tocada
+     *  espera su turno. */
+    fun beginUrgentIntent(videoId: String) {
+        urgentInFlight.incrementAndGet()
+        promote(videoId)
+        cancelSpeculativeExcept(videoId)
+    }
+
+    fun endUrgentIntent() {
+        urgentInFlight.decrementAndGet()
+    }
+
+    fun promoteToSessionNext(videoId: String) {
+        activeContexts.forEach { context ->
+            if (context.videoId == videoId &&
+                context.priority != NewPipeRequestPriority.URGENT
+            ) {
+                context.priority =
+                    NewPipeRequestPriority.SESSION_NEXT
+                context.cancelled.set(false)
+            }
+        }
+    }
+
+    fun cancelContextsForVideo(videoId: String) {
+        activeContexts.forEach { context ->
+            if (context.videoId == videoId &&
+                context.priority != NewPipeRequestPriority.URGENT
+            ) {
+                context.cancelled.set(true)
+            }
+        }
+        activeCalls.forEach { active ->
+            if (active.context?.videoId == videoId &&
+                active.context.priority !=
+                NewPipeRequestPriority.URGENT
+            ) {
+                active.context.cancelled.set(true)
+                active.call.cancel()
+            }
+        }
+    }
 
     @Volatile
     private var backoffUntilElapsedMs: Long = 0L
@@ -117,7 +188,8 @@ object NewPipeHttpGate {
         videoId: String?,
         block: () -> T
     ): T {
-        if (priority == NewPipeRequestPriority.SPECULATIVE &&
+        if ((priority == NewPipeRequestPriority.SPECULATIVE ||
+                priority == NewPipeRequestPriority.QUEUE_NEXT) &&
             speculativeBackoffRemainingMs() > 0L
         ) {
             throw IOException(
@@ -128,12 +200,102 @@ object NewPipeHttpGate {
             promote(videoId)
             cancelSpeculativeExcept(videoId)
         }
+        if (priority == NewPipeRequestPriority.SESSION_NEXT) {
+            protectedInFlight.incrementAndGet()
+        }
+        if (priority == NewPipeRequestPriority.OTHER &&
+            !videoId.isNullOrBlank()
+        ) {
+            // Descarga pedida por el usuario: lo especulativo
+            // de otras canciones cede; la extracción comparte
+            // el permiso en serie con el prefetch.
+            cancelSpeculativeExcept(videoId)
+        }
         val previous = threadContext.get()
         val context = RequestContext(priority, videoId)
         threadContext.set(context)
+        activeContexts += context
+        var speculativeAcquired = false
+        var queueNextCounted = false
         try {
+            if (priority == NewPipeRequestPriority.SPECULATIVE ||
+                priority == NewPipeRequestPriority.QUEUE_NEXT ||
+                (priority == NewPipeRequestPriority.OTHER &&
+                    !videoId.isNullOrBlank())
+            ) {
+                // En cola sin nacer mientras resuelve la
+                // tocada. Si esta misma canción fue promovida
+                // a urgente, sigue sin pedir permiso
+                // especulativo: es la resolución que manda.
+                if (priority == NewPipeRequestPriority.QUEUE_NEXT) {
+                    queueNextWaiting.incrementAndGet()
+                    queueNextCounted = true
+                }
+                while (context.priority !=
+                    NewPipeRequestPriority.URGENT &&
+                    urgentInFlight.get() > 0
+                ) {
+                    if (context.cancelled.get()) {
+                        throw IOException(
+                            "Petición especulativa cancelada"
+                        )
+                    }
+                    Thread.sleep(100L)
+                }
+                if (context.priority !=
+                    NewPipeRequestPriority.URGENT
+                ) {
+                    while (!speculativeAcquired &&
+                        context.priority !=
+                        NewPipeRequestPriority.URGENT
+                    ) {
+                        if (context.cancelled.get()) {
+                            throw IOException(
+                                "Petición especulativa cancelada"
+                            )
+                        }
+                        if (urgentInFlight.get() > 0 ||
+                            (priority ==
+                                NewPipeRequestPriority.SPECULATIVE &&
+                                queueNextWaiting.get() > 0)
+                        ) {
+                            Thread.sleep(100L)
+                            continue
+                        }
+                        speculativeAcquired =
+                            speculativePermit.tryAcquire(
+                                100L, TimeUnit.MILLISECONDS
+                            )
+                    }
+                    if (context.cancelled.get()) {
+                        throw IOException(
+                            "Petición especulativa cancelada"
+                        )
+                    }
+                }
+            }
+            if ((priority == NewPipeRequestPriority.SPECULATIVE ||
+                    priority == NewPipeRequestPriority.QUEUE_NEXT) &&
+                context.priority != NewPipeRequestPriority.URGENT &&
+                context.priority !=
+                NewPipeRequestPriority.SESSION_NEXT &&
+                speculativeBackoffRemainingMs() > 0L
+            ) {
+                throw IOException(
+                    "Prefetch en pausa por backoff del extractor"
+                )
+            }
             return block()
         } finally {
+            if (queueNextCounted) queueNextWaiting.decrementAndGet()
+            if (speculativeAcquired) speculativePermit.release()
+            if (context.countedUrgent.get()) {
+                urgentInFlight.decrementAndGet()
+            }
+            activeContexts -= context
+            if (priority == NewPipeRequestPriority.SESSION_NEXT) {
+                protectedInFlight.decrementAndGet()
+            }
             if (previous == null) {
                 threadContext.remove()
             } else {
@@ -145,6 +307,18 @@ object NewPipeHttpGate {
     /** Promueve a urgente lo que ya resolvía esa canción. */
     fun promote(videoId: String?) {
         if (videoId.isNullOrBlank()) return
+        activeContexts.forEach { context ->
+            if (context.videoId == videoId) {
+                if (context.priority !=
+                    NewPipeRequestPriority.URGENT &&
+                    context.countedUrgent.compareAndSet(false, true)
+                ) {
+                    urgentInFlight.incrementAndGet()
+                }
+                context.priority = NewPipeRequestPriority.URGENT
+                context.cancelled.set(false)
+            }
+        }
         activeCalls.forEach { active ->
             if (active.context?.videoId == videoId) {
                 active.context.priority =
@@ -158,18 +332,63 @@ object NewPipeHttpGate {
      *  La siguiente de Radio/Party nunca entra aquí. */
     fun cancelSpeculativeExcept(videoId: String?): Int {
         var cancelled = 0
+        activeContexts.forEach { context ->
+            if ((context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT) &&
+                context.videoId != videoId
+            ) {
+                if (!context.cancelled.getAndSet(true)) cancelled++
+            }
+        }
         activeCalls.forEach { active ->
             val context = active.context ?: return@forEach
-            if (context.priority ==
-                NewPipeRequestPriority.SPECULATIVE &&
+            if ((context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT) &&
                 context.videoId != videoId
             ) {
                 context.cancelled.set(true)
                 active.call.cancel()
-                cancelled++
             }
         }
         return cancelled
+    }
+
+    /** Cambio de calidad/formato: lo especulativo viejo no
+     *  sigue gastando red. La siguiente protegida de
+     *  Radio/Party no se toca. */
+    fun cancelAllSpeculative(): Int =
+        cancelSpeculativeExcept(null)
+
+    internal fun acquireOtherRequestPermit(): Boolean {
+        // Una búsqueda/descarga que ya iba a pedir cede un
+        // poco ante la canción tocada, sin quedarse colgada
+        // si el contexto urgente se perdiera en un hilo hijo.
+        val deadline = android.os.SystemClock.elapsedRealtime() + 3_000L
+        while (urgentInFlight.get() > 0 &&
+            android.os.SystemClock.elapsedRealtime() < deadline
+        ) {
+            try {
+                Thread.sleep(100L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+        }
+        return try {
+            otherRequestPermit.acquire()
+            true
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+    }
+
+    internal fun releaseOtherRequestPermit() {
+        otherRequestPermit.release()
     }
 
     internal fun register(call: Call, context: RequestContext?) {
@@ -191,6 +410,26 @@ object NewPipeHttpGate {
         synchronized(metrics) {
             metrics.filter { it.atElapsedMs >= startElapsedMs }
         }
+
+    /** Peticiones atribuidas a esa resolución exacta, no a
+     *  todo lo que pasaba en la misma ventana de tiempo. */
+    fun metricsFor(
+        videoId: String,
+        priority: NewPipeRequestPriority,
+        startElapsedMs: Long
+    ): List<NewPipeRequestMetric> = synchronized(metrics) {
+        metrics.filter {
+            it.videoId == videoId &&
+                (it.priority == priority ||
+                    ((priority ==
+                        NewPipeRequestPriority.SPECULATIVE ||
+                        priority ==
+                        NewPipeRequestPriority.QUEUE_NEXT) &&
+                        it.priority ==
+                        NewPipeRequestPriority.URGENT)) &&
+                it.atElapsedMs >= startElapsedMs
+        }
+    }
 
     /** 403/429 del extractor: pausa solo lo especulativo.
      *  Inicializar una vez no cambia IP ni sesión; si
@@ -231,32 +470,48 @@ object NewPipeHttpGate {
      */
     fun warmConnection() {
         val started = android.os.SystemClock.elapsedRealtime()
-        var socket: Socket? = null
-        try {
-            val plain = Socket()
-            socket = plain
-            plain.connect(
-                InetSocketAddress("www.youtube.com", 443),
-                3_000
-            )
-            plain.soTimeout = 3_000
-            val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
-                .createSocket(
-                    plain,
-                    "www.youtube.com",
-                    443,
-                    true
-                ) as SSLSocket
-            socket = ssl
-            ssl.soTimeout = 3_000
-            ssl.startHandshake()
-            warmSummary = "conexión calentada en " +
+        val hosts = listOf(
+            "www.youtube.com",
+            "youtubei.googleapis.com"
+        )
+        val results = ConcurrentHashMap<String, Boolean>()
+        val threads = hosts.map { host ->
+            Thread {
+                var socket: Socket? = null
+                try {
+                    val plain = Socket()
+                    socket = plain
+                    plain.connect(InetSocketAddress(host, 443), 3_000)
+                    plain.soTimeout = 3_000
+                    val ssl = (SSLSocketFactory.getDefault()
+                        as SSLSocketFactory)
+                        .createSocket(plain, host, 443, true)
+                        as SSLSocket
+                    socket = ssl
+                    ssl.soTimeout = 3_000
+                    ssl.startHandshake()
+                    results[host] = true
+                } catch (_: Exception) {
+                    results[host] = false
+                } finally {
+                    runCatching { socket?.close() }
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        val deadline = started + 3_500L
+        threads.forEach { thread ->
+            val remaining = deadline -
+                android.os.SystemClock.elapsedRealtime()
+            if (remaining > 0L) {
+                runCatching { thread.join(remaining) }
+            }
+        }
+        val okHosts = hosts.filter { results[it] == true }
+        warmSummary = if (okHosts.isEmpty()) {
+            "calentado no disponible"
+        } else {
+            "conexión calentada (${okHosts.joinToString(", ")}) en " +
                 "${android.os.SystemClock.elapsedRealtime() - started} ms"
-        } catch (e: Exception) {
-            warmSummary = "calentado no disponible: " +
-                (e.message ?: e.javaClass.simpleName)
-        } finally {
-            runCatching { socket?.close() }
         }
     }
 
@@ -282,13 +537,49 @@ object NewPipeHttpGate {
                     appendLine(
                         "${metric.method} ${metric.host}${metric.path} · " +
                             "HTTP ${metric.status} · ${metric.durationMs} ms · " +
-                            "${metric.responseBytes} B cuerpo · " +
-                            metric.priority.name.lowercase()
+                            "${metric.responseBytes} B cuerpo" +
+                            (metric.wireBytes?.let { " · $it B Content-Length red" } ?: "") +
+                            (metric.contentEncoding?.let { " · $it" } ?: "") +
+                            " · ${metric.clientLabel}" +
+                            (metric.videoId?.let {
+                                " · video ${it.take(6)}…"
+                            } ?: "") +
+                            (metric.errorClass?.let { " · $it" } ?: "") +
+                            " · " + metric.priority.name.lowercase()
                     )
                 }
             }
         }.trim()
     }
+}
+
+private fun inferredClientLabel(
+    host: String,
+    path: String
+): String = "endpoint " + when {
+    host == "music.youtube.com" -> "music"
+    host == "youtubei.googleapis.com" &&
+        path.contains("/reel/") -> "googleapis/reel"
+    host == "youtubei.googleapis.com" &&
+        path.endsWith("/player") -> "googleapis/player"
+    host == "youtubei.googleapis.com" -> "googleapis"
+    host == "www.youtube.com" -> "www"
+    else -> "extractor"
+}
+
+private fun extractorErrorClass(
+    e: IOException,
+    cancelled: Boolean
+): String = when {
+    cancelled -> "cancelled"
+    e is java.net.SocketTimeoutException -> "timeout"
+    e is java.net.ConnectException ||
+        e is java.net.UnknownHostException ||
+        e is javax.net.ssl.SSLException -> "connect"
+    e.message?.contains("reset", ignoreCase = true) == true ||
+        e.message?.contains("broken pipe", ignoreCase = true) == true ->
+        "reset"
+    else -> e.javaClass.simpleName
 }
 
 /**
@@ -304,6 +595,20 @@ class NewPipeDownloaderImpl : Downloader() {
         if (context?.cancelled?.get() == true) {
             throw IOException("Petición especulativa cancelada")
         }
+        val otherPermitAcquired = if (context == null ||
+            context.priority == NewPipeRequestPriority.OTHER
+        ) {
+            NewPipeHttpGate.acquireOtherRequestPermit()
+        } else {
+            false
+        }
+        if ((context == null ||
+                context.priority == NewPipeRequestPriority.OTHER) &&
+            !otherPermitAcquired
+        ) {
+            throw IOException("Petición del extractor interrumpida")
+        }
+        try {
         val started = android.os.SystemClock.elapsedRealtime()
         val method = request.httpMethod().uppercase()
         val requestUrl = request.url()
@@ -318,12 +623,21 @@ class NewPipeDownloaderImpl : Downloader() {
             method == "POST" || method == "PUT" || method == "PATCH"
         var hasUserAgent = false
         var contentType: String? = null
+        var clientName: String? = null
         for ((key, values) in request.headers()) {
             if (key.equals("User-Agent", ignoreCase = true)) {
                 hasUserAgent = true
             }
             if (key.equals("Content-Type", ignoreCase = true)) {
                 contentType = values.firstOrNull()
+            }
+            if (key.equals(
+                    "X-YouTube-Client-Name", ignoreCase = true
+                )
+            ) {
+                clientName = values.firstOrNull()
+                    ?.filter { it.isLetterOrDigit() || it == '_' }
+                    ?.take(24)
             }
             // OkHttp pone Host/Content-Length/Connection por
             // su cuenta; repetirlos puede fracturar la
@@ -395,7 +709,19 @@ class NewPipeDownloaderImpl : Downloader() {
                         responseBytes = bytes.size.toLong(),
                         priority = context?.priority
                             ?: NewPipeRequestPriority.OTHER,
-                        atElapsedMs = started
+                        atElapsedMs = started,
+                        videoId = context?.videoId,
+                        clientLabel = clientName?.let {
+                            "cliente $it"
+                        } ?: inferredClientLabel(
+                            parsedUrl.host, parsedUrl.encodedPath
+                        ),
+                        wireBytes = response.networkResponse
+                            ?.header("Content-Length")
+                            ?.toLongOrNull(),
+                        contentEncoding = response.networkResponse
+                            ?.header("Content-Encoding")
+                            ?: response.header("Content-Encoding")
                     )
                 )
                 Response(
@@ -418,7 +744,18 @@ class NewPipeDownloaderImpl : Downloader() {
                     responseBytes = 0L,
                     priority = context?.priority
                         ?: NewPipeRequestPriority.OTHER,
-                    atElapsedMs = started
+                    atElapsedMs = started,
+                    videoId = context?.videoId,
+                    clientLabel = clientName?.let {
+                        "cliente $it"
+                    } ?: inferredClientLabel(
+                        parsedUrl.host, parsedUrl.encodedPath
+                    ),
+                    errorClass = extractorErrorClass(
+                        e,
+                        call.isCanceled() ||
+                            context?.cancelled?.get() == true
+                    )
                 )
             )
             if (call.isCanceled() ||
@@ -439,6 +776,11 @@ class NewPipeDownloaderImpl : Downloader() {
             )
         } finally {
             NewPipeHttpGate.unregister(call)
+        }
+        } finally {
+            if (otherPermitAcquired) {
+                NewPipeHttpGate.releaseOtherRequestPermit()
+            }
         }
     }
 
