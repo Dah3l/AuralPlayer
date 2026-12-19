@@ -23,10 +23,14 @@ import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -873,12 +877,29 @@ object MeaningClient {
     ) {
         private val current =
             AtomicReference<HttpURLConnection?>()
-        private val cancellation = job?.invokeOnCancellation {
-            current.get()?.disconnect()
+
+        // Job no tiene invokeOnCancellation (eso es de
+        // CancellableContinuation): un vigilante hijo
+        // suspendido en awaitCancellation desconecta el
+        // HTTP bloqueante en cuanto el trabajo que pidió
+        // el significado se cancela, sin esperar a que
+        // venza el timeout de lectura. UNDISPATCHED +
+        // Unconfined para que el vigilante quede armado
+        // al crear el Fetcher y reaccione en el hilo que
+        // cancela; close() lo cancela al terminar.
+        private val cancellation: Job? = job?.let { parent ->
+            CoroutineScope(parent + Dispatchers.Unconfined)
+                .launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } catch (e: CancellationException) {
+                        current.get()?.disconnect()
+                    }
+                }
         }
 
         fun close() {
-            cancellation?.dispose()
+            cancellation?.cancel()
             current.get()?.disconnect()
             current.set(null)
         }
