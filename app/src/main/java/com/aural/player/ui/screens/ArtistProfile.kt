@@ -589,7 +589,7 @@ internal fun ArtistOptionsMenu(
     if (showSheet) {
         AuralFixedSheet(
             onDismissRequest = { showSheet = false },
-            maxHeightFraction = 0.50f,
+            maxHeightFraction = 0.70f,
             minHeight = 280.dp
         ) {
             Column(

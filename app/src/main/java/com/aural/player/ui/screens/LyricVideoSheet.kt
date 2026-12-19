@@ -182,7 +182,6 @@ internal fun LyricVideoSheet(
     AuralFixedSheet(
         onDismissRequest = onDismiss,
         heightFraction = 0.90f,
-        limitToHalfScreen = false,
         minHeight = 560.dp,
         maxHeight = 900.dp
     ) {

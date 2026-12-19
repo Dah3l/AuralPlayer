@@ -153,6 +153,7 @@ import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.EditMetadataDialog
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -251,6 +252,14 @@ fun NowPlayingScreen(
         mutableStateOf(initialLyricsMode != null)
     }
     var lyricsAnimating by remember { mutableStateOf(false) }
+    // Significado en la zona de la letra: nace cerrado en
+    // cada canción para no enseñar el anterior.
+    var lyricMeaningOpen by remember(state.currentSong?.id) {
+        mutableStateOf(false)
+    }
+    var lyricMeaningLoading by remember(state.currentSong?.id) {
+        mutableStateOf(false)
+    }
     // Progreso de la transición portada<->letra: se anima
     // localmente a ritmo de pantalla y solo se lee dentro
     // de graphicsLayer (sin recomponer la pantalla por
@@ -259,6 +268,7 @@ fun NowPlayingScreen(
         Animatable(if (initialLyricsMode == true) 1f else 0f)
     }
     fun setShowLyrics(open: Boolean) {
+        if (!open) lyricMeaningOpen = false
         if (showLyrics == open) return
         // Animando desde el primer fotograma: si se espera al
         // LaunchedEffect, la capa saliente se desmonta un
@@ -299,7 +309,10 @@ fun NowPlayingScreen(
     }
     // Atrás desde la letra: vuelve a la portada, no sale
     // del Now Playing.
-    BackHandler(enabled = showLyrics) { setShowLyrics(false) }
+    BackHandler(enabled = showLyrics) {
+        if (lyricMeaningOpen) lyricMeaningOpen = false
+        else setShowLyrics(false)
+    }
     // Acciones de la letra integrada (traducción/ajuste/aA):
     // los botones viven en la línea de favorito/compartir y
     // piden la acción a LyricsScreen con contadores.
@@ -1289,6 +1302,15 @@ fun NowPlayingScreen(
                                     translateRequest = translateRequest,
                                     tuneRequest = tuneRequest,
                                     fontSizeRequest = fontSizeRequest,
+                                    meaningOpen = lyricMeaningOpen,
+                                    onMeaningOpenChange = {
+                                        lyricMeaningOpen = it
+                                    },
+                                    onMeaningChanged = {
+                                            open, loading ->
+                                        lyricMeaningOpen = open
+                                        lyricMeaningLoading = loading
+                                    },
                                     autoTranslate = autoTranslateLyrics,
                                     onWordSyncedChanged = {
                                         lyricWordSynced = it
@@ -1527,6 +1549,69 @@ fun NowPlayingScreen(
                                                         top = 8.dp,
                                                         end = 8.dp
                                                     )
+                                            )
+                                        }
+                                    }
+                                }
+                                if (hasShownLyric &&
+                                    !song.isPodcastEpisode
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            lyricMeaningOpen =
+                                                !lyricMeaningOpen
+                                        },
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .then(
+                                                if (
+                                                    lyricMeaningOpen
+                                                ) {
+                                                    Modifier.background(
+                                                        MaterialTheme
+                                                            .colorScheme
+                                                            .primaryContainer,
+                                                        CircleShape
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                    ) {
+                                        if (lyricMeaningLoading &&
+                                            lyricMeaningOpen
+                                        ) {
+                                            AuralLoadingIndicator(
+                                                modifier = Modifier
+                                                    .size(24.dp),
+                                                color = MaterialTheme
+                                                    .colorScheme.primary
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Rounded
+                                                    .AutoStories,
+                                                contentDescription =
+                                                    if (
+                                                        lyricMeaningOpen
+                                                    ) {
+                                                        "Volver a la letra"
+                                                    } else {
+                                                        "Ver significado de la canción"
+                                                    },
+                                                tint = if (
+                                                    lyricMeaningOpen
+                                                ) {
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onSurfaceVariant
+                                                },
+                                                modifier = Modifier
+                                                    .size(24.dp)
                                             )
                                         }
                                     }
@@ -2204,7 +2289,7 @@ fun NowPlayingScreen(
     if (showQueue) {
         AuralFixedSheet(
             onDismissRequest = { showQueue = false },
-            heightFraction = 0.50f,
+            heightFraction = 0.68f,
             minHeight = 380.dp,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
@@ -3486,7 +3571,7 @@ internal fun ShareSheet(
 
     AuralFixedSheet(
         onDismissRequest = onDismiss,
-        heightFraction = 0.50f,
+        heightFraction = 0.72f,
         minHeight = 420.dp
     ) {
         Column(

@@ -1,253 +1,1019 @@
-// Significado de las canciones (letras.com — texto en español generado automáticamente)
+// Significado de canciones en Letras.com.
+//
+// Solo se busca cuando el usuario toca «Significado»:
+// nada se precarga al abrir la letra ni al cambiar de
+// canción. La resolución es acotada (slug directo y, si
+// hace falta, el índice de significados del artista) y
+// una página solo se acepta si su H1/metadatos confirman
+// artista y título normalizados. Así un homónimo o un
+// cover no se cuela como si fuera la canción que suena.
 package com.aural.player.data
 
 import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.File
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.text.Normalizer
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Significado completo tal como lo publica la fuente. */
+data class MeaningContent(
+    val meaningTitle: String,
+    val artist: String,
+    val songTitle: String,
+    val paragraphs: List<String>,
+    val sourceUrl: String,
+    val sourceId: String?,
+    val fetchedAtMs: Long,
+    val fromCache: Boolean
+)
+
+/** Resultado honesto: un fallo de red nunca es ausencia. */
+sealed interface MeaningResult {
+    data class Found(val content: MeaningContent) : MeaningResult
+    data object NotFound : MeaningResult
+    data object Offline : MeaningResult
+    data object Blocked : MeaningResult
+    data object Failed : MeaningResult
+    data object Unavailable : MeaningResult
+}
 
 object MeaningClient {
 
-    private const val TIMEOUT_MS = 12000
-    private const val NEGATIVE_TTL_MS = 24L * 60 * 60 * 1000
+    private const val POSITIVE_TTL_MS =
+        90L * 24 * 60 * 60 * 1000
+    private const val NEGATIVE_TTL_MS =
+        24L * 60 * 60 * 1000
+    private const val TOTAL_TIMEOUT_MS = 20_000L
+    private const val MAX_HTML_BYTES = 2_000_000
+    private const val USER_AGENT =
+        "AuralPlayer/1.6.1 (Android; " +
+            "+https://auralplayer.onrender.com)"
+
+    private data class Identity(
+        val artist: String,
+        val title: String,
+        val artistKey: String,
+        val titleKey: String,
+        val artistSlug: String,
+        val titleSlug: String
+    )
+
+    private sealed interface Cached {
+        data class Found(val content: MeaningContent) : Cached
+        data class NotFound(val fetchedAtMs: Long) : Cached
+    }
 
     /**
-     * Devuelve el significado de la canción o null si no existe / no se pudo leer.
-     * Caché en archivos: los aciertos quedan guardados; las ausencias confirmadas
-     * (página sin significado o 404) 24 h. Los fallos de red NO se cachean, para
-     * no dejar una canción marcada como "sin significado" por un fallo pasajero.
+     * Busca o sirve de caché el significado de una canción.
+     *
+     * [forceRefresh] salta el negativo reciente y vuelve a
+     * pedir la página; si ya había un positivo guardado y
+     * la red falla, se sirve ese positivo en vez de dejar
+     * al usuario sin el texto que ya tenía.
      */
-    suspend fun getMeaning(context: Context, artist: String, track: String): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                // Migración: borrar la caché vieja, que pudo guardar ausencias
-                // por fallos de red (la versión anterior cacheaba hasta los fallos)
-                try {
-                    val oldDir = File(context.filesDir, "meanings")
-                    if (oldDir.exists()) oldDir.deleteRecursively()
-                } catch (e: Exception) { }
-                val cacheFile = cacheFile(context, artist, track)
-                if (cacheFile.exists()) {
-                    val cached = cacheFile.readText()
-                    if (cached.isNotBlank()) return@withContext cached
-                    // Archivo vacío = ausencia confirmada; respetar el TTL antes de reintentar
-                    if (System.currentTimeMillis() - cacheFile.lastModified() < NEGATIVE_TTL_MS) {
-                        return@withContext null
+    suspend fun getMeaning(
+        context: Context,
+        artist: String,
+        track: String,
+        forceRefresh: Boolean = false
+    ): MeaningResult = withContext(Dispatchers.IO) {
+        val identity = identityOf(artist, track)
+            ?: return@withContext MeaningResult.Unavailable
+        val cacheFile = cacheFile(context, identity)
+        val cached = readCache(cacheFile, identity)
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            when (cached) {
+                is Cached.Found -> {
+                    if (now - cached.content.fetchedAtMs <
+                        POSITIVE_TTL_MS
+                    ) {
+                        return@withContext MeaningResult.Found(
+                            cached.content.copy(fromCache = true)
+                        )
                     }
                 }
-                val (meaning, cacheNegative) = fetchMeaning(artist, track)
-                if (meaning != null || cacheNegative) {
-                    try {
-                        cacheFile.parentFile?.mkdirs()
-                        cacheFile.writeText(meaning ?: "")
-                    } catch (e: Exception) { }
+                is Cached.NotFound -> {
+                    if (now - cached.fetchedAtMs <
+                        NEGATIVE_TTL_MS
+                    ) {
+                        return@withContext MeaningResult.NotFound
+                    }
                 }
-                meaning
-            } catch (e: Exception) { null }
-        }
-
-    private sealed interface PageResult {
-        data class Found(val text: String) : PageResult
-        data object NoMeaning : PageResult // 200 pero sin significado parseable
-        data object NotFound : PageResult // 404
-        data object Failed : PageResult // red / otro código
-    }
-
-    private data class HttpResult(val code: Int, val body: String?)
-
-    /** Devuelve (significado, si la ausencia es cacheable). */
-    private fun fetchMeaning(artist: String, track: String): Pair<String?, Boolean> {
-        val cleanA = cleanName(artist)
-        val cleanT = cleanName(track)
-        val variants = linkedSetOf(
-            cleanA to cleanT,
-            artist.trim() to track.trim(),
-            firstArtist(artist) to cleanT
-        ).filter { it.first.isNotBlank() && it.second.isNotBlank() }
-        val results = mutableListOf<PageResult>()
-        for ((a, t) in variants) {
-            when (val r = fetchPage(a, t)) {
-                is PageResult.Found -> return r.text to true
-                else -> results.add(r)
+                null -> Unit
             }
         }
-        val cacheable = results.any { it == PageResult.NoMeaning } ||
-            (results.isNotEmpty() && results.all { it == PageResult.NotFound })
-        return null to cacheable
-    }
 
-    private fun fetchPage(artist: String, track: String): PageResult {
-        val a = slugify(artist)
-        val t = slugify(track)
-        if (a.isEmpty() || t.isEmpty()) return PageResult.Failed
-        val url = "https://www.letras.com/$a/$t/significado.html"
-        val res = httpGet(url)
-        if (res.code != 200 || res.body == null) {
-            return if (res.code == 404) PageResult.NotFound else PageResult.Failed
+        val stale = (cached as? Cached.Found)?.content
+        val result = try {
+            fetchMeaning(identity)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MeaningResult.Failed
         }
-        val text = parseMeaning(res.body)
-        return if (text != null) PageResult.Found(text) else PageResult.NoMeaning
-    }
-
-    // ---------- Parseo (dos estrategias) ----------
-
-    private fun parseMeaning(html: String): String? {
-        parseParagraphs(html)?.let { return it }
-        return parseStrippedText(html)
-    }
-
-    /** Estrategia 1: párrafos <p> largos, sin boilerplate. */
-    private fun parseParagraphs(html: String): String? {
-        val h = stripScriptsAndStyles(html)
-        val paras = Regex("(?is)<p[^>]*>(.*?)</p>").findAll(h)
-            .map { cleanHtmlText(it.groupValues[1]) }.toList()
-        val picked = paras.filter { isMeaningParagraph(it) }.take(4)
-        if (picked.isEmpty()) return null
-        return picked.joinToString("\n\n")
-    }
-
-    /** Estrategia 2: texto plano de la página, recortado antes del marcador final. */
-    private fun parseStrippedText(html: String): String? {
-        var t = stripScriptsAndStyles(html)
-        t = t.replace(Regex("(?is)<br\\s*/?>"), "\n")
-        t = t.replace(Regex("(?is)</p>"), "\n")
-            .replace(Regex("(?is)</div>"), "\n")
-            .replace(Regex("(?is)</h[1-6]>"), "\n")
-        t = t.replace(Regex("<[^>]+>"), " ")
-        t = unescapeEntities(t)
-        var end = t.length
-        for (m in listOf("El significado de esta letra fue generado", "Escrita por")) {
-            val idx = t.indexOf(m)
-            if (idx >= 0 && idx < end) end = idx
+        when (result) {
+            is MeaningResult.Found -> {
+                writeCache(cacheFile, identity, result.content)
+                result
+            }
+            MeaningResult.NotFound -> {
+                if (stale != null) {
+                    MeaningResult.Found(
+                        stale.copy(fromCache = true)
+                    )
+                } else {
+                    writeNegativeCache(cacheFile, identity, now)
+                    result
+                }
+            }
+            else -> {
+                if (stale != null) {
+                    MeaningResult.Found(
+                        stale.copy(fromCache = true)
+                    )
+                } else {
+                    result
+                }
+            }
         }
-        val chunks = t.substring(0, end).split("\n")
-            .map { it.replace(Regex("[ \\t]+"), " ").trim() }
-            .filter { isMeaningParagraph(it) }
-        if (chunks.isEmpty()) return null
-        return chunks.take(4).joinToString("\n\n")
     }
 
-    private fun isMeaningParagraph(p: String): Boolean {
-        if (p.length < 80) return false
-        val low = p.lowercase()
-        if (low.contains("generado automáticamente")) return false
-        if (low.contains("letras.com") || low.contains("premium") ||
-            low.contains("anuncios") || low.contains("inicia sesión") ||
-            low.contains("compara los planes") || low.contains("escrita por") ||
-            low.contains("edición y administración")
-        ) return false
+    // ---------- Resolución acotada ----------
+
+    private sealed interface PageOutcome {
+        data class Found(val content: MeaningContent) :
+            PageOutcome
+        data object VerifiedNoMeaning : PageOutcome
+        data object WrongMatch : PageOutcome
+        data object NotFound : PageOutcome
+        data object Offline : PageOutcome
+        data object Blocked : PageOutcome
+        data object Failed : PageOutcome
+    }
+
+    private suspend fun fetchMeaning(
+        identity: Identity
+    ): MeaningResult {
+        val fetcher = Fetcher(
+            deadlineMs = System.currentTimeMillis() +
+                TOTAL_TIMEOUT_MS,
+            job = currentCoroutineContext()[Job]
+        )
+        try {
+            // 1) Slug directo artista/título: una petición y,
+            // si Letras redirige al ID canónico, se guarda
+            // esa URL final como fuente.
+            val directUrl = "https://www.letras.com/" +
+                "${identity.artistSlug}/${identity.titleSlug}" +
+                "/significado.html"
+            when (val direct = fetchPage(fetcher, directUrl, identity)) {
+                is PageOutcome.Found ->
+                    return MeaningResult.Found(direct.content)
+                PageOutcome.VerifiedNoMeaning ->
+                    return MeaningResult.NotFound
+                PageOutcome.Offline ->
+                    return MeaningResult.Offline
+                PageOutcome.Blocked ->
+                    return MeaningResult.Blocked
+                PageOutcome.Failed ->
+                    return MeaningResult.Failed
+                PageOutcome.NotFound,
+                PageOutcome.WrongMatch -> Unit
+            }
+
+            // 2) Índice de significados del artista: resuelve
+            // el ID canónico cuando el slug de la canción no
+            // existe (p. ej. Wham! / Last Christmas). Solo se
+            // acepta un enlace exacto de título dentro del
+            // slug del artista; si hay varios distintos, no
+            // se adivina.
+            currentCoroutineContext().ensureActive()
+            val indexUrl = "https://www.letras.com/" +
+                "${identity.artistSlug}/significados.html"
+            return when (val index = fetcher.get(indexUrl)) {
+                is HttpOutcome.Offline ->
+                    MeaningResult.Offline
+                is HttpOutcome.Blocked ->
+                    MeaningResult.Blocked
+                is HttpOutcome.Failed ->
+                    MeaningResult.Failed
+                is HttpOutcome.NotFound ->
+                    MeaningResult.NotFound
+                is HttpOutcome.Ok -> {
+                    val candidates = parseIndexCandidates(
+                        index.body,
+                        identity
+                    )
+                    if (candidates.size != 1) {
+                        MeaningResult.NotFound
+                    } else {
+                        val candidate = candidates.single()
+                        if (candidate == directUrl) {
+                            MeaningResult.NotFound
+                        } else {
+                            when (
+                                val page = fetchPage(
+                                    fetcher,
+                                    candidate,
+                                    identity
+                                )
+                            ) {
+                                is PageOutcome.Found ->
+                                    MeaningResult.Found(
+                                        page.content
+                                    )
+                                PageOutcome.VerifiedNoMeaning,
+                                PageOutcome.NotFound,
+                                PageOutcome.WrongMatch ->
+                                    MeaningResult.NotFound
+                                PageOutcome.Offline ->
+                                    MeaningResult.Offline
+                                PageOutcome.Blocked ->
+                                    MeaningResult.Blocked
+                                PageOutcome.Failed ->
+                                    MeaningResult.Failed
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            fetcher.close()
+        }
+    }
+
+    private suspend fun fetchPage(
+        fetcher: Fetcher,
+        url: String,
+        identity: Identity
+    ): PageOutcome {
+        currentCoroutineContext().ensureActive()
+        return when (val http = fetcher.get(url)) {
+            is HttpOutcome.Offline -> PageOutcome.Offline
+            is HttpOutcome.Blocked -> PageOutcome.Blocked
+            is HttpOutcome.Failed -> PageOutcome.Failed
+            is HttpOutcome.NotFound -> PageOutcome.NotFound
+            is HttpOutcome.Ok -> parseMeaningPage(
+                html = http.body,
+                finalUrl = http.finalUrl,
+                identity = identity
+            )
+        }
+    }
+
+    // ---------- Parseo y verificación ----------
+
+    private fun parseMeaningPage(
+        html: String,
+        finalUrl: String,
+        identity: Identity
+    ): PageOutcome {
+        val clean = stripScriptsAndStyles(html)
+        val lower = clean.lowercase()
+        if (lower.contains("captcha") ||
+            lower.contains("verify you are human") ||
+            lower.contains("verifica que eres humano")
+        ) {
+            return PageOutcome.Blocked
+        }
+        val pageIdentity = pageIdentity(clean)
+            ?: return PageOutcome.WrongMatch
+        if (!matchesIdentity(pageIdentity, identity)) {
+            return PageOutcome.WrongMatch
+        }
+
+        val h1End = Regex("(?is)</h1\\s*>")
+            .find(clean)?.range?.last?.plus(1) ?: 0
+        val section = clean.substring(h1End)
+        var meaningTitle = ""
+        val paragraphs = mutableListOf<String>()
+        val blockRegex = Regex(
+            "(?is)<(h2|h3|p)\\b[^>]*>(.*?)</\\1\\s*>"
+        )
+        for (match in blockRegex.findAll(section)) {
+            val tag = match.groupValues[1].lowercase()
+            val text = cleanHtmlText(match.groupValues[2])
+            if (text.isBlank()) continue
+            val low = text.lowercase()
+            if (isStopMarker(low)) break
+            if (tag == "h2" || tag == "h3") {
+                if (paragraphs.isNotEmpty()) break
+                if (meaningTitle.isEmpty() &&
+                    isMeaningHeading(text, identity)
+                ) {
+                    meaningTitle = text
+                }
+                continue
+            }
+            if (!isMeaningParagraph(text)) {
+                if (paragraphs.isNotEmpty() &&
+                    isBoilerplate(low)
+                ) {
+                    break
+                }
+                continue
+            }
+            if (paragraphs.lastOrNull() != text) {
+                paragraphs += text
+            }
+        }
+        val totalChars = paragraphs.sumOf { it.length }
+        if (paragraphs.isEmpty() || totalChars < 120 ||
+            paragraphs.none { it.length >= 60 }
+        ) {
+            return PageOutcome.VerifiedNoMeaning
+        }
+        return PageOutcome.Found(
+            MeaningContent(
+                meaningTitle = meaningTitle.ifBlank {
+                    "Significado de ${identity.title}"
+                },
+                artist = pageIdentity.second,
+                songTitle = pageIdentity.first,
+                paragraphs = paragraphs,
+                sourceUrl = finalUrl,
+                sourceId = sourceIdOf(finalUrl),
+                fetchedAtMs = System.currentTimeMillis(),
+                fromCache = false
+            )
+        )
+    }
+
+    /** (título, artista) según H1 o descripción meta. */
+    private fun pageIdentity(html: String): Pair<String, String>? {
+        val h1 = Regex("(?is)<h1\\b[^>]*>(.*?)</h1\\s*>")
+            .find(html)?.groupValues?.get(1)
+            ?.let { cleanHtmlText(it) }
+        if (!h1.isNullOrBlank()) {
+            parseIdentityText(h1)?.let { return it }
+        }
+        val titleTag = Regex("(?is)<title[^>]*>(.*?)</title\\s*>")
+            .find(html)?.groupValues?.get(1)
+            ?.let { cleanHtmlText(it) }
+        if (!titleTag.isNullOrBlank()) {
+            parseIdentityText(titleTag)?.let { return it }
+        }
+        val descriptions = listOf(
+            Regex(
+                "(?is)<meta[^>]+name=[\"']description[\"']" +
+                    "[^>]+content=[\"']([^\"']+)[\"']"
+            ),
+            Regex(
+                "(?is)<meta[^>]+content=[\"']([^\"']+)[\"']" +
+                    "[^>]+name=[\"']description[\"']"
+            ),
+            Regex(
+                "(?is)<meta[^>]+property=[\"']og:description[\"']" +
+                    "[^>]+content=[\"']([^\"']+)[\"']"
+            )
+        )
+        for (regex in descriptions) {
+            val description = regex.find(html)
+                ?.groupValues?.get(1)
+                ?.let { cleanHtmlText(it) } ?: continue
+            val match = Regex(
+                "(?is)^(.+?)\\s+es una canción de\\s+(.+?)" +
+                    "(?:,\\s*artista\\b|\\.|$)"
+            ).find(description) ?: continue
+            return match.groupValues[1].trim() to
+                match.groupValues[2].trim()
+        }
+        return null
+    }
+
+    private fun parseIdentityText(
+        text: String
+    ): Pair<String, String>? {
+        val match = Regex(
+            "(?is)Significado de la canción\\s+(.+)\\s+" +
+                "\\(([^()]+)\\)\\s*(?:-|$)"
+        ).find(text) ?: return null
+        return match.groupValues[1].trim() to
+            match.groupValues[2].trim()
+    }
+
+    private fun matchesIdentity(
+        page: Pair<String, String>,
+        identity: Identity
+    ): Boolean {
+        val pageTitleKey = normalizeForMatch(
+            cleanTitle(page.first)
+        )
+        val pageTitleRawKey = normalizeForMatch(page.first)
+        if (pageTitleKey != identity.titleKey &&
+            pageTitleRawKey != identity.titleKey
+        ) {
+            return false
+        }
+        val pageArtistKey = normalizeForMatch(
+            cleanArtist(page.second)
+        )
+        if (pageArtistKey == identity.artistKey) return true
+        val primaryKey = normalizeForMatch(
+            primaryArtist(identity.artist)
+        )
+        return pageArtistKey == primaryKey ||
+            identity.artistKey.startsWith("$pageArtistKey ")
+    }
+
+    private fun parseIndexCandidates(
+        html: String,
+        identity: Identity
+    ): List<String> {
+        val clean = stripScriptsAndStyles(html)
+        val found = linkedSetOf<String>()
+        val anchorRegex = Regex(
+            "(?is)<a\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>" +
+                "(.*?)</a\\s*>"
+        )
+        for (match in anchorRegex.findAll(clean)) {
+            val href = unescapeEntities(match.groupValues[1])
+            val label = cleanHtmlText(match.groupValues[2])
+            if (normalizeForMatch(cleanTitle(label)) !=
+                identity.titleKey &&
+                normalizeForMatch(label) != identity.titleKey
+            ) {
+                continue
+            }
+            val resolved = resolveLetrasUrl(href) ?: continue
+            val segments = URI(resolved).path
+                .split('/')
+                .filter { it.isNotBlank() }
+            if (segments.size != 3) continue
+            if (segments[0] != identity.artistSlug) continue
+            if (segments[2] != "significado.html") continue
+            found += resolved
+        }
+        return found.toList()
+    }
+
+    private fun resolveLetrasUrl(href: String): String? {
+        return try {
+            val uri = URI("https://www.letras.com/")
+                .resolve(href.trim())
+            if (uri.scheme != "https") return null
+            val host = uri.host?.lowercase() ?: return null
+            if (host != "www.letras.com" &&
+                host != "letras.com"
+            ) {
+                return null
+            }
+            URI(
+                "https",
+                "www.letras.com",
+                uri.path,
+                null,
+                null
+            ).toString()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun sourceIdOf(url: String): String? {
+        val segments = try {
+            URI(url).path.split('/').filter { it.isNotBlank() }
+        } catch (e: Exception) {
+            return null
+        }
+        if (segments.size != 3 ||
+            segments[2] != "significado.html"
+        ) {
+            return null
+        }
+        return segments[1].takeIf { it.all(Char::isDigit) }
+    }
+
+    private fun isMeaningHeading(
+        text: String,
+        identity: Identity
+    ): Boolean {
+        if (text.length !in 8..220) return false
+        val low = text.lowercase()
+        if (isBoilerplate(low) || isStopMarker(low)) {
+            return false
+        }
+        val key = normalizeForMatch(text)
+        return key != identity.titleKey &&
+            key != identity.artistKey &&
+            !low.startsWith("significado de la canción")
+    }
+
+    private fun isMeaningParagraph(text: String): Boolean {
+        if (text.length < 40) return false
+        val low = text.lowercase()
+        if (isBoilerplate(low) || isStopMarker(low)) {
+            return false
+        }
+        if (low.startsWith("escrita por") ||
+            low.startsWith("edición y administración") ||
+            low.startsWith("ecad verificado")
+        ) {
+            return false
+        }
         return true
     }
 
+    private fun isStopMarker(low: String): Boolean {
+        return low.contains(
+            "el significado de esta letra fue generado"
+        ) || low.startsWith("escrita por") ||
+            low.startsWith("edición y administración") ||
+            low.contains("las más escuchadas") ||
+            low.contains("navega sin anuncios") ||
+            low.contains("compara los planes")
+    }
+
+    private fun isBoilerplate(low: String): Boolean {
+        return low.contains("letras.com") ||
+            low.contains("premium") ||
+            low.contains("sin anuncios") ||
+            low.contains("inicia sesión") ||
+            low.contains("ya te has suscrito") ||
+            (low.contains("compartir") && low.length < 80) ||
+            low.contains("enviar letra") ||
+            low.contains("ir a la radio del artista")
+    }
+
     private fun stripScriptsAndStyles(html: String): String {
-        var h = html.replace(Regex("(?is)<script.*?</script>"), " ")
-        h = h.replace(Regex("(?is)<style.*?</style>"), " ")
-        h = h.replace(Regex("(?is)<noscript.*?</noscript>"), " ")
-        h = h.replace(Regex("(?is)<!--.*?-->"), " ")
-        return h
-    }
-
-    private fun cleanHtmlText(s: String): String {
-        var t = s.replace(Regex("(?is)<br\\s*/?>"), "\n")
-        t = t.replace(Regex("<[^>]+>"), " ")
-        t = unescapeEntities(t)
-        return t.replace(Regex("[ \\t]+"), " ").trim()
-    }
-
-    private fun unescapeEntities(s: String): String {
-        var t = s.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
-            .replace("&#39;", "'").replace("&apos;", "'")
-            .replace("&lt;", "<").replace("&gt;", ">")
-        t = t.replace(Regex("&#(\\d+);")) {
-            it.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: ""
-        }
-        return t
-    }
-
-    // ---------- Nombres ----------
-
-    private val parenSuffix = Regex(
-        """\s*[\(\[][^)\]]*(remix|remaster|live|acoustic|version|edit|feat\.?|ft\.?|deluxe|demo|radio|single|explicit)[^)\]]*[\)\]]""",
-        RegexOption.IGNORE_CASE
-    )
-    private val featSuffix = Regex(
-        """\s+[\(\[]?(feat\.?|ft\.?|featuring)\s+.+$""",
-        RegexOption.IGNORE_CASE
-    )
-
-    private fun cleanName(s: String): String =
-        featSuffix.replace(parenSuffix.replace(s.trim(), ""), "").trim()
-
-    private fun firstArtist(artist: String): String {
-        val a = artist.trim()
-        val separators = listOf(
-            ",", " & ", " feat. ", " feat ", " ft. ", " ft ",
-            " featuring ", " x ", " X ", " + ", ";", " / ", " with ", " con "
+        var clean = html.replace(
+            Regex("(?is)<script\\b.*?</script\\s*>"),
+            " "
         )
-        var cut = a.length
-        for (sep in separators) {
-            val idx = a.indexOf(sep, ignoreCase = true)
-            if (idx > 0 && idx < cut) cut = idx
-        }
-        return a.substring(0, cut).trim()
+        clean = clean.replace(
+            Regex("(?is)<style\\b.*?</style\\s*>"),
+            " "
+        )
+        clean = clean.replace(
+            Regex("(?is)<noscript\\b.*?</noscript\\s*>"),
+            " "
+        )
+        clean = clean.replace(Regex("(?is)<!--.*?-->"), " ")
+        return clean
     }
 
-    /** coldplay, yellow, beyonce: minúsculas, sin acentos, guiones. */
-    private fun slugify(s: String): String {
-        val noAccents = Normalizer.normalize(s, Normalizer.Form.NFD)
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+    private fun cleanHtmlText(raw: String): String {
+        var text = raw.replace(Regex("(?is)<br\\s*/?>"), " ")
+        text = text.replace(Regex("<[^>]+>"), " ")
+        text = unescapeEntities(text)
+        return text.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun unescapeEntities(raw: String): String {
+        var text = raw
+            .replace("&nbsp;", " ")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+        text = text.replace(Regex("&#(\\d+);")) {
+            it.groupValues[1].toIntOrNull()
+                ?.takeIf { code -> code in 1..0x10FFFF }
+                ?.let { code -> String(Character.toChars(code)) }
+                ?: ""
+        }
+        text = text.replace(Regex("&#x([0-9a-fA-F]+);")) {
+            it.groupValues[1].toIntOrNull(16)
+                ?.takeIf { code -> code in 1..0x10FFFF }
+                ?.let { code -> String(Character.toChars(code)) }
+                ?: ""
+        }
+        return text
+    }
+
+    // ---------- Identidad y normalización ----------
+
+    private fun identityOf(
+        artist: String,
+        track: String
+    ): Identity? {
+        val cleanArtist = cleanArtist(artist)
+        val cleanTitle = cleanTitle(track)
+        if (cleanArtist.isBlank() || cleanTitle.isBlank()) {
+            return null
+        }
+        val artistKey = normalizeForMatch(cleanArtist)
+        val titleKey = normalizeForMatch(cleanTitle)
+        if (artistKey in PLACEHOLDER_ARTISTS ||
+            titleKey.isBlank()
+        ) {
+            return null
+        }
+        val artistSlug = slugify(cleanArtist)
+        val titleSlug = slugify(cleanTitle)
+        if (artistSlug.isBlank() || titleSlug.isBlank()) {
+            return null
+        }
+        return Identity(
+            artist = cleanArtist,
+            title = cleanTitle,
+            artistKey = artistKey,
+            titleKey = titleKey,
+            artistSlug = artistSlug,
+            titleSlug = titleSlug
+        )
+    }
+
+    private val PLACEHOLDER_ARTISTS = setOf(
+        "artista desconocido",
+        "artista misterioso",
+        "desconocido",
+        "unknown artist",
+        "various artists",
+        "varios artistas"
+    )
+
+    private fun cleanArtist(raw: String): String {
+        return raw.trim()
+            .replace(Regex("(?i)\\s*-\\s*topic\\s*$"), "")
+            .replace(Regex("(?i)vevo\\s*$"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun primaryArtist(artist: String): String {
+        val separators = listOf(
+            ",", " & ", " feat. ", " feat ", " ft. ",
+            " ft ", " featuring ", " x ", " + ", ";",
+            " / ", " with ", " con "
+        )
+        var cut = artist.length
+        for (separator in separators) {
+            val index = artist.indexOf(
+                separator,
+                ignoreCase = true
+            )
+            if (index > 0 && index < cut) cut = index
+        }
+        return artist.substring(0, cut).trim()
+    }
+
+    /**
+     * Quita ruido de plataforma y colaboración del título,
+     * pero conserva versiones que son otra grabación
+     * (live, remix, Spanish Version): esas no se funden
+     * con la original.
+     */
+    private fun cleanTitle(raw: String): String {
+        var title = raw.trim()
+        title = title.replace(
+            Regex(
+                "(?i)\\s+[\\(\\[]?(feat\\.?|ft\\.?|featuring)" +
+                    "\\s+.+$"
+            ),
+            ""
+        )
+        val removable = Regex(
+            "(?i)\\s*[\\(\\[][^)\\]]*(" +
+                "official\\s+(music\\s+)?(video|audio)|" +
+                "official\\s+lyric\\s+video|lyric\\s+video|" +
+                "visualizer|remaster(ed)?(\\s+\\d{4})?|" +
+                "\\d{4}\\s+remaster(ed)?|hd|4k|explicit|" +
+                "clean\\s+version|radio\\s+edit|single\\s+version" +
+                ")[^)\\]]*[\\)\\]]"
+        )
+        var previous: String
+        do {
+            previous = title
+            title = removable.replace(title, "").trim()
+        } while (title != previous)
+        return title.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun normalizeForMatch(raw: String): String {
+        val noAccents = Normalizer.normalize(
+            raw,
+            Normalizer.Form.NFD
+        ).replace(
+            Regex("\\p{InCombiningDiacriticalMarks}+"),
+            ""
+        )
         return noAccents.lowercase()
-            .replace(Regex("[^a-z0-9]+"), "-")
+            .replace("&", " and ")
+            .replace("'", "")
+            .replace("’", "")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun slugify(raw: String): String {
+        return normalizeForMatch(raw)
+            .replace(" ", "-")
             .trim('-')
     }
 
-    // ---------- Caché ----------
+    // ---------- Caché en disco ----------
 
-    private fun cacheFile(context: Context, artist: String, track: String): File {
-        val key = "${artist.trim().lowercase()}|${track.trim().lowercase()}"
-        val hash = MessageDigest.getInstance("SHA-1")
+    private fun cacheFile(
+        context: Context,
+        identity: Identity
+    ): File {
+        val key = "${identity.artistKey}|${identity.titleKey}"
+        val hash = MessageDigest.getInstance("SHA-256")
             .digest(key.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-        return File(File(context.filesDir, "meanings_v2"), "$hash.txt")
+            .joinToString("") {
+                "%02x".format(it.toInt() and 0xFF)
+            }
+        return File(
+            File(context.filesDir, "meanings_v3"),
+            "$hash.json"
+        )
     }
 
-    // ---------- HTTP ----------
-
-    private fun httpGet(urlStr: String): HttpResult {
-        var conn: HttpURLConnection? = null
+    private fun readCache(
+        file: File,
+        identity: Identity
+    ): Cached? {
         return try {
-            conn = URL(urlStr).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
-            )
-            conn.setRequestProperty(
-                "Accept",
-                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-            )
-            conn.setRequestProperty("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
-            conn.setRequestProperty("Referer", "https://www.letras.com/")
-            conn.connectTimeout = TIMEOUT_MS
-            conn.readTimeout = TIMEOUT_MS
-            val code = conn.responseCode
-            if (code == 200) {
-                HttpResult(code, conn.inputStream.bufferedReader(Charsets.UTF_8).readText())
-            } else {
-                android.util.Log.e("MeaningClient", "HTTP $code en $urlStr")
-                HttpResult(code, null)
+            if (!file.isFile || file.length() > 512_000L) {
+                return null
+            }
+            val json = JSONObject(file.readText())
+            if (json.optString("artistKey") !=
+                identity.artistKey ||
+                json.optString("titleKey") != identity.titleKey
+            ) {
+                return null
+            }
+            val fetchedAt = json.optLong("fetchedAtMs", 0L)
+            when (json.optString("status")) {
+                "found" -> {
+                    val array = json.optJSONArray("paragraphs")
+                        ?: return null
+                    val paragraphs = buildList {
+                        for (i in 0 until array.length()) {
+                            val paragraph =
+                                array.optString(i).trim()
+                            if (paragraph.isNotBlank()) {
+                                add(paragraph)
+                            }
+                        }
+                    }
+                    val sourceUrl = json.optString("sourceUrl")
+                    if (paragraphs.isEmpty() ||
+                        resolveLetrasUrl(sourceUrl) == null
+                    ) {
+                        return null
+                    }
+                    Cached.Found(
+                        MeaningContent(
+                            meaningTitle = json.optString(
+                                "meaningTitle"
+                            ).ifBlank {
+                                "Significado de ${identity.title}"
+                            },
+                            artist = json.optString("artist")
+                                .ifBlank { identity.artist },
+                            songTitle = json.optString("songTitle")
+                                .ifBlank { identity.title },
+                            paragraphs = paragraphs,
+                            sourceUrl = sourceUrl,
+                            sourceId = json.optString("sourceId")
+                                .ifBlank { null },
+                            fetchedAtMs = fetchedAt,
+                            fromCache = true
+                        )
+                    )
+                }
+                "not_found" -> Cached.NotFound(fetchedAt)
+                else -> null
             }
         } catch (e: Exception) {
-            android.util.Log.e("MeaningClient", "Error leyendo $urlStr: ${e.message}")
-            HttpResult(-1, null)
-        } finally {
-            conn?.disconnect()
+            null
+        }
+    }
+
+    private fun writeCache(
+        file: File,
+        identity: Identity,
+        content: MeaningContent
+    ) {
+        val json = JSONObject()
+            .put("status", "found")
+            .put("artistKey", identity.artistKey)
+            .put("titleKey", identity.titleKey)
+            .put("artist", content.artist)
+            .put("songTitle", content.songTitle)
+            .put("meaningTitle", content.meaningTitle)
+            .put("paragraphs", JSONArray(content.paragraphs))
+            .put("sourceUrl", content.sourceUrl)
+            .put("sourceId", content.sourceId ?: "")
+            .put("fetchedAtMs", content.fetchedAtMs)
+        writeJsonAtomically(file, json)
+    }
+
+    private fun writeNegativeCache(
+        file: File,
+        identity: Identity,
+        fetchedAtMs: Long
+    ) {
+        val json = JSONObject()
+            .put("status", "not_found")
+            .put("artistKey", identity.artistKey)
+            .put("titleKey", identity.titleKey)
+            .put("fetchedAtMs", fetchedAtMs)
+        writeJsonAtomically(file, json)
+    }
+
+    private fun writeJsonAtomically(
+        file: File,
+        json: JSONObject
+    ) {
+        try {
+            val parent = file.parentFile ?: return
+            parent.mkdirs()
+            val temp = File(parent, "${file.name}.tmp")
+            temp.writeText(json.toString())
+            if (!temp.renameTo(file)) {
+                file.writeText(json.toString())
+                temp.delete()
+            }
+        } catch (e: Exception) {
+            // La caché es ahorro, no requisito: si no se
+            // puede escribir, el significado ya se muestra.
+        }
+    }
+
+    // ---------- HTTP acotado ----------
+
+    private sealed interface HttpOutcome {
+        data class Ok(
+            val body: String,
+            val finalUrl: String
+        ) : HttpOutcome
+        data object NotFound : HttpOutcome
+        data object Offline : HttpOutcome
+        data object Blocked : HttpOutcome
+        data object Failed : HttpOutcome
+    }
+
+    private class Fetcher(
+        private val deadlineMs: Long,
+        job: Job?
+    ) {
+        private val current =
+            AtomicReference<HttpURLConnection?>()
+        private val cancellation = job?.invokeOnCancellation {
+            current.get()?.disconnect()
+        }
+
+        fun close() {
+            cancellation?.dispose()
+            current.get()?.disconnect()
+            current.set(null)
+        }
+
+        fun get(startUrl: String): HttpOutcome {
+            var url = startUrl
+            repeat(4) { redirectCount ->
+                val remaining = deadlineMs -
+                    System.currentTimeMillis()
+                if (remaining <= 0) return HttpOutcome.Failed
+                val resolved = resolveLetrasUrl(url)
+                    ?: return HttpOutcome.Failed
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = URL(resolved)
+                        .openConnection() as HttpURLConnection
+                    current.set(connection)
+                    connection.requestMethod = "GET"
+                    connection.instanceFollowRedirects = false
+                    connection.connectTimeout =
+                        remaining.coerceIn(1_000L, 8_000L)
+                            .toInt()
+                    connection.readTimeout =
+                        remaining.coerceIn(1_000L, 10_000L)
+                            .toInt()
+                    connection.setRequestProperty(
+                        "User-Agent",
+                        USER_AGENT
+                    )
+                    connection.setRequestProperty(
+                        "Accept",
+                        "text/html,application/xhtml+xml"
+                    )
+                    connection.setRequestProperty(
+                        "Accept-Language",
+                        "es-ES,es;q=0.9"
+                    )
+                    connection.setRequestProperty(
+                        "Accept-Encoding",
+                        "gzip"
+                    )
+                    val code = connection.responseCode
+                    if (code in 300..399) {
+                        val location = connection
+                            .getHeaderField("Location")
+                            ?: return HttpOutcome.Failed
+                        if (redirectCount == 3) {
+                            return HttpOutcome.Failed
+                        }
+                        url = URI(resolved)
+                            .resolve(location)
+                            .toString()
+                        return@repeat
+                    }
+                    return when (code) {
+                        200 -> {
+                            val body = readBody(connection)
+                                ?: return HttpOutcome.Failed
+                            HttpOutcome.Ok(
+                                body = body,
+                                finalUrl = resolved
+                            )
+                        }
+                        404, 410 -> HttpOutcome.NotFound
+                        401, 403, 429 -> HttpOutcome.Blocked
+                        else -> HttpOutcome.Failed
+                    }
+                } catch (e: UnknownHostException) {
+                    return HttpOutcome.Offline
+                } catch (e: ConnectException) {
+                    return HttpOutcome.Offline
+                } catch (e: SocketTimeoutException) {
+                    return HttpOutcome.Failed
+                } catch (e: Exception) {
+                    return HttpOutcome.Failed
+                } finally {
+                    if (current.get() === connection) {
+                        current.set(null)
+                    }
+                    connection?.disconnect()
+                }
+            }
+            return HttpOutcome.Failed
+        }
+
+        private fun readBody(
+            connection: HttpURLConnection
+        ): String? {
+            val contentType = connection.contentType
+                ?.lowercase().orEmpty()
+            if (contentType.isNotBlank() &&
+                !contentType.contains("text/html") &&
+                !contentType.contains("application/xhtml")
+            ) {
+                return null
+            }
+            val raw = BufferedInputStream(
+                connection.inputStream
+            )
+            val stream = if (
+                connection.contentEncoding
+                    ?.contains("gzip", ignoreCase = true) ==
+                    true
+            ) {
+                GZIPInputStream(raw)
+            } else {
+                raw
+            }
+            val bytes = stream.use { input ->
+                val buffer = ByteArray(16_384)
+                val output = java.io.ByteArrayOutputStream()
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (output.size() + read >
+                        MAX_HTML_BYTES
+                    ) {
+                        return null
+                    }
+                    output.write(buffer, 0, read)
+                }
+                output.toByteArray()
+            }
+            val charset = Regex("charset=([^;\\s]+)")
+                .find(contentType)
+                ?.groupValues?.get(1)
+                ?.trim('"', '\'')
+                ?.let { name ->
+                    try {
+                        charset(name)
+                    } catch (e: Exception) {
+                        Charsets.UTF_8
+                    }
+                } ?: Charsets.UTF_8
+            return String(bytes, charset)
         }
     }
 }

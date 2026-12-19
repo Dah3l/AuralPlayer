@@ -3,6 +3,8 @@ package com.aural.player.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,14 +52,17 @@ import com.aural.player.shared.AuralLoadingIndicator
 import com.aural.player.shared.LyricsTranslationError
 import com.aural.player.shared.LyricsTranslationResult
 import com.aural.player.shared.OnlineLyricsTranslator
-// APARCADO 2026-11-13: import com.aural.player.data.MeaningClient
+import com.aural.player.data.MeaningClient
+import com.aural.player.data.MeaningResult
 import com.aural.player.AuralLink
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.formatDuration
 import com.aural.player.data.SettingsStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -120,6 +126,14 @@ fun LyricsScreen(
     translateRequest: Int = 0,
     tuneRequest: Int = 0,
     fontSizeRequest: Int = 0,
+    // Significado (Letras.com): en el Now Playing el
+    // estado lo manda fuera para que su botón viva junto
+    // a traducción y atrás vuelva primero a la letra; en
+    // standalone lo lleva esta pantalla.
+    meaningOpen: Boolean? = null,
+    onMeaningOpenChange: (Boolean) -> Unit = {},
+    onMeaningChanged: (Boolean, Boolean) -> Unit =
+        { _, _ -> },
     // Traducción automática (Ajustes → Letras, apagada por
     // defecto): al abrir la letra, muestra la traducción
     // guardada o traduce con conexión, sin ruido si no hay.
@@ -174,10 +188,21 @@ fun LyricsScreen(
     var skipFirstAutoScroll by remember {
         mutableStateOf(listState.firstVisibleItemIndex > 0)
     }
-    // Atrás del sistema (botón/gesto): vuelve al Now Playing,
-    // igual que la flecha de la cabecera; sin esto, el atrás
-    // cerraba el Now Playing entero.
-    BackHandler(enabled = active) { onBack() }
+    var internalMeaningOpen by remember(title, artist) {
+        mutableStateOf(false)
+    }
+    val meaningVisible = meaningOpen ?: internalMeaningOpen
+    fun setMeaningVisible(open: Boolean) {
+        if (meaningOpen == null) internalMeaningOpen = open
+        onMeaningOpenChange(open)
+    }
+    // Atrás del sistema (botón/gesto): si el significado
+    // está abierto vuelve a la letra; si no, al Now
+    // Playing, igual que la flecha de la cabecera.
+    BackHandler(enabled = active) {
+        if (meaningVisible) setMeaningVisible(false)
+        else onBack()
+    }
 
     // Offset en vista previa mientras se arrastra el
     // deslizador: estado local, sin escribir en disco por
@@ -199,13 +224,65 @@ fun LyricsScreen(
     val lyricFontSizeSp by settingsStore.lyricFontSizeSp
         .collectAsStateWithLifecycle(initialValue = 22)
 
-    /* SIGNIFICADO APARCADO 2026-11-13 — para reactivar, quitar este comentario,
-       el del item de la lista y el del import de MeaningClient.
-    // --- Significado (se busca solo si el usuario baja hasta el final) ---
-    var meaningRequested by remember(title, artist) { mutableStateOf(false) }
-    var meaningText by remember(title, artist) { mutableStateOf<String?>(null) }
-    var meaningDone by remember(title, artist) { mutableStateOf(false) }
-    */
+    // --- Significado de Letras.com: solo se busca al
+    // tocar su botón. Nada se precarga al abrir la letra,
+    // y al cambiar de canción el estado nace vacío para
+    // no enseñar el significado anterior.
+    var meaningResult by remember(title, artist) {
+        mutableStateOf<MeaningResult?>(null)
+    }
+    var meaningLoading by remember(title, artist) {
+        mutableStateOf(false)
+    }
+    var meaningJob by remember(title, artist) {
+        mutableStateOf<Job?>(null)
+    }
+    var meaningGeneration by remember(title, artist) {
+        mutableIntStateOf(0)
+    }
+    fun loadMeaning(forceRefresh: Boolean = false) {
+        if (meaningLoading) return
+        val generation = ++meaningGeneration
+        meaningLoading = true
+        meaningJob = scope.launch {
+            try {
+                val result = MeaningClient.getMeaning(
+                    context = context,
+                    artist = artist,
+                    track = title,
+                    forceRefresh = forceRefresh
+                )
+                if (generation == meaningGeneration) {
+                    meaningResult = result
+                }
+            } catch (e: CancellationException) {
+                // Cerrar la vista o cambiar de canción
+                // cancela la búsqueda: no se gasta más red
+                // ni se pinta un resultado viejo.
+            } finally {
+                if (generation == meaningGeneration) {
+                    meaningLoading = false
+                    meaningJob = null
+                }
+            }
+        }
+    }
+    LaunchedEffect(meaningVisible, title, artist) {
+        if (meaningVisible) {
+            if (meaningResult == null) loadMeaning()
+        } else {
+            meaningGeneration++
+            meaningJob?.cancel()
+            meaningJob = null
+            meaningLoading = false
+        }
+    }
+    val latestOnMeaningChanged by rememberUpdatedState(
+        onMeaningChanged
+    )
+    LaunchedEffect(meaningVisible, meaningLoading) {
+        latestOnMeaningChanged(meaningVisible, meaningLoading)
+    }
 
     // --- Traducción al español en línea (shared, con caché:
     // cada canción se traduce una sola vez y después va sin
@@ -402,6 +479,7 @@ fun LyricsScreen(
         }
     }
     fun onTranslateClick() {
+        if (meaningVisible) setMeaningVisible(false)
         onTranslateInteracted()
         if (translatedLines != null) showTranslation = !showTranslation
         else startTranslation()
@@ -538,8 +616,8 @@ fun LyricsScreen(
             scrollDeltaToCenter()
         }
     }
-    LaunchedEffect(activeIndex, active) {
-        if (!active) return@LaunchedEffect
+    LaunchedEffect(activeIndex, active, meaningVisible) {
+        if (!active || meaningVisible) return@LaunchedEffect
         if (skipFirstAutoScroll) {
             skipFirstAutoScroll = false
             firstPositioned = true
@@ -555,8 +633,10 @@ fun LyricsScreen(
     }
     // Al mostrar/ocultar la traducción cambia el alto de
     // cada bloque: se recentra contando la sub-línea.
-    LaunchedEffect(showTranslation) {
-        if (!active || !firstPositioned) return@LaunchedEffect
+    LaunchedEffect(showTranslation, meaningVisible) {
+        if (!active || meaningVisible || !firstPositioned) {
+            return@LaunchedEffect
+        }
         if (activeIndex < 0 || lines.isEmpty()) {
             return@LaunchedEffect
         }
@@ -566,8 +646,10 @@ fun LyricsScreen(
     }
     // Igual al cambiar el tamaño de letra (aA), instantáneo
     // para seguir el ajuste sin pelear con una animación.
-    LaunchedEffect(lyricFontSizeSp) {
-        if (!active || !firstPositioned) return@LaunchedEffect
+    LaunchedEffect(lyricFontSizeSp, meaningVisible) {
+        if (!active || meaningVisible || !firstPositioned) {
+            return@LaunchedEffect
+        }
         if (activeIndex < 0 || lines.isEmpty()) {
             return@LaunchedEffect
         }
@@ -593,7 +675,10 @@ fun LyricsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = {
+                if (meaningVisible) setMeaningVisible(false)
+                else onBack()
+            }) {
                 Icon(
                     Icons.Default.ArrowBack,
                     contentDescription = "Volver",
@@ -645,6 +730,46 @@ fun LyricsScreen(
                     }
                 }
             }
+            IconButton(
+                onClick = {
+                    setMeaningVisible(!meaningVisible)
+                },
+                modifier = Modifier
+                    .size(44.dp)
+                    .then(
+                        if (meaningVisible) {
+                            Modifier.background(
+                                MaterialTheme.colorScheme
+                                    .primaryContainer,
+                                CircleShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                if (meaningLoading && meaningVisible) {
+                    AuralLoadingIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        Icons.Filled.AutoStories,
+                        contentDescription = if (meaningVisible) {
+                            "Volver a la letra"
+                        } else {
+                            "Ver significado de la canción"
+                        },
+                        tint = if (meaningVisible) {
+                            MaterialTheme.colorScheme
+                                .onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onBackground
+                        }
+                    )
+                }
+            }
             if (lines.isNotEmpty() && LrcParser.isSynced(lines)) {
                 IconButton(onClick = { showOffsetDialog = true }) {
                     Icon(
@@ -668,7 +793,7 @@ fun LyricsScreen(
 
         // Traduciendo en línea: texto en línea, sin diálogo
         // y sin bloquear la letra ni la reproducción.
-        if (translating) {
+        if (translating && !meaningVisible) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -689,7 +814,7 @@ fun LyricsScreen(
             }
         }
 
-        if (translateInfo != null) {
+        if (translateInfo != null && !meaningVisible) {
             Text(
                 translateInfo!!,
                 style = MaterialTheme.typography.bodySmall,
@@ -701,7 +826,7 @@ fun LyricsScreen(
             )
         }
 
-        if (translateError != null) {
+        if (translateError != null && !meaningVisible) {
             Text(
                 translateError!!,
                 style = MaterialTheme.typography.bodySmall,
@@ -714,6 +839,20 @@ fun LyricsScreen(
         }
 
         when {
+            meaningVisible -> {
+                MeaningPanel(
+                    result = meaningResult,
+                    loading = meaningLoading,
+                    title = title,
+                    artist = artist,
+                    lyricFontSizeSp = lyricFontSizeSp,
+                    translationOn = showTranslation,
+                    onRetry = { loadMeaning(forceRefresh = true) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
             loading -> {
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -875,80 +1014,6 @@ fun LyricsScreen(
                             }
                             }
                         }
-/* SIGNIFICADO APARCADO 2026-11-13 — item de la lista. Para reactivar, quitar este comentario. */
-/*
-                        item {
-                            // Significado: se busca al llegar al final de la letra
-                            LaunchedEffect(Unit) {
-                                if (!meaningRequested) {
-                                    meaningRequested = true
-                                    meaningText = MeaningClient.getMeaning(context, artist, title)
-                                    meaningDone = true
-                                }
-                            }
-                            when {
-                                !meaningDone -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        AuralLoadingIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            "Buscando el significado…",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                meaningText != null -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            "Significado",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            meaningText!!,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            "Fuente: letras.com (generado automáticamente)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    Text(
-                                        "No se encontró el significado de esta canción.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                        */
                     }
                 }
             }
@@ -1129,6 +1194,233 @@ fun LyricsScreen(
         )
     }
 
+}
+
+/**
+ * Significado completo en la misma zona de la letra.
+ * El tamaño sigue el ajuste aA; si la traducción de la
+ * letra está visible, el cuerpo baja a la jerarquía de
+ * sub-línea para no competir con el verso, pero el texto
+ * sigue en español y no se traduce ni se duplica.
+ */
+@Composable
+private fun MeaningPanel(
+    result: MeaningResult?,
+    loading: Boolean,
+    title: String,
+    artist: String,
+    lyricFontSizeSp: Int,
+    translationOn: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val bodySize = if (translationOn) {
+        (lyricFontSizeSp - 4).coerceAtLeast(14)
+    } else {
+        (lyricFontSizeSp - 2).coerceAtLeast(15)
+    }
+    val noteSize = (lyricFontSizeSp - 8).coerceAtLeast(12)
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "SIGNIFICADO",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        when {
+            loading && result !is MeaningResult.Found -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement =
+                        Arrangement.spacedBy(16.dp)
+                ) {
+                    AuralLoadingIndicator(
+                        modifier = Modifier.size(36.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Buscando el significado…",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "$artist — $title",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            result is MeaningResult.Found -> {
+                val content = result.content
+                Text(
+                    text = content.meaningTitle,
+                    fontSize = (lyricFontSizeSp + 3)
+                        .coerceAtLeast(19).sp,
+                    lineHeight = ((lyricFontSizeSp + 3)
+                        .coerceAtLeast(19) * 1.25f).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${content.artist} — " +
+                        content.songTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant
+                )
+                Text(
+                    text = "Interpretación generada " +
+                        "automáticamente",
+                    fontSize = noteSize.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme
+                        .outlineVariant
+                )
+                content.paragraphs.forEach { paragraph ->
+                    Text(
+                        text = paragraph,
+                        fontSize = bodySize.sp,
+                        lineHeight = (bodySize * 1.45f).sp,
+                        color = MaterialTheme.colorScheme
+                            .onSurface
+                    )
+                }
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme
+                        .outlineVariant
+                )
+                Text(
+                    text = "Fuente: letras.com",
+                    fontSize = noteSize.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable {
+                            try {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(
+                                            content.sourceUrl
+                                        )
+                                    )
+                                )
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo abrir la fuente",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        .padding(vertical = 8.dp)
+                )
+                Text(
+                    text = "Toca la fuente para ver la " +
+                        "página original.",
+                    fontSize = noteSize.sp,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+            else -> {
+                val message = when (result) {
+                    MeaningResult.NotFound ->
+                        "No se encontró un significado que " +
+                            "coincida con seguridad con " +
+                            "$artist — $title."
+                    MeaningResult.Offline ->
+                        "Sin conexión para buscar el " +
+                            "significado. Si ya lo habías " +
+                            "abierto antes, quedaría guardado " +
+                            "en tu teléfono."
+                    MeaningResult.Blocked ->
+                        "Letras.com no dejó leer la página " +
+                            "ahora mismo. Aural no salta " +
+                            "bloqueos ni captchas."
+                    MeaningResult.Unavailable ->
+                        "Falta el artista o el título de " +
+                            "esta canción para buscar su " +
+                            "significado con seguridad."
+                    else ->
+                        "No se pudo leer el significado. " +
+                            "La reproducción sigue igual; " +
+                            "puedes intentarlo otra vez."
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp),
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement =
+                        Arrangement.spacedBy(18.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.AutoStories,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Text(
+                        text = message,
+                        fontSize = bodySize.sp,
+                        lineHeight = (bodySize * 1.4f).sp,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    if (result != MeaningResult.Unavailable) {
+                        Button(
+                            onClick = onRetry,
+                            enabled = !loading,
+                            modifier = Modifier
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = 12.dp),
+                            colors = ButtonDefaults
+                                .buttonColors(
+                                    containerColor =
+                                        MaterialTheme
+                                            .colorScheme.primary,
+                                    contentColor =
+                                        MaterialTheme
+                                            .colorScheme.onPrimary
+                                )
+                        ) {
+                            Text(
+                                text = if (loading) {
+                                    "Buscando…"
+                                } else {
+                                    "Reintentar"
+                                },
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Tile del menú «Compartir letra»: icono en círculo del tema y

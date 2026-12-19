@@ -36,12 +36,10 @@ import androidx.compose.ui.unit.dp
  *
  * [heightFraction] fija el alto (cola y listas); si es
  * null, la hoja crece con su contenido hasta
- * [maxHeightFraction] (menús cortos). Por defecto
- * ninguna hoja de lista/menú pasa de la mitad de la
- * pantalla: [limitToHalfScreen] impone ese techo aunque
- * un llamador pida más o su mínimo no quepa. Solo los
- * flujos de vista previa de letra lo apagan, porque
- * necesitan enseñar la tarjeta/video y sus controles.
+ * [maxHeightFraction] (menús cortos). Cada superficie
+ * conserva su alto generoso —mejor que sobre a que
+ * falte— con techo del 92 % de la pantalla para que
+ * fuera siga tocable y Cerrar nunca salga del área.
  *
  * El contenido recibe [ColumnScope]: cabecera fija, lista
  * con `weight(1f)` y scroll propio. El botón Cerrar va
@@ -57,11 +55,10 @@ internal fun AuralFixedSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     heightFraction: Float? = null,
-    maxHeightFraction: Float = 0.50f,
+    maxHeightFraction: Float = 0.70f,
     minHeight: Dp = 320.dp,
     maxHeight: Dp = 760.dp,
     containerColor: Color = BottomSheetDefaults.ContainerColor,
-    limitToHalfScreen: Boolean = true,
     showCloseButton: Boolean = true,
     closeLabel: String = "Cerrar",
     onCloseRequest: (() -> Unit)? = null,
@@ -69,7 +66,7 @@ internal fun AuralFixedSheet(
 ) {
     val screenHeightDp =
         LocalConfiguration.current.screenHeightDp
-    val screenCap = if (limitToHalfScreen) 0.50f else 0.92f
+    val screenCap = 0.92f
     val upperBound = minOf(
         maxHeight,
         (screenHeightDp * screenCap).dp

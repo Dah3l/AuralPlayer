@@ -532,7 +532,6 @@ fun LyricCardSheet(
             if (step == 1) step = 0 else onDismiss()
         },
         heightFraction = 0.92f,
-        limitToHalfScreen = false,
         minHeight = 560.dp,
         maxHeight = 900.dp
     ) {
