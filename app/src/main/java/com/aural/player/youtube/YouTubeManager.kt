@@ -693,15 +693,6 @@ class YouTubeManager(private val context: Context) {
         android.util.Log.d("YouTubeManager", "Descarga cancelada: $videoId")
     }
 
-    init {
-        // NewPipe se inicializa una sola vez para todo el
-        // proceso, con el downloader OkHttp compartido.
-        YouTubeStreamResolver.ensureNewPipeInitialized()
-        // Descargas explícitas que sobrevivieron al cierre
-        // del proceso: se reanudan solas al abrir la app.
-        resumePersistentDownloads()
-    }
-
     @Volatile
     private var downloadsSearchGeneration = 0
 
@@ -6868,6 +6859,24 @@ private data class DownloadsSearchCacheEntry(
 
     fun clearResults() {
         _results.value = emptyList()
+    }
+
+    init {
+        // OJO orden de inicialización: este init va al FINAL
+        // de la clase a propósito. resumePersistentDownloads
+        // toca persistentDownloadsLock, persistentDownloads,
+        // pendingCompletions, _downloading/_details y scope;
+        // si el init corre antes de que esos campos existan
+        // (estaban declarados miles de líneas más abajo),
+        // synchronized sobre el lock aún null mata el
+        // arranque con NPE. No mover este bloque arriba sin
+        // mover antes todas sus dependencias.
+        // NewPipe se inicializa una sola vez para todo el
+        // proceso, con el downloader OkHttp compartido.
+        YouTubeStreamResolver.ensureNewPipeInitialized()
+        // Descargas explícitas que sobrevivieron al cierre
+        // del proceso: se reanudan solas al abrir la app.
+        resumePersistentDownloads()
     }
 }
 
