@@ -53,7 +53,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.verticalScroll
+import com.aural.player.ui.components.AuralFixedSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -586,8 +587,12 @@ internal fun ArtistOptionsMenu(
         )
     }
     if (showSheet) {
-        ModalBottomSheet(onDismissRequest = { showSheet = false }) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        AuralFixedSheet(
+            onDismissRequest = { showSheet = false },
+            maxHeightFraction = 0.70f,
+            minHeight = 280.dp
+        ) {
+            Column(Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -646,6 +651,11 @@ internal fun ArtistOptionsMenu(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier.verticalScroll(
+                        rememberScrollState()
+                    )
+                ) {
                 ArtistOptionRow(
                     label = "Compartir",
                     onClick = {
@@ -745,6 +755,7 @@ internal fun ArtistOptionsMenu(
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                }
                 }
             }
         }

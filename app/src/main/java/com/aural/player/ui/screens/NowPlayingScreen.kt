@@ -82,8 +82,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import com.aural.player.ui.components.AuralFixedSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -2203,12 +2202,12 @@ fun NowPlayingScreen(
 
     // ---- Cola como hoja inferior ----
     if (showQueue) {
-        ModalBottomSheet(
+        AuralFixedSheet(
             onDismissRequest = { showQueue = false },
+            heightFraction = 0.68f,
+            minHeight = 380.dp,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            // Altura fija: el modal no crece al hacer scroll
-            Column(Modifier.fillMaxHeight(0.6f)) {
                 Text(
                     "Cola de reproducción",
                     style = MaterialTheme.typography.titleLarge,
@@ -2320,7 +2319,6 @@ fun NowPlayingScreen(
                     }
                 }
             } // fin LazyColumn
-        } // fin Column altura fija
     }
     }
 
@@ -3486,20 +3484,15 @@ internal fun ShareSheet(
     var nowPlayingWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var videoWithLink by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
-    ModalBottomSheet(
+    AuralFixedSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        heightFraction = 0.72f,
+        minHeight = 420.dp
     ) {
-        // Con scroll y tope de alto: en pantalla baja,
-        // landscape o fuente grande nada queda fuera.
-        val maxSheetHeight =
-            (LocalConfiguration.current.screenHeightDp * 0.88f).dp
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxSheetHeight)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .weight(1f)
                 .padding(horizontal = 20.dp)
         ) {
             // Cabecera: portada + título + artista de la canción
@@ -3524,6 +3517,11 @@ internal fun ShareSheet(
                 }
             }
             Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            ) {
             // Cada acción de compartir en su propia tarjeta (la de
             // interruptor lleva su fila dentro de la misma tarjeta).
             // «Compartir archivo» solo con archivo local:
@@ -3642,7 +3640,7 @@ internal fun ShareSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }

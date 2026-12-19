@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,10 +47,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.aural.player.ui.components.AuralFixedSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -527,14 +525,20 @@ fun LyricCardSheet(
     val selectedLines = selected.sorted().map { lines[it] }
     val cardFont = selectCardFontSize(selectedLines)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    AuralFixedSheet(
+        // En la vista previa, fuera/atrás/Cerrar vuelve
+        // a elegir líneas; eligiendo líneas, cierra.
+        onDismissRequest = {
+            if (step == 1) step = 0 else onDismiss()
+        },
+        heightFraction = 0.92f,
+        minHeight = 560.dp,
+        maxHeight = 900.dp
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .weight(1f)
                 .padding(horizontal = 16.dp)
         ) {
             Text(
@@ -595,7 +599,6 @@ fun LyricCardSheet(
                 ) {
                     Text("Vista previa")
                 }
-                Spacer(Modifier.height(16.dp))
             } else {
                 Column(
                     Modifier
@@ -777,7 +780,6 @@ fun LyricCardSheet(
                         Text("Guardar en galería")
                     }
                 }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }

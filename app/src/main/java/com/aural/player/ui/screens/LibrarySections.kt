@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
+import com.aural.player.ui.components.AuralFixedSheet
 import com.aural.player.data.Playlist
 import com.aural.player.data.PodcastContinueItem
 import com.aural.player.data.PodcastDownload
@@ -1990,10 +1991,11 @@ internal fun SongActionsSheet(
             }
         )
     }
-    androidx.compose.material3.ModalBottomSheet(
+    AuralFixedSheet(
         // En la subpágina de playlists, atrás (y cualquier
         // intento de cierre) vuelve a la página principal
         // de la hoja sin cerrarla; ya en la principal, cierra.
+        // Cerrar también respeta la subpágina.
         onDismissRequest = {
             if (showPlaylists) {
                 showPlaylists = false
@@ -2001,9 +2003,12 @@ internal fun SongActionsSheet(
                 onDismiss()
             }
         },
+        heightFraction = 0.76f,
+        minHeight = 440.dp,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         AnimatedContent(
+            modifier = Modifier.weight(1f),
             targetState = showPlaylists,
             transitionSpec = {
                 // Lateral como pidió Dahel: la saliente se va
@@ -2036,18 +2041,7 @@ internal fun SongActionsSheet(
             label = "menu-cancion-paginas"
         ) { playlistsPage ->
             if (!playlistsPage) {
-                // Con scroll y tope según pantalla: baja,
-                // landscape o fuente grande no cortan filas.
-                val maxSheetHeight = (
-                    LocalConfiguration.current
-                        .screenHeightDp * 0.88f
-                    ).dp
-                Column(
-                    Modifier
-                        .heightIn(max = maxSheetHeight)
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                ) {
+                Column(Modifier.fillMaxSize()) {
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography
@@ -2059,6 +2053,13 @@ internal fun SongActionsSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(
+                                rememberScrollState()
+                            )
+                    ) {
                     if (caps.showFavoriteAndQueue) {
                         OnlineMenuRow(
                             icon = if (isFavorite) {
@@ -2201,10 +2202,10 @@ internal fun SongActionsSheet(
                         label = "Compartir",
                         onClick = { showShareSheet = true }
                     )
-                    Spacer(Modifier.height(24.dp))
+                    }
                 }
             } else {
-                Column {
+                Column(Modifier.fillMaxSize()) {
                     Row(
                         modifier = Modifier.padding(
                             start = 8.dp, end = 24.dp
@@ -2248,8 +2249,7 @@ internal fun SongActionsSheet(
                         )
                     } else {
                         LazyColumn(
-                            modifier = Modifier
-                                .heightIn(max = 420.dp)
+                            modifier = Modifier.weight(1f)
                         ) {
                             items(
                                 playlists,
@@ -2268,7 +2268,6 @@ internal fun SongActionsSheet(
                             }
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
                 }
             }
         }

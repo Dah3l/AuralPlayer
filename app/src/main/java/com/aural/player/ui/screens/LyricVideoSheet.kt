@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -36,10 +35,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.aural.player.ui.components.AuralFixedSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -177,31 +175,21 @@ internal fun LyricVideoSheet(
         }
     }
 
-    // La hoja arranca expandida: con el estado por defecto la
-    // hoja alta se quedaba en el ancla intermedia y el pie
-    // quedaba fuera de la pantalla.
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true
-    )
-
-    ModalBottomSheet(
+    // Hoja fija alta: la lista de líneas cede dentro y
+    // los botones del pie nunca quedan fuera; Cerrar del
+    // molde es explícito y Cancelar generación conserva
+    // su significado propio en estado Running.
+    AuralFixedSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        heightFraction = 0.90f,
+        minHeight = 560.dp,
+        maxHeight = 900.dp
     ) {
-        // La Column de la hoja mide a sus hijos sin peso con
-        // alto infinito: sin weight, el contenido crecía por
-        // encima de la pantalla y «Guardar en galería» quedaba
-        // fuera. Con weight(1f, fill = false) esta Column
-        // recibe el alto real disponible (la hoja ya descuenta
-        // su tirador y los insets) y es la lista de líneas la
-        // que cede, no los botones.
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
         ) {
             Text(
                 "Aural Short",

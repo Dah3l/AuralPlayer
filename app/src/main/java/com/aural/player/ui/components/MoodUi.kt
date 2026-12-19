@@ -39,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -327,16 +326,28 @@ fun MoodSelector(
         }
     }
     if (showModal) {
-        ModalBottomSheet(
+        AuralFixedSheet(
+            // En el formulario, fuera/atrás vuelve a la
+            // lista sin cerrar la hoja ni guardar nada;
+            // en la lista, cierra. Cerrar del pie solo
+            // se ve en la lista: el formulario conserva
+            // su Cancelar/Guardar explícito.
             onDismissRequest = {
-                showModal = false
-                creating = false
-                editing = null
-            }
+                if (creating || editing != null) {
+                    creating = false
+                    editing = null
+                } else {
+                    showModal = false
+                }
+            },
+            heightFraction = 0.72f,
+            minHeight = 440.dp,
+            showCloseButton = !creating && editing == null
         ) {
             val editingMood = editing
             if (creating || editingMood != null) {
                 CustomMoodForm(
+                    modifier = Modifier.weight(1f),
                     initial = editingMood,
                     customMoods = customMoods,
                     selectOnCreate = selectOnCreate,
@@ -381,8 +392,8 @@ fun MoodSelector(
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .weight(1f)
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp)
                 ) {
                     Text(
                         "¿Cómo te sientes?",
@@ -404,7 +415,7 @@ fun MoodSelector(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 560.dp)
+                            .weight(1f)
                             .verticalScroll(
                                 rememberScrollState()
                             ),
@@ -457,15 +468,6 @@ fun MoodSelector(
                                 CUSTOM_MOODS_MAX,
                             onClick = { creating = true }
                         )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        onClick = { showModal = false },
-                        modifier = Modifier.align(
-                            Alignment.End
-                        )
-                    ) {
-                        Text("Cancelar")
                     }
                 }
             }
@@ -580,6 +582,7 @@ private fun CreateMoodRow(
  */
 @Composable
 private fun CustomMoodForm(
+    modifier: Modifier = Modifier,
     initial: CustomAuralMood?,
     customMoods: List<CustomAuralMood>,
     selectOnCreate: Boolean,
@@ -621,12 +624,11 @@ private fun CustomMoodForm(
     val valid = cleanName.isNotBlank() &&
         cleanDescription.isNotBlank() && !duplicate
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp)
     ) {
         Text(
             if (initial == null) {

@@ -30,7 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.aural.player.ui.components.AuralFixedSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -170,8 +172,10 @@ internal fun LyricSourceSheet(
     // corta arriba lo dice claro, sin texto largo.
     approxGlowActive: Boolean = false
 ) {
-    ModalBottomSheet(
+    AuralFixedSheet(
         onDismissRequest = onDismiss,
+        heightFraction = 0.76f,
+        minHeight = 460.dp,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Text(
@@ -202,6 +206,11 @@ internal fun LyricSourceSheet(
                 )
             )
         }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
         LyricSourceRow(
             label = "Auto",
             detail = "Recomendada: la palabra por palabra " +
@@ -222,7 +231,7 @@ internal fun LyricSourceSheet(
                 onClick = { onSelect(option.id) }
             )
         }
-        Spacer(Modifier.height(28.dp))
+        }
     }
 }
 

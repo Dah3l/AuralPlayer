@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.aural.player.ui.components.AuralFixedSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -144,8 +144,10 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
     onSelect: (T, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    AuralFixedSheet(
         onDismissRequest = onDismiss,
+        heightFraction = 0.74f,
+        minHeight = 460.dp,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Text(
@@ -164,7 +166,7 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
         // contenido, no de pantalla, y el scroll lo sostiene.
         Column(
             Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -310,7 +312,6 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
     }
 }
 
