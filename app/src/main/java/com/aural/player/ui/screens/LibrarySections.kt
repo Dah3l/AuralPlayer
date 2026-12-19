@@ -803,17 +803,57 @@ internal fun DjSessionCard(
     }
 }
 
+/** Nombre en máximo 1 línea, nunca partido: si no cabe,
+ *  el tamaño baja paso a paso hasta el umbral legible de
+ *  14 sp; si aún no cabe, elipsis. Tarjetas Tu mood y
+ *  Porque escuchas de Inicio. */
+@Composable
+private fun AutoFitOneLineText(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    var fontSize by remember(text) {
+        mutableStateOf(style.fontSize)
+    }
+    Text(
+        text = text,
+        fontWeight = FontWeight.Bold,
+        style = style.copy(fontSize = fontSize),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+        onTextLayout = { result ->
+            if (result.hasVisualOverflow &&
+                fontSize > 14.sp
+            ) {
+                fontSize = (fontSize.value - 1f)
+                    .coerceAtLeast(14f).sp
+            }
+        }
+    )
+}
+
 /** Tarjeta online del Inicio («Para ti» expandido): mismo
  *  lenguaje de tarjeta definida del Inicio (fondo propio,
  *  borde 1dp, radio 16dp, portada con título y ▶ dentro). */
 @Composable
 internal fun HomeOnlineCard(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     coverUri: String?,
     onClick: () -> Unit,
     onPlay: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Línea fina sobre el título («Porque escuchas a»). */
+    eyebrow: String? = null,
+    /** Título en 1 línea autoajustado (nombre artista). */
+    autoFitTitle: Boolean = false,
+    /** false en Porque: sin Play, el espacio es del nombre. */
+    showPlay: Boolean = true
 ) {
     Box(
         modifier
@@ -889,34 +929,67 @@ internal fun HomeOnlineCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!eyebrow.isNullOrBlank()) {
+                    Text(
+                        text = eyebrow,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography
+                            .labelLarge,
+                        color = Color.White
+                            .copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (autoFitTitle) {
+                    AutoFitOneLineText(
+                        text = title,
+                        style = MaterialTheme.typography
+                            .titleLarge,
+                        color = Color.White
+                    )
+                } else {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography
+                            .titleMedium,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography
+                            .bodySmall,
+                        color = Color.White
+                            .copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = onPlay,
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-            ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    "Reproducir",
-                    tint = MaterialTheme.colorScheme.onPrimary
-                )
+            if (showPlay) {
+                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = onPlay,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(
+                            MaterialTheme.colorScheme
+                                .primary,
+                            CircleShape
+                        )
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        "Reproducir",
+                        tint = MaterialTheme.colorScheme
+                            .onPrimary
+                    )
+                }
             }
         }
         Box(
@@ -994,33 +1067,10 @@ internal fun MoodHomeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            // Nombre en máximo 1 línea, nunca partido
-            // («Automátic/o» no): si no cabe, el tamaño
-            // baja paso a paso hasta el umbral legible
-            // de 14 sp; si aún no cabe, elipsis.
-            val baseMoodSize =
-                MaterialTheme.typography.titleLarge.fontSize
-            var moodFontSize by remember(mood.label) {
-                mutableStateOf(baseMoodSize)
-            }
-            Text(
+            AutoFitOneLineText(
                 text = mood.label,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge
-                    .copy(fontSize = moodFontSize),
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { result ->
-                    if (result.hasVisualOverflow &&
-                        moodFontSize > 14.sp
-                    ) {
-                        moodFontSize =
-                            (moodFontSize.value - 1f)
-                                .coerceAtLeast(14f).sp
-                    }
-                }
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White
             )
         }
         Box(

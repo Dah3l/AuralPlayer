@@ -3325,12 +3325,17 @@ private fun HomeTab(
                         if (hasInternet &&
                             moodArtist != null
                         ) {
+                            // Sin Play ni descripción:
+                            // «Porque escuchas a» legible
+                            // y el artista completo en
+                            // 1 línea autoajustada.
                             HomeOnlineCard(
-                                title = "Porque escuchas a " +
-                                    moodArtist,
-                                subtitle = becauseArtist
-                                    ?.title
-                                    ?: "Canciones para ti",
+                                title = moodArtist,
+                                subtitle = null,
+                                eyebrow =
+                                    "Porque escuchas a",
+                                autoFitTitle = true,
+                                showPlay = false,
                                 coverUri = becauseCover,
                                 onClick = {
                                     onOpenMoodDetail(
