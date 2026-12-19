@@ -5251,6 +5251,17 @@ private data class DownloadsSearchCacheEntry(
         }
     }
 
+    /** Fallo de descarga con fase y HTTP reales: nunca se
+     *  traga como un -1 genérico que impida reintentar
+     *  con otra candidata o extracción fresca. */
+    private class DownloadFailure(
+        message: String,
+        val phase: String,
+        val httpCode: Int? = null,
+        val bytesDownloaded: Long = 0L,
+        cause: Throwable? = null
+    ) : java.io.IOException(message, cause)
+
     private fun downloadInternal(
         result: YTResult,
         albumName: String? = null,
@@ -5267,9 +5278,6 @@ private data class DownloadsSearchCacheEntry(
             onComplete(null, -1L, false, null, false)
             return
         }
-        // Álbum efectivo: el de la colección manda; si no, el real
-        // de la canción. Sin álbum conocido no se inventa ninguno:
-        // la foto incrustada sigue viajando en el archivo.
         var effectiveAlbum = albumName
             ?: result.album?.takeIf { it.isNotBlank() }
         _downloading.value = _downloading.value + result.videoId
@@ -5301,166 +5309,277 @@ private data class DownloadsSearchCacheEntry(
                 } catch (_: Exception) {
                     false
                 }
-                // Caché/single-flight compartido con streaming:
-                // si ya hay M4A válida no se paga otra
-                // extracción. La descarga sigue siendo M4A.
                 YouTubeStreamResolver
                     .cancelSpeculativeForDownload(result.videoId)
-                // Single-flight con streaming: mismo candado
-                // por video y re-chequeo de caché tras
-                // adquirir el permiso en serie del gate.
-                val (cachedDownload, streamInfo) =
-                    YouTubeStreamResolver.withVideoLock(
-                        result.videoId
-                    ) {
-                        val firstCached = YouTubeStreamResolver
-                            .cachedM4aForDownload(
-                                result.videoId, preferQuality
-                            )
-                        if (firstCached != null) {
-                            firstCached to null
-                        } else {
-                            YouTubeStreamResolver
-                                .ensureNewPipeInitialized()
-                            val service: StreamingService =
-                                NewPipe.getService("YouTube")
-                            var rechecked:
-                                YouTubeStreamResolver.ResolvedStream? =
-                                null
-                            val info = NewPipeHttpGate.withPriority(
-                                NewPipeRequestPriority.OTHER,
+                var rescuedCoverUrl: String? = null
+                if (effectiveAlbum.isNullOrBlank()) {
+                    val rescue = runCatching {
+                        rescueAlbum(result)
+                    }.getOrNull()
+                    effectiveAlbum = rescue?.album
+                    rescuedCoverUrl = rescue?.coverUrl
+                }
+                val fileName = sanitize(
+                    "${result.artist} - ${result.title}.m4a"
+                )
+                // Reintento real dentro de la descarga pedida:
+                // candidatas cacheadas primero (ahorro), cada
+                // URL fallida se invalida y, si se agotan, una
+                // extracción fresca equivalente a la de
+                // reproducción trae candidatas nuevas. Antes
+                // se reutilizaba la misma URL cacheada en cada
+                // reintento y, si nacía rechazada (403 por
+                // identidad/URL muerta), no descargaba nunca
+                // hasta reproducirla y que el refresco de
+                // reproducción la sustituyera. Acotado: máximo
+                // 4 candidatas y 2 extracciones por toque.
+                val triedUrls = mutableSetOf<String>()
+                val queue = ArrayDeque<
+                    YouTubeStreamResolver.ResolvedStream
+                >()
+                var extractions = 0
+                var attempt = 0
+                var lastFailure: DownloadFailure? = null
+                var noM4a = false
+                while (attempt < 4 && savedMediaId <= 0L) {
+                    if (!_downloading.value.contains(result.videoId)) {
+                        cancelled = true
+                        break
+                    }
+                    if (queue.isEmpty()) {
+                        if (extractions >= 2) break
+                        val forceFresh = extractions > 0 ||
+                            triedUrls.isNotEmpty()
+                        val candidates = try {
+                            YouTubeStreamResolver.withVideoLock(
                                 result.videoId
                             ) {
-                                rechecked = YouTubeStreamResolver
-                                    .cachedM4aForDownload(
-                                        result.videoId,
-                                        preferQuality
-                                    )
-                                if (rechecked != null) {
-                                    null
-                                } else {
-                                    StreamInfo.getInfo(
-                                        service,
-                                        "https://www.youtube.com/watch?v=${result.videoId}"
-                                    )
-                                }
-                            }
-                            if (info != null) {
                                 YouTubeStreamResolver
-                                    .cacheExtractedStreamInfo(
-                                        result.videoId, info
+                                    .m4aCandidatesForDownload(
+                                        result.videoId,
+                                        preferQuality,
+                                        forceFresh = forceFresh,
+                                        excludeUrls = triedUrls
                                     )
                             }
-                            rechecked to info
+                        } catch (e: Exception) {
+                            extractions++
+                            if (!_downloading.value
+                                    .contains(result.videoId)
+                            ) {
+                                cancelled = true
+                                break
+                            }
+                            lastFailure = DownloadFailure(
+                                e.message ?: "extracción fallida",
+                                phase = "extracción",
+                                cause = e
+                            )
+                            YouTubeStreamResolver
+                                .noteDownloadDiagnostic(
+                                    "video ${result.videoId.take(6)}… · " +
+                                        "extracción ${extractions} · " +
+                                        "fallo ${e.javaClass.simpleName}: " +
+                                        "${e.message?.take(80)}"
+                                )
+                            continue
+                        } catch (e: AssertionError) {
+                            extractions++
+                            lastFailure = DownloadFailure(
+                                "error de red recuperable",
+                                phase = "extracción", cause = e
+                            )
+                            YouTubeStreamResolver
+                                .noteDownloadDiagnostic(
+                                    "video ${result.videoId.take(6)}… · " +
+                                        "extracción ${extractions} · " +
+                                        "fallo AssertionError"
+                                )
+                            continue
+                        } catch (e: LinkageError) {
+                            extractions++
+                            lastFailure = DownloadFailure(
+                                "error de red recuperable",
+                                phase = "extracción", cause = e
+                            )
+                            YouTubeStreamResolver
+                                .noteDownloadDiagnostic(
+                                    "video ${result.videoId.take(6)}… · " +
+                                        "extracción ${extractions} · " +
+                                        "fallo LinkageError"
+                                )
+                            continue
                         }
+                        if (candidates.any { !it.fromCache }) {
+                            extractions++
+                        }
+                        queue.addAll(
+                            candidates.filter { it.url !in triedUrls }
+                        )
+                        if (queue.isEmpty()) {
+                            // Extracción completa sin M4A (solo
+                            // OPUS u otro formato): no se entrega
+                            // WebM y no se gasta otra extracción
+                            // en el mismo toque si ya fue fresca.
+                            // Sin candidatas tras extracción
+                            // completa: no hay M4A que entregar.
+                            noM4a = true
+                            break
+                        }
+                        continue
                     }
-                if (!_downloading.value.contains(result.videoId)) {
-                    cancelled = true
-                    throw java.io.IOException("Descarga cancelada")
-                }
-                val minKbps = if (preferQuality) 128 else 48
-                val mp4Streams = streamInfo?.audioStreams
-                    ?.filter { it.format == MediaFormat.M4A }
-                    ?: emptyList()
-                val audioStream = mp4Streams
-                    .sortedBy { it.averageBitrate }
-                    .firstOrNull { it.averageBitrate >= minKbps }
-                    ?: mp4Streams.maxByOrNull { it.averageBitrate }
-                val downloadUrl = cachedDownload?.url
-                    ?: audioStream?.content
-                val downloadFormat = if (cachedDownload != null) {
-                    MediaFormat.M4A
-                } else {
-                    audioStream?.format
-                }
-
-                if (downloadUrl != null && downloadFormat != null) {
-                    // Si el resultado llegó sin álbum (respaldo
-                    // NewPipe, playlist guardada, candidato), se
-                    // busca el álbum real por el id del video
-                    // antes de guardar: sin álbum, MediaStore no
-                    // crea el arte y la foto no se ve fuera.
-                    var rescuedCoverUrl: String? = null
-                    if (effectiveAlbum.isNullOrBlank()) {
-                        val rescue = runCatching {
-                            rescueAlbum(result)
-                        }.getOrNull()
-                        effectiveAlbum = rescue?.album
-                        rescuedCoverUrl = rescue?.coverUrl
-                    }
-                    // Descarga solo M4A, explícito.
-                    val ext = "m4a"
-                    val fileName = sanitize("${result.artist} - ${result.title}.$ext")
+                    val candidate = queue.removeFirst()
+                    if (!triedUrls.add(candidate.url)) continue
+                    attempt++
                     var lastPercent = -1
                     var lastNotificationMs = 0L
-                    val mediaId = downloadToMusic(downloadUrl, fileName, result, result.videoId, effectiveAlbum, trackNumber) { detail ->
-                        finalDetail = detail
-                        _progress.value = _progress.value +
-                            (result.videoId to detail.fraction)
-                        _details.value = _details.value +
-                            (result.videoId to detail)
-                        val now = System.currentTimeMillis()
-                        // Sin publicar el 100% como progreso: el
-                        // cierre llega como completada.
-                        if (detail.percent < 100 &&
-                            (detail.percent != lastPercent ||
-                                now - lastNotificationMs >= 1_000L)
-                        ) {
-                            lastPercent = detail.percent
-                            lastNotificationMs = now
-                            DownloadNotifications.progress(
-                                context, notificationId, notificationTitle,
-                                detail, "youtube", result.videoId
+                    try {
+                        val mediaId = downloadToMusic(
+                            candidate, fileName, result,
+                            result.videoId, effectiveAlbum,
+                            trackNumber
+                        ) { detail ->
+                            finalDetail = detail
+                            _progress.value = _progress.value +
+                                (result.videoId to detail.fraction)
+                            _details.value = _details.value +
+                                (result.videoId to detail)
+                            val now = System.currentTimeMillis()
+                            if (detail.percent < 100 &&
+                                (detail.percent != lastPercent ||
+                                    now - lastNotificationMs >= 1_000L)
+                            ) {
+                                lastPercent = detail.percent
+                                lastNotificationMs = now
+                                DownloadNotifications.progress(
+                                    context, notificationId,
+                                    notificationTitle, detail,
+                                    "youtube", result.videoId
+                                )
+                            }
+                        }
+                        if (mediaId > 0L) {
+                            savedFileName = fileName
+                            savedMediaId = mediaId
+                            YouTubeStreamResolver
+                                .noteDownloadDiagnostic(
+                                    "video ${result.videoId.take(6)}… · " +
+                                        "intento $attempt · " +
+                                        if (candidate.fromCache) {
+                                            "caché"
+                                        } else {
+                                            "extracción"
+                                        } +
+                                        " · M4A${candidate.bitrateKbps} · ok"
+                                )
+                        } else {
+                            throw DownloadFailure(
+                                "MediaStore no devolvió id",
+                                phase = "guardar"
                             )
                         }
-                    }
-                    if (mediaId > 0L) {
-                        savedFileName = fileName
-                        savedMediaId = mediaId
-                        // Metadata incrustada en el archivo (título,
-                        // artista, portada): el archivo es nuestro
-                        // (lo creó la app), así que no pide permiso.
-                        // .webm no se puede etiquetar: queda con lo
-                        // de MediaStore y el fallback de la app.
-                        tagsEmbedded = if (ext == "m4a") {
-                            embedMetadata(
-                                mediaId, result, effectiveAlbum,
-                                albumCoverProvider?.invoke(), trackNumber,
-                                rescuedCoverUrl
+                    } catch (e: DownloadFailure) {
+                        if (!_downloading.value
+                                .contains(result.videoId)
+                        ) {
+                            cancelled = true
+                            break
+                        }
+                        lastFailure = e
+                        // URL rechazada/muerta: fuera de caché.
+                        // Fallo de red con bytes ya bajados no
+                        // envenena la URL: el parcial se reanuda
+                        // con la siguiente candidata del mismo
+                        // bitrate o en el próximo toque.
+                        if (e.httpCode in setOf(401, 403, 404, 410) ||
+                            e.phase == "rango" ||
+                            (e.phase == "red" &&
+                                e.bytesDownloaded == 0L)
+                        ) {
+                            YouTubeStreamResolver
+                                .invalidateDownloadUrl(
+                                    result.videoId, candidate.url
+                                )
+                        }
+                        YouTubeStreamResolver
+                            .noteDownloadDiagnostic(
+                                "video ${result.videoId.take(6)}… · " +
+                                    "intento $attempt · " +
+                                    if (candidate.fromCache) {
+                                        "caché"
+                                    } else {
+                                        "extracción"
+                                    } +
+                                    " · M4A${candidate.bitrateKbps} · " +
+                                    "fase ${e.phase}" +
+                                    (e.httpCode?.let { " · HTTP $it" }
+                                        ?: "") +
+                                    " · bytes ${e.bytesDownloaded} · " +
+                                    (e.cause?.javaClass?.simpleName
+                                        ?: e.javaClass.simpleName)
                             )
-                        } else false
-                    } else {
-                        errorMsg = "No se pudo guardar el archivo"
                     }
-                } else {
-                    errorMsg = "Sin audio disponible para este video"
+                }
+                if (savedMediaId > 0L) {
+                    tagsEmbedded = embedMetadata(
+                        savedMediaId, result, effectiveAlbum,
+                        albumCoverProvider?.invoke(), trackNumber,
+                        rescuedCoverUrl
+                    )
+                } else if (!cancelled) {
+                    errorMsg = when {
+                        noM4a && lastFailure == null ->
+                            "Sin audio M4A disponible para " +
+                                "descargar este video"
+                        lastFailure?.httpCode != null ->
+                            "No se pudo descargar " +
+                                "(HTTP ${lastFailure.httpCode}). " +
+                                "Reintenta: se buscará un enlace nuevo"
+                        lastFailure?.phase == "guardar" ->
+                            "No se pudo guardar el archivo. " +
+                                "Reintenta la descarga"
+                        lastFailure?.phase == "extracción" ->
+                            "No se pudo obtener el enlace de " +
+                                "descarga. Reintenta"
+                        else ->
+                            "No se pudo descargar por la red. " +
+                                "Reintenta: se buscará un enlace " +
+                                "nuevo y se conserva lo bajado"
+                    }
                 }
             } catch (e: Exception) {
                 if (!_downloading.value.contains(result.videoId)) {
                     cancelled = true
-                }
-                if (_downloading.value.contains(result.videoId)) {
+                } else {
                     errorMsg = "Error: ${e.message?.take(100)}"
-                    android.util.Log.e("YouTubeManager", "Error descargando: ${e.message}", e)
+                    android.util.Log.e(
+                        "YouTubeManager",
+                        "Error descargando: ${e.message}", e
+                    )
                 }
-                // Si ya no está en _downloading, fue cancelación
-                // del usuario: sin error ni aviso de fallo.
             } catch (e: AssertionError) {
-                // Error de la pila de red extrayendo/descargando:
-                // descarga fallida con aviso, no crash.
                 if (!_downloading.value.contains(result.videoId)) {
                     cancelled = true
                 } else {
-                    errorMsg = "Error de red recuperable"
-                    android.util.Log.e("YouTubeManager", "Error descargando: $e", e)
+                    errorMsg = "Error de red recuperable. Reintenta"
+                    android.util.Log.e(
+                        "YouTubeManager", "Error descargando: $e", e
+                    )
                 }
             } catch (e: LinkageError) {
                 if (!_downloading.value.contains(result.videoId)) {
                     cancelled = true
                 } else {
-                    errorMsg = "Error de red recuperable"
-                    android.util.Log.e("YouTubeManager", "Error descargando: $e", e)
+                    errorMsg = "Error de red recuperable. Reintenta"
+                    android.util.Log.e(
+                        "YouTubeManager", "Error descargando: $e", e
+                    )
                 }
+            }
+            if (cancelled) {
+                // Cancelación explícita: el parcial no queda
+                // ocupando caché. Un fallo sí lo conserva.
+                deleteDownloadPartials(result.videoId)
             }
             withContext(Dispatchers.Main) {
                 _downloading.value = _downloading.value - result.videoId
@@ -5479,7 +5598,10 @@ private data class DownloadsSearchCacheEntry(
                 } else {
                     DownloadNotifications.cancel(context, notificationId)
                 }
-                onComplete(savedFileName, savedMediaId, tagsEmbedded, effectiveAlbum, cancelled)
+                onComplete(
+                    savedFileName, savedMediaId, tagsEmbedded,
+                    effectiveAlbum, cancelled
+                )
             }
         }
     }
@@ -5491,13 +5613,44 @@ private data class DownloadsSearchCacheEntry(
             .take(100)
     }
 
+    /** Parcial reanudable de una descarga: un archivo por
+     *  video+bitrate en caché. Solo se reanuda si el total
+     *  conocido coincide; si la candidata nueva trae otro
+     *  total (otro encode), se empieza de cero en vez de
+     *  coser bytes de archivos distintos. */
+    private fun downloadPartialFile(
+        videoId: String,
+        bitrateKbps: Int
+    ): File {
+        val safeId = videoId.filter {
+            it.isLetterOrDigit() || it == '-' || it == '_'
+        }
+        return File(
+            context.cacheDir,
+            "download_partial/$safeId-$bitrateKbps.part"
+        )
+    }
+
+    private fun deleteDownloadPartials(videoId: String) {
+        runCatching {
+            val safeId = videoId.filter {
+                it.isLetterOrDigit() || it == '-' || it == '_'
+            }
+            File(context.cacheDir, "download_partial")
+                .listFiles()
+                ?.filter { it.name.startsWith("$safeId-") }
+                ?.forEach { it.delete() }
+        }
+    }
+
     /**
-     * Guarda el audio en Música/Aural y devuelve el ID exacto de MediaStore
-     * de la fila creada (-1 si falló). Con ese ID, la playlist "Descargas"
-     * se actualiza por identidad, sin adivinar por título.
+     * Baja a un parcial reanudable y solo al completarlo lo
+     * copia a Música/Aural, devolviendo el ID exacto de
+     * MediaStore. Un fallo de red/HTTP no deja fila vacía
+     * ni pierde los bytes ya bajados.
      */
     private fun downloadToMusic(
-        url: String,
+        candidate: YouTubeStreamResolver.ResolvedStream,
         fileName: String,
         result: YTResult,
         videoId: String,
@@ -5505,177 +5658,407 @@ private data class DownloadsSearchCacheEntry(
         trackNumber: Int = 0,
         onProgress: (com.aural.player.data.ActiveDownload) -> Unit
     ): Long {
-        return try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        val partial = downloadPartialFile(
+            videoId, candidate.bitrateKbps
+        )
+        downloadWithProgress(
+            candidate, partial, videoId, onProgress
+        )
+        try {
+            val mediaId = if (
+                android.os.Build.VERSION.SDK_INT >=
+                android.os.Build.VERSION_CODES.Q
+            ) {
                 val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-                    put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                    put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/Aural")
-                    put(android.provider.MediaStore.Audio.Media.TITLE, result.title)
-                    put(android.provider.MediaStore.Audio.Media.ARTIST, result.artist)
+                    put(
+                        android.provider.MediaStore.Audio.Media
+                            .DISPLAY_NAME, fileName
+                    )
+                    put(
+                        android.provider.MediaStore.Audio.Media
+                            .MIME_TYPE, "audio/mp4"
+                    )
+                    put(
+                        android.provider.MediaStore.Audio.Media
+                            .RELATIVE_PATH, "Music/Aural"
+                    )
+                    put(
+                        android.provider.MediaStore.Audio.Media
+                            .TITLE, result.title
+                    )
+                    put(
+                        android.provider.MediaStore.Audio.Media
+                            .ARTIST, result.artist
+                    )
                     if (!albumName.isNullOrBlank()) {
-                        put(android.provider.MediaStore.Audio.Media.ALBUM, albumName)
+                        put(
+                            android.provider.MediaStore.Audio.Media
+                                .ALBUM, albumName
+                        )
                     }
                     if (trackNumber > 0) {
-                        put(android.provider.MediaStore.Audio.Media.TRACK, trackNumber)
+                        put(
+                            android.provider.MediaStore.Audio.Media
+                                .TRACK, trackNumber
+                        )
                     }
                 }
                 val uri = context.contentResolver.insert(
-                    android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values
-                ) ?: return -1L
+                    android.provider.MediaStore.Audio.Media
+                        .EXTERNAL_CONTENT_URI, values
+                ) ?: throw DownloadFailure(
+                    "MediaStore rechazó la fila", phase = "guardar"
+                )
                 try {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        downloadWithProgress(url, out, videoId, onProgress)
+                    val out = context.contentResolver
+                        .openOutputStream(uri)
+                        ?: throw DownloadFailure(
+                            "MediaStore sin salida",
+                            phase = "guardar"
+                        )
+                    out.use { output ->
+                        partial.inputStream().use { input ->
+                            input.copyTo(output, 64 * 1024)
+                        }
                     }
                 } catch (e: Exception) {
-                    // No dejar la fila vacía en la biblioteca si la descarga falló
-                    runCatching { context.contentResolver.delete(uri, null, null) }
+                    runCatching {
+                        context.contentResolver.delete(uri, null, null)
+                    }
                     throw e
                 }
-                android.util.Log.d("YouTubeManager", "Guardado: $fileName")
                 android.content.ContentUris.parseId(uri)
             } else {
                 @Suppress("DEPRECATION")
-                val musicDir = android.os.Environment.getExternalStoragePublicDirectory(
-                    android.os.Environment.DIRECTORY_MUSIC
-                )
+                val musicDir = android.os.Environment
+                    .getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_MUSIC
+                    )
                 val auralDir = File(musicDir, "Aural")
                 auralDir.mkdirs()
                 val destFile = File(auralDir, fileName)
                 try {
-                    destFile.outputStream().use { out ->
-                        downloadWithProgress(url, out, videoId, onProgress)
+                    destFile.outputStream().use { output ->
+                        partial.inputStream().use { input ->
+                            input.copyTo(output, 64 * 1024)
+                        }
                     }
                 } catch (e: Exception) {
                     runCatching { destFile.delete() }
                     throw e
                 }
-                // Escanear el archivo y esperar (acotado) a conocer su ID indexado
                 var scannedId = -1L
                 val latch = java.util.concurrent.CountDownLatch(1)
                 android.media.MediaScannerConnection.scanFile(
-                    context, arrayOf(destFile.absolutePath), arrayOf("audio/mp4")
+                    context, arrayOf(destFile.absolutePath),
+                    arrayOf("audio/mp4")
                 ) { _, scannedUri ->
                     if (scannedUri != null) {
                         scannedId = runCatching {
-                            android.content.ContentUris.parseId(scannedUri)
+                            android.content.ContentUris
+                                .parseId(scannedUri)
                         }.getOrDefault(-1L)
                     }
                     latch.countDown()
                 }
                 latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
                 if (scannedId <= 0L) {
-                    // Respaldo: consultar MediaStore por la ruta exacta del archivo
                     context.contentResolver.query(
-                        android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        arrayOf(android.provider.MediaStore.Audio.Media._ID),
+                        android.provider.MediaStore.Audio.Media
+                            .EXTERNAL_CONTENT_URI,
+                        arrayOf(
+                            android.provider.MediaStore.Audio.Media._ID
+                        ),
                         "${android.provider.MediaStore.Audio.Media.DATA} = ?",
                         arrayOf(destFile.absolutePath),
                         null
                     )?.use { cursor ->
-                        if (cursor.moveToFirst()) scannedId = cursor.getLong(0)
+                        if (cursor.moveToFirst()) {
+                            scannedId = cursor.getLong(0)
+                        }
                     }
                 }
-                if (scannedId > 0L && (!albumName.isNullOrBlank() || trackNumber > 0)) {
+                if (scannedId > 0L &&
+                    (!albumName.isNullOrBlank() || trackNumber > 0)
+                ) {
                     runCatching {
-                        val values = android.content.ContentValues().apply {
-                            if (!albumName.isNullOrBlank()) {
-                                put(android.provider.MediaStore.Audio.Media.ALBUM, albumName)
+                        val values = android.content.ContentValues()
+                            .apply {
+                                if (!albumName.isNullOrBlank()) {
+                                    put(
+                                        android.provider.MediaStore
+                                            .Audio.Media.ALBUM,
+                                        albumName
+                                    )
+                                }
+                                if (trackNumber > 0) {
+                                    put(
+                                        android.provider.MediaStore
+                                            .Audio.Media.TRACK,
+                                        trackNumber
+                                    )
+                                }
                             }
-                            if (trackNumber > 0) {
-                                put(android.provider.MediaStore.Audio.Media.TRACK, trackNumber)
-                            }
-                        }
                         context.contentResolver.update(
-                            android.content.ContentUris.withAppendedId(
-                                android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                                scannedId
-                            ),
+                            android.content.ContentUris
+                                .withAppendedId(
+                                    android.provider.MediaStore
+                                        .Audio.Media
+                                        .EXTERNAL_CONTENT_URI,
+                                    scannedId
+                                ),
                             values, null, null
                         )
                     }
                 }
-                android.util.Log.d("YouTubeManager", "Guardado: $fileName")
                 scannedId
             }
+            if (mediaId <= 0L) {
+                throw DownloadFailure(
+                    "MediaStore no devolvió id", phase = "guardar"
+                )
+            }
+            deleteDownloadPartials(videoId)
+            android.util.Log.d("YouTubeManager", "Guardado: $fileName")
+            return mediaId
+        } catch (e: DownloadFailure) {
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("YouTubeManager", "Error guardando: ${e.message}")
-            -1L
+            throw DownloadFailure(
+                e.message ?: "guardar falló",
+                phase = "guardar",
+                bytesDownloaded = partial.length(),
+                cause = e
+            )
         }
     }
 
     private var currentDownloadId: String? = null
 
+    /** Baja la candidata con SU identidad HTTP (la del
+     *  cliente que acuñó la URL, igual que reproducción),
+     *  no con disfraz de navegador: pedir una URL ANDROID
+     *  como Chrome es causa clásica de 403. Comprueba el
+     *  código HTTP y el rango antes de escribir un byte. */
     private fun downloadWithProgress(
-        url: String,
-        out: java.io.OutputStream,
+        candidate: YouTubeStreamResolver.ResolvedStream,
+        partial: File,
         videoId: String,
         onProgress: (com.aural.player.data.ActiveDownload) -> Unit
     ) {
         currentDownloadId = videoId
-        val connection = URL(url).openConnection() as java.net.HttpURLConnection
-        // Timeouts como en PC (1.2.22): sin ellos, un corte de red deja
-        // la descarga colgada para siempre con la barra congelada.
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        // Headers de navegador
-        connection.setRequestProperty("User-Agent",
-            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
-        connection.setRequestProperty("Accept", "*/*")
-        connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-        connection.setRequestProperty("Range", "bytes=0-")
-        connection.connect()
-        val total = connection.contentLengthLong
-        var downloaded = 0L
-        var windowStartMs = System.currentTimeMillis()
-        var windowBytes = 0L
-        var speed = 0L
-        val buffer = ByteArray(65536) // 64KB
-        var cancelled = false
-        try {
-            connection.inputStream.use { input ->
-                while (true) {
-                    // Chequear cancelación
-                    if (!_downloading.value.contains(videoId)) {
-                        cancelled = true
-                        break
-                    }
-                    val read = input.read(buffer)
-                    if (read == -1) break
-                    out.write(buffer, 0, read)
-                    downloaded += read
-                    windowBytes += read
-                    val now = System.currentTimeMillis()
-                    if (now - windowStartMs >= 1_000L) {
-                        speed = windowBytes * 1000L / (now - windowStartMs)
-                        windowStartMs = now
-                        windowBytes = 0L
-                    }
-                    onProgress(
-                        com.aural.player.data.ActiveDownload(
-                            key = videoId,
-                            title = _details.value[videoId]?.title ?: "",
-                            downloadedBytes = downloaded,
-                            totalBytes = total,
-                            speedBytesPerSec = speed
-                        )
+        partial.parentFile?.mkdirs()
+        val metaFile = File(partial.path + ".total")
+        var knownTotal = runCatching {
+            metaFile.readText().trim().toLong()
+        }.getOrDefault(0L)
+        if (knownTotal > 0L && partial.length() > knownTotal) {
+            partial.delete()
+            metaFile.delete()
+            knownTotal = 0L
+        }
+        var restarted = false
+        while (true) {
+            val start = if (partial.exists()) partial.length() else 0L
+            if (knownTotal > 0L && start == knownTotal) {
+                onProgress(
+                    com.aural.player.data.ActiveDownload(
+                        key = videoId,
+                        title = _details.value[videoId]?.title ?: "",
+                        downloadedBytes = start,
+                        totalBytes = knownTotal,
+                        speedBytesPerSec = 0L
+                    )
+                )
+                return
+            }
+            val requestBuilder = okhttp3.Request.Builder()
+                .url(candidate.url)
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+                .header("Range", "bytes=$start-")
+            candidate.requestHeaders.forEach { (name, value) ->
+                requestBuilder.header(name, value)
+            }
+            val call = YouTubeStreamResolver.sharedHttpClient
+                .newCall(requestBuilder.build())
+            val response = try {
+                call.execute()
+            } catch (e: Exception) {
+                throw DownloadFailure(
+                    e.message ?: "red falló", phase = "red",
+                    bytesDownloaded = start, cause = e
+                )
+            } catch (e: AssertionError) {
+                throw DownloadFailure(
+                    "error de red recuperable", phase = "red",
+                    bytesDownloaded = start, cause = e
+                )
+            } catch (e: LinkageError) {
+                throw DownloadFailure(
+                    "error de red recuperable", phase = "red",
+                    bytesDownloaded = start, cause = e
+                )
+            }
+            response.use { resp ->
+                if (resp.code == 416 && knownTotal > 0L &&
+                    start == knownTotal
+                ) {
+                    return
+                }
+                if (resp.code !in 200..299) {
+                    throw DownloadFailure(
+                        "HTTP ${resp.code}", phase = "red",
+                        httpCode = resp.code,
+                        bytesDownloaded = start
                     )
                 }
-            }
-        } finally {
-            connection.disconnect()
-        }
-        if (!cancelled) {
-            onProgress(
-                com.aural.player.data.ActiveDownload(
-                    key = videoId,
-                    title = _details.value[videoId]?.title ?: "",
-                    downloadedBytes = downloaded,
-                    totalBytes = if (total > 0L) total else downloaded,
-                    speedBytesPerSec = speed
+                var append = start > 0L
+                var total = knownTotal
+                if (resp.code == 206) {
+                    val range = resp.header("Content-Range")
+                    val rangeStart = range
+                        ?.substringAfter("bytes ", "")
+                        ?.substringBefore("-")
+                        ?.toLongOrNull()
+                    val rangeTotal = range
+                        ?.substringAfterLast("/")
+                        ?.toLongOrNull()
+                    if (rangeStart != null && rangeStart != start) {
+                        throw DownloadFailure(
+                            "rango inesperado $rangeStart != $start",
+                            phase = "rango", httpCode = resp.code,
+                            bytesDownloaded = start
+                        )
+                    }
+                    if (rangeTotal != null && rangeTotal > 0L) {
+                        total = rangeTotal
+                    }
+                } else if (start > 0L) {
+                    // El servidor ignoró el rango: empezar de
+                    // cero con esta misma respuesta, sin coser.
+                    append = false
+                }
+                if (total <= 0L) {
+                    val length = resp.body?.contentLength() ?: -1L
+                    if (length > 0L) {
+                        total = (if (append) start else 0L) + length
+                    }
+                }
+                if (knownTotal > 0L && total > 0L &&
+                    total != knownTotal && start > 0L && !restarted
+                ) {
+                    // Otro encode con el mismo bitrate: el
+                    // parcial no es de este archivo. Fuera y
+                    // una sola re-petición desde cero.
+                    restarted = true
+                    partial.delete()
+                    metaFile.delete()
+                    knownTotal = 0L
+                    return@use
+                }
+                if (total > 0L) {
+                    knownTotal = total
+                    runCatching {
+                        metaFile.writeText(total.toString())
+                    }
+                }
+                var downloaded = if (append) start else 0L
+                var windowStartMs = System.currentTimeMillis()
+                var windowBytes = 0L
+                var speed = 0L
+                val body = resp.body ?: throw DownloadFailure(
+                    "respuesta sin cuerpo", phase = "red",
+                    httpCode = resp.code, bytesDownloaded = start
                 )
-            )
-        } else throw java.io.IOException("Descarga cancelada por el usuario")
+                try {
+                    java.io.FileOutputStream(partial, append)
+                        .use { out ->
+                            body.byteStream().use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    if (!_downloading.value
+                                            .contains(videoId)
+                                    ) {
+                                        throw DownloadFailure(
+                                            "Descarga cancelada",
+                                            phase = "cancelada",
+                                            bytesDownloaded = downloaded
+                                        )
+                                    }
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    out.write(buffer, 0, read)
+                                    downloaded += read
+                                    windowBytes += read
+                                    val now =
+                                        System.currentTimeMillis()
+                                    if (now - windowStartMs >= 1_000L) {
+                                        speed = windowBytes * 1000L /
+                                            (now - windowStartMs)
+                                        windowStartMs = now
+                                        windowBytes = 0L
+                                    }
+                                    onProgress(
+                                        com.aural.player.data
+                                            .ActiveDownload(
+                                                key = videoId,
+                                                title = _details.value[
+                                                    videoId
+                                                ]?.title ?: "",
+                                                downloadedBytes =
+                                                    downloaded,
+                                                totalBytes = total,
+                                                speedBytesPerSec = speed
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                } catch (e: DownloadFailure) {
+                    throw e
+                } catch (e: Exception) {
+                    throw DownloadFailure(
+                        e.message ?: "red falló", phase = "red",
+                        bytesDownloaded = downloaded, cause = e
+                    )
+                } catch (e: AssertionError) {
+                    throw DownloadFailure(
+                        "error de red recuperable", phase = "red",
+                        bytesDownloaded = downloaded, cause = e
+                    )
+                } catch (e: LinkageError) {
+                    throw DownloadFailure(
+                        "error de red recuperable", phase = "red",
+                        bytesDownloaded = downloaded, cause = e
+                    )
+                }
+                if (total > 0L && downloaded < total) {
+                    throw DownloadFailure(
+                        "descarga incompleta $downloaded/$total",
+                        phase = "red",
+                        bytesDownloaded = downloaded
+                    )
+                }
+                onProgress(
+                    com.aural.player.data.ActiveDownload(
+                        key = videoId,
+                        title = _details.value[videoId]?.title ?: "",
+                        downloadedBytes = downloaded,
+                        totalBytes = if (total > 0L) {
+                            total
+                        } else {
+                            downloaded
+                        },
+                        speedBytesPerSec = speed
+                    )
+                )
+                return
+            }
+            // Solo se llega aquí tras descartar un parcial de
+            // otro encode: re-pedir desde cero una vez.
+            if (!restarted) return
+        }
     }
 
     /**
@@ -7309,7 +7692,12 @@ object YouTubeStreamResolver {
         /** Identidad HTTP con la que se resolvió y sondeó la URL:
          *  viaja hasta Media3 para pedir googlevideo igual que
          *  en la sonda (adaptación LastWave). */
-        val requestHeaders: Map<String, String> = BROWSER_HEADERS
+        val requestHeaders: Map<String, String> = BROWSER_HEADERS,
+        /** Bitrate/formato reales cuando la candidata viaja
+         *  a una descarga: orden, parcial y diagnóstico. */
+        val bitrateKbps: Int = 0,
+        val formatLabel: String = "M4A",
+        val fromCache: Boolean = false
     )
 
     private data class CachedUrl(
@@ -7362,6 +7750,19 @@ object YouTubeStreamResolver {
 
     private val lastResolutionInfos =
         java.util.concurrent.ConcurrentHashMap<String, ResolutionInfo>()
+
+    /** Últimos intentos de descarga explícita, sin URL
+     *  firmada ni cookies: fase, candidata, HTTP y clase
+     *  de error para el diagnóstico copiable. */
+    private val lastDownloadDiagnostics =
+        java.util.concurrent.ConcurrentLinkedDeque<String>()
+
+    fun noteDownloadDiagnostic(line: String) {
+        lastDownloadDiagnostics.addFirst(line)
+        while (lastDownloadDiagnostics.size > 12) {
+            lastDownloadDiagnostics.pollLast()
+        }
+    }
 
     /** Última resolución de ese video, o null si nunca. */
     fun lastResolutionInfo(videoId: String): ResolutionInfo? =
@@ -7825,6 +8226,13 @@ object YouTubeStreamResolver {
                                 ""
                             }
                     )
+                }
+            }
+            if (lastDownloadDiagnostics.isNotEmpty()) {
+                appendLine()
+                appendLine("Últimas descargas:")
+                lastDownloadDiagnostics.take(8).forEach {
+                    appendLine(it)
                 }
             }
             val timings = streamTimings.values
@@ -9493,56 +9901,148 @@ object YouTubeStreamResolver {
         }
     }
 
+    /** Orden M4A de descarga según la calidad pedida.
+     *  Ahorro: 48 primero y nunca saltar a 128 si hay una
+     *  ligera; Calidad: 128 primero. Bitrate desconocido
+     *  solo como último recurso, nunca delante de una
+     *  candidata conocida. */
+    private fun orderM4aForDownload(
+        candidates: List<StreamCandidate>,
+        preferQuality: Boolean
+    ): List<StreamCandidate> {
+        val m4a = candidates
+            .filter { it.formatLabel == "M4A" }
+            .distinctBy { it.url }
+        fun bucket(c: StreamCandidate): Int = when {
+            c.bitrateKbps <= 0 -> 5
+            preferQuality && c.bitrateKbps >= 128 -> 0
+            preferQuality && c.bitrateKbps in 71..127 -> 1
+            preferQuality -> 2
+            c.bitrateKbps in 48..70 -> 0
+            c.bitrateKbps in 1..47 -> 1
+            c.bitrateKbps in 71..127 -> 2
+            else -> 3
+        }
+        return m4a.sortedWith(
+            compareBy<StreamCandidate> { bucket(it) }
+                .thenBy {
+                    // En los buckets de respaldo manda el más
+                    // cercano por debajo; en el principal, el
+                    // menor que cumple (ahorro de datos).
+                    if (bucket(it) == 0) it.bitrateKbps
+                    else -it.bitrateKbps
+                }
+        )
+    }
+
+    private fun StreamCandidate.toDownloadStream(
+        fromCache: Boolean
+    ): ResolvedStream = ResolvedStream(
+        url, diskKey, false, requestHeaders,
+        bitrateKbps = bitrateKbps,
+        formatLabel = formatLabel,
+        fromCache = fromCache
+    )
+
+    /** Candidatas M4A para una descarga explícita.
+     *
+     *  Sin [forceFresh] reutiliza la caché completa/válida
+     *  que dejó la reproducción o una extracción anterior
+     *  (ahorro: no pagar NewPipe otra vez). Con
+     *  [forceFresh] hace una extracción nueva equivalente
+     *  a la urgente de reproducción y devuelve TODAS las
+     *  M4A ordenadas, excluyendo las URL ya fallidas: el
+     *  reintento de descarga nunca queda atrapado
+     *  reutilizando la misma URL envenenada. Nunca OPUS:
+     *  el usuario no recibe WebM como descarga. */
+    fun m4aCandidatesForDownload(
+        videoId: String,
+        preferQuality: Boolean,
+        forceFresh: Boolean = false,
+        excludeUrls: Set<String> = emptySet(),
+        cacheOnly: Boolean = false
+    ): List<ResolvedStream> {
+        if (!forceFresh) {
+            val now = System.currentTimeMillis()
+            val cached = cachedCandidates(videoId, now)
+                .filter {
+                    it.url !in excludeUrls &&
+                        it.url != lastFailedUrls[videoId] &&
+                        it.expiresAtMs > now + 600_000L
+                }
+            val ordered = orderM4aForDownload(cached, preferQuality)
+            val complete = cached.any { it.completeSet }
+            val first = ordered.firstOrNull()
+            // Caché parcial que no cumple la calidad pedida
+            // no esconde una extracción completa: se extrae.
+            val satisfies = first != null && if (preferQuality) {
+                first.bitrateKbps >= 128
+            } else {
+                first.bitrateKbps in 1..70
+            }
+            if (first != null && (complete || satisfies)) {
+                return ordered.map { it.toDownloadStream(true) }
+            }
+            // Solo OPUS cacheado: no sirve para descargar
+            // ni bloquea descubrir M4A en extracción.
+            if (cacheOnly) return emptyList()
+        }
+        ensureNewPipeInitialized()
+        val service: StreamingService = NewPipe.getService("YouTube")
+        val streamInfo = NewPipeHttpGate.withPriority(
+            NewPipeRequestPriority.OTHER, videoId
+        ) {
+            StreamInfo.getInfo(
+                service,
+                "https://www.youtube.com/watch?v=$videoId"
+            )
+        }
+        cacheExtractedStreamInfo(videoId, streamInfo, excludeUrls)
+        val fresh = allStreamCandidates(
+            videoId, streamInfo, System.currentTimeMillis()
+        ).filter {
+            it.url !in excludeUrls &&
+                it.url != lastFailedUrls[videoId]
+        }
+        return orderM4aForDownload(fresh, preferQuality)
+            .map { it.toDownloadStream(false) }
+    }
+
     /** Descarga: reutiliza una M4A ya resuelta si cumple
      *  la calidad pedida o si el set completo prueba que
      *  no hay mejor. Nunca entrega OPUS como descarga. */
     fun cachedM4aForDownload(
         videoId: String,
         preferQuality: Boolean
-    ): ResolvedStream? {
-        val cached = cachedCandidates(
-            videoId, System.currentTimeMillis()
-        ).filter {
-            it.formatLabel == "M4A" &&
-                it.url != lastFailedUrls[videoId] &&
-                it.expiresAtMs >
-                System.currentTimeMillis() + 600_000L
+    ): ResolvedStream? =
+        m4aCandidatesForDownload(
+            videoId, preferQuality, cacheOnly = true
+        ).firstOrNull()
+
+    /** Una URL de descarga falló (403/expirada/etc.): sale
+     *  de la caché y queda excluida, para que el siguiente
+     *  intento pruebe otra candidata o extracción fresca
+     *  en vez de la misma URL para siempre. */
+    fun invalidateDownloadUrl(videoId: String, url: String) {
+        synchronized(lockFor(videoId)) {
+            lastFailedUrls[videoId] = url
+            removeCandidateUrl(videoId, url)
+            persistDiskCacheAsync()
         }
-        if (cached.isEmpty()) return null
-        val complete = cached.any { it.completeSet }
-        val chosen = if (preferQuality) {
-            cached.filter { it.bitrateKbps >= 128 }
-                .minByOrNull { it.bitrateKbps }
-                ?: if (complete) {
-                    cached.maxByOrNull { it.bitrateKbps }
-                } else {
-                    null
-                }
-        } else {
-            cached.filter { it.bitrateKbps in 1..127 }
-                .minByOrNull { it.bitrateKbps }
-                ?: if (complete) {
-                    cached.minByOrNull { it.bitrateKbps }
-                } else {
-                    null
-                }
-        } ?: return null
-        return ResolvedStream(
-            chosen.url, chosen.diskKey, false,
-            chosen.requestHeaders
-        )
     }
 
     /** Una extracción de descarga también deja el set
      *  completo en caché de streaming: tocarla después no
-     *  vuelve a pagar NewPipe. */
+     *  vuelve a pagar NewPipe. Las URL excluidas (ya
+     *  fallidas en esta descarga) no resucitan en caché. */
     fun cacheExtractedStreamInfo(
         videoId: String,
-        streamInfo: StreamInfo
+        streamInfo: StreamInfo,
+        excludeUrls: Set<String> = emptySet()
     ) {
         val candidates = allStreamCandidates(
             videoId, streamInfo, System.currentTimeMillis()
-        )
+        ).filter { it.url !in excludeUrls }
         if (candidates.isEmpty()) return
         synchronized(lockFor(videoId)) {
             publishCandidateSet(videoId, candidates)
