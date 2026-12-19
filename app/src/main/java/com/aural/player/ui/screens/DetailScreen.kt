@@ -188,7 +188,7 @@ private fun DetailHeader(
     titleVerified: Boolean = false,
     /** Perfil de artista: info en texto bajo el nombre. */
     headerInfo: (@Composable () -> Unit)? = null,
-    /** Arte vectorial de cabecera («Tu mood»): sustituye
+    /** Arte de cabecera («Tu mood», icono PNG): sustituye
      *  la portada, sin cargar ninguna imagen. */
     headerArtwork: (@Composable () -> Unit)? = null,
     /** Perfil afiliado: logo de Aural en la esquina. */
@@ -267,7 +267,7 @@ private fun DetailHeader(
                 mutableStateOf(false)
             }
             if (headerArtwork != null) {
-                // «Tu mood»: icono vectorial grande, cero
+                // «Tu mood»: icono PNG grande, cero
                 // portada y cero red en la cabecera.
                 Box(Modifier.fillMaxSize()) {
                     headerArtwork()
@@ -1107,7 +1107,7 @@ fun DetailScreen(
     titleVerified: Boolean = false,
     /** Perfil de artista: info en texto bajo el nombre. */
     headerInfo: (@Composable () -> Unit)? = null,
-    /** Arte vectorial de cabecera («Tu mood»). */
+    /** Arte de cabecera («Tu mood», icono PNG). */
     headerArtwork: (@Composable () -> Unit)? = null,
     /** Perfil afiliado: logo de Aural en la esquina. */
     headerCornerBadge: (@Composable () -> Unit)? = null,

@@ -15,37 +15,37 @@ enum class AuralMood(
     ),
     HAPPY(
         "happy", "Feliz",
-        "Alegría y buena energía",
+        "Energía luminosa para subir el ánimo",
         "happy upbeat feel good canciones alegres"
     ),
     CHILL(
         "chill", "Chill",
-        "Calma para bajar el ritmo",
+        "Suave, para bajar las revoluciones",
         "chill relax calm canciones relajantes"
     ),
     FOCUS(
         "focus", "Enfocado",
-        "Concentración sin distracciones",
+        "Concentración sin distraerte",
         "focus concentration instrumental enfoque"
     ),
     WORKOUT(
         "workout", "Entrenamiento",
-        "Energía para moverte",
+        "Ritmo para moverte y entrenar",
         "workout gym energy entrenamiento"
     ),
     SAD(
         "sad", "Triste",
-        "Canciones que acompañan",
+        "Canciones para acompañarte",
         "sad emotional canciones tristes"
     ),
     ROMANTIC(
         "romantic", "Romántico",
-        "Para dedicar y sentir",
+        "Amor, cercanía y dedicatorias",
         "romantic love canciones romanticas"
     ),
     PARTY(
         "party", "Fiesta",
-        "Para bailar sin parar",
+        "Para subir la noche y bailar",
         "party dance fiesta bailable"
     );
 

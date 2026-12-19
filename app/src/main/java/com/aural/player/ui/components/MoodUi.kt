@@ -1,240 +1,125 @@
-// «Tu mood»: iconos vectoriales propios y selector con el
-// slide de pills de Aural. La tarjeta de Inicio no carga
-// ninguna portada: icono + degradado, cero red.
+// «Tu mood»: iconos PNG enviados por Dahel (Automático
+// conserva ondas + destello) y selector tipo playlist
+// reciente: botón con el valor actual que abre un modal
+// con cada mood explicado. Inicio no carga portada.
 package com.aural.player.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aural.player.data.AuralMood
 
-private fun moodVector(
-    name: String,
-    block: ImageVector.Builder.() -> Unit
-): ImageVector =
-    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-        .apply(block).build()
-
-private fun ImageVector.Builder.strokePath(
-    width: Float = 1.9f,
-    block: androidx.compose.ui.graphics.vector
-        .PathBuilder.() -> Unit
-) {
-    path(
-        fill = SolidColor(Color.Transparent),
-        stroke = SolidColor(Color.Black),
-        strokeLineWidth = width,
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Round,
-        pathBuilder = block
-    )
-}
-
-private fun ImageVector.Builder.fillPath(
-    block: androidx.compose.ui.graphics.vector
-        .PathBuilder.() -> Unit
-) {
-    path(
-        fill = SolidColor(Color.Black),
-        pathBuilder = block
-    )
-}
-
-private fun ImageVector.Builder.circle(
-    cx: Float, cy: Float, r: Float, filled: Boolean = false
-) {
-    if (filled) {
-        fillPath {
-            moveTo(cx - r, cy)
-            arcTo(r, r, 0f, false, true, cx + r, cy)
-            arcTo(r, r, 0f, false, true, cx - r, cy)
+/** Automático no trajo PNG: ondas de sonido + destello. */
+private val automaticMoodIcon: ImageVector =
+    ImageVector.Builder(
+        "MoodAutomatic", 24.dp, 24.dp, 24f, 24f
+    ).apply {
+        path(
+            fill = SolidColor(Color.Transparent),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.1f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(3f, 10f); lineTo(3f, 14f)
+            moveTo(7f, 7f); lineTo(7f, 17f)
+            moveTo(11f, 4.5f); lineTo(11f, 19.5f)
+            moveTo(15f, 8f); lineTo(15f, 16f)
+        }
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(19.2f, 2.6f)
+            curveTo(19.7f, 4.7f, 19.7f, 4.7f, 21.8f, 5.2f)
+            curveTo(19.7f, 5.7f, 19.7f, 5.7f, 19.2f, 7.8f)
+            curveTo(18.7f, 5.7f, 18.7f, 5.7f, 16.6f, 5.2f)
+            curveTo(18.7f, 4.7f, 18.7f, 4.7f, 19.2f, 2.6f)
             close()
         }
+    }.build()
+
+/**
+ * Icono de un mood teñido por alfa: los PNG de Dahel en
+ * Feliz/Chill/Enfocado/Entrenamiento/Triste/Romántico/
+ * Fiesta y el vector de ondas en Automático. Sin caja
+ * blanca ni halo en claro, oscuro, Sakura o Doomsday.
+ */
+@Composable
+fun MoodIcon(
+    mood: AuralMood,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = mood.label
+) {
+    val bitmap = remember(mood) { auralMoodBitmap(mood) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = ContentScale.Fit,
+            colorFilter = ColorFilter.tint(tint),
+            filterQuality = FilterQuality.High
+        )
     } else {
-        strokePath {
-            moveTo(cx - r, cy)
-            arcTo(r, r, 0f, false, true, cx + r, cy)
-            arcTo(r, r, 0f, false, true, cx - r, cy)
-            close()
-        }
+        Icon(
+            imageVector = automaticMoodIcon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier
+        )
     }
 }
-
-private fun ImageVector.Builder.sparkle(
-    cx: Float, cy: Float, r: Float
-) {
-    fillPath {
-        moveTo(cx, cy - r)
-        curveTo(
-            cx + r * 0.18f, cy - r * 0.18f,
-            cx + r * 0.18f, cy - r * 0.18f,
-            cx + r, cy
-        )
-        curveTo(
-            cx + r * 0.18f, cy + r * 0.18f,
-            cx + r * 0.18f, cy + r * 0.18f,
-            cx, cy + r
-        )
-        curveTo(
-            cx - r * 0.18f, cy + r * 0.18f,
-            cx - r * 0.18f, cy + r * 0.18f,
-            cx - r, cy
-        )
-        curveTo(
-            cx - r * 0.18f, cy - r * 0.18f,
-            cx - r * 0.18f, cy - r * 0.18f,
-            cx, cy - r
-        )
-        close()
-    }
-}
-
-/** Icono vectorial de cada mood (pesa en Entrenamiento). */
-fun auralMoodIcon(mood: AuralMood): ImageVector =
-    when (mood) {
-        AuralMood.AUTOMATIC -> moodVector("MoodAutomatic") {
-            // Ondas de sonido + destello.
-            strokePath(2.1f) {
-                moveTo(3f, 10f); lineTo(3f, 14f)
-                moveTo(7f, 7f); lineTo(7f, 17f)
-                moveTo(11f, 4.5f); lineTo(11f, 19.5f)
-                moveTo(15f, 8f); lineTo(15f, 16f)
-            }
-            sparkle(19.2f, 5.2f, 2.6f)
-        }
-        AuralMood.HAPPY -> moodVector("MoodHappy") {
-            // Sol sonriente.
-            circle(12f, 12f, 5.2f)
-            strokePath(1.8f) {
-                moveTo(12f, 2.5f); lineTo(12f, 4.5f)
-                moveTo(12f, 19.5f); lineTo(12f, 21.5f)
-                moveTo(2.5f, 12f); lineTo(4.5f, 12f)
-                moveTo(19.5f, 12f); lineTo(21.5f, 12f)
-                moveTo(5.2f, 5.2f); lineTo(6.6f, 6.6f)
-                moveTo(17.4f, 17.4f); lineTo(18.8f, 18.8f)
-                moveTo(18.8f, 5.2f); lineTo(17.4f, 6.6f)
-                moveTo(6.6f, 17.4f); lineTo(5.2f, 18.8f)
-                moveTo(9.2f, 13.4f)
-                curveTo(10.4f, 14.8f, 13.6f, 14.8f, 14.8f, 13.4f)
-            }
-            circle(9.8f, 10.8f, 0.65f, filled = true)
-            circle(14.2f, 10.8f, 0.65f, filled = true)
-        }
-        AuralMood.CHILL -> moodVector("MoodChill") {
-            // Luna con nube.
-            strokePath {
-                moveTo(19f, 14.5f)
-                curveTo(16.8f, 16.7f, 13.4f, 17.4f, 10.5f, 15.8f)
-                curveTo(7.2f, 14f, 5.8f, 10.2f, 7.4f, 6.8f)
-                curveTo(8.2f, 5.1f, 9.6f, 3.8f, 11.4f, 3.2f)
-                curveTo(9.8f, 5.2f, 9.4f, 8f, 10.6f, 10.4f)
-                curveTo(12.2f, 13.6f, 15.8f, 14.8f, 19f, 14.5f)
-                close()
-            }
-            strokePath(1.7f) {
-                moveTo(8f, 20.5f)
-                lineTo(17.5f, 20.5f)
-                curveTo(19.4f, 20.5f, 20.5f, 19.3f, 20.2f, 18.1f)
-                curveTo(19.9f, 16.9f, 18.7f, 16.2f, 17.5f, 16.4f)
-            }
-        }
-        AuralMood.FOCUS -> moodVector("MoodFocus") {
-            // Diana.
-            circle(12f, 12f, 8.5f)
-            circle(12f, 12f, 4.8f)
-            circle(12f, 12f, 1.5f, filled = true)
-        }
-        AuralMood.WORKOUT -> moodVector("MoodWorkout") {
-            // Pesa (corrección expresa de Dahel, no rayo).
-            fillPath {
-                moveTo(2.5f, 9f); lineTo(5f, 9f)
-                lineTo(5f, 15f); lineTo(2.5f, 15f); close()
-                moveTo(5.8f, 6.5f); lineTo(8.4f, 6.5f)
-                lineTo(8.4f, 17.5f); lineTo(5.8f, 17.5f); close()
-                moveTo(15.6f, 6.5f); lineTo(18.2f, 6.5f)
-                lineTo(18.2f, 17.5f); lineTo(15.6f, 17.5f); close()
-                moveTo(19f, 9f); lineTo(21.5f, 9f)
-                lineTo(21.5f, 15f); lineTo(19f, 15f); close()
-                moveTo(8.4f, 10.8f); lineTo(15.6f, 10.8f)
-                lineTo(15.6f, 13.2f); lineTo(8.4f, 13.2f); close()
-            }
-        }
-        AuralMood.SAD -> moodVector("MoodSad") {
-            // Nube con lluvia.
-            strokePath {
-                moveTo(7f, 16.5f)
-                curveTo(4.8f, 16.5f, 3.2f, 14.9f, 3.4f, 12.9f)
-                curveTo(3.6f, 11.2f, 5f, 10.1f, 6.7f, 10.2f)
-                curveTo(7.7f, 7.8f, 10f, 6.3f, 12.6f, 6.6f)
-                curveTo(15.4f, 6.9f, 17.4f, 9f, 17.5f, 11.6f)
-                curveTo(19.3f, 11.9f, 20.6f, 13.4f, 20.4f, 15f)
-                curveTo(20.2f, 15.9f, 19.4f, 16.5f, 18.4f, 16.5f)
-                close()
-                moveTo(7.5f, 19f); lineTo(6.8f, 21.2f)
-                moveTo(12f, 19f); lineTo(11.3f, 21.2f)
-                moveTo(16.5f, 19f); lineTo(15.8f, 21.2f)
-            }
-        }
-        AuralMood.ROMANTIC -> moodVector("MoodRomantic") {
-            // Corazón.
-            fillPath {
-                moveTo(12f, 20.5f)
-                curveTo(6.2f, 16.2f, 3f, 13f, 3f, 9.7f)
-                curveTo(3f, 6.8f, 5.2f, 4.8f, 7.8f, 4.8f)
-                curveTo(9.5f, 4.8f, 11f, 5.8f, 12f, 7.3f)
-                curveTo(13f, 5.8f, 14.5f, 4.8f, 16.2f, 4.8f)
-                curveTo(18.8f, 4.8f, 21f, 6.8f, 21f, 9.7f)
-                curveTo(21f, 13f, 17.8f, 16.2f, 12f, 20.5f)
-                close()
-            }
-        }
-        AuralMood.PARTY -> moodVector("MoodParty") {
-            // Bola disco.
-            strokePath(1.7f) {
-                moveTo(12f, 2.5f); lineTo(12f, 5f)
-                moveTo(5f, 12f)
-                curveTo(8f, 10.2f, 16f, 10.2f, 19f, 12f)
-                moveTo(5.8f, 16.8f)
-                curveTo(9f, 18.2f, 15f, 18.2f, 18.2f, 16.8f)
-                moveTo(12f, 5f)
-                curveTo(9.8f, 9f, 9.8f, 15f, 12f, 19f)
-                moveTo(12f, 5f)
-                curveTo(14.2f, 9f, 14.2f, 15f, 12f, 19f)
-            }
-            circle(12f, 12f, 7f)
-            sparkle(20f, 5f, 1.8f)
-            sparkle(4f, 19.5f, 1.5f)
-        }
-    }
 
 /** Acento de cada mood; se mezcla con el tema al pintar. */
 fun auralMoodAccent(mood: AuralMood): Color = when (mood) {
@@ -250,8 +135,9 @@ fun auralMoodAccent(mood: AuralMood): Color = when (mood) {
 
 /**
  * Arte de la tarjeta/cabecera mood: degradado suave del
- * acento mezclado con el tema + icono grande en círculo.
- * Sin imagen remota ni local: cero datos y cero espera.
+ * acento mezclado con el tema + icono PNG de Dahel en
+ * círculo, en tamaño moderado para que no pixele. Sin
+ * imagen remota: cero datos y cero espera en Inicio.
  */
 @Composable
 fun MoodArtwork(
@@ -261,17 +147,15 @@ fun MoodArtwork(
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = auralMoodAccent(mood)
-    val icon = remember(mood) { auralMoodIcon(mood) }
     val top = lerp(accent, scheme.primary, 0.28f)
     val bottom = lerp(accent, scheme.surface, 0.42f)
+    val shownIconSize = if (iconSize > 68.dp) 68.dp else iconSize
     Box(
         modifier.background(
             Brush.linearGradient(listOf(top, bottom))
         ),
         contentAlignment = Alignment.Center
     ) {
-        // Halo suave detrás del icono, contenido en la
-        // tarjeta y sin tapar el texto de abajo.
         Box(
             Modifier
                 .size(iconSize * 1.9f)
@@ -290,67 +174,208 @@ fun MoodArtwork(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = mood.label,
+            MoodIcon(
+                mood = mood,
                 tint = Color.White,
-                modifier = Modifier.size(iconSize)
+                modifier = Modifier.size(shownIconSize)
             )
         }
     }
 }
 
 /**
- * Selector de mood con el slide de pills existente. La
- * fila se desplaza de lado en pantallas pequeñas y trae
- * la pill elegida a la vista con su margen.
+ * Selector de mood como el de playlist reciente
+ * (Agregadas recientemente): botón redondo con el valor
+ * actual y flecha; al pulsarlo abre el modal de moods.
+ * Elegir cierra y avisa una sola vez; cancelar o tocar
+ * fuera no cambia nada ni gasta datos.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoodSelector(
     selected: AuralMood,
     onSelect: (AuralMood) -> Unit,
-    modifier: Modifier = Modifier,
-    showDescription: Boolean = true
+    modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
-    val labels = remember {
-        AuralMood.entries.map { it.label }
-    }
-    val icons = remember {
-        AuralMood.entries.map { auralMoodIcon(it) }
-    }
-    Column(modifier.fillMaxWidth()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(scrollState)
-                .padding(horizontal = 16.dp)
+    var showModal by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        TextButton(
+            onClick = { showModal = true },
+            shape = CircleShape,
+            modifier = Modifier
+                .heightIn(min = 52.dp)
+                .background(
+                    MaterialTheme.colorScheme
+                        .surfaceContainerHigh,
+                    CircleShape
+                )
+                .semantics {
+                    contentDescription =
+                        "Tu mood: ${selected.label}. " +
+                            "Tocar para cambiar"
+                }
         ) {
-            AuralSlidingPills(
-                labels = labels,
-                selectedIndex = selected.ordinal,
-                onSelect = { index ->
-                    val mood = AuralMood.entries[index]
-                    if (mood != selected) onSelect(mood)
-                },
-                icons = icons,
-                scrollState = scrollState,
-                autoScrollTo = selected.ordinal,
-                minHeight = 40.dp,
-                horizontalPadding = 12.dp,
-                verticalPadding = 8.dp
+            MoodIcon(
+                mood = selected,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+                contentDescription = null
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                selected.label,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Icon(
+                Icons.Rounded.ArrowDropDown,
+                contentDescription = "Elegir mood",
+                tint = MaterialTheme.colorScheme.onSurface
             )
         }
-        if (showDescription) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = selected.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme
-                    .onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 16.dp)
+    }
+    if (showModal) {
+        ModalBottomSheet(
+            onDismissRequest = { showModal = false }
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    "¿Cómo te sientes?",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Elige un estado y Aural arma la lista " +
+                        "desde lo que escuchaste hace poco.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement =
+                        Arrangement.spacedBy(8.dp)
+                ) {
+                    AuralMood.entries.forEach { mood ->
+                        MoodOptionRow(
+                            mood = mood,
+                            isSelected = mood == selected,
+                            onClick = {
+                                showModal = false
+                                if (mood != selected) {
+                                    onSelect(mood)
+                                }
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(
+                    onClick = { showModal = false },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoodOptionRow(
+    mood: AuralMood,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val accent = auralMoodAccent(mood)
+    val rowBackground = if (isSelected) {
+        scheme.primaryContainer
+    } else {
+        scheme.surfaceContainerLow
+    }
+    val rowBorder = if (isSelected) {
+        scheme.primary
+    } else {
+        scheme.outlineVariant
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(rowBackground)
+            .border(1.dp, rowBorder, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.RadioButton
+                selected = isSelected
+                contentDescription =
+                    "${mood.label}. ${mood.description}" +
+                        if (isSelected) ". Seleccionado" else ""
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    lerp(accent, scheme.surface, 0.78f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            MoodIcon(
+                mood = mood,
+                tint = scheme.onSurface,
+                modifier = Modifier.size(32.dp),
+                contentDescription = null
             )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                mood.label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface
+            )
+            Text(
+                mood.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        if (isSelected) {
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = "Seleccionado",
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }

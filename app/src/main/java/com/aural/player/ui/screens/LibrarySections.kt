@@ -929,7 +929,7 @@ internal fun HomeOnlineCard(
     }
 }
 
-/** Tarjeta «Tu mood» de Inicio: icono vectorial del
+/** Tarjeta «Tu mood» de Inicio: icono PNG de Dahel del
  *  mood guardado sobre degradado, sin cargar portada ni
  *  pedir canciones (0 peticiones/0 B). Al tocar abre su
  *  lista propia y recién ahí carga. */

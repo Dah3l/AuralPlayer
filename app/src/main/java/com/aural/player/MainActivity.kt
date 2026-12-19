@@ -2287,7 +2287,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                         },
                         songs = moodSongs,
                         // Tu mood no carga portada: su
-                        // cabecera es el icono vectorial.
+                        // cabecera es el icono PNG de Dahel.
                         // Porque usa la foto del artista
                         // que ya constaba en Inicio.
                         coverUri = if (isMood) {
@@ -2365,8 +2365,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         onSelect = { mood ->
                                             viewModel
                                                 .setAuralMood(mood)
-                                        },
-                                        showDescription = false
+                                        }
                                     )
                                     if (!moodLoading &&
                                         moodSongs.isEmpty()
