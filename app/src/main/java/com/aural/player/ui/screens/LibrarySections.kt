@@ -439,10 +439,7 @@ internal fun rememberOnlineSuggestions(
     searchOnline: Boolean,
     query: String,
     tabKey: String?,
-    topArtists: List<TopArtist>,
-    recentSongs: List<Song>,
-    favorites: Set<Long>,
-    librarySongs: List<Song>
+    seeds: List<String>
 ): OnlineSuggestionsUiState {
     // El estado vive en el ViewModel: sobrevive a cambiar de
     // pestaña, de subpestaña y a entrar/salir de detalles.
@@ -454,23 +451,31 @@ internal fun rememberOnlineSuggestions(
         .collectAsStateWithLifecycle()
     val songsUi by viewModel.musicSuggestionsSongsUi
         .collectAsStateWithLifecycle()
-    val seeds = remember(topArtists, recentSongs, favorites, librarySongs) {
-        (
-            topArtists.map { it.name } +
-                recentSongs.map { it.artist } +
-                viewModel.favoriteSongs().map { it.artist }
-            ).map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(3)
-    }
+    // Semillas únicas con Inicio (seguido principal,
+    // frecuente, reciente/relleno): entrar a Online en
+    // blanco no cancela ni reconstruye lo de Inicio.
+    // Cada pestaña pide solo su sección default visible.
     LaunchedEffect(searchOnline, query, tabKey, seeds) {
-        if (!searchOnline || query.isNotBlank()) return@LaunchedEffect
-        if (tabKey !in setOf("songs", "artists", "albums", "playlists")) {
+        if (!searchOnline || query.isNotBlank()) {
             return@LaunchedEffect
         }
+        val section = when (tabKey) {
+            "songs" -> com.aural.player.youtube
+                .OnlineSearchSection.SONGS
+            "albums" -> com.aural.player.youtube
+                .OnlineSearchSection.ALBUMS
+            "playlists" -> com.aural.player.youtube
+                .OnlineSearchSection.PLAYLISTS
+            "artists" -> com.aural.player.youtube
+                .OnlineSearchSection.ARTISTS
+            else -> return@LaunchedEffect
+        }
         if (!viewModel.hasInternet()) return@LaunchedEffect
-        viewModel.loadMusicSuggestions(youTubeManager, seeds)
+        viewModel.loadMusicSuggestions(
+            youTubeManager, seeds,
+            section = section,
+            visible = true
+        )
     }
     return OnlineSuggestionsUiState(suggestions, loading, songsUi)
 }
@@ -2453,6 +2458,7 @@ internal fun SongsTab(
     /** Canciones visibles cuando el scroll se detiene
      *  (pre-resolución online con debounce, 2ª tanda). */
     onVisibleSongsIdle: (List<Song>) -> Unit = {},
+    prefetchKey: String = "",
     // Orden de Canciones (1.5.2): la barra A-Z solo en
     // alfabético o artista, con la clave del criterio
     // (título o artista) y en el sentido visible. Por
@@ -2482,12 +2488,15 @@ internal fun SongsTab(
     // Pre-resolución solo con el scroll quieto: mientras el
     // usuario desliza no se dispara nada; al detenerse
     // (~600 ms) se avisa con las canciones visibles.
-    LaunchedEffect(listState, uniqueSongs) {
+    LaunchedEffect(listState, uniqueSongs, prefetchKey) {
         snapshotFlow { listState.isScrollInProgress }
             .distinctUntilChanged()
             .collect { scrolling ->
                 if (!scrolling) {
-                    delay(600)
+                    // 1,3 s quieto y resultados ya pintados:
+                    // teclear/cambiar pestaña/lado cambia
+                    // prefetchKey y reinicia/cancela la espera.
+                    delay(1_300)
                     if (!listState.isScrollInProgress) {
                         val visible = listState.layoutInfo.visibleItemsInfo
                             .mapNotNull { uniqueSongs.getOrNull(it.index) }

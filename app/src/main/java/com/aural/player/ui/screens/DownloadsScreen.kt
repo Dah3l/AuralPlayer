@@ -291,7 +291,12 @@ fun DownloadsScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = {
+                    if (it != query) {
+                        youTubeManager.cancelVisiblePrefetch()
+                    }
+                    query = it
+                },
                 // Una sola línea siempre: con textos largos o la
                 // fuente del sistema enorme, el placeholder no
                 // debe pasar a dos filas ni agrandar la barra.
@@ -311,7 +316,10 @@ fun DownloadsScreen(
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        IconButton(onClick = {
+                            youTubeManager.cancelVisiblePrefetch()
+                            query = ""
+                        }) {
                             Icon(Icons.Default.Clear, contentDescription = "Limpiar")
                         }
                     }
@@ -321,7 +329,13 @@ fun DownloadsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
-                    .onFocusChanged { searchFocused = it.isFocused }
+                    .onFocusChanged {
+                        if (it.isFocused && !searchFocused) {
+                            youTubeManager
+                                .cancelVisiblePrefetch()
+                        }
+                        searchFocused = it.isFocused
+                    }
             )
             Spacer(Modifier.width(8.dp))
             Button(
@@ -368,7 +382,12 @@ fun DownloadsScreen(
                 "Búsqueda", "Descargando", "Completadas"
             ),
             selectedIndex = downloadsTab,
-            onSelect = { downloadsTab = it },
+            onSelect = {
+                if (it != downloadsTab) {
+                    youTubeManager.cancelVisiblePrefetch()
+                }
+                downloadsTab = it
+            },
             icons = listOf(
                 Icons.Filled.Search,
                 Icons.Filled.Download,

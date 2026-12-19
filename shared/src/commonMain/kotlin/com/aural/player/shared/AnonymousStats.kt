@@ -100,6 +100,10 @@ object AnonymousStatsTrendsMemoryCache {
         }
     }
 
+    /** Último resumen conocido aunque haya vencido:
+     *  Tendencias pinta stale y refresca detrás. */
+    fun stale(): AnonymousStatsSummary? = summary
+
     fun put(value: AnonymousStatsSummary, nowMs: Long) {
         summary = value
         fetchedAtMs = nowMs
@@ -225,11 +229,18 @@ private suspend fun fetchAnonymousStatsSummaryFrom(
  */
 suspend fun loadAnonymousStatsSummaryCached(
     loadCache: suspend () -> Pair<String, Long>?,
-    saveCache: suspend (String, Long) -> Unit
+    saveCache: suspend (String, Long) -> Unit,
+    onStale: ((AnonymousStatsSummary) -> Unit)? = null,
+    allowNetwork: Boolean = true
 ): AnonymousStatsSummary? {
     val nowMs = SystemDates.nowEpochMillis()
     AnonymousStatsTrendsMemoryCache.fresh(nowMs)?.let {
         return it
+    }
+    var staleSummary =
+        AnonymousStatsTrendsMemoryCache.stale()
+    if (staleSummary != null) {
+        onStale?.invoke(staleSummary)
     }
     val stored = try {
         loadCache()
@@ -238,19 +249,24 @@ suspend fun loadAnonymousStatsSummaryCached(
     } catch (_: Exception) {
         null
     }
-    val storedSummary = stored?.let { (json, fetchedAtMs) ->
+    val storedSummary = stored?.let { (json, _) ->
+        parseAnonymousStatsSummary(json)
+    }
+    if (stored != null && storedSummary != null) {
+        val fetchedAtMs = stored.second
         val ageMs = nowMs - fetchedAtMs
+        AnonymousStatsTrendsMemoryCache.put(
+            storedSummary, fetchedAtMs
+        )
         if (ageMs in 0..ANONYMOUS_STATS_TRENDS_CACHE_MS) {
-            parseAnonymousStatsSummary(json)
-        } else {
-            null
+            return storedSummary
         }
+        staleSummary = storedSummary
+        onStale?.invoke(storedSummary)
     }
-    if (storedSummary != null) {
-        AnonymousStatsTrendsMemoryCache.put(storedSummary, nowMs)
-        return storedSummary
-    }
-    val fetched = fetchAnonymousStatsSummary() ?: return null
+    if (!allowNetwork) return staleSummary
+    val fetched = fetchAnonymousStatsSummary()
+        ?: return staleSummary
     val (summary, rawJson) = fetched
     AnonymousStatsTrendsMemoryCache.put(summary, nowMs)
     try {

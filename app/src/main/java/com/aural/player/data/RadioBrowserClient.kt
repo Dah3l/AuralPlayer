@@ -25,12 +25,21 @@ object RadioBrowserClient {
         val term = query.trim()
         if (term.isBlank()) return emptyList()
         val merged = LinkedHashMap<String, RadioStation>()
-        searchByName(term, limit, offset).forEach { merged[it.id] = it }
-        searchByTag(term, limit, offset).forEach {
-            merged.putIfAbsent(it.id, it)
+        // Nombre primero: si ya llena una página útil no
+        // se pagan género y país. Solo si falta contenido
+        // se sigue, en orden y sin duplicados.
+        searchByName(term, limit, offset).forEach {
+            merged[it.id] = it
         }
-        searchByCountry(term, limit, offset).forEach {
-            merged.putIfAbsent(it.id, it)
+        if (merged.size < minOf(limit, 20)) {
+            searchByTag(term, limit, offset).forEach {
+                merged.putIfAbsent(it.id, it)
+            }
+        }
+        if (merged.size < minOf(limit, 20)) {
+            searchByCountry(term, limit, offset).forEach {
+                merged.putIfAbsent(it.id, it)
+            }
         }
         return merged.values
             .sortedWith(compareBy { station ->

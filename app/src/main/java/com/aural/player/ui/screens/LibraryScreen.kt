@@ -481,8 +481,16 @@ fun LibraryScreen(
     val artistLastSeen by viewModel.artistLastSeen
         .collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
+        // Afiliados: caché de disco al instante; el
+        // refresco espera a que Inicio se asiente y entra
+        // en el presupuesto de fondo (máx. 2).
         com.aural.player.data.AffiliateArtistsRepository
-            .ensureLoaded(context)
+            .ensureLoaded(context, cacheOnly = true)
+        kotlinx.coroutines.delay(1_800L)
+        viewModel.runFeedBackground {
+            com.aural.player.data.AffiliateArtistsRepository
+                .ensureLoadedNow(context, background = true)
+        }
     }
     // Escuchadas recientemente y estadísticas de la semana (Inicio).
     val recentSongs by viewModel.recentSongs.collectAsStateWithLifecycle()
@@ -531,8 +539,11 @@ fun LibraryScreen(
             viewModel.refreshTopArtists()
             viewModel.refreshRecentSongs()
             viewModel.refreshWeekStats()
-            if (trendsSummary == null) {
-                trendsSummary = loadAnonymousStatsSummaryCached(
+            // Tendencias después de asentado Inicio: stale
+            // pinta ya, refresco detrás y con presupuesto.
+            kotlinx.coroutines.delay(900L)
+            val loadedTrends = viewModel.runFeedBackground {
+                loadAnonymousStatsSummaryCached(
                     loadCache = {
                         settingsStore.anonymousStatsTrendsCache()
                     },
@@ -540,8 +551,19 @@ fun LibraryScreen(
                         settingsStore.saveAnonymousStatsTrendsCache(
                             json, fetchedAtMs
                         )
-                    }
+                    },
+                    onStale = { stale ->
+                        if (trendsSummary == null) {
+                            trendsSummary = stale
+                        }
+                    },
+                    allowNetwork =
+                        !com.aural.player.data.DataSaverGate
+                            .active(context)
                 )
+            }
+            if (loadedTrends != null) {
+                trendsSummary = loadedTrends
             }
         }
     }
@@ -754,57 +776,6 @@ fun LibraryScreen(
         } ?: return@LaunchedEffect
         youTubeManager?.ensureOnlineSection(query, section)
     }
-    // Sugerencias online sin texto: se calculan desde la
-    // escucha del usuario (Top, recientes y favoritos) la
-    // primera vez que se entra al lado Online.
-    val onlineSuggestionsState = rememberOnlineSuggestions(
-        viewModel = viewModel,
-        youTubeManager = youTubeManager,
-        searchOnline = searchOnline,
-        query = library.query,
-        tabKey = tabOrder.getOrNull(safeSelectedTab),
-        topArtists = topArtists,
-        recentSongs = recentSongs,
-        favorites = favorites,
-        librarySongs = library.songs
-    )
-    val onlineSuggestions = onlineSuggestionsState.suggestions
-    val onlineSuggestionsLoading = onlineSuggestionsState.loading
-    val onlineSuggestionsSongsUi = onlineSuggestionsState.songsUi
-    // Pre-resolución de visibles: solo la dispara el scroll
-    // quieto de la lista (SongsTab avisa tras ~600 ms).
-    val prefetchVisibleOnlineSongs: (List<Song>) -> Unit = { visible ->
-        val byVideoId = (
-            onlineResults.songs + (onlineSuggestions?.songs ?: emptyList())
-            ).associateBy { it.videoId }
-        val results = visible.mapNotNull { song ->
-            song.onlineVideoId?.let { byVideoId[it] }
-        }
-        youTubeManager?.prefetchVisibleSongs(results)
-    }
-    // Descubrimiento de Emisoras/Podcasts: en Online con texto
-    // busca contra Radio Browser / el directorio; en Online
-    // sin texto carga sugerencias; en Locales se ve la
-    // colección guardada (filtrada si hay texto).
-    LaunchedEffect(library.query, safeSelectedTab, tabOrder, searchOnline) {
-        val query = library.query.trim()
-        val tabKey = tabOrder.getOrNull(safeSelectedTab)
-        // Cambiar de pestaña o de lado no borra ni recarga los
-        // resultados: quedan cacheados por consulta y solo un
-        // texto nuevo busca de nuevo.
-        if (!searchOnline || (tabKey != "radio" && tabKey != "podcasts")) {
-            return@LaunchedEffect
-        }
-        if (!viewModel.hasInternet()) return@LaunchedEffect
-        if (query.isBlank()) {
-            if (tabKey == "radio") viewModel.loadRadioSuggestions()
-            else viewModel.loadPodcastSuggestions()
-            return@LaunchedEffect
-        }
-        kotlinx.coroutines.delay(450)
-        if (tabKey == "radio") viewModel.searchRadio(query)
-        else viewModel.searchPodcasts(query)
-    }
     // Carga única de la sesión para el Inicio y las
     // subpestañas Online: sugerencias (música, emisoras,
     // podcasts) y episodios nuevos. El ViewModel guarda todo
@@ -882,12 +853,92 @@ fun LibraryScreen(
         viewModel.favoriteSongs().forEach { addSeed(it.artist) }
         seeds.take(3)
     }
+    // Sugerencias online sin texto: se calculan desde la
+    // escucha del usuario (Top, recientes y favoritos) la
+    // primera vez que se entra al lado Online.
+    val onlineSuggestionsState = rememberOnlineSuggestions(
+        viewModel = viewModel,
+        youTubeManager = youTubeManager,
+        searchOnline = searchOnline,
+        query = library.query,
+        tabKey = tabOrder.getOrNull(safeSelectedTab),
+        seeds = homeSeeds
+    )
+    val onlineSuggestions = onlineSuggestionsState.suggestions
+    val onlineSuggestionsLoading = onlineSuggestionsState.loading
+    val onlineSuggestionsSongsUi = onlineSuggestionsState.songsUi
+    // Pre-resolución de visibles: solo tras resultados
+    // pintados y scroll quieto 1,3 s (SongsTab). Cada
+    // video se manda una vez por vista; escribir o
+    // cambiar pestaña/lado cancela y limpia la memoria.
+    val sentVisiblePrefetchIds = remember {
+        mutableSetOf<String>()
+    }
+    LaunchedEffect(
+        library.query, safeSelectedTab, searchOnline,
+        searchFocused
+    ) {
+        sentVisiblePrefetchIds.clear()
+        youTubeManager?.cancelVisiblePrefetch()
+    }
+    val prefetchVisibleOnlineSongs: (List<Song>) -> Unit = { visible ->
+        if (!onlineSongsPending &&
+            !onlineSuggestionsLoading &&
+            !onlineSearching
+        ) {
+            val byVideoId = (
+                onlineResults.songs +
+                    (onlineSuggestions?.songs ?: emptyList())
+                ).associateBy { it.videoId }
+            val results = visible.mapNotNull { song ->
+                song.onlineVideoId
+                    ?.takeIf { sentVisiblePrefetchIds.add(it) }
+                    ?.let { byVideoId[it] }
+            }
+            if (results.isNotEmpty()) {
+                youTubeManager?.prefetchVisibleSongs(results)
+            }
+        }
+    }
+    // Descubrimiento de Emisoras/Podcasts: en Online con texto
+    // busca contra Radio Browser / el directorio; en Online
+    // sin texto carga sugerencias; en Locales se ve la
+    // colección guardada (filtrada si hay texto).
+    LaunchedEffect(library.query, safeSelectedTab, tabOrder, searchOnline) {
+        val query = library.query.trim()
+        val tabKey = tabOrder.getOrNull(safeSelectedTab)
+        // Cambiar de pestaña o de lado no borra ni recarga los
+        // resultados: quedan cacheados por consulta y solo un
+        // texto nuevo busca de nuevo.
+        if (!searchOnline || (tabKey != "radio" && tabKey != "podcasts")) {
+            return@LaunchedEffect
+        }
+        if (!viewModel.hasInternet()) return@LaunchedEffect
+        if (query.isBlank()) {
+            if (tabKey == "radio") {
+                viewModel.loadRadioSuggestions(visible = true)
+            } else {
+                viewModel.loadPodcastSuggestions(visible = true)
+            }
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(450)
+        if (tabKey == "radio") viewModel.searchRadio(query)
+        else viewModel.searchPodcasts(query)
+    }
     LaunchedEffect(homeSeeds) {
         if (!viewModel.hasInternet()) return@LaunchedEffect
+        // Inicio escalonado: canciones online primero;
+        // emisoras y episodios después, con presupuesto
+        // de fondo en el ViewModel. Podcast defaults no
+        // se piden en Inicio (no se pintan ahí).
         viewModel.loadMusicSuggestions(youTubeManager, homeSeeds)
+        kotlinx.coroutines.delay(1_800L)
         viewModel.loadRadioSuggestions()
-        viewModel.loadPodcastSuggestions()
-        viewModel.refreshPodcastNewEpisodes()
+        kotlinx.coroutines.delay(1_200L)
+        if (podcastShows.isNotEmpty()) {
+            viewModel.refreshPodcastNewEpisodes()
+        }
     }
     // Descubrimiento: solo seguidos como semilla
     // (tope 3, frecuencia y recencia), con la URL del
@@ -919,6 +970,9 @@ fun LibraryScreen(
             }.toSet()
     }
     LaunchedEffect(similarSeeds, similarExcludeNames) {
+        // Descubre tras pintar Inicio, no compitiendo con
+        // las canciones online del primer momento.
+        kotlinx.coroutines.delay(900L)
         viewModel.loadSimilarArtists(
             youTubeManager, similarSeeds, similarExcludeNames
         )
@@ -1149,7 +1203,12 @@ fun LibraryScreen(
         ) {
             OutlinedTextField(
                 value = library.query,
-                onValueChange = viewModel::setQuery,
+                onValueChange = { value ->
+                    if (value != library.query) {
+                        youTubeManager?.cancelVisiblePrefetch()
+                    }
+                    viewModel.setQuery(value)
+                },
                 placeholder = { Text("Canciones, artistas o álbumes…") },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
@@ -1162,7 +1221,11 @@ fun LibraryScreen(
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (library.query.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.setQuery("") }) {
+                            IconButton(onClick = {
+                                youTubeManager
+                                    ?.cancelVisiblePrefetch()
+                                viewModel.setQuery("")
+                            }) {
                                 Icon(
                                     Icons.Rounded.Close,
                                     contentDescription = "Borrar búsqueda",
@@ -1189,7 +1252,13 @@ fun LibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(searchFocusRequester)
-                    .onFocusChanged { searchFocused = it.isFocused }
+                    .onFocusChanged {
+                        if (it.isFocused && !searchFocused) {
+                            youTubeManager
+                                ?.cancelVisiblePrefetch()
+                        }
+                        searchFocused = it.isFocused
+                    }
             )
         }
 
@@ -1225,7 +1294,12 @@ fun LibraryScreen(
         ) {
             SearchSourceSelector(
                 online = searchOnline,
-                onChange = { viewModel.setSearchOnline(it) }
+                onChange = { online ->
+                    if (online != searchOnline) {
+                        youTubeManager?.cancelVisiblePrefetch()
+                    }
+                    viewModel.setSearchOnline(online)
+                }
             )
             if (searchOnline) {
                 OnlineVpnNoticeBanner(viewModel)
@@ -1500,6 +1574,11 @@ fun LibraryScreen(
                                         emptyText = ONLINE_EMPTY_TEXT,
                                         onVisibleSongsIdle =
                                             prefetchVisibleOnlineSongs,
+                                        prefetchKey =
+                                            library.query + "|" +
+                                                safeSelectedTab + "|" +
+                                                searchOnline + "|" +
+                                                onlineSongsPending,
                                         pageState = if (
                                             showingSuggestions
                                         ) {

@@ -74,6 +74,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 
 /** Estado de la interfaz de la biblioteca. */
@@ -137,6 +139,43 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val isPlaying: StateFlow<Boolean> = playerState
         .map { it.isPlaying }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Presupuesto de fondo al abrir: máximo 2 trabajos
+     *  de red no visibles a la vez (Descubre, defaults
+     *  detrás, episodios). Lo interactivo no pasa por
+     *  aquí y manda sobre el prefetch. */
+    private val feedBackgroundBudget = Semaphore(2)
+
+    private suspend fun <T> withFeedBackgroundBudget(
+        block: suspend () -> T
+    ): T = feedBackgroundBudget.withPermit { block() }
+
+    /** Presupuesto de fondo compartido con Inicio
+     *  (afiliados/Tendencias): máximo 2 redes no
+     *  visibles a la vez al abrir. */
+    suspend fun <T> runFeedBackground(
+        block: suspend () -> T
+    ): T = withFeedBackgroundBudget(block)
+
+    private fun noteFeedInteractiveIntent(
+        newGeneration: Boolean = false
+    ): Long {
+        com.aural.player.youtube.FeedDiagnostic
+            .noteSpeculativeCancelled(
+                com.aural.player.youtube
+                    .YouTubeStreamResolver
+                    .cancelSpeculativeForInteractive()
+            )
+        return if (newGeneration) {
+            com.aural.player.youtube.NewPipeHttpGate
+                .beginInteractiveIntent()
+        } else {
+            com.aural.player.youtube.NewPipeHttpGate
+                .noteInteractiveIntent()
+            com.aural.player.youtube.NewPipeHttpGate
+                .currentInteractiveGeneration()
+        }
+    }
 
     private val _library = MutableStateFlow(LibraryUiState())
     val library: StateFlow<LibraryUiState> = _library.asStateFlow()
@@ -571,6 +610,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private val _radioSearchQuery = MutableStateFlow("")
     val radioSearchQuery: StateFlow<String> = _radioSearchQuery.asStateFlow()
     private var radioSearchJob: Job? = null
+    private var radioSearchGeneration = 0
 
     private val _podcastSearchResults = MutableStateFlow<List<PodcastShow>>(emptyList())
     val podcastSearchResults: StateFlow<List<PodcastShow>> =
@@ -580,6 +620,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private val _podcastSearchQuery = MutableStateFlow("")
     val podcastSearchQuery: StateFlow<String> = _podcastSearchQuery.asStateFlow()
     private var podcastSearchJob: Job? = null
+    private var podcastSearchGeneration = 0
 
     /** Caché de navegación de Emisoras/Podcasts: resultados
      *  y página por consulta en memoria de sesión. Cambiar
@@ -654,6 +695,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val key = term.lowercase()
+        noteFeedInteractiveIntent(newGeneration = true)
+        val generation = ++radioSearchGeneration
         radioSearchCache[key]?.let { cached ->
             radioSearchJob?.cancel()
             _radioSearchResults.value = cached.results
@@ -673,9 +716,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             com.aural.player.youtube.OnlinePageState(
                 loading = true
             )
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
         radioSearchJob = viewModelScope.launch {
             val results = RadioBrowserClient.search(term, 50, 0)
                 .distinctBy { it.id }
+            if (generation != radioSearchGeneration) {
+                return@launch
+            }
             val entry = RadioSearchCacheEntry(
                 results = results,
                 nextOffset = 50,
@@ -688,6 +736,25 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _radioSearchQuery.value = term
             _radioSearching.value = false
             _radioPageState.value = radioPageStateFor(entry)
+            com.aural.player.youtube.FeedDiagnostic.record(
+                com.aural.player.youtube.FeedDiagnostic.Event(
+                    surface = "emisoras",
+                    section = "texto",
+                    cache = "sin caché",
+                    source = "radio-browser",
+                    requests = 1,
+                    fallback = 0,
+                    permitWaitMs = 0L,
+                    speculativeCancelled =
+                        com.aural.player.youtube.FeedDiagnostic
+                            .consumeSpeculativeCancelled(),
+                    items = results.size,
+                    bufferItems = 0,
+                    firstPaintMs =
+                        android.os.SystemClock.elapsedRealtime() -
+                            startedElapsedMs
+                )
+            )
         }
     }
 
@@ -701,6 +768,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val key = term.lowercase()
         val cached = radioSearchCache[key] ?: return
         if (cached.exhausted) return
+        noteFeedInteractiveIntent()
         _radioPageState.value =
             com.aural.player.youtube.OnlinePageState(
                 hasMore = true,
@@ -750,6 +818,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val key = term.lowercase()
+        noteFeedInteractiveIntent(newGeneration = true)
+        val generation = ++podcastSearchGeneration
         podcastSearchCache[key]?.let { cached ->
             podcastSearchJob?.cancel()
             _podcastSearchResults.value = cached.results
@@ -769,9 +839,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             com.aural.player.youtube.OnlinePageState(
                 loading = true
             )
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
         podcastSearchJob = viewModelScope.launch {
             val results = PodcastClient.searchPodcasts(term, 30)
                 .distinctBy { it.feedUrl }
+            if (generation != podcastSearchGeneration) {
+                return@launch
+            }
             val entry = PodcastSearchCacheEntry(
                 results = results,
                 nextLimit = 50,
@@ -784,6 +859,25 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _podcastSearchQuery.value = term
             _podcastSearching.value = false
             _podcastPageState.value = podcastPageStateFor(entry)
+            com.aural.player.youtube.FeedDiagnostic.record(
+                com.aural.player.youtube.FeedDiagnostic.Event(
+                    surface = "podcasts",
+                    section = "texto",
+                    cache = "sin caché",
+                    source = "directorio",
+                    requests = 1,
+                    fallback = 0,
+                    permitWaitMs = 0L,
+                    speculativeCancelled =
+                        com.aural.player.youtube.FeedDiagnostic
+                            .consumeSpeculativeCancelled(),
+                    items = results.size,
+                    bufferItems = 0,
+                    firstPaintMs =
+                        android.os.SystemClock.elapsedRealtime() -
+                            startedElapsedMs
+                )
+            )
         }
     }
 
@@ -800,6 +894,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val key = term.lowercase()
         val cached = podcastSearchCache[key] ?: return
         if (cached.exhausted) return
+        noteFeedInteractiveIntent()
         _podcastPageState.value =
             com.aural.player.youtube.OnlinePageState(
                 hasMore = true,
@@ -867,75 +962,403 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _podcastSuggestionsLoading.asStateFlow()
     private var podcastSuggestionsJob: Job? = null
 
-    /** Las sugerencias se cargan una vez por sesión y quedan:
-     *  cambiar de pestaña no las recarga. */
-    private var radioSuggestionsAttempted = false
-    private var podcastSuggestionsAttempted = false
+    /** Defaults Emisoras/Podcasts en disco 24 h stale-first:
+     *  tras reiniciar el proceso pintan sin red; vencidos
+     *  se sirven igual y refrescan detrás. Un fallo deja
+     *  cooldown corto, no envenena la sesión. */
+    private var radioSuggestionsRetryAfterMs = 0L
+    private var podcastSuggestionsRetryAfterMs = 0L
 
-    fun loadRadioSuggestions() {
+    private fun feedDefaultsCacheFile(): File = File(
+        getApplication<Application>().filesDir,
+        "feed_defaults_cache.json"
+    )
+
+    private fun readFeedDefaultsCache(): org.json.JSONObject =
+        try {
+            val file = feedDefaultsCacheFile()
+            if (file.exists()) {
+                org.json.JSONObject(file.readText())
+            } else {
+                org.json.JSONObject()
+            }
+        } catch (_: Exception) {
+            org.json.JSONObject()
+        }
+
+    private fun writeFeedDefaultsCache(
+        key: String,
+        items: org.json.JSONArray
+    ) {
+        try {
+            val root = readFeedDefaultsCache()
+            root.put(
+                key,
+                org.json.JSONObject()
+                    .put("savedAtMs", System.currentTimeMillis())
+                    .put("items", items)
+            )
+            feedDefaultsCacheFile().writeText(root.toString())
+        } catch (_: Exception) {
+            // Caché oportunista.
+        }
+    }
+
+    private fun cachedRadioSuggestions():
+        Pair<List<RadioStation>, Long>? {
+        val entry = readFeedDefaultsCache()
+            .optJSONObject("radio") ?: return null
+        val arr = entry.optJSONArray("items") ?: return null
+        val list = buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val url = obj.optString("streamUrl")
+                if (id.isBlank() || url.isBlank()) continue
+                add(
+                    RadioStation(
+                        id = id,
+                        name = obj.optString("name"),
+                        streamUrl = url,
+                        country = obj.optString("country"),
+                        genre = obj.optString("genre"),
+                        bitrateKbps = obj.optInt(
+                            "bitrateKbps", 0
+                        ),
+                        logoUrl = obj.optString("logoUrl")
+                            .ifBlank { null },
+                        codec = obj.optString("codec")
+                    )
+                )
+            }
+        }
+        return if (list.isEmpty()) {
+            null
+        } else {
+            list to entry.optLong("savedAtMs", 0L)
+        }
+    }
+
+    private fun cacheRadioSuggestions(
+        list: List<RadioStation>
+    ) {
+        if (list.isEmpty()) return
+        writeFeedDefaultsCache(
+            "radio",
+            org.json.JSONArray().apply {
+                list.forEach { station ->
+                    put(org.json.JSONObject().apply {
+                        put("id", station.id)
+                        put("name", station.name)
+                        put("streamUrl", station.streamUrl)
+                        put("country", station.country)
+                        put("genre", station.genre)
+                        put("bitrateKbps", station.bitrateKbps)
+                        put("codec", station.codec)
+                        station.logoUrl?.let { put("logoUrl", it) }
+                    })
+                }
+            }
+        )
+    }
+
+    private fun cachedPodcastSuggestions():
+        Pair<List<PodcastShow>, Long>? {
+        val entry = readFeedDefaultsCache()
+            .optJSONObject("podcast") ?: return null
+        val arr = entry.optJSONArray("items") ?: return null
+        val list = buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val feedUrl = obj.optString("feedUrl")
+                if (feedUrl.isBlank()) continue
+                add(
+                    PodcastShow(
+                        id = obj.optString("id")
+                            .ifBlank { feedUrl },
+                        title = obj.optString("title"),
+                        feedUrl = feedUrl,
+                        imageUrl = obj.optString("imageUrl")
+                            .ifBlank { null },
+                        author = obj.optString("author")
+                    )
+                )
+            }
+        }
+        return if (list.isEmpty()) {
+            null
+        } else {
+            list to entry.optLong("savedAtMs", 0L)
+        }
+    }
+
+    private fun cachePodcastSuggestions(
+        list: List<PodcastShow>
+    ) {
+        if (list.isEmpty()) return
+        writeFeedDefaultsCache(
+            "podcast",
+            org.json.JSONArray().apply {
+                list.forEach { show ->
+                    put(org.json.JSONObject().apply {
+                        put("id", show.id)
+                        put("title", show.title)
+                        put("feedUrl", show.feedUrl)
+                        show.imageUrl?.let { put("imageUrl", it) }
+                        put("author", show.author)
+                    })
+                }
+            }
+        )
+    }
+
+    fun loadRadioSuggestions(visible: Boolean = false) {
         if (radioSuggestionsJob?.isActive == true) return
-        if (radioSuggestionsAttempted) return
-        radioSuggestionsAttempted = true
-        _radioSuggestionsLoading.value = true
+        val nowMs = System.currentTimeMillis()
+        if (nowMs < radioSuggestionsRetryAfterMs &&
+            _radioSuggestions.value.isNotEmpty()
+        ) {
+            return
+        }
+        if (visible) noteFeedInteractiveIntent()
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
         radioSuggestionsJob = viewModelScope.launch {
             try {
+                val cached = withContext(Dispatchers.IO) {
+                    cachedRadioSuggestions()
+                }
+                if (cached != null) {
+                    _radioSuggestions.value = cached.first
+                    _radioSuggestionsLoading.value = false
+                    if (System.currentTimeMillis() -
+                        cached.second < 24L * 60L * 60L * 1000L
+                    ) {
+                        return@launch
+                    }
+                } else {
+                    _radioSuggestionsLoading.value = true
+                }
+                // Fondo con ahorro en datos móviles: solo
+                // caché; al entrar visible sí se pide.
+                if (!visible &&
+                    DataSaverGate.active(
+                        getApplication<Application>()
+                    )
+                ) {
+                    return@launch
+                }
                 val genres = radioStations.value
                     .flatMap { it.genre.split(",") }
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
                     .distinct()
                     .take(2)
-                // En paralelo y con techo: la carga siempre
-                // termina y el esqueleto sale al estado guía
-                // si no llega contenido.
-                val results = withTimeoutOrNull(25_000L) {
-                    coroutineScope {
-                        val cuban = async {
-                            RadioBrowserClient.searchByCountry("Cuba", limit = 30)
+                val load: suspend () -> List<RadioStation> = {
+                    val merged =
+                        LinkedHashMap<String, RadioStation>()
+                    fun publish() {
+                        if (merged.isNotEmpty()) {
+                            _radioSuggestions.value =
+                                merged.values.take(50)
+                            _radioSuggestionsLoading.value =
+                                false
                         }
-                        val byGenre = genres.map { genre ->
-                            async {
-                                RadioBrowserClient.searchByTag(genre, limit = 20)
-                            }
-                        }.awaitAll().flatten()
-                        (cuban.await() + byGenre)
-                            .distinctBy { it.id }
-                            .take(50)
                     }
-                } ?: emptyList()
-                _radioSuggestions.value = results
+                    // Cuba primero y a pintar; géneros
+                    // después, incremental.
+                    withTimeoutOrNull(15_000L) {
+                        RadioBrowserClient.searchByCountry(
+                            "Cuba", limit = 30
+                        )
+                    }?.forEach { merged[it.id] = it }
+                    publish()
+                    for (genre in genres) {
+                        withTimeoutOrNull(12_000L) {
+                            RadioBrowserClient.searchByTag(
+                                genre, limit = 20
+                            )
+                        }?.forEach {
+                            merged.putIfAbsent(it.id, it)
+                        }
+                        publish()
+                    }
+                    merged.values.take(50)
+                }
+                val results = if (visible) {
+                    load()
+                } else {
+                    withFeedBackgroundBudget { load() }
+                }
+                if (results.isNotEmpty()) {
+                    _radioSuggestions.value = results
+                    withContext(Dispatchers.IO) {
+                        cacheRadioSuggestions(results)
+                    }
+                    radioSuggestionsRetryAfterMs = 0L
+                } else {
+                    // Fallo/vacío: cooldown, no sesión muerta.
+                    radioSuggestionsRetryAfterMs =
+                        System.currentTimeMillis() + 5 * 60_000L
+                }
+                com.aural.player.youtube.FeedDiagnostic.record(
+                    com.aural.player.youtube.FeedDiagnostic
+                        .Event(
+                            surface = "emisoras",
+                            section = "defaults",
+                            cache = when {
+                                cached == null -> "sin caché"
+                                System.currentTimeMillis() -
+                                    cached.second <
+                                    24L * 60L * 60L * 1000L ->
+                                    "disco vigente"
+                                else -> "disco stale+red"
+                            },
+                            source = "radio-browser",
+                            requests = 1 + genres.size,
+                            fallback = 0,
+                            permitWaitMs = 0L,
+                            speculativeCancelled =
+                        com.aural.player.youtube.FeedDiagnostic
+                            .consumeSpeculativeCancelled(),
+                            items = _radioSuggestions.value.size,
+                            bufferItems = 0,
+                            firstPaintMs =
+                                android.os.SystemClock
+                                    .elapsedRealtime() -
+                                    startedElapsedMs
+                        )
+                )
             } finally {
                 _radioSuggestionsLoading.value = false
             }
         }
     }
 
-    fun loadPodcastSuggestions() {
+    fun loadPodcastSuggestions(visible: Boolean = false) {
         if (podcastSuggestionsJob?.isActive == true) return
-        if (podcastSuggestionsAttempted) return
-        podcastSuggestionsAttempted = true
-        _podcastSuggestionsLoading.value = true
+        val nowMs = System.currentTimeMillis()
+        if (nowMs < podcastSuggestionsRetryAfterMs &&
+            _podcastSuggestions.value.isNotEmpty()
+        ) {
+            return
+        }
+        if (visible) noteFeedInteractiveIntent()
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
         podcastSuggestionsJob = viewModelScope.launch {
             try {
+                val cached = withContext(Dispatchers.IO) {
+                    cachedPodcastSuggestions()
+                }
+                if (cached != null) {
+                    _podcastSuggestions.value = cached.first
+                    _podcastSuggestionsLoading.value = false
+                    if (System.currentTimeMillis() -
+                        cached.second < 24L * 60L * 60L * 1000L
+                    ) {
+                        return@launch
+                    }
+                } else {
+                    _podcastSuggestionsLoading.value = true
+                }
+                if (!visible &&
+                    DataSaverGate.active(
+                        getApplication<Application>()
+                    )
+                ) {
+                    return@launch
+                }
                 val savedTerms = podcastShows.value
                     .map { it.title }
                     .filter { it.isNotBlank() }
                     .take(2)
-                val terms = (savedTerms + listOf("noticias", "comedia", "deporte"))
-                    .distinct()
-                    .take(4)
-                val results = withTimeoutOrNull(25_000L) {
+                val terms = (
+                    savedTerms +
+                        listOf("noticias", "comedia", "deporte")
+                    ).distinct().take(4)
+                val load: suspend () -> List<PodcastShow> = {
+                    val merged =
+                        LinkedHashMap<String, PodcastShow>()
+                    val termBudget = Semaphore(2)
                     coroutineScope {
                         terms.map { term ->
                             async {
-                                PodcastClient.searchPodcasts(term, limit = 15)
+                                val found =
+                                    termBudget.withPermit {
+                                        withTimeoutOrNull(
+                                            15_000L
+                                        ) {
+                                            PodcastClient
+                                                .searchPodcasts(
+                                                    term, limit = 15
+                                                )
+                                        }.orEmpty()
+                                    }
+                                synchronized(merged) {
+                                    found.forEach {
+                                        merged.putIfAbsent(
+                                            it.feedUrl, it
+                                        )
+                                    }
+                                    if (merged.isNotEmpty()) {
+                                        _podcastSuggestions.value =
+                                            merged.values.take(40)
+                                        _podcastSuggestionsLoading
+                                            .value = false
+                                    }
+                                }
                             }
-                        }.awaitAll().flatten()
+                        }.awaitAll()
                     }
-                } ?: emptyList()
-                _podcastSuggestions.value = results
-                    .distinctBy { it.feedUrl }
-                    .take(40)
+                    synchronized(merged) {
+                        merged.values.take(40)
+                    }
+                }
+                val results = if (visible) {
+                    load()
+                } else {
+                    withFeedBackgroundBudget { load() }
+                }
+                if (results.isNotEmpty()) {
+                    _podcastSuggestions.value = results
+                    withContext(Dispatchers.IO) {
+                        cachePodcastSuggestions(results)
+                    }
+                    podcastSuggestionsRetryAfterMs = 0L
+                } else {
+                    podcastSuggestionsRetryAfterMs =
+                        System.currentTimeMillis() + 5 * 60_000L
+                }
+                com.aural.player.youtube.FeedDiagnostic.record(
+                    com.aural.player.youtube.FeedDiagnostic
+                        .Event(
+                            surface = "podcasts",
+                            section = "defaults",
+                            cache = when {
+                                cached == null -> "sin caché"
+                                System.currentTimeMillis() -
+                                    cached.second <
+                                    24L * 60L * 60L * 1000L ->
+                                    "disco vigente"
+                                else -> "disco stale+red"
+                            },
+                            source = "directorio",
+                            requests = terms.size,
+                            fallback = 0,
+                            permitWaitMs = 0L,
+                            speculativeCancelled =
+                        com.aural.player.youtube.FeedDiagnostic
+                            .consumeSpeculativeCancelled(),
+                            items =
+                                _podcastSuggestions.value.size,
+                            bufferItems = 0,
+                            firstPaintMs =
+                                android.os.SystemClock
+                                    .elapsedRealtime() -
+                                    startedElapsedMs
+                        )
+                )
             } finally {
                 _podcastSuggestionsLoading.value = false
             }
@@ -959,45 +1382,236 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         _musicSuggestionsLoading.asStateFlow()
     private var musicSuggestionsJob: Job? = null
     private var musicSuggestionsSeedKey: String? = null
+    private var musicSuggestionsGeneration = 0
+    private var musicSuggestionsCompleted:
+        Set<com.aural.player.youtube.OnlineSearchSection> =
+        emptySet()
+    private var musicSuggestionsRequested:
+        Set<com.aural.player.youtube.OnlineSearchSection> =
+        emptySet()
+    private var musicSuggestionsRetryAfterMs = 0L
+    private var musicSuggestionsFailedKey: String? = null
 
+    private fun musicSuggestionsHasContent(
+        results: com.aural.player.youtube.OnlineSearchResults?
+    ): Boolean = results != null &&
+        (results.songs.isNotEmpty() ||
+            results.albums.isNotEmpty() ||
+            results.playlists.isNotEmpty() ||
+            results.artists.isNotEmpty())
+
+    private fun mergeMusicSuggestions(
+        previous: com.aural.player.youtube.OnlineSearchResults?,
+        loaded: com.aural.player.youtube.OnlineSearchResults,
+        requested:
+            Set<com.aural.player.youtube.OnlineSearchSection>
+    ): com.aural.player.youtube.OnlineSearchResults {
+        val base = previous
+            ?: com.aural.player.youtube.OnlineSearchResults()
+        fun <T> pick(
+            section: com.aural.player.youtube.OnlineSearchSection,
+            new: List<T>,
+            old: List<T>
+        ): List<T> = if (section in requested &&
+            new.isNotEmpty()
+        ) {
+            new
+        } else {
+            old
+        }
+        return com.aural.player.youtube.OnlineSearchResults(
+            query = "",
+            songs = pick(
+                com.aural.player.youtube.OnlineSearchSection
+                    .SONGS,
+                loaded.songs, base.songs
+            ),
+            albums = pick(
+                com.aural.player.youtube.OnlineSearchSection
+                    .ALBUMS,
+                loaded.albums, base.albums
+            ),
+            playlists = pick(
+                com.aural.player.youtube.OnlineSearchSection
+                    .PLAYLISTS,
+                loaded.playlists, base.playlists
+            ),
+            artists = pick(
+                com.aural.player.youtube.OnlineSearchSection
+                    .ARTISTS,
+                loaded.artists, base.artists
+            )
+        )
+    }
+
+    /** Defaults musicales con semillas únicas Inicio/Online.
+     *  Canciones primero; Álbumes/Playlists/Artistas solo
+     *  al entrar a su pestaña ([section]). Si cambian las
+     *  semillas y ya hay datos, se pinta lo anterior y se
+     *  refresca detrás: solo reemplaza secciones no vacías.
+     *  Reordenar/cambiar mayúsculas no cancela nada. */
     fun loadMusicSuggestions(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
-        seeds: List<String>
+        seeds: List<String>,
+        section: com.aural.player.youtube.OnlineSearchSection =
+            com.aural.player.youtube.OnlineSearchSection.SONGS,
+        visible: Boolean = false
     ) {
         val cleanSeeds = seeds.map { it.trim() }
             .filter { it.isNotBlank() }
-            .distinct()
+            .distinctBy { it.lowercase() }
             .take(3)
-        val seedKey = cleanSeeds.joinToString("|")
-        if (musicSuggestionsSeedKey == seedKey &&
-            _musicSuggestions.value != null
-        ) return
+        val seedKey = cleanSeeds
+            .map { it.lowercase() }
+            .sorted()
+            .joinToString("|")
+        val sameSeeds = musicSuggestionsSeedKey == seedKey
+        if (sameSeeds &&
+            section in musicSuggestionsCompleted &&
+            musicSuggestionsHasContent(
+                _musicSuggestions.value
+            )
+        ) {
+            return
+        }
         if (musicSuggestionsJob?.isActive == true &&
-            musicSuggestionsSeedKey == seedKey
-        ) return
-        // Semillas nuevas: la carga anterior ya no vale.
-        musicSuggestionsJob?.cancel()
-        musicSuggestionsSeedKey = seedKey
+            sameSeeds &&
+            section in musicSuggestionsRequested
+        ) {
+            return
+        }
+        if (musicSuggestionsFailedKey == seedKey &&
+            System.currentTimeMillis() <
+            musicSuggestionsRetryAfterMs &&
+            musicSuggestionsHasContent(
+                _musicSuggestions.value
+            )
+        ) {
+            return
+        }
         if (cleanSeeds.isEmpty() || youTubeManager == null) {
-            _musicSuggestions.value =
-                com.aural.player.youtube.OnlineSearchResults()
-            _musicSuggestionsSongsUi.value = emptyList()
+            if (!musicSuggestionsHasContent(
+                    _musicSuggestions.value
+                )
+            ) {
+                _musicSuggestions.value =
+                    com.aural.player.youtube
+                        .OnlineSearchResults()
+                _musicSuggestionsSongsUi.value = emptyList()
+            }
             _musicSuggestionsLoading.value = false
             return
         }
-        _musicSuggestionsLoading.value = true
+        if (visible) noteFeedInteractiveIntent()
+        // Nueva semilla o nueva sección: la construcción
+        // anterior ya no manda, pero lo pintado se queda.
+        musicSuggestionsJob?.cancel()
+        val generation = ++musicSuggestionsGeneration
+        val previousSeedKey = musicSuggestionsSeedKey
+        musicSuggestionsSeedKey = seedKey
+        if (!sameSeeds) {
+            musicSuggestionsCompleted = emptySet()
+        }
+        musicSuggestionsRequested =
+            musicSuggestionsRequested + section
+        if (!musicSuggestionsHasContent(
+                _musicSuggestions.value
+            )
+        ) {
+            _musicSuggestionsLoading.value = true
+        }
+        val requested = setOf(section)
+        val priority = if (visible) {
+            com.aural.player.youtube.NewPipeRequestPriority
+                .INTERACTIVE
+        } else {
+            com.aural.player.youtube.NewPipeRequestPriority
+                .BACKGROUND
+        }
         musicSuggestionsJob = viewModelScope.launch {
             try {
-                val loaded = withTimeoutOrNull(30_000L) {
-                    youTubeManager.searchSuggestions(cleanSeeds)
-                } ?: com.aural.player.youtube.OnlineSearchResults()
-                _musicSuggestions.value = loaded
-                _musicSuggestionsSongsUi.value =
-                    registerOnlineSongs(loaded.songs)
-                // Sin pre-resolución automática: la dispara el
-                // scroll quieto de la lista visible (2ª tanda).
+                val load: suspend () ->
+                    com.aural.player.youtube
+                        .OnlineSearchResults = {
+                    withTimeoutOrNull(30_000L) {
+                        youTubeManager.searchSuggestions(
+                            seeds = cleanSeeds,
+                            sections = requested,
+                            priority = priority,
+                            onPartial = { partial, completed ->
+                                if (generation ==
+                                    musicSuggestionsGeneration
+                                ) {
+                                    val merged =
+                                        mergeMusicSuggestions(
+                                            _musicSuggestions.value,
+                                            partial,
+                                            requested
+                                        )
+                                    if (musicSuggestionsHasContent(
+                                            merged
+                                        )
+                                    ) {
+                                        _musicSuggestions.value =
+                                            merged
+                                        _musicSuggestionsSongsUi
+                                            .value =
+                                            registerOnlineSongs(
+                                                merged.songs
+                                            )
+                                        _musicSuggestionsLoading
+                                            .value = false
+                                    }
+                                    musicSuggestionsCompleted =
+                                        musicSuggestionsCompleted +
+                                            completed
+                                }
+                            }
+                        )
+                    } ?: com.aural.player.youtube
+                        .OnlineSearchResults()
+                }
+                val loaded = if (visible) {
+                    load()
+                } else {
+                    withFeedBackgroundBudget { load() }
+                }
+                if (generation != musicSuggestionsGeneration) {
+                    return@launch
+                }
+                val merged = mergeMusicSuggestions(
+                    _musicSuggestions.value, loaded, requested
+                )
+                if (musicSuggestionsHasContent(merged)) {
+                    _musicSuggestions.value = merged
+                    _musicSuggestionsSongsUi.value =
+                        registerOnlineSongs(merged.songs)
+                    musicSuggestionsCompleted =
+                        musicSuggestionsCompleted + requested
+                    musicSuggestionsFailedKey = null
+                } else {
+                    // Vacío no consume la sesión ni pisa lo
+                    // anterior: cooldown y reintento al
+                    // reentrar.
+                    musicSuggestionsFailedKey = seedKey
+                    musicSuggestionsRetryAfterMs =
+                        System.currentTimeMillis() + 60_000L
+                    if (previousSeedKey != null &&
+                        previousSeedKey != seedKey &&
+                        musicSuggestionsHasContent(
+                            _musicSuggestions.value
+                        )
+                    ) {
+                        musicSuggestionsSeedKey =
+                            previousSeedKey
+                    }
+                }
             } finally {
-                _musicSuggestionsLoading.value = false
+                if (generation == musicSuggestionsGeneration) {
+                    _musicSuggestionsLoading.value = false
+                    musicSuggestionsRequested =
+                        musicSuggestionsRequested - section
+                }
             }
         }
     }
@@ -1043,16 +1657,29 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _similarArtists.value = emptyList()
             return
         }
-        val allowNetwork = hasInternet()
+        val allowNetwork = hasInternet() &&
+            !DataSaverGate.active(
+                getApplication<Application>()
+            )
         similarArtistsJob = viewModelScope.launch {
             try {
-                _similarArtists.value = withTimeoutOrNull(
-                    30_000L
+                val loaded = withFeedBackgroundBudget {
+                    withTimeoutOrNull(30_000L) {
+                        youTubeManager.fetchSimilarArtists(
+                            cleanSeeds, excludeNames,
+                            allowNetwork
+                        )
+                    } ?: emptyList()
+                }
+                if (loaded.isNotEmpty() ||
+                    _similarArtists.value.isEmpty()
                 ) {
-                    youTubeManager.fetchSimilarArtists(
-                        cleanSeeds, excludeNames, allowNetwork
-                    )
-                } ?: emptyList()
+                    _similarArtists.value = loaded
+                }
+                if (loaded.isEmpty()) {
+                    // Vacío no consume: reintento al reentrar.
+                    similarArtistsSeedKey = null
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines
                         .CancellationException
@@ -1094,6 +1721,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshPodcastNewEpisodes() {
         if (podcastRefreshDoneThisSession) return
+        if (DataSaverGate.active(
+                getApplication<Application>()
+            )
+        ) {
+            return
+        }
         podcastRefreshDoneThisSession = true
         val shows = podcastShows.value
         val progress = podcastProgress.value
@@ -1103,6 +1736,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (podcastNewCountJob?.isActive == true) return
         podcastNewCountSignature = signature
         podcastNewCountJob = viewModelScope.launch {
+            withFeedBackgroundBudget {
             var total = 0
             for (show in shows) {
                 val episodes = podcastEpisodes(show)
@@ -1122,6 +1756,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _podcastNewEpisodeCount.value = total
+            }
         }
     }
 
@@ -1914,7 +2549,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (query.isBlank()) return null
         val results = withTimeoutOrNull(20_000L) {
             runCatching {
-                youTubeManager.searchSuggestions(listOf(query)).songs
+                youTubeManager.searchSuggestions(
+                    seeds = listOf(query),
+                    sections = setOf(
+                        com.aural.player.youtube
+                            .OnlineSearchSection.SONGS
+                    ),
+                    priority = com.aural.player.youtube
+                        .NewPipeRequestPriority.INTERACTIVE
+                ).songs
             }.getOrDefault(emptyList())
         } ?: emptyList()
         val title = normalizeForMatch(song.title)
@@ -4437,7 +5080,20 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     fun setStreamingQuality(quality: String) {
-        if (streamingQuality.value == quality) return
+        if (streamingQuality.value == quality) {
+            // Reaplicar Ahorro también cuenta: la próxima
+            // resolución redescubre M4A 48 antes que un
+            // fallback OPUS cacheado, sin cambiar el ajuste.
+            com.aural.player.youtube.YouTubeStreamResolver
+                .onStreamingPreferenceChanged(
+                    preferQuality = quality == "quality",
+                    format = com.aural.player.youtube
+                        .StreamingFormatPreference.fromSetting(
+                            streamingFormat.value
+                        )
+                )
+            return
+        }
         viewModelScope.launch {
             settings.setStreamingQuality(quality)
             com.aural.player.youtube.YouTubeStreamResolver
@@ -4459,7 +5115,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         )
 
     fun setStreamingFormat(format: String) {
-        if (streamingFormat.value == format) return
+        if (streamingFormat.value == format) {
+            // Reaplicar M4A redescubre M4A 48; OPUS solo
+            // vuelve como fallback de esa canción/intento.
+            com.aural.player.youtube.YouTubeStreamResolver
+                .onStreamingPreferenceChanged(
+                    preferQuality =
+                        streamingQuality.value == "quality",
+                    format = com.aural.player.youtube
+                        .StreamingFormatPreference
+                        .fromSetting(format)
+                )
+            return
+        }
         viewModelScope.launch {
             settings.setStreamingFormat(format)
             com.aural.player.youtube.YouTubeStreamResolver
@@ -4771,7 +5439,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     val results = withTimeoutOrNull(20_000L) {
                         runCatching {
                             youTubeManager.searchSuggestions(
-                                listOf(query)
+                                seeds = listOf(query),
+                                sections = setOf(
+                                    com.aural.player.youtube
+                                        .OnlineSearchSection.SONGS
+                                ),
+                                priority =
+                                    com.aural.player.youtube
+                                        .NewPipeRequestPriority
+                                        .INTERACTIVE
                             ).songs
                         }.getOrDefault(emptyList())
                     } ?: emptyList()

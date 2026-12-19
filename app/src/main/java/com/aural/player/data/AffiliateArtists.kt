@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -278,45 +279,82 @@ object AffiliateArtistsRepository {
     fun ensureLoaded(
         context: Context,
         maxAgeMs: Long = MAX_AGE_APP_MS,
-        fresco: Boolean = false
+        fresco: Boolean = false,
+        refreshDelayMs: Long = 0L,
+        background: Boolean = false,
+        cacheOnly: Boolean = false
     ) {
         val appContext = context.applicationContext
         scope.launch {
-            try {
-                if (!cacheLoaded) {
-                    readCache(appContext)?.let { (list, atMs) ->
-                        _artists.value = list
-                        fetchedAtMs = atMs
-                    }
-                    cacheLoaded = true
+            ensureLoadedNow(
+                appContext, maxAgeMs, fresco,
+                refreshDelayMs, background, cacheOnly
+            )
+        }
+    }
+
+    /** Versión suspend para que Inicio pueda meter el
+     *  refresco en su presupuesto de fondo (máx. 2). La
+     *  caché de disco pinta antes de cualquier espera. */
+    suspend fun ensureLoadedNow(
+        context: Context,
+        maxAgeMs: Long = MAX_AGE_APP_MS,
+        fresco: Boolean = false,
+        refreshDelayMs: Long = 0L,
+        background: Boolean = false,
+        cacheOnly: Boolean = false
+    ) {
+        val appContext = context.applicationContext
+        try {
+            if (!cacheLoaded) {
+                readCache(appContext)?.let { (list, atMs) ->
+                    _artists.value = list
+                    fetchedAtMs = atMs
                 }
-                val age = System.currentTimeMillis() - fetchedAtMs
-                if (!fresco && fetchedAtMs > 0L && age < maxAgeMs) {
-                    return@launch
-                }
-                if (!loading.compareAndSet(false, true)) {
-                    return@launch
-                }
-                try {
-                    val suffix = if (fresco) "?fresco=1" else ""
-                    val payload = fetch(WEB_URL + suffix)
-                        ?: fetch(DIRECT_URL + suffix)
-                    if (payload != null) {
-                        val parsed = parseAffiliateArtists(payload)
-                        if (parsed != null) {
-                            _artists.value = parsed
-                            fetchedAtMs = System.currentTimeMillis()
-                            writeCache(
-                                appContext, payload, fetchedAtMs
-                            )
-                        }
-                    }
-                } finally {
-                    loading.set(false)
-                }
-            } catch (_: Exception) {
-                // Sin datos nuevos: se queda lo cacheado.
+                cacheLoaded = true
             }
+            if (cacheOnly) return
+            val age = System.currentTimeMillis() - fetchedAtMs
+            if (!fresco && fetchedAtMs > 0L && age < maxAgeMs) {
+                return
+            }
+            if (background && DataSaverGate.active(appContext)) {
+                return
+            }
+            if (refreshDelayMs > 0L) delay(refreshDelayMs)
+            val ageAfterDelay =
+                System.currentTimeMillis() - fetchedAtMs
+            if (!fresco && fetchedAtMs > 0L &&
+                ageAfterDelay < maxAgeMs
+            ) {
+                return
+            }
+            if (!loading.compareAndSet(false, true)) {
+                return
+            }
+            try {
+                val suffix = if (fresco) "?fresco=1" else ""
+                val payload = fetch(WEB_URL + suffix)
+                    ?: fetch(DIRECT_URL + suffix)
+                if (payload != null) {
+                    val parsed = parseAffiliateArtists(payload)
+                    if (parsed != null) {
+                        _artists.value = parsed
+                        fetchedAtMs =
+                            System.currentTimeMillis()
+                        writeCache(
+                            appContext, payload, fetchedAtMs
+                        )
+                    }
+                }
+            } finally {
+                loading.set(false)
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) {
+                throw e
+            }
+            // Sin datos nuevos: se queda lo cacheado.
         }
     }
 

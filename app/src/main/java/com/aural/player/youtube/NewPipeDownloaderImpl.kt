@@ -32,8 +32,10 @@ import org.schabi.newpipe.extractor.downloader.Response
 enum class NewPipeRequestPriority {
     URGENT,
     SESSION_NEXT,
+    INTERACTIVE,
     QUEUE_NEXT,
     SPECULATIVE,
+    BACKGROUND,
     OTHER
 }
 
@@ -54,7 +56,9 @@ data class NewPipeRequestMetric(
     val clientLabel: String = "extractor",
     val errorClass: String? = null,
     val wireBytes: Long? = null,
-    val contentEncoding: String? = null
+    val contentEncoding: String? = null,
+    val permitWaitMs: Long = 0L,
+    val operationLabel: String? = null
 )
 
 /**
@@ -72,10 +76,22 @@ object NewPipeHttpGate {
 
     internal class RequestContext(
         @Volatile var priority: NewPipeRequestPriority,
-        val videoId: String?
+        val videoId: String?,
+        val generation: Long = 0L,
+        val operationId: Long = 0L,
+        val operationLabel: String? = null,
+        val deadlineElapsedMs: Long = 0L
     ) {
         val cancelled = AtomicBoolean(false)
         val countedUrgent = AtomicBoolean(false)
+        val urgentYieldDone = AtomicBoolean(false)
+        @Volatile var permitWaitMs: Long = 0L
+        @Volatile var requestCount: Int = 0
+        @Volatile var fallbackCount: Int = 0
+
+        fun expired(): Boolean = deadlineElapsedMs > 0L &&
+            android.os.SystemClock.elapsedRealtime() >
+            deadlineElapsedMs
     }
 
     private data class ActiveCall(
@@ -111,6 +127,11 @@ object NewPipeHttpGate {
         )
     private val urgentInFlight = AtomicInteger(0)
     private val protectedInFlight = AtomicInteger(0)
+    private val interactiveInFlight = AtomicInteger(0)
+    private val interactiveGeneration =
+        java.util.concurrent.atomic.AtomicLong(0L)
+    private val operationSequence =
+        java.util.concurrent.atomic.AtomicLong(0L)
 
     /** Una sola extracción especulativa/de cola a la vez:
      *  tres visibles en paralelo multiplicaban el coste
@@ -118,11 +139,104 @@ object NewPipeHttpGate {
     private val speculativePermit = Semaphore(1, true)
     private val queueNextWaiting = AtomicInteger(0)
 
-    /** Búsquedas/descargas sin contexto urgente tampoco
-     *  lanzan peticiones del extractor en tromba. */
-    private val otherRequestPermit = Semaphore(1, true)
+    /** Carriles del feed: lo que el usuario está mirando
+     *  puede pedir 2 a la vez; el fondo/default no visible
+     *  solo 1 y nunca bloquea lo interactivo. La descarga
+     *  de audio conserva su extracción en serie aparte
+     *  (speculativePermit con videoId), sin pasar por aquí. */
+    private val interactiveRequestPermit = Semaphore(2, true)
+    private val backgroundRequestPermit = Semaphore(1, true)
 
     fun urgentInFlightCount(): Int = urgentInFlight.get()
+
+    fun interactiveInFlightCount(): Int =
+        interactiveInFlight.get()
+
+    fun currentInteractiveGeneration(): Long =
+        interactiveGeneration.get()
+
+    /** Intención interactiva nueva (escribir, entrar a una
+     *  pestaña/default visible, Descargas, «Cargar más»):
+     *  cancela prefetch especulativo/queue-next y las
+     *  operaciones interactivas de generaciones viejas.
+     *  Nunca toca urgente ni la siguiente protegida de
+     *  Radio/Party. Devuelve la generación vigente. */
+    fun beginInteractiveIntent(): Long {
+        val generation =
+            interactiveGeneration.incrementAndGet()
+        FeedDiagnostic.noteSpeculativeCancelled(
+            cancelSpeculativeExcept(null)
+        )
+        cancelInteractiveBefore(generation)
+        return generation
+    }
+
+    /** Misma intención sin avanzar generación: entrar a
+     *  otra sección de la misma consulta no cancela la
+     *  sección que ya se está pidiendo. */
+    fun noteInteractiveIntent() {
+        FeedDiagnostic.noteSpeculativeCancelled(
+            cancelSpeculativeExcept(null)
+        )
+    }
+
+    fun cancelInteractiveBefore(generation: Long): Int {
+        var cancelled = 0
+        activeContexts.forEach { context ->
+            if (context.priority ==
+                    NewPipeRequestPriority.INTERACTIVE &&
+                context.generation in 1 until generation
+            ) {
+                if (!context.cancelled.getAndSet(true)) {
+                    cancelled++
+                }
+            }
+        }
+        activeCalls.forEach { active ->
+            val context = active.context ?: return@forEach
+            if (context.priority ==
+                    NewPipeRequestPriority.INTERACTIVE &&
+                context.generation in 1 until generation
+            ) {
+                context.cancelled.set(true)
+                active.call.cancel()
+            }
+        }
+        return cancelled
+    }
+
+    fun cancelOperation(operationId: Long): Int {
+        if (operationId <= 0L) return 0
+        var cancelled = 0
+        activeContexts.forEach { context ->
+            if (context.operationId == operationId &&
+                context.priority !=
+                    NewPipeRequestPriority.URGENT &&
+                context.priority !=
+                    NewPipeRequestPriority.SESSION_NEXT
+            ) {
+                if (!context.cancelled.getAndSet(true)) {
+                    cancelled++
+                }
+            }
+        }
+        activeCalls.forEach { active ->
+            val context = active.context ?: return@forEach
+            if (context.operationId == operationId &&
+                context.priority !=
+                    NewPipeRequestPriority.URGENT &&
+                context.priority !=
+                    NewPipeRequestPriority.SESSION_NEXT
+            ) {
+                context.cancelled.set(true)
+                active.call.cancel()
+            }
+        }
+        return cancelled
+    }
+
+    fun nextOperationId(): Long =
+        operationSequence.incrementAndGet()
 
     /** Intención urgente registrada antes de caché/candado:
      *  ningún speculative nuevo nace mientras la tocada
@@ -186,8 +300,17 @@ object NewPipeHttpGate {
     fun <T> withPriority(
         priority: NewPipeRequestPriority,
         videoId: String?,
+        generation: Long = 0L,
+        operationId: Long = 0L,
+        operationLabel: String? = null,
+        deadlineElapsedMs: Long = 0L,
         block: () -> T
     ): T {
+        if (priority == NewPipeRequestPriority.INTERACTIVE &&
+            generation in 1 until interactiveGeneration.get()
+        ) {
+            throw IOException("Consulta interactiva reemplazada")
+        }
         if ((priority == NewPipeRequestPriority.SPECULATIVE ||
                 priority == NewPipeRequestPriority.QUEUE_NEXT) &&
             speculativeBackoffRemainingMs() > 0L
@@ -212,9 +335,15 @@ object NewPipeHttpGate {
             cancelSpeculativeExcept(videoId)
         }
         val previous = threadContext.get()
-        val context = RequestContext(priority, videoId)
+        val context = RequestContext(
+            priority, videoId, generation, operationId,
+            operationLabel, deadlineElapsedMs
+        )
         threadContext.set(context)
         activeContexts += context
+        if (priority == NewPipeRequestPriority.INTERACTIVE) {
+            interactiveInFlight.incrementAndGet()
+        }
         var speculativeAcquired = false
         var queueNextCounted = false
         try {
@@ -230,6 +359,29 @@ object NewPipeHttpGate {
                 if (priority == NewPipeRequestPriority.QUEUE_NEXT) {
                     queueNextWaiting.incrementAndGet()
                     queueNextCounted = true
+                }
+                // No nace prefetch visible mientras el
+                // usuario espera una búsqueda/default. La
+                // siguiente de cola cede un tramo acotado y
+                // luego sigue: proteger el feed no debe
+                // dejar la reproducción sin siguiente.
+                val interactiveWaitDeadline =
+                    android.os.SystemClock.elapsedRealtime() +
+                        4_000L
+                while (context.priority !=
+                    NewPipeRequestPriority.URGENT &&
+                    context.priority !=
+                    NewPipeRequestPriority.SESSION_NEXT &&
+                    interactiveInFlight.get() > 0 &&
+                    android.os.SystemClock.elapsedRealtime() <
+                    interactiveWaitDeadline
+                ) {
+                    if (context.cancelled.get()) {
+                        throw IOException(
+                            "Petición especulativa cancelada"
+                        )
+                    }
+                    Thread.sleep(80L)
                 }
                 while (context.priority !=
                     NewPipeRequestPriority.URGENT &&
@@ -293,6 +445,9 @@ object NewPipeHttpGate {
                 urgentInFlight.decrementAndGet()
             }
             activeContexts -= context
+            if (priority == NewPipeRequestPriority.INTERACTIVE) {
+                interactiveInFlight.decrementAndGet()
+            }
             if (priority == NewPipeRequestPriority.SESSION_NEXT) {
                 protectedInFlight.decrementAndGet()
             }
@@ -363,32 +518,112 @@ object NewPipeHttpGate {
     fun cancelAllSpeculative(): Int =
         cancelSpeculativeExcept(null)
 
-    internal fun acquireOtherRequestPermit(): Boolean {
-        // Una búsqueda/descarga que ya iba a pedir cede un
-        // poco ante la canción tocada, sin quedarse colgada
-        // si el contexto urgente se perdiera en un hilo hijo.
-        val deadline = android.os.SystemClock.elapsedRealtime() + 3_000L
-        while (urgentInFlight.get() > 0 &&
-            android.os.SystemClock.elapsedRealtime() < deadline
-        ) {
-            try {
-                Thread.sleep(100L)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                break
+    /** Carril de una petición suelta del extractor o de
+     *  InnerTube. Contexto nulo (hilo hijo que perdió el
+     *  ThreadLocal, detalle viejo, etc.) es fondo: máximo
+     *  1 y jamás bloquea el carril interactivo. La
+     *  descarga de audio (OTHER con videoId) ya lleva su
+     *  extracción en serie y no pide carril de feed. */
+    internal fun laneFor(
+        context: RequestContext?
+    ): Semaphore? = when {
+        context == null -> backgroundRequestPermit
+        context.priority ==
+            NewPipeRequestPriority.INTERACTIVE ->
+            interactiveRequestPermit
+        context.priority ==
+            NewPipeRequestPriority.BACKGROUND ->
+            backgroundRequestPermit
+        context.priority == NewPipeRequestPriority.OTHER &&
+            context.videoId.isNullOrBlank() ->
+            backgroundRequestPermit
+        else -> null
+    }
+
+    /** Adquiere el carril con espera cancelable por
+     *  generación/contexto. Ante una canción urgente se
+     *  cede UNA vez por operación, acotado a 1,2 s: no
+     *  3 s repetidos por cada petición de la cadena.
+     *  Devuelve ms esperados, o -1 si se canceló/venció. */
+    internal fun acquireLanePermit(
+        context: RequestContext?
+    ): Long {
+        val lane = laneFor(context) ?: return 0L
+        val started = android.os.SystemClock.elapsedRealtime()
+        // Contexto nulo (hilo hijo): fondo sin cesión
+        // repetida; la cesión es una vez por operación
+        // con contexto, no por petición suelta.
+        val yieldOnce = context?.urgentYieldDone
+            ?.compareAndSet(false, true) ?: false
+        if (yieldOnce && urgentInFlight.get() > 0) {
+            val deadline = started + 1_200L
+            while (urgentInFlight.get() > 0 &&
+                android.os.SystemClock.elapsedRealtime() <
+                deadline
+            ) {
+                if (context?.cancelled?.get() == true ||
+                    context?.expired() == true ||
+                    isStaleInteractive(context)
+                ) {
+                    return -1L
+                }
+                try {
+                    Thread.sleep(60L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return -1L
+                }
             }
         }
-        return try {
-            otherRequestPermit.acquire()
-            true
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
+        while (true) {
+            if (context?.cancelled?.get() == true ||
+                context?.expired() == true ||
+                isStaleInteractive(context)
+            ) {
+                return -1L
+            }
+            try {
+                if (lane.tryAcquire(60L, TimeUnit.MILLISECONDS)) {
+                    val waited =
+                        android.os.SystemClock.elapsedRealtime() -
+                            started
+                    if (context != null) {
+                        context.permitWaitMs += waited
+                    }
+                    return waited
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return -1L
+            }
         }
     }
 
-    internal fun releaseOtherRequestPermit() {
-        otherRequestPermit.release()
+    private fun isStaleInteractive(
+        context: RequestContext?
+    ): Boolean = context != null &&
+        context.priority ==
+            NewPipeRequestPriority.INTERACTIVE &&
+        context.generation in
+            1 until interactiveGeneration.get()
+
+    internal fun releaseLanePermit(context: RequestContext?) {
+        laneFor(context)?.release()
+    }
+
+    internal fun contextCancelled(
+        context: RequestContext?
+    ): Boolean = context?.cancelled?.get() == true ||
+        context?.expired() == true ||
+        isStaleInteractive(context)
+
+    internal fun noteContextRequest(
+        context: RequestContext?,
+        fallback: Boolean = false
+    ) {
+        if (context == null) return
+        context.requestCount += 1
+        if (fallback) context.fallbackCount += 1
     }
 
     internal fun register(call: Call, context: RequestContext?) {
@@ -545,7 +780,16 @@ object NewPipeHttpGate {
                                 " · video ${it.take(6)}…"
                             } ?: "") +
                             (metric.errorClass?.let { " · $it" } ?: "") +
-                            " · " + metric.priority.name.lowercase()
+                            " · " + metric.priority.name.lowercase() +
+                            (metric.operationLabel?.let {
+                                " · $it"
+                            } ?: "") +
+                            if (metric.permitWaitMs > 0L) {
+                                " · espera carril " +
+                                    "${metric.permitWaitMs} ms"
+                            } else {
+                                ""
+                            }
                     )
                 }
             }
@@ -595,19 +839,13 @@ class NewPipeDownloaderImpl : Downloader() {
         if (context?.cancelled?.get() == true) {
             throw IOException("Petición especulativa cancelada")
         }
-        val otherPermitAcquired = if (context == null ||
-            context.priority == NewPipeRequestPriority.OTHER
-        ) {
-            NewPipeHttpGate.acquireOtherRequestPermit()
-        } else {
-            false
+        val laneWaitMs =
+            NewPipeHttpGate.acquireLanePermit(context)
+        if (laneWaitMs < 0L) {
+            throw IOException("Petición del extractor cancelada")
         }
-        if ((context == null ||
-                context.priority == NewPipeRequestPriority.OTHER) &&
-            !otherPermitAcquired
-        ) {
-            throw IOException("Petición del extractor interrumpida")
-        }
+        val laneAcquired =
+            NewPipeHttpGate.laneFor(context) != null
         try {
         val started = android.os.SystemClock.elapsedRealtime()
         val method = request.httpMethod().uppercase()
@@ -684,6 +922,7 @@ class NewPipeDownloaderImpl : Downloader() {
         }
         val call = NewPipeHttpGate.client.newCall(builder.build())
         NewPipeHttpGate.register(call, context)
+        NewPipeHttpGate.noteContextRequest(context)
         try {
             return call.execute().use { response ->
                 val responseBody = response.body
@@ -708,7 +947,7 @@ class NewPipeDownloaderImpl : Downloader() {
                             .elapsedRealtime() - started,
                         responseBytes = bytes.size.toLong(),
                         priority = context?.priority
-                            ?: NewPipeRequestPriority.OTHER,
+                            ?: NewPipeRequestPriority.BACKGROUND,
                         atElapsedMs = started,
                         videoId = context?.videoId,
                         clientLabel = clientName?.let {
@@ -721,7 +960,9 @@ class NewPipeDownloaderImpl : Downloader() {
                             ?.toLongOrNull(),
                         contentEncoding = response.networkResponse
                             ?.header("Content-Encoding")
-                            ?: response.header("Content-Encoding")
+                            ?: response.header("Content-Encoding"),
+                        permitWaitMs = laneWaitMs,
+                        operationLabel = context?.operationLabel
                     )
                 )
                 Response(
@@ -755,7 +996,7 @@ class NewPipeDownloaderImpl : Downloader() {
                         .elapsedRealtime() - started,
                     responseBytes = 0L,
                     priority = context?.priority
-                        ?: NewPipeRequestPriority.OTHER,
+                        ?: NewPipeRequestPriority.BACKGROUND,
                     atElapsedMs = started,
                     videoId = context?.videoId,
                     clientLabel = clientName?.let {
@@ -771,7 +1012,9 @@ class NewPipeDownloaderImpl : Downloader() {
                         )
                     } else {
                         "network-error"
-                    }
+                    },
+                    permitWaitMs = laneWaitMs,
+                    operationLabel = context?.operationLabel
                 )
             )
             if (call.isCanceled() ||
@@ -794,8 +1037,8 @@ class NewPipeDownloaderImpl : Downloader() {
             NewPipeHttpGate.unregister(call)
         }
         } finally {
-            if (otherPermitAcquired) {
-                NewPipeHttpGate.releaseOtherRequestPermit()
+            if (laneAcquired) {
+                NewPipeHttpGate.releaseLanePermit(context)
             }
         }
     }
