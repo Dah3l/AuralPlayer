@@ -382,17 +382,25 @@ class MusicService : MediaSessionService() {
         // sin User-Agent propio: la identidad la manda el
         // DataSpec (requestHeaders del cliente que acuñó la
         // URL), nunca un disfraz de navegador encima.
-        val httpFactory = OkHttpDataSource.Factory(
-            YouTubeStreamResolver.streamingHttpClient
-        )
-            .setDefaultRequestProperties(
-                mapOf(
-                    "Accept" to "*/*",
-                    "Accept-Language" to "en-US,en;q=0.9"
-                )
+        // La cancelación de un rango va por Call.cancel(),
+        // nunca cerrando el body mientras otro hilo lee:
+        // OkHttp, al cerrar un FixedLengthSource, descarta
+        // bytes y limpia el timeout del socket; si el hilo
+        // lector está entrando en AsyncTimeout en ese
+        // instante, Okio puede lanzar AssertionError y
+        // tumbar el proceso. La fábrica envolvente captura
+        // la Call de cada fuente y difiere el close() del
+        // delegado al hilo dueño de la lectura.
+        val upstreamFactory = CancellableStreamingDataSourceFactory(
+            this,
+            YouTubeStreamResolver.streamingHttpClient,
+            mapOf(
+                "Accept" to "*/*",
+                "Accept-Language" to "en-US,en;q=0.9"
             )
+        )
         val networkFactory = ChunkedRangeDataSourceFactory(
-            DefaultDataSource.Factory(this, httpFactory)
+            upstreamFactory
         ) { failedSpec ->
             // 403/410 o corte: URL fresca de StreamInfo, sin la que falló.
             val videoId = failedSpec.key
@@ -2975,6 +2983,176 @@ private class ColdStartLoadControl(
         delegate.retainBackBufferFromKeyframe(PlayerId.UNSET)
 }
 
+/**
+ * Fábrica de la fuente de red de streaming con cancelación
+ * segura entre hilos. Cada fuente captura su propia Call de
+ * OkHttp: cerrar desde el watchdog, la gemela perdedora o
+ * el descarte de ventana cancela la Call (la vía que OkHttp
+ * diseña para esto: cierra el socket y la lectura falla con
+ * IOException) en vez de cerrar el body en concurrencia con
+ * la lectura, que es lo que disparaba el AssertionError de
+ * AsyncTimeout. Identidad HTTP intacta: mismo cliente,
+ * mismas cabeceras por defecto y mismo OkHttpDataSource de
+ * Media3 debajo.
+ */
+private class CancellableStreamingDataSourceFactory(
+    private val context: android.content.Context,
+    private val client: okhttp3.OkHttpClient,
+    private val defaultRequestProperties: Map<String, String>
+) : DataSource.Factory {
+    override fun createDataSource(): DataSource {
+        val callRef =
+            java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
+        val capturingFactory = okhttp3.Call.Factory { request ->
+            client.newCall(request).also { callRef.set(it) }
+        }
+        val httpFactory = OkHttpDataSource.Factory(capturingFactory)
+            .setDefaultRequestProperties(defaultRequestProperties)
+        val delegate = DefaultDataSource.Factory(context, httpFactory)
+            .createDataSource()
+        return CancellableStreamingDataSource(delegate, callRef)
+    }
+}
+
+private class CancellableStreamingDataSource(
+    private val delegate: DataSource,
+    private val callRef:
+        java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>
+) : DataSource {
+
+    private val lock = Any()
+    private var closeRequested = false
+    private var delegateClosed = false
+    private var activeOps = 0
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        delegate.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        if (!beginOp()) throw IOException("Fuente de streaming cancelada")
+        try {
+            val length = try {
+                delegate.open(dataSpec)
+            } catch (e: AssertionError) {
+                throw recoverableNetworkError(e)
+            } catch (e: LinkageError) {
+                throw recoverableNetworkError(e)
+            }
+            if (isCloseRequested()) {
+                throw IOException("Fuente de streaming cancelada")
+            }
+            return length
+        } finally {
+            endOp()
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (!beginOp()) throw IOException("Fuente de streaming cancelada")
+        try {
+            val read = try {
+                delegate.read(buffer, offset, length)
+            } catch (e: AssertionError) {
+                throw recoverableNetworkError(e)
+            } catch (e: LinkageError) {
+                throw recoverableNetworkError(e)
+            }
+            // Cancelada mientras leía (watchdog/gemela/descarte):
+            // los bytes que llegaron tarde no se entregan; el
+            // llamador reanuda o descarta por su vía normal.
+            if (isCloseRequested()) {
+                throw IOException("Fuente de streaming cancelada")
+            }
+            return read
+        } finally {
+            endOp()
+        }
+    }
+
+    override fun getUri(): android.net.Uri? = delegate.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> =
+        delegate.responseHeaders
+
+    override fun close() {
+        val closeDelegateNow = synchronized(lock) {
+            if (closeRequested) {
+                false
+            } else {
+                closeRequested = true
+                if (activeOps == 0 && !delegateClosed) {
+                    delegateClosed = true
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        // Cancelar la Call es seguro desde cualquier hilo y
+        // despierta la lectura con IOException. El close()
+        // del delegado, si hay lectura en vuelo, lo hace el
+        // propio hilo lector al salir (endOp), nunca en
+        // concurrencia con el body.
+        try {
+            callRef.get()?.cancel()
+        } catch (_: Exception) {
+        }
+        if (closeDelegateNow) closeDelegateQuietly()
+    }
+
+    private fun beginOp(): Boolean = synchronized(lock) {
+        if (closeRequested) {
+            false
+        } else {
+            activeOps++
+            true
+        }
+    }
+
+    private fun isCloseRequested(): Boolean =
+        synchronized(lock) { closeRequested }
+
+    private fun endOp() {
+        val closeDelegateNow = synchronized(lock) {
+            activeOps--
+            if (closeRequested && activeOps == 0 && !delegateClosed) {
+                delegateClosed = true
+                true
+            } else {
+                false
+            }
+        }
+        if (closeDelegateNow) closeDelegateQuietly()
+    }
+
+    private fun closeDelegateQuietly() {
+        try {
+            delegate.close()
+        } catch (_: Exception) {
+        } catch (_: AssertionError) {
+        } catch (_: LinkageError) {
+        }
+    }
+
+    /**
+     * Un AssertionError/LinkageError salido de la pila de
+     * red (Okio/OkHttp/Media3) en esta fuente es un fallo de
+     * petición recuperable, no un motivo para tumbar la
+     * app: se convierte en IOException y lo comen la
+     * reanudación de rango y el refresco de URL de siempre.
+     * No se traga nada fuera de esta frontera de red.
+     */
+    private fun recoverableNetworkError(e: Error): IOException {
+        android.util.Log.e(
+            "AuralStreaming",
+            "Error de red recuperable convertido a fallo de rango: $e",
+            e
+        )
+        return IOException("Error de red recuperable: ${e.javaClass.simpleName}", e)
+    }
+}
+
 private class ChunkedRangeDataSourceFactory(
     private val upstreamFactory: DataSource.Factory,
     private val urlRefresher: (DataSpec) -> DataSpec?
@@ -3597,6 +3775,18 @@ private class ChunkedRangeDataSource(
                                 twinResult.complete(attemptFetch(isTwin = true))
                             } catch (e: Exception) {
                                 twinResult.completeExceptionally(e)
+                            } catch (e: AssertionError) {
+                                // Un hilo de rango nunca tumba la
+                                // app por un error de red: entra
+                                // como fallo de rango y la otra
+                                // petición o la reanudación siguen.
+                                twinResult.completeExceptionally(
+                                    IOException("Error de red recuperable", e)
+                                )
+                            } catch (e: LinkageError) {
+                                twinResult.completeExceptionally(
+                                    IOException("Error de red recuperable", e)
+                                )
                             }
                         }, "aural-range-twin").apply { isDaemon = true }.start()
                     }
@@ -3618,6 +3808,14 @@ private class ChunkedRangeDataSource(
                 primaryResult.complete(attemptFetch(isTwin = false))
             } catch (e: Exception) {
                 primaryResult.completeExceptionally(e)
+            } catch (e: AssertionError) {
+                primaryResult.completeExceptionally(
+                    IOException("Error de red recuperable", e)
+                )
+            } catch (e: LinkageError) {
+                primaryResult.completeExceptionally(
+                    IOException("Error de red recuperable", e)
+                )
             }
         }, "aural-range-primary").apply { isDaemon = true }.start()
 

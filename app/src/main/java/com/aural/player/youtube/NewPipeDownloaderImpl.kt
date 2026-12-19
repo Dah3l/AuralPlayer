@@ -732,7 +732,19 @@ class NewPipeDownloaderImpl : Downloader() {
                     response.request.url.toString()
                 )
             }
-        } catch (e: IOException) {
+        } catch (e: Throwable) {
+            // AssertionError/LinkageError de Okio/OkHttp en
+            // una petición del extractor es un fallo de red
+            // recuperable: se convierte en IOException para
+            // que resolver/prefetch/descarga fallen normal
+            // sin tumbar el proceso. Otro Error (OOM, etc.)
+            // se relanza tal cual.
+            if (e !is IOException &&
+                e !is AssertionError &&
+                e !is LinkageError
+            ) {
+                throw e
+            }
             NewPipeHttpGate.record(
                 NewPipeRequestMetric(
                     method = method,
@@ -751,11 +763,15 @@ class NewPipeDownloaderImpl : Downloader() {
                     } ?: inferredClientLabel(
                         parsedUrl.host, parsedUrl.encodedPath
                     ),
-                    errorClass = extractorErrorClass(
-                        e,
-                        call.isCanceled() ||
-                            context?.cancelled?.get() == true
-                    )
+                    errorClass = if (e is IOException) {
+                        extractorErrorClass(
+                            e,
+                            call.isCanceled() ||
+                                context?.cancelled?.get() == true
+                        )
+                    } else {
+                        "network-error"
+                    }
                 )
             )
             if (call.isCanceled() ||

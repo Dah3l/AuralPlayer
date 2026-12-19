@@ -3656,6 +3656,22 @@ class YouTubeManager(private val context: Context) {
                 }
                 // Si ya no está en _downloading, fue cancelación
                 // del usuario: sin error ni aviso de fallo.
+            } catch (e: AssertionError) {
+                // Error de la pila de red extrayendo/descargando:
+                // descarga fallida con aviso, no crash.
+                if (!_downloading.value.contains(result.videoId)) {
+                    cancelled = true
+                } else {
+                    errorMsg = "Error de red recuperable"
+                    android.util.Log.e("YouTubeManager", "Error descargando: $e", e)
+                }
+            } catch (e: LinkageError) {
+                if (!_downloading.value.contains(result.videoId)) {
+                    cancelled = true
+                } else {
+                    errorMsg = "Error de red recuperable"
+                    android.util.Log.e("YouTubeManager", "Error descargando: $e", e)
+                }
             }
             withContext(Dispatchers.Main) {
                 _downloading.value = _downloading.value - result.videoId
@@ -6288,6 +6304,12 @@ object YouTubeStreamResolver {
                 }
             } catch (_: Exception) {
                 false
+            } catch (_: AssertionError) {
+                // Error de la pila de red en segundo plano:
+                // prefetch fallido, nunca crash del proceso.
+                false
+            } catch (_: LinkageError) {
+                false
             }
             if (prefetchTasks[videoId] === task) {
                 prefetchTasks.remove(videoId)
@@ -7004,6 +7026,23 @@ object YouTubeStreamResolver {
                 "No se pudo resolver $videoId: ${e.message}"
             )
             null
+        } catch (e: AssertionError) {
+            // AssertionError de Okio/OkHttp al resolver: sin
+            // candidata y error de reproducción normal, no
+            // crash en el hilo de carga.
+            android.util.Log.e(
+                "YouTubeStreamResolver",
+                "Error de red recuperable resolviendo $videoId: $e",
+                e
+            )
+            null
+        } catch (e: LinkageError) {
+            android.util.Log.e(
+                "YouTubeStreamResolver",
+                "Error de red recuperable resolviendo $videoId: $e",
+                e
+            )
+            null
         }
     }
 
@@ -7131,6 +7170,10 @@ object YouTubeStreamResolver {
                     }
                 }
         } catch (_: Exception) {
+            ProbeRangeResult(false, null)
+        } catch (_: AssertionError) {
+            ProbeRangeResult(false, null)
+        } catch (_: LinkageError) {
             ProbeRangeResult(false, null)
         }
     }

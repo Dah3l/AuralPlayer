@@ -197,6 +197,18 @@ dependencies {
     implementation("androidx.media3:media3-database:1.11.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
 
+    // ---- OkHttp/Okio fijados explícitos ----
+    // La app usa OkHttp directo (streaming, extractor,
+    // sondas) pero no lo declaraba: llegaba transitivo y la
+    // versión efectiva la decidía Ktor 3.6.1 de :shared
+    // (OkHttp 5.5.1 / Okio 3.18.2), por encima de lo que
+    // piden Media3 1.11.1 y Coil 2.7.0 (OkHttp 4.12.0).
+    // Se fijan las versiones efectivas actuales para que
+    // un cambio en :shared no degrade la pila de red en
+    // silencio ni mezcle OkHttp/Okio incompatibles.
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okio:okio:3.18.2")
+
     // ---- Coil (carga de carátulas desde MediaStore) ----
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.palette:palette-ktx:1.0.0")
