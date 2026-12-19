@@ -23,7 +23,7 @@
   "description": "Reproductor de música gratis para Android, sin anuncios y sin cuentas. Descarga canciones, letras en pantalla y comparte temas con un solo enlace.",
   "url": "https://auralplayer.onrender.com/",
   "downloadUrl": "https://github.com/Dah3l/AuralPlayer/releases/latest",
-  "softwareVersion": "1.6.0",
+  "softwareVersion": "1.7.0",
   "author": { "@type": "Person", "name": "Dah3l" }
 }
 </script>
@@ -403,7 +403,7 @@
         <a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub<span class="btn-arrow"><span class="btn-arrow-slide"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.64645 11.3536C3.45118 11.1583 3.45118 10.8417 3.64645 10.6465L10.2929 4L6 4C5.72386 4 5.5 3.77614 5.5 3.5C5.5 3.22386 5.72386 3 6 3L11.5 3C11.6326 3 11.7598 3.05268 11.8536 3.14645C11.9473 3.24022 12 3.36739 12 3.5L12 9.00001C12 9.27615 11.7761 9.50001 11.5 9.50001C11.2239 9.50001 11 9.27615 11 9.00001V4.70711L4.35355 11.3536C4.15829 11.5488 3.84171 11.5488 3.64645 11.3536Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg><svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.64645 11.3536C3.45118 11.1583 3.45118 10.8417 3.64645 10.6465L10.2929 4L6 4C5.72386 4 5.5 3.77614 5.5 3.5C5.5 3.22386 5.72386 3 6 3L11.5 3C11.6326 3 11.7598 3.05268 11.8536 3.14645C11.9473 3.24022 12 3.36739 12 3.5L12 9.00001C12 9.27615 11.7761 9.50001 11.5 9.50001C11.2239 9.50001 11 9.27615 11 9.00001V4.70711L4.35355 11.3536C4.15829 11.5488 3.84171 11.5488 3.64645 11.3536Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg></span></span></a>
       </div>
       <div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div>
-      <p class="proof"><span class="star">★ 5.0</span> en Apklis · <span class="dl-ico"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></span> <b id="dlCount">538</b> descargas · v1.6.0 · Actualizada el 16 de diciembre de 2026</p>
+      <p class="proof"><span class="star">★ 5.0</span> en Apklis · <span class="dl-ico"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></span> <b id="dlCount">538</b> descargas · v1.7.0 · Actualizada el 19 de diciembre de 2026</p>
     </div>
     <div class="phone" aria-label="Radio Aural en vivo">
         <div class="notch"></div>
@@ -454,11 +454,8 @@
     </div>
   </section>
 
-  <!-- Artistas afiliados OCULTA por ahora (Dahel, 2026-12-18):
-       aún no es función oficial en la APK (llega en 1.6.1).
-       Para reactivarla: MOSTRAR_ARTISTAS_AFILIADOS = true en
-       el script de abajo. No borrar: servidor, admin y app
-       siguen como están. -->
+  <!-- Artistas afiliados: sección oficial desde la 1.7.0.
+       Se pinta solo si GET /artistas trae artistas activos. -->
   <section id="artistas" hidden>
     <div class="sec-ico sec-ico--star"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8L12 3z"/></svg></div>
     <h2>Artistas afiliados</h2>
@@ -577,7 +574,7 @@
 </main>
 
   <footer>
-    <p class="ver">Versión actual v1.6.0 · Actualizada el 16 de diciembre de 2026 · <a href="https://github.com/Dah3l/AuralPlayer/blob/main/CHANGELOG.md">Ver cambios</a></p>
+    <p class="ver">Versión actual v1.7.0 · Actualizada el 19 de diciembre de 2026 · <a href="https://github.com/Dah3l/AuralPlayer/blob/main/CHANGELOG.md">Ver cambios</a></p>
     <p>Hecho con cariño en Cuba 🇨🇺 · AuralPlayer es gratis y de código abierto.</p>
     <p><a href="privacidad.html">Privacidad</a> · <a href="https://github.com/Dah3l/AuralPlayer/blob/main/LICENSE">Licencia</a></p>
   </footer>
@@ -1124,11 +1121,8 @@ document.addEventListener('DOMContentLoaded', function () {
 // falla, la sección simplemente no aparece. Todo dato remoto
 // se pinta con textContent y solo se enlazan URL https.
 (function () {
-  // OCULTA por ahora (Dahel, 2026-12-18): artistas afiliados
-  // aún no es función oficial en la APK (llega en 1.6.1).
-  // Reactivar = poner true aquí; la sección, el CSS y todo
-  // el código quedan intactos. En false ni se pide /artistas.
-  var MOSTRAR_ARTISTAS_AFILIADOS = false;
+  // Artistas afiliados oficiales desde la 1.7.0.
+  var MOSTRAR_ARTISTAS_AFILIADOS = true;
   if (!MOSTRAR_ARTISTAS_AFILIADOS) return;
   var section = document.getElementById('artistas');
   var grid = document.getElementById('artistasGrid');

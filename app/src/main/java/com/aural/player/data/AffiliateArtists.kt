@@ -1,4 +1,4 @@
-// Artistas afiliados (1.6.1): la app solo LEE el catálogo
+// Artistas afiliados (1.7.0): la app solo LEE el catálogo
 // público del servidor (GET /artistas por el puente Render,
 // con caída al Worker directo) y lo pinta como un perfil de
 // artista más. Sin ADMIN_KEY, sin cuentas, sin envíos: seguir

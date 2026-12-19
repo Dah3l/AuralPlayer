@@ -146,7 +146,7 @@ object MeaningClient {
     private const val TOTAL_TIMEOUT_MS = 20_000L
     private const val MAX_HTML_BYTES = 2_000_000
     private const val USER_AGENT =
-        "AuralPlayer/1.6.1 (Android; " +
+        "AuralPlayer/1.7.0 (Android; " +
             "+https://auralplayer.onrender.com)"
 
     // OkHttp estándar de la app (ya dependencia fijada),

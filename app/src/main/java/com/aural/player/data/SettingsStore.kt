@@ -251,7 +251,7 @@ class SettingsStore(private val context: Context) {
         val KEY_ANONYMOUS_STATS_TRENDS_MS =
             longPreferencesKey("anonymous_stats_trends_ms")
 
-        // Artistas afiliados (1.6.1): seguir vive SOLO en
+        // Artistas afiliados (1.7.0): seguir vive SOLO en
         // el teléfono (claves "afiliado:<slug>"), sin
         // envíos. Última huella vista por afiliado para el
         // punto teal de novedad.

@@ -1018,11 +1018,11 @@ private fun createMeaningWebView(
         // UA genuino del WebView + token honesto de Aural.
         val genuine = userAgentString.orEmpty()
         userAgentString = if (
-            genuine.contains("AuralPlayer/1.6.1")
+            genuine.contains("AuralPlayer/1.7.0")
         ) {
             genuine
         } else {
-            "$genuine AuralPlayer/1.6.1"
+            "$genuine AuralPlayer/1.7.0"
         }
     }
     CookieManager.getInstance().apply {
