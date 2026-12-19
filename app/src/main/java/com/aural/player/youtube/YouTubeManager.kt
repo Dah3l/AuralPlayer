@@ -1400,6 +1400,7 @@ private data class DownloadsSearchCacheEntry(
             var fetchedSource = "none"
             var fetchedFallback = 0
             var fetchedBuffer = OnlineSearchResults(query = clean)
+            var fetchedFailed = false
             val priority = if (background) {
                 NewPipeRequestPriority.BACKGROUND
             } else {
@@ -1486,6 +1487,7 @@ private data class DownloadsSearchCacheEntry(
                 ) {
                     throw e
                 }
+                fetchedFailed = true
                 OnlineSearchResults(query = clean) to
                     FeedOpStats()
             }
@@ -1502,7 +1504,38 @@ private data class DownloadsSearchCacheEntry(
             }
             val existingHasContent = existing != null &&
                 sectionHasContent(existing.results, section)
-            if (!sectionHasContent(fetched, section) && existingHasContent) {
+            if (fetchedFailed &&
+                !sectionHasContent(fetched, section) &&
+                !existingHasContent
+            ) {
+                // Vacío por fallo/deadline no se cachea como
+                // verdad 24 h: se marca cargada en esta vista
+                // para salir del esqueleto y se reintenta al
+                // reentrar.
+                existing?.let {
+                    publishSearchEntry(
+                        it.copy(
+                            query = clean,
+                            results = it.results.copy(query = clean)
+                        ),
+                        generation
+                    )
+                }
+                if (generation == onlineSearchGeneration &&
+                    currentOnlineCacheKey == cacheKey
+                ) {
+                    _onlineLoadedSections.value =
+                        _onlineLoadedSections.value + section
+                    _onlinePageStates.value =
+                        _onlinePageStates.value + (section to
+                            OnlinePageState(
+                                hasMore = true,
+                                error = true
+                            ))
+                }
+            } else if (!sectionHasContent(fetched, section) &&
+                existingHasContent
+            ) {
                 // Un refresco vacío (red caída) no pisa la
                 // sección buena que ya se está sirviendo.
                 existing?.let {
@@ -1631,7 +1664,7 @@ private data class DownloadsSearchCacheEntry(
                 ?: return@launch
             val cursor = entry.cursors[section]
             if (!entry.hasMore(section)) return@launch
-            val flightKey = "$cacheKey|${section.name}|more"
+            val flightKey = "$cacheKey|${section.name}"
             synchronized(searchCacheLock) {
                 if (!onlineSectionInFlight.add(flightKey)) {
                     return@launch
@@ -1660,12 +1693,18 @@ private data class DownloadsSearchCacheEntry(
                         val merged = appendSearchPage(
                             fresh.results, split.first, section
                         ).copy(query = clean)
+                        val addedFromBuffer =
+                            sectionCount(merged, section) >
+                                sectionCount(fresh.results, section)
                         val updated = fresh.copy(
                             query = clean,
-                            sectionSavedAtMs =
+                            sectionSavedAtMs = if (addedFromBuffer) {
                                 fresh.sectionSavedAtMs +
                                     (section to
-                                        System.currentTimeMillis()),
+                                        System.currentTimeMillis())
+                            } else {
+                                fresh.sectionSavedAtMs
+                            },
                             results = merged,
                             buffers = fresh.buffers +
                                 (section to split.second)
@@ -1769,10 +1808,18 @@ private data class DownloadsSearchCacheEntry(
                     }
                     val updated = fresh.copy(
                         query = clean,
-                        sectionSavedAtMs =
+                        sectionSavedAtMs = if (
+                            afterCount > beforeCount ||
+                            sectionHasContent(
+                                remainingBuffer, section
+                            )
+                        ) {
                             fresh.sectionSavedAtMs +
                                 (section to
-                                    System.currentTimeMillis()),
+                                    System.currentTimeMillis())
+                        } else {
+                            fresh.sectionSavedAtMs
+                        },
                         results = merged,
                         cursors = fresh.cursors +
                             (section to (finalCursor
@@ -2970,7 +3017,9 @@ private data class DownloadsSearchCacheEntry(
         // buscar de nuevo al volver. Solo detiene el estado
         // de «buscando» y descarta publicaciones viejas.
         onlineSearchGeneration++
-        synchronized(searchCacheLock) { onlineSectionInFlight.clear() }
+        // No vaciar in-flight: un trabajo vivo sigue
+        // ocupando su sección hasta terminar; vaciarlo
+        // permitía duplicados compitiendo por la caché.
         _onlineLoadingSections.value = emptySet()
         _onlinePageStates.value = _onlinePageStates.value
             .mapValues { (_, state) ->

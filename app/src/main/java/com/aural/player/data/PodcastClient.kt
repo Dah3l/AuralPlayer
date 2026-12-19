@@ -90,15 +90,22 @@ object PodcastClient {
                 } else if (conditional.episodes.isNotEmpty()) {
                     saveFeedCache(settings, feedUrl, conditional, safeLimit)
                     return@withContext conditional.episodes
-                } else {
-                    return@withContext emptyList()
+                } else if (usable(cached)) {
+                    // Fallo/vacío condicional: stale usable
+                    // manda antes que una lista vacía.
+                    return@withContext cached!!.episodes
+                        .take(safeLimit)
                 }
             }
             val fresh = fetchFeed(feedUrl, safeLimit, null, null)
             if (fresh.episodes.isNotEmpty()) {
                 saveFeedCache(settings, feedUrl, fresh, safeLimit)
+                fresh.episodes
+            } else if (usable(cached)) {
+                cached!!.episodes.take(safeLimit)
+            } else {
+                fresh.episodes
             }
-            fresh.episodes
         }
 
     private data class FeedFetch(

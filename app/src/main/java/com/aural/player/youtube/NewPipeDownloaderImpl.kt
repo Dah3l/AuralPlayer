@@ -254,7 +254,10 @@ object NewPipeHttpGate {
     fun promoteToSessionNext(videoId: String) {
         activeContexts.forEach { context ->
             if (context.videoId == videoId &&
-                context.priority != NewPipeRequestPriority.URGENT
+                (context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT)
             ) {
                 context.priority =
                     NewPipeRequestPriority.SESSION_NEXT
@@ -266,15 +269,20 @@ object NewPipeHttpGate {
     fun cancelContextsForVideo(videoId: String) {
         activeContexts.forEach { context ->
             if (context.videoId == videoId &&
-                context.priority != NewPipeRequestPriority.URGENT
+                (context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT)
             ) {
                 context.cancelled.set(true)
             }
         }
         activeCalls.forEach { active ->
             if (active.context?.videoId == videoId &&
-                active.context.priority !=
-                NewPipeRequestPriority.URGENT
+                (active.context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    active.context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT)
             ) {
                 active.context.cancelled.set(true)
                 active.call.cancel()
@@ -463,7 +471,14 @@ object NewPipeHttpGate {
     fun promote(videoId: String?) {
         if (videoId.isNullOrBlank()) return
         activeContexts.forEach { context ->
-            if (context.videoId == videoId) {
+            if (context.videoId == videoId &&
+                (context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT ||
+                    context.priority ==
+                    NewPipeRequestPriority.SESSION_NEXT)
+            ) {
                 if (context.priority !=
                     NewPipeRequestPriority.URGENT &&
                     context.countedUrgent.compareAndSet(false, true)
@@ -475,7 +490,14 @@ object NewPipeHttpGate {
             }
         }
         activeCalls.forEach { active ->
-            if (active.context?.videoId == videoId) {
+            if (active.context?.videoId == videoId &&
+                (active.context.priority ==
+                    NewPipeRequestPriority.SPECULATIVE ||
+                    active.context.priority ==
+                    NewPipeRequestPriority.QUEUE_NEXT ||
+                    active.context.priority ==
+                    NewPipeRequestPriority.SESSION_NEXT)
+            ) {
                 active.context.priority =
                     NewPipeRequestPriority.URGENT
                 active.context.cancelled.set(false)
