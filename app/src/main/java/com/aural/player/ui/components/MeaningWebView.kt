@@ -1,13 +1,18 @@
-// Superficie visible de Letras.com para el significado.
+// Superficie de Letras.com para el significado.
 //
 // OkHttp quedó rechazado por Akamai en el teléfono de
-// Dahel (HTTP 403 en el índice) aunque su navegador entra
-// con y sin VPN. Por eso, sin caché, la página real de
-// Letras.com se muestra dentro de la zona de la letra:
-// nada oculto, nada de simular toques ni resolver
-// captchas. Si el DOM confirma artista+título, el texto
-// pasa al panel nativo y se cachea; si hay desafío o la
-// extracción falla, la página queda visible como respaldo.
+// Dahel (HTTP 403) aunque su navegador entra con y sin
+// VPN. Sin caché, un WebView real del tamaño de la zona
+// de la letra recorre rutas acotadas bajo un overlay
+// nativo opaco: el usuario solo ve «Buscando el
+// significado…» y nunca tiene que entrar a la canción ni
+// buscar la sección dentro de la página. La página se
+// revela solo si Letras.com pide verificación o si hay
+// un fallo técnico que requiera al usuario; el éxito pasa
+// directo al panel nativo y se cachea. Nada de 1x1, nada
+// de precarga, nada de simular toques ni resolver
+// captchas: la carga nace del gesto de tocar
+// «Significado».
 package com.aural.player.ui.components
 
 import android.annotation.SuppressLint
@@ -41,8 +46,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,10 +66,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,6 +81,8 @@ import com.aural.player.data.MeaningContent
 import com.aural.player.data.MeaningWebBlock
 import com.aural.player.data.MeaningWebCandidate
 import com.aural.player.data.MeaningWebPlan
+import com.aural.player.data.MeaningWebRoute
+import com.aural.player.data.MeaningWebRouteKind
 import com.aural.player.shared.AuralLoadingIndicator
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
@@ -79,8 +92,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private enum class MeaningWebPhase {
-    LOADING_INDEX,
-    LOADING_MEANING,
+    LOADING,
     EXTRACTING,
     CHALLENGE,
     NOT_FOUND,
@@ -102,16 +114,26 @@ internal fun MeaningWebSurface(
         onLoadingChanged
     )
     var phase by remember(plan) {
-        mutableStateOf(MeaningWebPhase.LOADING_INDEX)
+        mutableStateOf(MeaningWebPhase.LOADING)
     }
     var status by remember(plan) {
-        mutableStateOf(
-            "Abriendo el índice de significados de " +
-                "${plan.artist} en Letras.com…"
-        )
+        mutableStateOf("Buscando el significado…")
     }
     var progress by remember(plan) { mutableIntStateOf(0) }
+    var routeQueue by remember(plan) {
+        mutableStateOf(plan.routes)
+    }
+    var routeIndex by remember(plan) { mutableIntStateOf(0) }
     var currentUrl by remember(plan) {
+        mutableStateOf(plan.routes.first().url)
+    }
+    var httpStatus by remember(plan) {
+        mutableStateOf<Int?>(null)
+    }
+    var confirmedAbsenceSeen by remember(plan) {
+        mutableStateOf(false)
+    }
+    var terminalOpenUrl by remember(plan) {
         mutableStateOf(plan.indexUrl)
     }
     var loadFailed by remember(plan) { mutableStateOf(false) }
@@ -120,12 +142,16 @@ internal fun MeaningWebSurface(
     var extractionGeneration by remember(plan) {
         mutableIntStateOf(0)
     }
+    var extractionKey by remember(plan) {
+        mutableStateOf<String?>(null)
+    }
     var webView by remember(plan, recreateKey) {
         mutableStateOf<WebView?>(null)
     }
-    val busy = phase == MeaningWebPhase.LOADING_INDEX ||
-        phase == MeaningWebPhase.LOADING_MEANING ||
+    val busy = phase == MeaningWebPhase.LOADING ||
         phase == MeaningWebPhase.EXTRACTING
+    val nativeTerminal = phase == MeaningWebPhase.NOT_FOUND ||
+        phase == MeaningWebPhase.AMBIGUOUS
 
     LaunchedEffect(busy) {
         latestOnLoadingChanged(busy)
@@ -137,139 +163,359 @@ internal fun MeaningWebSurface(
         }
     }
 
-    fun setPhase(next: MeaningWebPhase, message: String) {
-        phase = next
+    fun currentRoute(): MeaningWebRoute =
+        routeQueue.getOrElse(routeIndex) {
+            plan.routes.first()
+        }
+
+    fun setBusyStatus() {
+        status = "Buscando el significado…"
+    }
+
+    fun loadRoute(view: WebView, index: Int) {
+        val route = routeQueue.getOrElse(index) {
+            plan.routes.first()
+        }
+        routeIndex = index
+        currentUrl = route.url
+        httpStatus = null
+        loadFailed = false
+        extractionKey = null
+        extractionGeneration++
+        phase = MeaningWebPhase.LOADING
+        setBusyStatus()
+        progress = 0
+        view.loadUrl(route.url)
+    }
+
+    fun finishNotFound(confirmedAbsence: Boolean) {
+        extractionGeneration++
+        if (confirmedAbsence) {
+            scope.launch(Dispatchers.IO) {
+                MeaningClient.rememberWebNotFound(
+                    context,
+                    plan.artist,
+                    plan.title
+                )
+            }
+        }
+        terminalOpenUrl = plan.indexUrl
+        phase = MeaningWebPhase.NOT_FOUND
+        status = "No se encontró un significado que " +
+            "coincida con seguridad con " +
+            "${plan.artist} — ${plan.title}."
+        latestOnLoadingChanged(false)
+    }
+
+    fun finishAmbiguous() {
+        extractionGeneration++
+        terminalOpenUrl = plan.indexUrl
+        phase = MeaningWebPhase.AMBIGUOUS
+        status = "Hay más de un significado posible para " +
+            "${plan.artist} — ${plan.title} y Aural no " +
+            "va a adivinar cuál es."
+        latestOnLoadingChanged(false)
+    }
+
+    fun finishFailed(message: String) {
+        extractionGeneration++
+        terminalOpenUrl = currentUrl
+        phase = MeaningWebPhase.FAILED
         status = message
+        latestOnLoadingChanged(false)
+    }
+
+    fun advance(
+        view: WebView,
+        confirmedAbsence: Boolean = false,
+        skipOtherArtistVariants: Boolean = false
+    ) {
+        if (confirmedAbsence) confirmedAbsenceSeen = true
+        val route = currentRoute()
+        var next = routeIndex + 1
+        while (next < routeQueue.size) {
+            val candidate = routeQueue[next]
+            if (!skipOtherArtistVariants ||
+                candidate.artistVariantIndex ==
+                    route.artistVariantIndex ||
+                candidate.kind == MeaningWebRouteKind.SONG ||
+                candidate.kind == MeaningWebRouteKind.MEANING
+            ) {
+                break
+            }
+            next++
+        }
+        if (next < routeQueue.size) {
+            loadRoute(view, next)
+        } else {
+            finishNotFound(
+                confirmedAbsenceSeen || confirmedAbsence
+            )
+        }
+    }
+
+    fun insertAndLoad(
+        view: WebView,
+        routes: List<MeaningWebRoute>
+    ) {
+        if (routes.isEmpty()) {
+            advance(view)
+            return
+        }
+        if (routes.size > 1) {
+            finishAmbiguous()
+            return
+        }
+        routeQueue = routeQueue.take(routeIndex + 1) +
+            routes + routeQueue.drop(routeIndex + 1)
+        loadRoute(view, routeIndex + 1)
+    }
+
+    fun artistSlugFromUrl(url: String): String {
+        val segment = try {
+            Uri.parse(url).pathSegments.firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+        return segment?.takeIf {
+            it in plan.artistSlugVariants
+        } ?: currentRoute().artistSlug
     }
 
     fun extract(view: WebView, attempt: Int = 0) {
         val url = view.url ?: currentUrl
         if (!MeaningClient.isLetrasWebUrl(url)) {
-            setPhase(
-                MeaningWebPhase.FAILED,
+            finishFailed(
                 "La página salió de Letras.com y Aural " +
                     "no extrae texto fuera de la fuente."
             )
             return
         }
+        val key = "$routeIndex|$url|$attempt"
+        if (attempt == 0 && extractionKey == key &&
+            phase == MeaningWebPhase.EXTRACTING
+        ) {
+            return
+        }
+        extractionKey = key
         val generation = ++extractionGeneration
-        setPhase(
-            MeaningWebPhase.EXTRACTING,
-            "Leyendo la página visible de Letras.com…"
-        )
+        val route = currentRoute()
+        val statusCode = httpStatus
+        phase = MeaningWebPhase.EXTRACTING
+        setBusyStatus()
         view.evaluateJavascript(MEANING_DOM_SCRIPT) { raw ->
             if (generation != extractionGeneration) {
                 return@evaluateJavascript
             }
-            val payload = decodeJavascriptJson(raw)
-            if (payload == null) {
-                if (attempt == 0) {
+            fun retryLateOrAdvance(
+                confirmedAbsence: Boolean = false,
+                skipOtherArtistVariants: Boolean = false
+            ) {
+                val notThere = statusCode == 404 ||
+                    statusCode == 410
+                if (!notThere && attempt < 2) {
                     scope.launch {
-                        delay(1_400L)
+                        delay(1_200L * (attempt + 1))
                         if (generation ==
                             extractionGeneration &&
                             webView === view
                         ) {
-                            extract(view, attempt = 1)
+                            extract(view, attempt + 1)
                         }
                     }
                 } else {
-                    setPhase(
-                        MeaningWebPhase.FAILED,
-                        "No se pudo leer el texto de la " +
-                            "página. Queda visible como " +
-                            "respaldo; puedes reintentar la " +
-                            "extracción o abrirla fuera."
+                    advance(
+                        view,
+                        confirmedAbsence = confirmedAbsence,
+                        skipOtherArtistVariants =
+                            skipOtherArtistVariants
+                    )
+                }
+            }
+            val payload = decodeJavascriptJson(raw)
+            if (payload == null) {
+                if (attempt < 2) {
+                    scope.launch {
+                        delay(1_200L * (attempt + 1))
+                        if (generation ==
+                            extractionGeneration &&
+                            webView === view
+                        ) {
+                            extract(view, attempt + 1)
+                        }
+                    }
+                } else if (routeIndex + 1 <
+                    routeQueue.size
+                ) {
+                    advance(view)
+                } else {
+                    finishFailed(
+                        "No se pudo leer la página de " +
+                            "Letras.com. Queda visible " +
+                            "como respaldo; puedes " +
+                            "reintentar la extracción o " +
+                            "abrirla fuera."
                     )
                 }
                 return@evaluateJavascript
             }
             if (payload.optBoolean("challenge")) {
-                setPhase(
-                    MeaningWebPhase.CHALLENGE,
-                    "Letras.com pidió una verificación. " +
-                        "Resuélvela en la página visible y " +
-                        "toca «Reintentar extracción». Aural " +
-                        "no simula toques ni la resuelve."
+                terminalOpenUrl = url
+                phase = MeaningWebPhase.CHALLENGE
+                status = "Letras.com pidió una " +
+                    "verificación. Resuélvela en la " +
+                    "página visible y toca «Reintentar " +
+                    "extracción». Aural no simula " +
+                    "toques ni la resuelve."
+                latestOnLoadingChanged(false)
+                return@evaluateJavascript
+            }
+            if (statusCode == 429) {
+                finishFailed(
+                    "Letras.com limitó las peticiones " +
+                        "por ahora. La página queda " +
+                        "visible como respaldo; puedes " +
+                        "reintentarlo más tarde o abrirla " +
+                        "fuera."
                 )
                 return@evaluateJavascript
             }
+            val candidates = buildList {
+                val array = payload.optJSONArray("candidates")
+                if (array != null) {
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i)
+                            ?: continue
+                        add(
+                            MeaningWebCandidate(
+                                label = item.optString("label"),
+                                url = item.optString("url")
+                            )
+                        )
+                    }
+                }
+            }
+            val artistSlug = artistSlugFromUrl(url)
             when (payload.optString("kind")) {
                 "index" -> {
-                    val array = payload.optJSONArray(
-                        "candidates"
-                    )
-                    val candidates = buildList {
-                        if (array != null) {
-                            for (i in 0 until array.length()) {
-                                val item = array.optJSONObject(i)
-                                    ?: continue
-                                add(
-                                    MeaningWebCandidate(
-                                        label = item.optString(
-                                            "label"
-                                        ),
-                                        url = item.optString("url")
-                                    )
-                                )
-                            }
-                        }
-                    }
                     val exact = MeaningClient
-                        .filterWebCandidates(plan, candidates)
+                        .filterWebCandidates(
+                            plan,
+                            candidates,
+                            artistSlug
+                        )
                     when {
-                        exact.size == 1 -> {
-                            currentUrl = exact.first()
-                            loadFailed = false
-                            setPhase(
-                                MeaningWebPhase.LOADING_MEANING,
-                                "Encontrado el enlace exacto de " +
-                                    "«${plan.title}». Abriendo " +
-                                    "su significado…"
-                            )
-                            view.loadUrl(exact.first())
-                        }
-                        exact.isEmpty() -> {
-                            // Índice cargado y sin enlace
-                            // exacto: negativo confirmado,
-                            // cacheado 24 h. La página queda
-                            // visible por si el usuario quiere
-                            // mirarla o abrirla fuera.
-                            scope.launch(Dispatchers.IO) {
-                                MeaningClient.rememberWebNotFound(
-                                    context,
-                                    plan.artist,
-                                    plan.title
+                        exact.size == 1 -> insertAndLoad(
+                            view,
+                            listOf(
+                                MeaningWebRoute(
+                                    kind = MeaningWebRouteKind
+                                        .MEANING,
+                                    url = exact.first(),
+                                    artistSlug = artistSlug,
+                                    artistVariantIndex = route
+                                        .artistVariantIndex
                                 )
-                            }
-                            setPhase(
-                                MeaningWebPhase.NOT_FOUND,
-                                "En el índice de ${plan.artist} " +
-                                    "no aparece un significado " +
-                                    "exacto para «${plan.title}». " +
-                                    "La página queda visible."
                             )
-                        }
-                        else -> setPhase(
-                            MeaningWebPhase.AMBIGUOUS,
-                            "Hay más de un significado posible " +
-                                "para «${plan.title}» y Aural " +
-                                "no va a adivinar. La página " +
-                                "queda visible."
+                        )
+                        exact.size > 1 -> finishAmbiguous()
+                        else -> retryLateOrAdvance(
+                            confirmedAbsence =
+                                statusCode == null ||
+                                    statusCode in 200..399
+                        )
+                    }
+                }
+                "artist" -> {
+                    val exact = MeaningClient
+                        .filterWebSongCandidates(
+                            plan,
+                            candidates,
+                            artistSlug
+                        )
+                    when {
+                        exact.size == 1 -> insertAndLoad(
+                            view,
+                            listOf(
+                                MeaningWebRoute(
+                                    kind = MeaningWebRouteKind
+                                        .SONG,
+                                    url = exact.first(),
+                                    artistSlug = artistSlug,
+                                    artistVariantIndex = route
+                                        .artistVariantIndex
+                                )
+                            )
+                        )
+                        exact.size > 1 -> finishAmbiguous()
+                        else -> retryLateOrAdvance(
+                            confirmedAbsence =
+                                statusCode == null ||
+                                    statusCode in 200..399,
+                            skipOtherArtistVariants =
+                                statusCode == null ||
+                                    statusCode in 200..399
+                        )
+                    }
+                }
+                "song" -> {
+                    val pageTitle = payload.optString(
+                        "pageTitle"
+                    )
+                    val pageArtist = payload.optString(
+                        "pageArtist"
+                    )
+                    when {
+                        MeaningClient.matchesWebIdentity(
+                            plan,
+                            pageTitle,
+                            pageArtist
+                        ) -> insertAndLoad(
+                            view,
+                            MeaningClient
+                                .meaningRoutesFromSong(
+                                    plan,
+                                    url,
+                                    candidates,
+                                    artistSlug
+                                ).map { next ->
+                                    next.copy(
+                                        artistVariantIndex =
+                                            route
+                                                .artistVariantIndex
+                                    )
+                                }
+                        )
+                        pageTitle.isBlank() ||
+                            pageArtist.isBlank() ->
+                            retryLateOrAdvance()
+                        else -> finishFailed(
+                            "La página de la canción no " +
+                                "confirmó que sea " +
+                                "${plan.artist} — " +
+                                "${plan.title}. Queda " +
+                                "visible como respaldo."
                         )
                     }
                 }
                 "meaning" -> {
-                    val array = payload.optJSONArray("blocks")
                     val blocks = buildList {
+                        val array = payload.optJSONArray(
+                            "blocks"
+                        )
                         if (array != null) {
                             for (i in 0 until array.length()) {
-                                val item = array.optJSONObject(i)
+                                val item = array
+                                    .optJSONObject(i)
                                     ?: continue
                                 add(
                                     MeaningWebBlock(
-                                        tag = item.optString("tag"),
-                                        text = item.optString("text")
+                                        tag = item.optString(
+                                            "tag"
+                                        ),
+                                        text = item.optString(
+                                            "text"
+                                        )
                                     )
                                 )
                             }
@@ -300,94 +546,115 @@ internal fun MeaningWebSurface(
                         ) {
                             return@launch
                         }
-                        if (content != null) {
-                            latestOnLoadingChanged(false)
-                            latestOnFound(content)
-                        } else if (attempt == 0) {
-                            delay(1_400L)
-                            if (generation ==
-                                extractionGeneration &&
-                                webView === view
-                            ) {
-                                extract(view, attempt = 1)
+                        when {
+                            content != null -> {
+                                latestOnLoadingChanged(false)
+                                latestOnFound(content)
                             }
-                        } else {
-                            setPhase(
-                                MeaningWebPhase.FAILED,
-                                "La página no confirmó con " +
-                                    "seguridad que sea el " +
-                                    "significado de " +
-                                    "${plan.artist} — " +
-                                    "${plan.title}, o su texto " +
-                                    "aún no cargó. Queda visible " +
-                                    "como respaldo."
+                            statusCode == 404 ||
+                                statusCode == 410 -> {
+                                if (route.verifiedSong) {
+                                    finishNotFound(
+                                        confirmedAbsence = true
+                                    )
+                                } else {
+                                    advance(view)
+                                }
+                            }
+                            attempt < 2 -> {
+                                delay(1_200L * (attempt + 1))
+                                if (generation ==
+                                    extractionGeneration &&
+                                    webView === view
+                                ) {
+                                    extract(view, attempt + 1)
+                                }
+                            }
+                            route.verifiedSong ->
+                                finishFailed(
+                                    "La página del " +
+                                        "significado no " +
+                                        "confirmó con " +
+                                        "seguridad que sea " +
+                                        "${plan.artist} — " +
+                                        "${plan.title}, o su " +
+                                        "texto aún no cargó. " +
+                                        "Queda visible como " +
+                                        "respaldo."
+                                )
+                            routeIndex + 1 <
+                                routeQueue.size ->
+                                advance(view)
+                            else -> finishFailed(
+                                "La página no confirmó " +
+                                    "con seguridad que " +
+                                    "sea el significado " +
+                                    "de ${plan.artist} — " +
+                                    "${plan.title}. Queda " +
+                                    "visible como respaldo."
                             )
                         }
                     }
                 }
-                else -> {
-                    if (attempt == 0) {
-                        scope.launch {
-                            delay(1_400L)
-                            if (generation ==
-                                extractionGeneration &&
-                                webView === view
-                            ) {
-                                extract(view, attempt = 1)
-                            }
-                        }
-                    } else {
-                        setPhase(
-                            MeaningWebPhase.FAILED,
-                            "Esta página de Letras.com no es " +
-                                "el índice ni el significado " +
-                                "buscado. Queda visible como " +
-                                "respaldo."
-                        )
-                    }
+                else -> retryLateOrAdvance()
+            }
+        }
+    }
+
+    fun restart() {
+        extractionGeneration++
+        routeQueue = plan.routes
+        routeIndex = 0
+        currentUrl = plan.routes.first().url
+        httpStatus = null
+        confirmedAbsenceSeen = false
+        terminalOpenUrl = plan.indexUrl
+        loadFailed = false
+        renderGone = false
+        extractionKey = null
+        phase = MeaningWebPhase.LOADING
+        setBusyStatus()
+        progress = 0
+        val view = webView
+        if (view == null || nativeTerminal) {
+            recreateKey++
+        } else {
+            loadRoute(view, 0)
+        }
+    }
+
+    fun retryExtraction() {
+        when (phase) {
+            MeaningWebPhase.NOT_FOUND,
+            MeaningWebPhase.AMBIGUOUS -> restart()
+            else -> {
+                val view = webView
+                if (renderGone || view == null) {
+                    restart()
+                } else if (loadFailed) {
+                    loadRoute(view, routeIndex)
+                } else {
+                    extractionKey = null
+                    extract(view)
                 }
             }
         }
     }
 
-    fun retryExtraction() {
-        val view = webView
-        if (renderGone || view == null) {
-            renderGone = false
-            loadFailed = false
-            currentUrl = plan.indexUrl
-            setPhase(
-                MeaningWebPhase.LOADING_INDEX,
-                "Abriendo otra vez Letras.com…"
-            )
-            recreateKey++
-            return
-        }
-        if (loadFailed) {
-            loadFailed = false
-            setPhase(
-                if (currentUrl == plan.indexUrl) {
-                    MeaningWebPhase.LOADING_INDEX
-                } else {
-                    MeaningWebPhase.LOADING_MEANING
-                },
-                "Reintentando cargar Letras.com…"
-            )
-            view.loadUrl(currentUrl)
-            return
-        }
-        extract(view)
-    }
-
     fun openExternal() {
-        val target = currentUrl.takeIf {
-            MeaningClient.isLetrasWebUrl(it)
-        } ?: plan.indexUrl
+        val target = when {
+            busy -> plan.indexUrl
+            nativeTerminal -> terminalOpenUrl
+            currentUrl.isNotBlank() &&
+                MeaningClient.isLetrasWebUrl(currentUrl) ->
+                currentUrl
+            else -> terminalOpenUrl
+        }
         try {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(target))
             )
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Toast.makeText(
                 context,
                 "No se pudo abrir letras.com",
@@ -453,147 +720,242 @@ internal fun MeaningWebSurface(
                     MaterialTheme.colorScheme.surfaceContainerLow
                 )
         ) {
-            if (renderGone) {
+            if (renderGone || nativeTerminal) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(20.dp),
+                        .padding(24.dp),
                     verticalArrangement =
-                        Arrangement.spacedBy(12.dp)
+                        Arrangement.spacedBy(14.dp),
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "La página de Letras.com se " +
-                            "cerró por un fallo del visor. " +
-                            "La reproducción sigue igual.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        imageVector = Icons.Filled.AutoStories,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        modifier = Modifier.size(40.dp)
                     )
+                    Text(
+                        text = if (renderGone) {
+                            "La página de Letras.com se " +
+                                "cerró por un fallo del " +
+                                "visor. La reproducción " +
+                                "sigue igual."
+                        } else if (phase ==
+                            MeaningWebPhase.AMBIGUOUS
+                        ) {
+                            "Más de una posibilidad"
+                        } else {
+                            "Sin significado confirmado"
+                        },
+                        style = MaterialTheme.typography
+                            .titleMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Fuente: Letras.com",
+                        style = MaterialTheme.typography
+                            .bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.weight(1f))
                 }
             } else {
                 key(recreateKey) {
-                AndroidView(
-                    factory = { factoryContext ->
-                        createMeaningWebView(
-                            context = factoryContext,
-                            plan = plan,
-                            onPageStarted = { url ->
-                                currentUrl = url
-                                loadFailed = false
-                                progress = 0
-                                if (url.contains(
-                                        "/significados.html"
-                                    )
-                                ) {
-                                    setPhase(
+                    AndroidView(
+                        factory = { factoryContext ->
+                            createMeaningWebView(
+                                context = factoryContext,
+                                onPageStarted = { url ->
+                                    currentUrl = url
+                                    loadFailed = false
+                                    progress = 0
+                                    if (phase ==
                                         MeaningWebPhase
-                                            .LOADING_INDEX,
-                                        "Cargando el índice de " +
-                                            "Letras.com…"
-                                    )
-                                } else {
-                                    setPhase(
-                                        MeaningWebPhase
-                                            .LOADING_MEANING,
-                                        "Cargando el significado " +
-                                            "en Letras.com…"
+                                            .CHALLENGE ||
+                                        phase ==
+                                            MeaningWebPhase
+                                                .FAILED
+                                    ) {
+                                        phase =
+                                            MeaningWebPhase
+                                                .LOADING
+                                        setBusyStatus()
+                                    }
+                                },
+                                onPageFinished = { view, url ->
+                                    currentUrl = url
+                                    progress = 100
+                                    if (!loadFailed &&
+                                        phase !=
+                                            MeaningWebPhase
+                                                .NOT_FOUND &&
+                                        phase !=
+                                            MeaningWebPhase
+                                                .AMBIGUOUS
+                                    ) {
+                                        extract(view)
+                                    }
+                                },
+                                onProgress = { value ->
+                                    progress = value
+                                },
+                                onHttpStatus = { code, url ->
+                                    if (url == currentUrl ||
+                                        url == currentRoute().url
+                                    ) {
+                                        httpStatus = code
+                                    }
+                                },
+                                onMainFrameError = { message ->
+                                    loadFailed = true
+                                    finishFailed(message)
+                                },
+                                onRenderGone = {
+                                    renderGone = true
+                                    loadFailed = true
+                                    finishFailed(
+                                        "La página de " +
+                                            "Letras.com se " +
+                                            "cerró por un fallo " +
+                                            "del visor."
                                     )
                                 }
-                            },
-                            onPageFinished = { view, url ->
-                                currentUrl = url
-                                progress = 100
-                                if (!loadFailed) {
-                                    extract(view)
-                                }
-                            },
-                            onProgress = { value ->
-                                progress = value
-                            },
-                            onMainFrameError = { message ->
-                                loadFailed = true
-                                setPhase(
-                                    MeaningWebPhase.FAILED,
-                                    message
-                                )
-                            },
-                            onRenderGone = {
-                                renderGone = true
-                                loadFailed = true
-                                setPhase(
-                                    MeaningWebPhase.FAILED,
-                                    "La página de Letras.com " +
-                                        "se cerró por un fallo " +
-                                        "del visor."
+                            ).also { created ->
+                                webView = created
+                                created.loadUrl(
+                                    routeQueue
+                                        .getOrElse(routeIndex) {
+                                            plan.routes.first()
+                                        }.url
                                 )
                             }
-                        ).also { created ->
-                            webView = created
-                            created.loadUrl(plan.indexUrl)
-                        }
-                    },
-                    update = { view ->
-                        if (webView !== view) webView = view
-                    },
-                    onRelease = { view ->
-                        extractionGeneration++
-                        if (webView === view) webView = null
-                        destroyMeaningWebView(view)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                        },
+                        update = { view ->
+                            if (webView !== view) {
+                                webView = view
+                            }
+                        },
+                        onRelease = { view ->
+                            extractionGeneration++
+                            if (webView === view) {
+                                webView = null
+                            }
+                            destroyMeaningWebView(view)
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                if (busy) {
+                    // Overlay nativo opaco: el WebView
+                    // trabaja a tamaño real debajo, pero
+                    // el usuario no ve ni toca la página
+                    // durante rutas, carga y extracción.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                MaterialTheme.colorScheme
+                                    .surfaceContainerLow
+                            )
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown().consume()
+                                }
+                            }
+                            .padding(24.dp),
+                        verticalArrangement =
+                            Arrangement.spacedBy(14.dp),
+                        horizontalAlignment =
+                            Alignment.CenterHorizontally
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        AuralLoadingIndicator(
+                            modifier = Modifier.size(36.dp),
+                            color = MaterialTheme
+                                .colorScheme.primary
+                        )
+                        Text(
+                            text = "Buscando el significado…",
+                            style = MaterialTheme.typography
+                                .titleMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Fuente: Letras.com",
+                            style = MaterialTheme.typography
+                                .bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = { retryExtraction() },
-                enabled = !busy || phase ==
-                    MeaningWebPhase.CHALLENGE,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 52.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme
-                        .colorScheme.primary,
-                    contentColor = MaterialTheme
-                        .colorScheme.onPrimary
-                )
+        if (!busy) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement =
+                    Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Reintentar extracción",
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            OutlinedButton(
-                onClick = { openExternal() },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 52.dp)
-            ) {
-                Text(
-                    text = "Abrir en letras.com",
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Button(
+                    onClick = { retryExtraction() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme
+                            .colorScheme.primary,
+                        contentColor = MaterialTheme
+                            .colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = if (nativeTerminal) {
+                            "Reintentar"
+                        } else {
+                            "Reintentar extracción"
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = { openExternal() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                ) {
+                    Text(
+                        text = "Abrir en letras.com",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         Spacer(Modifier.height(2.dp))
     }
-
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun createMeaningWebView(
     context: android.content.Context,
-    plan: MeaningWebPlan,
     onPageStarted: (String) -> Unit,
     onPageFinished: (WebView, String) -> Unit,
     onProgress: (Int) -> Unit,
+    onHttpStatus: (Int, String) -> Unit,
     onMainFrameError: (String) -> Unit,
     onRenderGone: () -> Unit
 ): WebView {
@@ -720,10 +1082,14 @@ private fun createMeaningWebView(
             if (request?.isForMainFrame == true &&
                 (errorResponse?.statusCode ?: 0) >= 400
             ) {
-                // No se declara fallo todavía: Akamai puede
-                // servir el desafío visible con 403 y el
-                // usuario debe poder resolverlo. La
-                // extracción decide al terminar la página.
+                // No se declara fallo todavía: un 404 de
+                // ruta avanza a la siguiente parada bajo el
+                // overlay; un desafío de Akamai se revela
+                // solo cuando el DOM lo confirma.
+                onHttpStatus(
+                    errorResponse?.statusCode ?: 0,
+                    request.url?.toString().orEmpty()
+                )
                 onProgress(100)
             }
         }
@@ -857,10 +1223,10 @@ private fun decodeJavascriptJson(raw: String?): JSONObject? {
     }
 }
 
-// Lectura mínima del DOM visible. No hace clics, no
-// rellena nada y no resuelve desafíos: solo devuelve
-// enlaces del índice o bloques de texto para que Kotlin
-// verifique identidad antes de cachear.
+// Lectura mínima del DOM bajo el overlay. No hace clics,
+// no rellena nada y no resuelve desafíos: devuelve
+// enlaces candidatos o bloques para que Kotlin verifique
+// identidad y decida la siguiente ruta automática.
 private const val MEANING_DOM_SCRIPT = """
 (function() {
   function clean(s) {
@@ -903,12 +1269,16 @@ private const val MEANING_DOM_SCRIPT = """
     }
   }
   var path = window.location.pathname || '';
+  var segments = path.split('/').filter(function(s) {
+    return !!s;
+  });
   var h1 = document.querySelector('h1');
+  var h1Text = h1 ? clean(h1.innerText) : '';
   var result = {
     kind: 'other',
     challenge: challenge,
     title: document.title || '',
-    h1: h1 ? clean(h1.innerText) : '',
+    h1: h1Text,
     candidates: [],
     blocks: [],
     pageTitle: '',
@@ -916,42 +1286,77 @@ private const val MEANING_DOM_SCRIPT = """
   };
   if (/\/significados\.html$/.test(path)) {
     result.kind = 'index';
-    var anchors = document.querySelectorAll('a[href]');
-    for (var a = 0; a < anchors.length && result.candidates.length < 300; a++) {
-      var href = anchors[a].href || '';
-      if (/\/significado\.html($|\?)/.test(href)) {
-        result.candidates.push({
-          label: clean(anchors[a].innerText || anchors[a].textContent),
-          url: href
-        });
-      }
-    }
-    return JSON.stringify(result);
-  }
-  if (/\/significado\.html$/.test(path)) {
+  } else if (/\/significado\.html$/.test(path)) {
     result.kind = 'meaning';
-    var identity = null;
-    var titleMatch = (document.title || '').match(
-      /Significado de la canción\s+(.+)\s+\(([^()]+)\)\s*(?:-|$)/i
+  } else if (segments.length === 1) {
+    result.kind = 'artist';
+    result.pageArtist = h1Text;
+  } else if (segments.length === 2) {
+    result.kind = 'song';
+    result.pageTitle = h1Text;
+  }
+  var identity = null;
+  var titleMatch = (document.title || '').match(
+    /Significado de la canción\s+(.+)\s+\(([^()]+)\)\s*(?:-|$)/i
+  );
+  if (titleMatch) identity = [titleMatch[1], titleMatch[2]];
+  if (!identity) {
+    var meta = document.querySelector(
+      'meta[name="description"], meta[property="og:description"]'
     );
-    if (titleMatch) identity = [titleMatch[1], titleMatch[2]];
-    if (!identity) {
-      var meta = document.querySelector(
-        'meta[name="description"], meta[property="og:description"]'
-      );
-      var desc = meta ? (meta.getAttribute('content') || '') : '';
-      var descMatch = desc.match(
-        /^(.+?)\s+es una canción de\s+(.+?)(?:,\s*artista\b|\.|$)/i
-      );
-      if (descMatch) identity = [descMatch[1], descMatch[2]];
+    var desc = meta ? (meta.getAttribute('content') || '') : '';
+    var descMatch = desc.match(
+      /^(.+?)\s+es una canción de\s+(.+?)(?:,\s*artista\b|\.|$)/i
+    );
+    if (descMatch) identity = [descMatch[1], descMatch[2]];
+  }
+  if (!identity && result.kind === 'song') {
+    var songTitleMatch = (document.title || '').match(
+      /^(.+?)\s+-\s+(.+?)\s+-\s+LETRAS\.COM/i
+    );
+    if (songTitleMatch) {
+      identity = [songTitleMatch[1], songTitleMatch[2]];
     }
-    if (identity) {
-      result.pageTitle = clean(identity[0]);
-      result.pageArtist = clean(identity[1]);
+  }
+  if (identity) {
+    result.pageTitle = clean(identity[0]);
+    result.pageArtist = clean(identity[1]);
+  }
+  var anchors = document.querySelectorAll('a[href]');
+  for (var a = 0; a < anchors.length &&
+      result.candidates.length < 800; a++) {
+    var href = anchors[a].href || '';
+    var anchorPath = '';
+    try {
+      anchorPath = new URL(href).pathname || '';
+    } catch (e) {
+      continue;
     }
+    var anchorSegments = anchorPath.split('/').filter(
+      function(s) { return !!s; }
+    );
+    var useful = false;
+    if (result.kind === 'index' || result.kind === 'song' ||
+        result.kind === 'meaning' || result.kind === 'other') {
+      useful = /\/significado\.html$/.test(anchorPath);
+    }
+    if (result.kind === 'artist' || result.kind === 'other') {
+      useful = useful || (anchorSegments.length === 2 &&
+        anchorSegments[0] === segments[0]);
+    }
+    if (!useful) continue;
+    result.candidates.push({
+      label: clean(
+        anchors[a].innerText || anchors[a].textContent
+      ).substring(0, 300),
+      url: href
+    });
+  }
+  if (result.kind === 'meaning') {
     var nodes = document.querySelectorAll('h2, h3, p');
     var afterH1 = !h1;
-    for (var n = 0; n < nodes.length && result.blocks.length < 100; n++) {
+    for (var n = 0; n < nodes.length &&
+        result.blocks.length < 100; n++) {
       var el = nodes[n];
       if (!afterH1) {
         if (h1.compareDocumentPosition(el) &
@@ -969,7 +1374,6 @@ private const val MEANING_DOM_SCRIPT = """
         text: text.substring(0, 4000)
       });
     }
-    return JSON.stringify(result);
   }
   return JSON.stringify(result);
 })()

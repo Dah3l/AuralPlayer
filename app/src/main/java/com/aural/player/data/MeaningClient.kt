@@ -2,11 +2,12 @@
 //
 // Solo se busca cuando el usuario toca «Significado»:
 // nada se precarga al abrir la letra ni al cambiar de
-// canción. Primero manda la caché; sin caché se abre el
-// índice visible de Letras.com en un WebView y solo se
-// acepta el enlace exacto cuya página confirma artista
-// y título normalizados en su H1. Así un homónimo o un
-// cover no se cuela como si fuera la canción que suena.
+// canción. Primero manda la caché; sin caché, un WebView
+// real bajo un overlay nativo recorre rutas acotadas de
+// Letras.com (directo, índice, artista, canción y enlace
+// de significado) sin pedir al usuario que navegue. Solo
+// se acepta la página que confirma artista y título con
+// variantes razonables; un homónimo o cover no se cuela.
 // OkHttp quedó probado en el teléfono y Akamai lo sigue
 // rechazando con 403 aunque el navegador entra, así que
 // la lectura nueva no gasta esa petición condenada.
@@ -90,7 +91,26 @@ sealed interface MeaningResult {
     data object Unavailable : MeaningResult
 }
 
-/** Plan de resolución visible en Letras.com. */
+/** Tipo de página en la ruta automática de Letras.com. */
+enum class MeaningWebRouteKind {
+    DIRECT,
+    INDEX,
+    ARTIST,
+    SONG,
+    MEANING
+}
+
+/** Una parada acotada de la resolución automática. */
+data class MeaningWebRoute(
+    val kind: MeaningWebRouteKind,
+    val url: String,
+    val artistSlug: String,
+    val artistVariantIndex: Int = 0,
+    val constructedFromSong: Boolean = false,
+    val verifiedSong: Boolean = false
+)
+
+/** Plan de resolución automática en Letras.com. */
 data class MeaningWebPlan(
     val artist: String,
     val title: String,
@@ -99,7 +119,10 @@ data class MeaningWebPlan(
     val artistSlug: String,
     val titleSlug: String,
     val indexUrl: String,
-    val directUrl: String
+    val directUrl: String,
+    val artistUrl: String,
+    val artistSlugVariants: List<String>,
+    val routes: List<MeaningWebRoute>
 )
 
 /** Enlace candidato leído del índice visible. */
@@ -265,24 +288,73 @@ object MeaningClient {
         }
     }
 
-    /** URLs y claves exactas para la superficie visible. */
+    /** URLs, variantes y rutas para la superficie web. */
     fun webPlan(
         artist: String,
         track: String
     ): MeaningWebPlan? {
         val identity = identityOf(artist, track) ?: return null
+        val artistVariants = artistSlugVariants(identity)
+        val primaryArtistSlug = artistVariants.first()
+        val titleVariants = titleSlugVariants(identity)
+        val routes = buildList {
+            // Directo primero y corte al primer éxito: el
+            // slug exacto y, como máximo, una variante
+            // razonable (compacta o base sin paréntesis).
+            titleVariants.take(2).forEach { titleSlug ->
+                add(
+                    MeaningWebRoute(
+                        kind = MeaningWebRouteKind.DIRECT,
+                        url = letrasUrl(
+                            primaryArtistSlug,
+                            titleSlug,
+                            "significado.html"
+                        ),
+                        artistSlug = primaryArtistSlug
+                    )
+                )
+            }
+            artistVariants.forEachIndexed { index, slug ->
+                add(
+                    MeaningWebRoute(
+                        kind = MeaningWebRouteKind.INDEX,
+                        url = letrasUrl(
+                            slug,
+                            "significados.html"
+                        ),
+                        artistSlug = slug,
+                        artistVariantIndex = index
+                    )
+                )
+                add(
+                    MeaningWebRoute(
+                        kind = MeaningWebRouteKind.ARTIST,
+                        url = letrasUrl(slug),
+                        artistSlug = slug,
+                        artistVariantIndex = index
+                    )
+                )
+            }
+        }
         return MeaningWebPlan(
             artist = identity.artist,
             title = identity.title,
             artistKey = identity.artistKey,
             titleKey = identity.titleKey,
-            artistSlug = identity.artistSlug,
+            artistSlug = primaryArtistSlug,
             titleSlug = identity.titleSlug,
-            indexUrl = "https://www.letras.com/" +
-                "${identity.artistSlug}/significados.html",
-            directUrl = "https://www.letras.com/" +
-                "${identity.artistSlug}/${identity.titleSlug}" +
-                "/significado.html"
+            indexUrl = letrasUrl(
+                primaryArtistSlug,
+                "significados.html"
+            ),
+            directUrl = letrasUrl(
+                primaryArtistSlug,
+                identity.titleSlug,
+                "significado.html"
+            ),
+            artistUrl = letrasUrl(primaryArtistSlug),
+            artistSlugVariants = artistVariants,
+            routes = routes
         )
     }
 
@@ -291,35 +363,149 @@ object MeaningClient {
         resolveLetrasUrl(url) != null
 
     /**
-     * Filtra los enlaces del índice con la misma regla
-     * estricta del cliente HTTP: etiqueta exacta tras
-     * limpiar ruido de plataforma y ruta dentro del slug
-     * del artista terminada en significado.html.
+     * Enlaces de significado del índice, por rango:
+     * exacto, compacto sin espacios/puntuación y variante
+     * con subtítulo entre paréntesis. Devuelve solo el
+     * mejor rango; si ese rango trae varias URL distintas,
+     * el llamador declara ambigüedad y no adivina.
      */
     fun filterWebCandidates(
         plan: MeaningWebPlan,
-        candidates: List<MeaningWebCandidate>
+        candidates: List<MeaningWebCandidate>,
+        artistSlug: String = plan.artistSlug
     ): List<String> {
-        val found = linkedSetOf<String>()
+        val identity = identityOf(plan.artist, plan.title)
+            ?: return emptyList()
+        val ranked = mutableListOf<Pair<Int, String>>()
         for (candidate in candidates) {
-            if (normalizeForMatch(cleanTitle(candidate.label)) !=
-                plan.titleKey &&
-                normalizeForMatch(candidate.label) !=
-                plan.titleKey
-            ) {
-                continue
-            }
             val resolved = resolveLetrasUrl(candidate.url)
                 ?: continue
-            val segments = URI(resolved).path
-                .split('/')
-                .filter { it.isNotBlank() }
+            val segments = pathSegments(resolved)
             if (segments.size != 3) continue
-            if (segments[0] != plan.artistSlug) continue
+            if (segments[0] != artistSlug) continue
             if (segments[2] != "significado.html") continue
-            found += resolved
+            val rank = listOfNotNull(
+                titleMatchRank(candidate.label, identity),
+                titleSlugMatchRank(segments[1], identity)
+            ).minOrNull() ?: continue
+            ranked += rank to resolved
         }
-        return found.toList()
+        return bestRankedUrls(ranked)
+    }
+
+    /**
+     * Enlaces de canción en la página del artista. La
+     * misma regla de rangos evita que «Babydoll» pierda
+     * contra el enlace real «Baby Doll» / baby-doll, sin
+     * fundir versiones distintas.
+     */
+    fun filterWebSongCandidates(
+        plan: MeaningWebPlan,
+        candidates: List<MeaningWebCandidate>,
+        artistSlug: String = plan.artistSlug
+    ): List<String> {
+        val identity = identityOf(plan.artist, plan.title)
+            ?: return emptyList()
+        val ranked = mutableListOf<Pair<Int, String>>()
+        for (candidate in candidates) {
+            val resolved = resolveLetrasUrl(candidate.url)
+                ?: continue
+            val segments = pathSegments(resolved)
+            if (segments.size != 2) continue
+            if (segments[0] != artistSlug) continue
+            if (segments[1] in RESERVED_LETRAS_SEGMENTS) {
+                continue
+            }
+            val rank = listOfNotNull(
+                titleMatchRank(candidate.label, identity),
+                titleSlugMatchRank(segments[1], identity)
+            ).minOrNull() ?: continue
+            ranked += rank to resolved
+        }
+        return bestRankedUrls(ranked)
+    }
+
+    /** Identidad de página de canción/significado. */
+    fun matchesWebIdentity(
+        plan: MeaningWebPlan,
+        pageTitle: String,
+        pageArtist: String
+    ): Boolean {
+        val identity = identityOf(plan.artist, plan.title)
+            ?: return false
+        if (pageTitle.isBlank() || pageArtist.isBlank()) {
+            return false
+        }
+        return matchesIdentity(
+            pageTitle.trim() to pageArtist.trim(),
+            identity
+        )
+    }
+
+    /**
+     * Desde una página de canción ya verificada: enlace
+     * «Significado» del DOM si existe y es único en el
+     * mejor rango; si no, la ruta canónica construida
+     * sobre esa misma canción. Varias rutas distintas en
+     * el mejor rango devuelven todas para ambigüedad.
+     */
+    fun meaningRoutesFromSong(
+        plan: MeaningWebPlan,
+        songUrl: String,
+        candidates: List<MeaningWebCandidate>,
+        artistSlug: String = plan.artistSlug
+    ): List<MeaningWebRoute> {
+        val resolvedSong = resolveLetrasUrl(songUrl)
+            ?: return emptyList()
+        val songSegments = pathSegments(resolvedSong)
+        if (songSegments.size != 2 ||
+            songSegments[0] != artistSlug
+        ) {
+            return emptyList()
+        }
+        val ranked = mutableListOf<Pair<Int, String>>()
+        for (candidate in candidates) {
+            val resolved = resolveLetrasUrl(candidate.url)
+                ?: continue
+            val segments = pathSegments(resolved)
+            if (segments.size != 3) continue
+            if (segments[0] != artistSlug) continue
+            if (segments[2] != "significado.html") continue
+            val labelKey = normalizeForMatch(candidate.label)
+            val rank = when {
+                segments[1] == songSegments[1] -> 0
+                segments[1].all(Char::isDigit) &&
+                    labelKey.contains("significado") -> 1
+                labelKey == "significado" ||
+                    labelKey.startsWith("significado ") -> 2
+                else -> continue
+            }
+            ranked += rank to resolved
+        }
+        val best = bestRankedUrls(ranked)
+        if (best.isNotEmpty()) {
+            return best.map { url ->
+                MeaningWebRoute(
+                    kind = MeaningWebRouteKind.MEANING,
+                    url = url,
+                    artistSlug = artistSlug,
+                    verifiedSong = true
+                )
+            }
+        }
+        return listOf(
+            MeaningWebRoute(
+                kind = MeaningWebRouteKind.MEANING,
+                url = letrasUrl(
+                    artistSlug,
+                    songSegments[1],
+                    "significado.html"
+                ),
+                artistSlug = artistSlug,
+                constructedFromSong = true,
+                verifiedSong = true
+            )
+        )
     }
 
     /**
@@ -343,7 +529,7 @@ object MeaningClient {
             .split('/')
             .filter { it.isNotBlank() }
         if (segments.size != 3 ||
-            segments[0] != identity.artistSlug ||
+            segments[0] !in artistSlugVariants(identity) ||
             segments[2] != "significado.html"
         ) {
             return null
@@ -866,24 +1052,199 @@ object MeaningClient {
         page: Pair<String, String>,
         identity: Identity
     ): Boolean {
-        val pageTitleKey = normalizeForMatch(
-            cleanTitle(page.first)
-        )
-        val pageTitleRawKey = normalizeForMatch(page.first)
-        if (pageTitleKey != identity.titleKey &&
-            pageTitleRawKey != identity.titleKey
-        ) {
+        if (titleMatchRank(page.first, identity) == null) {
             return false
         }
-        val pageArtistKey = normalizeForMatch(
-            cleanArtist(page.second)
+        val pageArtist = cleanArtist(page.second)
+        val pageArtistKey = normalizeForMatch(pageArtist)
+        val pagePrimaryKey = normalizeForMatch(
+            primaryArtist(pageArtist)
         )
-        if (pageArtistKey == identity.artistKey) return true
         val primaryKey = normalizeForMatch(
             primaryArtist(identity.artist)
         )
-        return pageArtistKey == primaryKey ||
-            identity.artistKey.startsWith("$pageArtistKey ")
+        return pageArtistKey == identity.artistKey ||
+            pagePrimaryKey == primaryKey ||
+            pageArtistKey == primaryKey ||
+            identity.artistKey.startsWith("$pageArtistKey ") ||
+            compactKey(pageArtistKey) ==
+                compactKey(identity.artistKey) ||
+            compactKey(pagePrimaryKey) == compactKey(primaryKey)
+    }
+
+    /**
+     * Rango de coincidencia de título: 0 exacto tras
+     * limpiar feat/remaster/ruido, 1 compacto sin
+     * espacios ni puntuación («Babydoll» = «Baby Doll»),
+     * 2 base con subtítulo entre paréntesis o tras guion
+     * («Lucid Dreams (Forget Me)»). Un extra que marca
+     * otra grabación (live, remix, acoustic, Spanish
+     * Version…) no se funde con la original.
+     */
+    private fun titleMatchRank(
+        raw: String,
+        identity: Identity
+    ): Int? {
+        val label = raw.replace(Regex("\\s+"), " ").trim()
+        if (label.isBlank()) return null
+        val cleanedKey = normalizeForMatch(cleanTitle(label))
+        val rawKey = normalizeForMatch(label)
+        if (cleanedKey == identity.titleKey ||
+            rawKey == identity.titleKey
+        ) {
+            return 0
+        }
+        if (compactKey(cleanedKey) ==
+            compactKey(identity.titleKey) ||
+            compactKey(rawKey) == compactKey(identity.titleKey)
+        ) {
+            return 1
+        }
+        val base = titleBase(label)
+        if (base != label) {
+            val extra = label.removePrefix(base)
+            if (!isDistinguishingVersion(extra, identity)) {
+                val baseKey = normalizeForMatch(
+                    cleanTitle(base)
+                )
+                if (baseKey == identity.titleKey ||
+                    compactKey(baseKey) ==
+                        compactKey(identity.titleKey)
+                ) {
+                    return 2
+                }
+            }
+        }
+        return null
+    }
+
+    private fun titleSlugMatchRank(
+        segment: String,
+        identity: Identity
+    ): Int? {
+        if (segment.all(Char::isDigit)) return null
+        val segmentKey = normalizeForMatch(
+            segment.replace('-', ' ')
+        )
+        if (segmentKey == identity.titleKey) return 0
+        if (compactKey(segmentKey) ==
+            compactKey(identity.titleKey)
+        ) {
+            return 1
+        }
+        val titleSlug = identity.titleSlug
+        if (segment.startsWith("$titleSlug-")) {
+            val extra = segment.removePrefix("$titleSlug-")
+                .replace('-', ' ')
+            if (!isDistinguishingVersion(extra, identity)) {
+                return 2
+            }
+        }
+        val compactTitle = compactKey(identity.titleKey)
+        val compactSegment = segment.replace("-", "")
+        if (compactSegment.startsWith(compactTitle) &&
+            compactSegment.length > compactTitle.length
+        ) {
+            // Solo si el resto parece subtítulo pegado a
+            // una base ya larga; la identidad de la página
+            // final sigue siendo la que manda.
+            if (compactTitle.length >= 8) return 2
+        }
+        return null
+    }
+
+    private fun titleBase(raw: String): String {
+        var base = raw.trim()
+        base = base.replace(
+            Regex("\\s*[\\(\\[][^)\\]]*[\\)\\]]\\s*$"),
+            ""
+        ).trim()
+        val dash = Regex("\\s+-\\s+").find(base)
+        if (dash != null && dash.range.first > 0) {
+            base = base.substring(0, dash.range.first).trim()
+        }
+        return base
+    }
+
+    private fun isDistinguishingVersion(
+        extra: String,
+        identity: Identity
+    ): Boolean {
+        val extraKey = normalizeForMatch(extra)
+        if (extraKey.isBlank()) return false
+        val markers = listOf(
+            "live", "remix", "acoustic", "acustica",
+            "demo", "instrumental", "spanish version",
+            "version en espanol", "radio edit", "edit",
+            "sped up", "slowed", "karaoke", "cover",
+            "part ii", "part 2", "parte ii", "parte 2"
+        )
+        return markers.any { marker ->
+            extraKey.contains(marker) &&
+                !identity.titleKey.contains(marker)
+        }
+    }
+
+    private fun compactKey(key: String): String =
+        key.replace(" ", "")
+
+    private fun bestRankedUrls(
+        ranked: List<Pair<Int, String>>
+    ): List<String> {
+        if (ranked.isEmpty()) return emptyList()
+        val bestRank = ranked.minOf { it.first }
+        return ranked.filter { it.first == bestRank }
+            .map { it.second }
+            .distinct()
+    }
+
+    private fun pathSegments(url: String): List<String> =
+        try {
+            URI(url).path.split('/')
+                .filter { it.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+    private fun letrasUrl(
+        vararg segments: String
+    ): String {
+        val path = segments.joinToString("/")
+        val suffix = if (path.endsWith(".html")) "" else "/"
+        return "https://www.letras.com/$path$suffix"
+    }
+
+    private val RESERVED_LETRAS_SEGMENTS = setOf(
+        "significados.html", "significado.html",
+        "discografia", "fotos", "videos", "noticias",
+        "biografia", "traduccion", "traducciones"
+    )
+
+    private fun artistSlugVariants(
+        identity: Identity
+    ): List<String> {
+        val primary = slugify(primaryArtist(identity.artist))
+        val variants = linkedSetOf<String>()
+        if (primary.isNotBlank()) variants += primary
+        variants += identity.artistSlug
+        val compact = primary.replace("-", "")
+        if (compact.isNotBlank()) variants += compact
+        if (primary.startsWith("the-")) {
+            variants += primary.removePrefix("the-")
+        }
+        return variants.filter { it.isNotBlank() }.take(3)
+    }
+
+    private fun titleSlugVariants(
+        identity: Identity
+    ): List<String> {
+        val variants = linkedSetOf<String>()
+        variants += identity.titleSlug
+        val baseSlug = slugify(titleBase(identity.title))
+        if (baseSlug.isNotBlank()) variants += baseSlug
+        val compact = identity.titleSlug.replace("-", "")
+        if (compact.isNotBlank()) variants += compact
+        return variants.filter { it.isNotBlank() }.take(3)
     }
 
     private fun parseIndexCandidates(
@@ -899,19 +1260,19 @@ object MeaningClient {
         for (match in anchorRegex.findAll(clean)) {
             val href = unescapeEntities(match.groupValues[1])
             val label = cleanHtmlText(match.groupValues[2])
-            if (normalizeForMatch(cleanTitle(label)) !=
-                identity.titleKey &&
-                normalizeForMatch(label) != identity.titleKey
+            val resolved = resolveLetrasUrl(href) ?: continue
+            val segments = pathSegments(resolved)
+            if (segments.size != 3) continue
+            if (segments[0] !in artistSlugVariants(identity)) {
+                continue
+            }
+            if (segments[2] != "significado.html") continue
+            if (titleMatchRank(label, identity) == null &&
+                titleSlugMatchRank(segments[1], identity) ==
+                    null
             ) {
                 continue
             }
-            val resolved = resolveLetrasUrl(href) ?: continue
-            val segments = URI(resolved).path
-                .split('/')
-                .filter { it.isNotBlank() }
-            if (segments.size != 3) continue
-            if (segments[0] != identity.artistSlug) continue
-            if (segments[2] != "significado.html") continue
             found += resolved
         }
         return found.toList()
