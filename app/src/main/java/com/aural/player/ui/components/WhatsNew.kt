@@ -62,6 +62,10 @@ object FeatureKeys {
     // (1.6.0): se ve una vez, la primera vez que la
     // aproximación se muestra en la letra.
     const val LYRIC_APPROX_GLOW = "lyric_approx_glow"
+    // Globo de primera vez del significado (1.6.1): entra
+    // en la misma cola del Now Playing que la fuente y el
+    // destello, nunca a la vez que otro.
+    const val LYRIC_MEANING = "lyric_meaning"
     // Globo de primera vez de Aural Party (1.6.0): una
     // sola vez junto a su icono del inicio.
     const val AURAL_PARTY = "aural_party"

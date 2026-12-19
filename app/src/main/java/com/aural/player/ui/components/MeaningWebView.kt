@@ -102,6 +102,32 @@ private enum class MeaningWebPhase {
     FAILED
 }
 
+/**
+ * Nota única del significado: la búsqueda es estricta por
+ * artista + título, así que unos datos correctos en la
+ * canción dan mejores resultados. La comparten la carga,
+ * el panel nativo y los errores, sin duplicarla en cada
+ * superficie.
+ */
+@Composable
+internal fun MeaningMetadataNote(
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = "Para mejores resultados, la canción debe " +
+            "tener artista y título correctos.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerLow
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+}
+
 @Composable
 internal fun MeaningWebSurface(
     plan: MeaningWebPlan,
@@ -767,6 +793,7 @@ internal fun MeaningWebSurface(
                             .onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                    MeaningMetadataNote()
                     Spacer(Modifier.weight(1f))
                 }
             } else {
@@ -900,12 +927,16 @@ internal fun MeaningWebSurface(
                                 .onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        MeaningMetadataNote()
                         Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
         if (!busy) {
+            MeaningMetadataNote(
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement =

@@ -57,6 +57,7 @@ import com.aural.player.data.MeaningResult
 import com.aural.player.data.MeaningContent
 import com.aural.player.data.MeaningStage
 import com.aural.player.data.MeaningWebPlan
+import com.aural.player.ui.components.MeaningMetadataNote
 import com.aural.player.ui.components.MeaningWebSurface
 import com.aural.player.AuralLink
 import com.aural.player.ui.components.CoverArt
@@ -1354,6 +1355,7 @@ private fun MeaningPanel(
                             .onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                    MeaningMetadataNote()
                 }
             }
             result is MeaningResult.Found -> {
@@ -1415,6 +1417,9 @@ private fun MeaningPanel(
                     fontSize = noteSize.sp,
                     color = MaterialTheme.colorScheme
                         .onSurfaceVariant
+                )
+                MeaningMetadataNote(
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(24.dp))
             }
@@ -1500,6 +1505,7 @@ private fun MeaningPanel(
                             .onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+                    MeaningMetadataNote()
                     if (result != MeaningResult.Unavailable) {
                         Column(
                             horizontalAlignment =

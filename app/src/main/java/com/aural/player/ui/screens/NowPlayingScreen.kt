@@ -374,59 +374,69 @@ fun NowPlayingScreen(
     val jamState by viewModel.radioJam.state
         .collectAsStateWithLifecycle()
     val seenFeatures by viewModel.seenFeatures.collectAsStateWithLifecycle()
-    // Burbuja de primera vez del micrófono de fuentes
-    // (1.5.2, pedido de Dahel): sale una sola vez, con la
-    // vista de letra ya asentada (nunca durante el fade
-    // premontado), y se marca vista en preferencias en
-    // cuanto aparece, así no vuelve ni al reentrar, ni en
-    // la canción siguiente, ni si el usuario la ignora y
-    // se va. La clave es nueva: quien actualiza la ve una
-    // vez al entrar en la letra. El respiro de 650 ms
-    // también deja que DataStore emita las funciones
-    // vistas antes de decidir, sin destello a quien ya la
-    // vio.
-    val micHintSeen = FeatureKeys.LYRIC_SOURCE_MIC in seenFeatures
-    var showMicHint by remember { mutableStateOf(false) }
-    LaunchedEffect(
-        showLyrics, lyricsAnimating, lyricsRestored, micHintSeen
-    ) {
-        if (!showLyrics) {
-            showMicHint = false
-            return@LaunchedEffect
-        }
-        if (!lyricsRestored || lyricsAnimating || micHintSeen ||
-            showMicHint
-        ) {
-            return@LaunchedEffect
-        }
-        kotlinx.coroutines.delay(650)
-        showMicHint = true
-        viewModel.markFeatureSeen(FeatureKeys.LYRIC_SOURCE_MIC)
+    // Cola global de globos de primera vez del Now
+    // Playing (fuente de letra, significado y destello
+    // aproximado): en la primera apertura no salen dos a
+    // la vez. Manda el orden fuente -> significado ->
+    // destello; cada uno se marca visto en preferencias
+    // en cuanto aparece (una sola vez, también si el
+    // usuario lo ignora y se va), y al descartarlo
+    // tocándolo —o usando su botón— entra el siguiente
+    // tras el mismo respiro. Quien ya vio la fuente no
+    // la repite: la cola pasa directo al significado
+    // cuando su botón existe (letra mostrada y no
+    // podcast). El respiro de 650 ms también deja que
+    // DataStore emita las funciones vistas antes de
+    // decidir, sin destello a quien ya los vio, y la
+    // vista de letra debe estar asentada, nunca durante
+    // el fade premontado.
+    val meaningHintEligible = state.currentSong?.let {
+        !it.isPodcastEpisode && lrcMapState[it.id] != null
+    } == true
+    var activeLyricHint by remember {
+        mutableStateOf<String?>(null)
     }
-    // Burbuja de primera vez del destello aproximado
-    // (1.6.0): una sola vez, cuando la aproximación se
-    // muestra por primera vez con la letra ya asentada, y
-    // nunca a la vez que la del micrófono (esa manda; esta
-    // espera a la próxima entrada si aquella no se vio).
-    val approxHintSeen =
-        FeatureKeys.LYRIC_APPROX_GLOW in seenFeatures
-    var showApproxHint by remember { mutableStateOf(false) }
     LaunchedEffect(
         showLyrics, lyricsAnimating, lyricsRestored,
-        approxHintSeen, micHintSeen, lyricApproxGlow
+        seenFeatures, meaningHintEligible, lyricApproxGlow,
+        activeLyricHint, lyricMeaningOpen
     ) {
-        if (!showLyrics || !lyricApproxGlow) {
-            showApproxHint = false
+        if (!showLyrics) {
+            activeLyricHint = null
+            return@LaunchedEffect
+        }
+        // Si el globo activo pierde su botón (cambio de
+        // canción, podcast, destello que se apaga), se
+        // retira y la cola sigue con el siguiente.
+        if ((activeLyricHint == FeatureKeys.LYRIC_MEANING &&
+                !meaningHintEligible) ||
+            (activeLyricHint ==
+                FeatureKeys.LYRIC_APPROX_GLOW &&
+                !lyricApproxGlow)
+        ) {
+            activeLyricHint = null
             return@LaunchedEffect
         }
         if (!lyricsRestored || lyricsAnimating ||
-            approxHintSeen || !micHintSeen || showApproxHint
+            activeLyricHint != null || lyricMeaningOpen
         ) {
             return@LaunchedEffect
         }
+        val nextHint = when {
+            FeatureKeys.LYRIC_SOURCE_MIC !in seenFeatures ->
+                FeatureKeys.LYRIC_SOURCE_MIC
+            meaningHintEligible &&
+                FeatureKeys.LYRIC_MEANING !in seenFeatures ->
+                FeatureKeys.LYRIC_MEANING
+            lyricApproxGlow &&
+                FeatureKeys.LYRIC_APPROX_GLOW !in
+                seenFeatures ->
+                FeatureKeys.LYRIC_APPROX_GLOW
+            else -> null
+        } ?: return@LaunchedEffect
         kotlinx.coroutines.delay(650)
-        showApproxHint = true
-        viewModel.markFeatureSeen(FeatureKeys.LYRIC_APPROX_GLOW)
+        activeLyricHint = nextHint
+        viewModel.markFeatureSeen(nextHint)
     }
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
     val bpmMap by viewModel.bpmMap.collectAsStateWithLifecycle()
@@ -1556,8 +1566,21 @@ fun NowPlayingScreen(
                                 if (hasShownLyric &&
                                     !song.isPodcastEpisode
                                 ) {
+                                    Box {
                                     IconButton(
                                         onClick = {
+                                            if (activeLyricHint ==
+                                                FeatureKeys
+                                                    .LYRIC_MEANING
+                                            ) {
+                                                activeLyricHint =
+                                                    null
+                                            }
+                                            viewModel
+                                                .markFeatureSeen(
+                                                    FeatureKeys
+                                                        .LYRIC_MEANING
+                                                )
                                             lyricMeaningOpen =
                                                 !lyricMeaningOpen
                                         },
@@ -1615,6 +1638,30 @@ fun NowPlayingScreen(
                                             )
                                         }
                                     }
+                                    if (activeLyricHint ==
+                                        FeatureKeys.LYRIC_MEANING &&
+                                        showLyrics &&
+                                        !lyricsAnimating
+                                    ) {
+                                        LyricSourceMicHint(
+                                            onDismiss = {
+                                                activeLyricHint =
+                                                    null
+                                            },
+                                            title = "Significado " +
+                                                "de la canción",
+                                            body = "Toca el libro " +
+                                                "para leer qué " +
+                                                "cuenta la letra, " +
+                                                "con fuente de " +
+                                                "Letras.com. Con " +
+                                                "artista y título " +
+                                                "correctos, " +
+                                                "mejores " +
+                                                "resultados."
+                                        )
+                                    }
+                                    }
                                 }
                                 if (hasShownLyric && lyricCanTune) {
                                     IconButton(
@@ -1654,7 +1701,18 @@ fun NowPlayingScreen(
                                         lyricWordSynced
                                     IconButton(
                                         onClick = {
-                                            showMicHint = false
+                                            if (activeLyricHint ==
+                                                FeatureKeys
+                                                    .LYRIC_SOURCE_MIC
+                                            ) {
+                                                activeLyricHint =
+                                                    null
+                                            }
+                                            viewModel
+                                                .markFeatureSeen(
+                                                    FeatureKeys
+                                                        .LYRIC_SOURCE_MIC
+                                                )
                                             showLyricSourceSheet =
                                                 true
                                         }
@@ -1721,25 +1779,34 @@ fun NowPlayingScreen(
                                                 )
                                         )
                                     }
-                                    if (showMicHint &&
+                                    if (activeLyricHint ==
+                                        FeatureKeys
+                                            .LYRIC_SOURCE_MIC &&
                                         showLyrics &&
-                                        !lyricsAnimating
+                                        !lyricsAnimating &&
+                                        !lyricMeaningOpen &&
+                                        !showLyricSourceSheet
                                     ) {
                                         LyricSourceMicHint(
                                             onDismiss = {
-                                                showMicHint = false
+                                                activeLyricHint =
+                                                    null
                                             }
                                         )
                                     }
-                                    if (showApproxHint &&
+                                    if (activeLyricHint ==
+                                        FeatureKeys
+                                            .LYRIC_APPROX_GLOW &&
                                         showLyrics &&
                                         !lyricsAnimating &&
-                                        lyricApproxGlow
+                                        lyricApproxGlow &&
+                                        !lyricMeaningOpen &&
+                                        !showLyricSourceSheet
                                     ) {
                                         LyricSourceMicHint(
                                             onDismiss = {
-                                                showApproxHint =
-                                                    false
+                                                activeLyricHint =
+                                                    null
                                             },
                                             title = "Destello " +
                                                 "aproximado",
