@@ -1048,7 +1048,19 @@ class MusicService : MediaSessionService() {
             if (!isSessionPlayer(owner)) return
             // La canción ya suena: el colchón de arranque
             // adaptativo deja de aplicar a este ítem.
-            if (isPlaying) coldGateStarted = true
+            if (isPlaying) {
+                coldGateStarted = true
+                // Diagnóstico de arranque: sin esto, primer
+                // sonido y colchón salían «no medido» con la
+                // canción sonando (nadie los alimentaba).
+                onlineVideoId(owner.currentMediaItem)
+                    ?.let { videoId ->
+                        YouTubeStreamResolver
+                            .noteCushionReady(videoId)
+                        YouTubeStreamResolver
+                            .noteFirstSound(videoId)
+                    }
+            }
             if (!crossfadeActive) return
             val fade = fadePlayer ?: return
             if (fade === owner) return
@@ -1062,6 +1074,13 @@ class MusicService : MediaSessionService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (!isSessionPlayer(owner)) return
+            if (playbackState == Player.STATE_READY) {
+                onlineVideoId(owner.currentMediaItem)
+                    ?.let { videoId ->
+                        YouTubeStreamResolver
+                            .noteCushionReady(videoId)
+                    }
+            }
             if (owner.duration > 0L) coldGateDurationMs = owner.duration
             // El rebuffer solo cuenta con la canción establecida
             // (~30 s de posición): el buffering de la fase fría

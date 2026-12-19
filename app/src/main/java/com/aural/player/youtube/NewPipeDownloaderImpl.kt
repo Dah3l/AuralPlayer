@@ -140,11 +140,15 @@ object NewPipeHttpGate {
     private val queueNextWaiting = AtomicInteger(0)
 
     /** Carriles del feed: lo que el usuario está mirando
-     *  puede pedir 2 a la vez; el fondo/default no visible
-     *  solo 1 y nunca bloquea lo interactivo. La descarga
-     *  de audio conserva su extracción en serie aparte
-     *  (speculativePermit con videoId), sin pasar por aquí. */
-    private val interactiveRequestPermit = Semaphore(2, true)
+     *  puede pedir 3 a la vez (las 3 semillas de los
+     *  defaults visibles: con 2, la tercera semilla
+     *  esperaba en el carril y el diagnóstico sumaba
+     *  ~2 s de espera en Playlists); el fondo/default no
+     *  visible solo 1 y nunca bloquea lo interactivo.
+     *  La descarga de audio conserva su extracción en
+     *  serie aparte (speculativePermit con videoId), sin
+     *  pasar por aquí. */
+    private val interactiveRequestPermit = Semaphore(3, true)
     private val backgroundRequestPermit = Semaphore(1, true)
 
     fun urgentInFlightCount(): Int = urgentInFlight.get()

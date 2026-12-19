@@ -176,8 +176,11 @@ object RadioBrowserClient {
         var connection: HttpURLConnection? = null
         return try {
             connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
+            // Timeouts cortos de búsqueda: un servidor
+            // lento no debe retener los defaults 15/30 s;
+            // la caché stale cubre el fallo.
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 12_000
             connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.setRequestProperty("Accept", "application/json")

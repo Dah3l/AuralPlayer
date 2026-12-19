@@ -148,7 +148,23 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun <T> withFeedBackgroundBudget(
         block: suspend () -> T
-    ): T = feedBackgroundBudget.withPermit { block() }
+    ): T {
+        // Lo no visible (Descubre, Tendencias, afiliados,
+        // emisoras/episodios de Inicio) no compite con las
+        // canciones que el usuario está mirando: espera
+        // acotada a que el carril interactivo se vacíe.
+        val waitDeadline =
+            android.os.SystemClock.elapsedRealtime() +
+                12_000L
+        while (com.aural.player.youtube.NewPipeHttpGate
+                .interactiveInFlightCount() > 0 &&
+            android.os.SystemClock.elapsedRealtime() <
+            waitDeadline
+        ) {
+            kotlinx.coroutines.delay(150L)
+        }
+        return feedBackgroundBudget.withPermit { block() }
+    }
 
     /** Presupuesto de fondo compartido con Inicio
      *  (afiliados/Tendencias): máximo 2 redes no
@@ -967,6 +983,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      *  se sirven igual y refrescan detrás. Un fallo deja
      *  cooldown corto, no envenena la sesión. */
     private var radioSuggestionsRetryAfterMs = 0L
+    private var radioSuggestionsFullLoaded = false
     private var podcastSuggestionsRetryAfterMs = 0L
 
     private fun feedDefaultsCacheFile(): File = File(
@@ -1112,8 +1129,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun loadRadioSuggestions(visible: Boolean = false) {
+    /** [previewOnly]: vista previa de Inicio (solo Cuba,
+     *  sin géneros ni pisar la caché completa). Los
+     *  defaults completos de Emisoras siguen lazy: red
+     *  completa solo al acceder a la sección. */
+    fun loadRadioSuggestions(
+        visible: Boolean = false,
+        previewOnly: Boolean = false
+    ) {
         if (radioSuggestionsJob?.isActive == true) return
+        if (previewOnly && radioSuggestionsFullLoaded) return
         val nowMs = System.currentTimeMillis()
         if (nowMs < radioSuggestionsRetryAfterMs &&
             _radioSuggestions.value.isNotEmpty()
@@ -1125,14 +1150,21 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             android.os.SystemClock.elapsedRealtime()
         radioSuggestionsJob = viewModelScope.launch {
             try {
+                var firstPaintMs: Long? = null
                 val cached = withContext(Dispatchers.IO) {
                     cachedRadioSuggestions()
                 }
                 if (cached != null) {
                     _radioSuggestions.value = cached.first
                     _radioSuggestionsLoading.value = false
+                    firstPaintMs =
+                        android.os.SystemClock
+                            .elapsedRealtime() -
+                            startedElapsedMs
                     if (System.currentTimeMillis() -
-                        cached.second < 24L * 60L * 60L * 1000L
+                        cached.second < 24L * 60L * 60L * 1000L &&
+                        (previewOnly ||
+                            radioSuggestionsFullLoaded)
                     ) {
                         return@launch
                     }
@@ -1148,12 +1180,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     return@launch
                 }
-                val genres = radioStations.value
-                    .flatMap { it.genre.split(",") }
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .take(2)
+                val genres = if (previewOnly) {
+                    emptyList()
+                } else {
+                    radioStations.value
+                        .flatMap { it.genre.split(",") }
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .take(2)
+                }
                 val load: suspend () -> List<RadioStation> = {
                     val merged =
                         LinkedHashMap<String, RadioStation>()
@@ -1163,23 +1199,45 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                 merged.values.take(50)
                             _radioSuggestionsLoading.value =
                                 false
+                            if (firstPaintMs == null) {
+                                firstPaintMs =
+                                    android.os.SystemClock
+                                        .elapsedRealtime() -
+                                        startedElapsedMs
+                            }
                         }
                     }
                     // Cuba primero y a pintar; géneros
-                    // después, incremental.
-                    withTimeoutOrNull(15_000L) {
+                    // después en paralelo, sin bloquear el
+                    // primer pintado ni sumarse en serie.
+                    withTimeoutOrNull(10_000L) {
                         RadioBrowserClient.searchByCountry(
-                            "Cuba", limit = 30
+                            "Cuba",
+                            limit = if (previewOnly) 15 else 30
                         )
                     }?.forEach { merged[it.id] = it }
                     publish()
-                    for (genre in genres) {
-                        withTimeoutOrNull(12_000L) {
-                            RadioBrowserClient.searchByTag(
-                                genre, limit = 20
-                            )
-                        }?.forEach {
-                            merged.putIfAbsent(it.id, it)
+                    if (genres.isNotEmpty()) {
+                        coroutineScope {
+                            genres.map { genre ->
+                                async {
+                                    withTimeoutOrNull(
+                                        8_000L
+                                    ) {
+                                        RadioBrowserClient
+                                            .searchByTag(
+                                                genre,
+                                                limit = 20
+                                            )
+                                    }.orEmpty()
+                                }
+                            }.awaitAll().forEach { found ->
+                                found.forEach {
+                                    merged.putIfAbsent(
+                                        it.id, it
+                                    )
+                                }
+                            }
                         }
                         publish()
                     }
@@ -1192,8 +1250,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (results.isNotEmpty()) {
                     _radioSuggestions.value = results
-                    withContext(Dispatchers.IO) {
-                        cacheRadioSuggestions(results)
+                    if (!previewOnly) {
+                        radioSuggestionsFullLoaded = true
+                        withContext(Dispatchers.IO) {
+                            cacheRadioSuggestions(results)
+                        }
                     }
                     radioSuggestionsRetryAfterMs = 0L
                 } else {
@@ -1214,7 +1275,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                     "disco vigente"
                                 else -> "disco stale+red"
                             },
-                            source = "radio-browser",
+                            source = if (previewOnly) {
+                                "radio-browser-inicio-preview"
+                            } else if (visible) {
+                                "radio-browser-acceso"
+                            } else {
+                                "radio-browser-fondo"
+                            },
                             requests = 1 + genres.size,
                             fallback = 0,
                             permitWaitMs = 0L,
@@ -1223,7 +1290,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             .consumeSpeculativeCancelled(),
                             items = _radioSuggestions.value.size,
                             bufferItems = 0,
-                            firstPaintMs =
+                            firstPaintMs = firstPaintMs
+                                ?: (android.os.SystemClock
+                                    .elapsedRealtime() -
+                                    startedElapsedMs),
+                            finalPaintMs =
                                 android.os.SystemClock
                                     .elapsedRealtime() -
                                     startedElapsedMs
@@ -1248,12 +1319,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             android.os.SystemClock.elapsedRealtime()
         podcastSuggestionsJob = viewModelScope.launch {
             try {
+                var firstPaintMs: Long? = null
                 val cached = withContext(Dispatchers.IO) {
                     cachedPodcastSuggestions()
                 }
                 if (cached != null) {
                     _podcastSuggestions.value = cached.first
                     _podcastSuggestionsLoading.value = false
+                    firstPaintMs =
+                        android.os.SystemClock
+                            .elapsedRealtime() -
+                            startedElapsedMs
                     if (System.currentTimeMillis() -
                         cached.second < 24L * 60L * 60L * 1000L
                     ) {
@@ -1306,6 +1382,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                             merged.values.take(40)
                                         _podcastSuggestionsLoading
                                             .value = false
+                                        if (firstPaintMs ==
+                                            null
+                                        ) {
+                                            firstPaintMs =
+                                                android.os
+                                                    .SystemClock
+                                                    .elapsedRealtime() -
+                                                    startedElapsedMs
+                                        }
                                     }
                                 }
                             }
@@ -1343,7 +1428,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                                     "disco vigente"
                                 else -> "disco stale+red"
                             },
-                            source = "directorio",
+                            source = if (visible) {
+                                "directorio-acceso"
+                            } else {
+                                "directorio-fondo"
+                            },
                             requests = terms.size,
                             fallback = 0,
                             permitWaitMs = 0L,
@@ -1353,7 +1442,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             items =
                                 _podcastSuggestions.value.size,
                             bufferItems = 0,
-                            firstPaintMs =
+                            firstPaintMs = firstPaintMs
+                                ?: (android.os.SystemClock
+                                    .elapsedRealtime() -
+                                    startedElapsedMs),
+                            finalPaintMs =
                                 android.os.SystemClock
                                     .elapsedRealtime() -
                                     startedElapsedMs
@@ -1391,6 +1484,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         emptySet()
     private var musicSuggestionsRetryAfterMs = 0L
     private var musicSuggestionsFailedKey: String? = null
+    private var musicSuggestionsVisibleSection:
+        com.aural.player.youtube.OnlineSearchSection? = null
 
     private fun musicSuggestionsHasContent(
         results: com.aural.player.youtube.OnlineSearchResults?
@@ -1419,28 +1514,31 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             old
         }
+        // Caps reales también en el merge de UI: lo
+        // acumulado de secciones anteriores no crece
+        // sin tope al registrar/componer.
         return com.aural.player.youtube.OnlineSearchResults(
             query = "",
             songs = pick(
                 com.aural.player.youtube.OnlineSearchSection
                     .SONGS,
                 loaded.songs, base.songs
-            ),
+            ).distinctBy { it.videoId }.take(40),
             albums = pick(
                 com.aural.player.youtube.OnlineSearchSection
                     .ALBUMS,
                 loaded.albums, base.albums
-            ),
+            ).distinctBy { it.url }.take(30),
             playlists = pick(
                 com.aural.player.youtube.OnlineSearchSection
                     .PLAYLISTS,
                 loaded.playlists, base.playlists
-            ),
+            ).distinctBy { it.url }.take(30),
             artists = pick(
                 com.aural.player.youtube.OnlineSearchSection
                     .ARTISTS,
                 loaded.artists, base.artists
-            )
+            ).distinctBy { it.url }.take(30)
         )
     }
 
@@ -1455,7 +1553,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         seeds: List<String>,
         section: com.aural.player.youtube.OnlineSearchSection =
             com.aural.player.youtube.OnlineSearchSection.SONGS,
-        visible: Boolean = false
+        visible: Boolean = false,
+        origin: String = "acceso"
     ) {
         val cleanSeeds = seeds.map { it.trim() }
             .filter { it.isNotBlank() }
@@ -1502,7 +1601,22 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _musicSuggestionsLoading.value = false
             return
         }
-        if (visible) noteFeedInteractiveIntent()
+        // Sección visible nueva (o semillas nuevas): la
+        // generación interactiva avanza y las operaciones
+        // de la sección anterior dejan de ocupar el
+        // carril delante de la actual. Misma sección y
+        // semillas no cancela nada útil.
+        val feedGeneration = if (visible) {
+            val changed =
+                musicSuggestionsVisibleSection != section ||
+                    !sameSeeds
+            musicSuggestionsVisibleSection = section
+            noteFeedInteractiveIntent(
+                newGeneration = changed
+            )
+        } else {
+            0L
+        }
         // Nueva semilla o nueva sección: la construcción
         // anterior ya no manda, pero lo pintado se queda.
         musicSuggestionsJob?.cancel()
@@ -1538,6 +1652,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             seeds = cleanSeeds,
                             sections = requested,
                             priority = priority,
+                            generation = feedGeneration,
+                            origin = origin,
                             onPartial = { partial, completed ->
                                 if (generation ==
                                     musicSuggestionsGeneration

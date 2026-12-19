@@ -235,6 +235,7 @@ object FeedDiagnostic {
         val items: Int,
         val bufferItems: Int,
         val firstPaintMs: Long,
+        val finalPaintMs: Long = 0L,
         val atElapsedMs: Long =
             android.os.SystemClock.elapsedRealtime()
     )
@@ -291,7 +292,14 @@ object FeedDiagnostic {
                         "${event.speculativeCancelled} · " +
                         "items ${event.items}+" +
                         "${event.bufferItems} buffer · " +
-                        "primer pintado ${event.firstPaintMs} ms"
+                        "primer pintado ${event.firstPaintMs} ms" +
+                        if (event.finalPaintMs >
+                            event.firstPaintMs
+                        ) {
+                            " · final ${event.finalPaintMs} ms"
+                        } else {
+                            ""
+                        }
                 )
             }
         }.trim()
@@ -483,7 +491,8 @@ class YouTubeManager(private val context: Context) {
         val requests: Int = 0,
         val fallback: Int = 0,
         val permitWaitMs: Long = 0L,
-        val operationId: Long = 0L
+        val operationId: Long = 0L,
+        val firstPartialMs: Long? = null
     )
 
     private fun <T> withFeedOperation(
@@ -2329,6 +2338,37 @@ private data class DownloadsSearchCacheEntry(
             }
         }
 
+    /** Caps reales de defaults en todas las capas
+     *  (publicación, merge y caché disco): una caché
+     *  parcial vieja no debe resucitar listas sin tope
+     *  que la UI registra y compone enteras. El buffer
+     *  de «Cargar más» vive aparte y no se toca. */
+    private fun cappedSuggestions(
+        results: OnlineSearchResults
+    ): OnlineSearchResults = results.copy(
+        songs = results.songs
+            .distinctBy { it.videoId }.take(40),
+        albums = results.albums
+            .distinctBy { it.url }.take(30),
+        playlists = results.playlists
+            .distinctBy { it.url }.take(30),
+        artists = results.artists
+            .distinctBy { it.url }.take(30)
+    )
+
+    private fun suggestionItemCount(
+        results: OnlineSearchResults,
+        sections: Set<OnlineSearchSection>
+    ): Int = sections.sumOf { section ->
+        when (section) {
+            OnlineSearchSection.SONGS -> results.songs.size
+            OnlineSearchSection.ALBUMS -> results.albums.size
+            OnlineSearchSection.PLAYLISTS ->
+                results.playlists.size
+            OnlineSearchSection.ARTISTS -> results.artists.size
+        }
+    }
+
     /**
      * Sugerencias online sin texto de búsqueda: busca por los
      * artistas semilla de la escucha del usuario (favoritos,
@@ -2341,6 +2381,8 @@ private data class DownloadsSearchCacheEntry(
             OnlineSearchSection.values().toSet(),
         priority: NewPipeRequestPriority =
             NewPipeRequestPriority.BACKGROUND,
+        generation: Long = 0L,
+        origin: String = "acceso",
         onPartial: (suspend (
             OnlineSearchResults,
             Set<OnlineSearchSection>
@@ -2355,8 +2397,16 @@ private data class DownloadsSearchCacheEntry(
         if (cleanSeeds.isEmpty()) {
             return@withContext OnlineSearchResults()
         }
-        if (priority == NewPipeRequestPriority.INTERACTIVE) {
-            noteInteractiveIntent()
+        val feedGeneration = if (
+            priority == NewPipeRequestPriority.INTERACTIVE
+        ) {
+            if (generation > 0L) {
+                generation
+            } else {
+                noteInteractiveIntent()
+            }
+        } else {
+            0L
         }
         val requested = OnlineSearchSection.values()
             .filter { it in sections }
@@ -2372,10 +2422,15 @@ private data class DownloadsSearchCacheEntry(
             savedAt == null ||
                 nowMs - savedAt >= suggestionsCacheTtlMs
         }.toSet()
+        var cachedPaintMs: Long? = null
         if (cached != null && cached.results.hasContent()) {
             onPartial?.invoke(
-                cached.results, completedCached
+                cappedSuggestions(cached.results),
+                completedCached
             )
+            cachedPaintMs =
+                android.os.SystemClock.elapsedRealtime() -
+                    startedElapsedMs
         }
         // Fondo con ahorro en datos móviles: solo caché.
         // Lo visible/interactivo sí puede pedir su sección.
@@ -2400,7 +2455,7 @@ private data class DownloadsSearchCacheEntry(
             )
             FeedDiagnostic.record(
                 FeedDiagnostic.Event(
-                    surface = "defaults",
+                    surface = origin,
                     section = requested.joinToString("+") {
                         it.name.lowercase()
                     },
@@ -2410,26 +2465,31 @@ private data class DownloadsSearchCacheEntry(
                     fallback = 0,
                     permitWaitMs = 0L,
                     speculativeCancelled = 0,
-                    items = cached.results.songs.size +
-                        cached.results.albums.size +
-                        cached.results.playlists.size +
-                        cached.results.artists.size,
+                    items = suggestionItemCount(
+                        cappedSuggestions(cached.results),
+                        requested
+                    ),
                     bufferItems = 0,
-                    firstPaintMs =
+                    firstPaintMs = cachedPaintMs ?: 0L,
+                    finalPaintMs =
                         android.os.SystemClock.elapsedRealtime() -
                             startedElapsedMs
                 )
             )
-            return@withContext cached.results
+            return@withContext cappedSuggestions(cached.results)
         }
-        val (built, suggestionStats) = buildSuggestions(
+        val (builtRaw, suggestionStats) = buildSuggestions(
             cleanSeeds = cleanSeeds,
             sections = missingSections.ifEmpty { requested },
             priority = priority,
-            initial = cached?.results ?: OnlineSearchResults(),
+            generation = feedGeneration,
+            initial = cappedSuggestions(
+                cached?.results ?: OnlineSearchResults()
+            ),
             initialCompleted = completedCached,
             onPartial = onPartial
         )
+        val built = cappedSuggestions(builtRaw)
         if (built.hasContent()) {
             saveSuggestionsCacheEntry(
                 seedKey, built,
@@ -2438,7 +2498,7 @@ private data class DownloadsSearchCacheEntry(
         }
         FeedDiagnostic.record(
             FeedDiagnostic.Event(
-                surface = "defaults",
+                surface = origin,
                 section = requested.joinToString("+") {
                     it.name.lowercase()
                 },
@@ -2447,16 +2507,22 @@ private data class DownloadsSearchCacheEntry(
                 } else {
                     "parcial"
                 },
-                source = priority.name.lowercase(),
+                source = priority.name.lowercase() +
+                    "-" + origin,
                 requests = suggestionStats.requests,
                 fallback = suggestionStats.fallback,
                 permitWaitMs = suggestionStats.permitWaitMs,
                 speculativeCancelled =
                     FeedDiagnostic.consumeSpeculativeCancelled(),
-                items = built.songs.size + built.albums.size +
-                    built.playlists.size + built.artists.size,
+                items = suggestionItemCount(built, requested),
                 bufferItems = 0,
-                firstPaintMs =
+                // Primer pintado = primer parcial visible
+                // (caché o primera semilla), no el final.
+                firstPaintMs = cachedPaintMs
+                    ?: suggestionStats.firstPartialMs
+                    ?: (android.os.SystemClock
+                        .elapsedRealtime() - startedElapsedMs),
+                finalPaintMs =
                     android.os.SystemClock.elapsedRealtime() -
                         startedElapsedMs
             )
@@ -2473,6 +2539,7 @@ private data class DownloadsSearchCacheEntry(
         cleanSeeds: List<String>,
         sections: Set<OnlineSearchSection>,
         priority: NewPipeRequestPriority,
+        generation: Long = 0L,
         initial: OnlineSearchResults = OnlineSearchResults(),
         initialCompleted: Set<OnlineSearchSection> = emptySet(),
         onPartial: (suspend (
@@ -2488,10 +2555,14 @@ private data class DownloadsSearchCacheEntry(
             OnlineSearchSection.PLAYLISTS,
             OnlineSearchSection.ARTISTS
         ).filter { it in sections }
+        val buildStartedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
+        val firstPartialMs =
+            java.util.concurrent.atomic.AtomicLong(-1L)
         val partials = mutableMapOf<String, OnlineSearchResults>()
         val completed = initialCompleted.toMutableSet()
         val publishMutex = Mutex()
-        var merged = initial
+        var merged = cappedSuggestions(initial)
         val totalRequests =
             java.util.concurrent.atomic.AtomicInteger(0)
         val totalFallback =
@@ -2517,7 +2588,7 @@ private data class DownloadsSearchCacheEntry(
                             .distinctBy { it.videoId }.take(40)
                             .ifEmpty { initial.songs }
                     } else {
-                        initial.songs
+                        merged.songs
                     },
                     albums = if (
                         OnlineSearchSection.ALBUMS in sections
@@ -2526,7 +2597,7 @@ private data class DownloadsSearchCacheEntry(
                             .distinctBy { it.url }.take(30)
                             .ifEmpty { initial.albums }
                     } else {
-                        initial.albums
+                        merged.albums
                     },
                     playlists = if (
                         OnlineSearchSection.PLAYLISTS in sections
@@ -2535,7 +2606,7 @@ private data class DownloadsSearchCacheEntry(
                             .distinctBy { it.url }.take(30)
                             .ifEmpty { initial.playlists }
                     } else {
-                        initial.playlists
+                        merged.playlists
                     },
                     artists = if (
                         OnlineSearchSection.ARTISTS in sections
@@ -2544,9 +2615,21 @@ private data class DownloadsSearchCacheEntry(
                             .distinctBy { it.url }.take(30)
                             .ifEmpty { initial.artists }
                     } else {
-                        initial.artists
+                        merged.artists
                     }
                 )
+                merged = cappedSuggestions(merged)
+                if (firstPartialMs.get() < 0L &&
+                    suggestionItemCount(merged, sections) > 0 &&
+                    seedResults.isNotEmpty()
+                ) {
+                    firstPartialMs.compareAndSet(
+                        -1L,
+                        android.os.SystemClock
+                            .elapsedRealtime() -
+                            buildStartedElapsedMs
+                    )
+                }
                 onPartial?.invoke(merged, completed.toSet())
             }
         }
@@ -2566,14 +2649,31 @@ private data class DownloadsSearchCacheEntry(
             }
             val jobs = cleanSeeds.mapIndexed { index, seed ->
                 scope.async {
+                    // El refresco de fondo (stale) no compite
+                    // con lo que el usuario está mirando:
+                    // espera acotada a que el carril
+                    // interactivo se vacíe.
+                    if (priority ==
+                        NewPipeRequestPriority.BACKGROUND
+                    ) {
+                        val waitDeadline =
+                            android.os.SystemClock
+                                .elapsedRealtime() + 12_000L
+                        while (NewPipeHttpGate
+                                .interactiveInFlightCount() > 0 &&
+                            android.os.SystemClock
+                                .elapsedRealtime() < waitDeadline
+                        ) {
+                            kotlinx.coroutines.delay(150L)
+                        }
+                    }
                     var pageFallback = 0
                     val result = try {
                         val (built, stats) = withFeedOperation(
                             priority = priority,
                             label = "defaults/" +
                                 section.name.lowercase(),
-                            generation =
-                                interactiveFeedGeneration,
+                            generation = generation,
                             deadlineMs = timeoutMs,
                             operationId = operationIds[index]
                         ) {
@@ -2700,7 +2800,9 @@ private data class DownloadsSearchCacheEntry(
         return result to FeedOpStats(
             requests = totalRequests.get(),
             fallback = totalFallback.get(),
-            permitWaitMs = totalPermitWaitMs.get()
+            permitWaitMs = totalPermitWaitMs.get(),
+            firstPartialMs = firstPartialMs.get()
+                .takeIf { it >= 0L }
         )
     }
 
@@ -2820,7 +2922,8 @@ private data class DownloadsSearchCacheEntry(
                 root.put(
                     seedKey,
                     encodeSuggestionsResults(
-                        merged, sectionSavedAt
+                        cappedSuggestions(merged),
+                        sectionSavedAt
                     )
                 )
                 val keys = mutableListOf<String>()
@@ -2942,12 +3045,20 @@ private data class DownloadsSearchCacheEntry(
 
     private fun decodeSuggestionsResults(
         entry: JSONObject
-    ): OnlineSearchResults = OnlineSearchResults(
-        query = entry.optString("query"),
-        songs = decodeSongs(entry.optJSONArray("songs")),
-        albums = decodeCollections(entry.optJSONArray("albums")),
-        playlists = decodeCollections(entry.optJSONArray("playlists")),
-        artists = decodeCollections(entry.optJSONArray("artists"))
+    ): OnlineSearchResults = cappedSuggestions(
+        OnlineSearchResults(
+            query = entry.optString("query"),
+            songs = decodeSongs(entry.optJSONArray("songs")),
+            albums = decodeCollections(
+                entry.optJSONArray("albums")
+            ),
+            playlists = decodeCollections(
+                entry.optJSONArray("playlists")
+            ),
+            artists = decodeCollections(
+                entry.optJSONArray("artists")
+            )
+        )
     )
 
     private fun decodeSongs(arr: JSONArray?): List<YTResult> {
@@ -7203,7 +7314,10 @@ object YouTubeStreamResolver {
         val pauseIntervals: MutableList<LongRange> =
             java.util.Collections.synchronizedList(mutableListOf()),
         var retries: Int = 0,
-        var lastError: String? = null
+        var lastError: String? = null,
+        var resolutionAttempts: Int = 0,
+        var lastResolutionDurationMs: Long? = null,
+        var soundWithoutIntent: Boolean = false
     )
 
     private val streamTimings =
@@ -7297,7 +7411,14 @@ object YouTubeStreamResolver {
         loadDurationMs: Long
     ) {
         if (videoId.isBlank() || bytesLoaded <= 0L) return
-        val timing = timingFor(videoId) ?: return
+        // Si la carga completa llega antes de que otra
+        // superficie cree la traza, se crea aquí: antes
+        // se perdía y el diagnóstico decía «no medido»
+        // con la canción ya cargada.
+        val timing = timingFor(videoId) ?: run {
+            notePlaybackIntent(videoId, "carga")
+            timingFor(videoId)
+        } ?: return
         if (timing.firstLoadCompletedElapsedMs == null) {
             timing.firstLoadCompletedElapsedMs =
                 android.os.SystemClock.elapsedRealtime()
@@ -7341,7 +7462,14 @@ object YouTubeStreamResolver {
     fun noteFirstSound(videoId: String) {
         if (videoId.isBlank()) return
         soundingVideoId = videoId
-        val timing = timingFor(videoId) ?: return
+        val timing = timingFor(videoId) ?: run {
+            notePlaybackIntent(
+                videoId, "sin intención registrada"
+            )
+            timingFor(videoId)?.also {
+                it.soundWithoutIntent = true
+            }
+        } ?: return
         if (timing.firstSoundElapsedMs == null) {
             notePlaybackResumed(videoId)
             timing.firstSoundElapsedMs =
@@ -7607,7 +7735,28 @@ object YouTubeStreamResolver {
                             if (timing.resolutionStartedElapsedMs != null &&
                                 timing.resolutionFinishedElapsedMs != null
                             ) {
-                                "${timing.resolutionFinishedElapsedMs!! - timing.resolutionStartedElapsedMs!!} ms"
+                                val totalMs =
+                                    timing.resolutionFinishedElapsedMs!! -
+                                        timing.resolutionStartedElapsedMs!!
+                                val lastMs =
+                                    timing.lastResolutionDurationMs
+                                val gapMs = if (lastMs != null) {
+                                    (totalMs - lastMs)
+                                        .coerceAtLeast(0L)
+                                } else {
+                                    0L
+                                }
+                                "$totalMs ms" +
+                                    if (timing.resolutionAttempts > 1 ||
+                                        gapMs > 250L
+                                    ) {
+                                        " (${timing.resolutionAttempts} intentos" +
+                                            " · última ${lastMs ?: 0L} ms" +
+                                            " · hueco $gapMs ms" +
+                                            " antes/entre intentos)"
+                                    } else {
+                                        ""
+                                    }
                             } else {
                                 "no medido"
                             } +
@@ -7618,7 +7767,13 @@ object YouTubeStreamResolver {
                             " · colchón listo " +
                             timing.phaseMs(timing.cushionReadyElapsedMs) +
                             " · primer sonido " +
-                            timing.phaseMs(timing.firstSoundElapsedMs) +
+                            if (timing.soundWithoutIntent) {
+                                "sonó sin intención registrada"
+                            } else {
+                                timing.phaseMs(
+                                    timing.firstSoundElapsedMs
+                                )
+                            } +
                             " · primer byte no medido" +
                             if (timing.pausedAccumMs > 0L) {
                                 " · pausa descontada ${timing.pausedAccumMs} ms"
@@ -8768,6 +8923,13 @@ object YouTubeStreamResolver {
             priority = context.priority.name.lowercase(),
             preferenceGeneration = context.preferenceGeneration
         )
+        if (context.priority == NewPipeRequestPriority.URGENT) {
+            timingFor(videoId)?.let { timing ->
+                timing.resolutionAttempts++
+                timing.lastResolutionDurationMs =
+                    info.durationMs
+            }
+        }
         if (context.priority == NewPipeRequestPriority.URGENT ||
             context.priority ==
             NewPipeRequestPriority.SESSION_NEXT

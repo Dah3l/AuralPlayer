@@ -928,13 +928,24 @@ fun LibraryScreen(
     }
     LaunchedEffect(homeSeeds) {
         if (!viewModel.hasInternet()) return@LaunchedEffect
-        // Inicio escalonado: canciones online primero;
+        // Inicio escalonado: canciones online primero y
+        // VISIBLES (son la sección que se está mirando:
+        // prioridad interactiva, nunca carril de fondo);
         // emisoras y episodios después, con presupuesto
         // de fondo en el ViewModel. Podcast defaults no
         // se piden en Inicio (no se pintan ahí).
-        viewModel.loadMusicSuggestions(youTubeManager, homeSeeds)
+        // Inicio carga íntegro con conexión: sus bloques
+        // propios (canciones primero) sin esperar acceso
+        // ni scroll. Eso no precarga defaults completos
+        // de Artistas/Álbumes/Playlists/Podcasts: esas
+        // secciones siguen lazy solo al acceder, y
+        // Emisoras en Inicio es solo vista previa.
+        viewModel.loadMusicSuggestions(
+            youTubeManager, homeSeeds,
+            visible = true, origin = "inicio"
+        )
         kotlinx.coroutines.delay(1_800L)
-        viewModel.loadRadioSuggestions()
+        viewModel.loadRadioSuggestions(previewOnly = true)
         kotlinx.coroutines.delay(1_200L)
         if (podcastShows.isNotEmpty()) {
             viewModel.refreshPodcastNewEpisodes()
