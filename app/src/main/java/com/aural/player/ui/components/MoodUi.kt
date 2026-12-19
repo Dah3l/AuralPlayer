@@ -135,8 +135,8 @@ fun auralMoodAccent(mood: AuralMood): Color = when (mood) {
 
 /**
  * Arte de la tarjeta/cabecera mood: degradado suave del
- * acento mezclado con el tema + icono PNG de Dahel en
- * círculo, en tamaño moderado para que no pixele. Sin
+ * acento mezclado con el tema + icono PNG 256 de Dahel
+ * en círculo, nítido también en la cabecera grande. Sin
  * imagen remota: cero datos y cero espera en Inicio.
  */
 @Composable
@@ -149,7 +149,6 @@ fun MoodArtwork(
     val accent = auralMoodAccent(mood)
     val top = lerp(accent, scheme.primary, 0.28f)
     val bottom = lerp(accent, scheme.surface, 0.42f)
-    val shownIconSize = if (iconSize > 68.dp) 68.dp else iconSize
     Box(
         modifier.background(
             Brush.linearGradient(listOf(top, bottom))
@@ -177,7 +176,7 @@ fun MoodArtwork(
             MoodIcon(
                 mood = mood,
                 tint = Color.White,
-                modifier = Modifier.size(shownIconSize)
+                modifier = Modifier.size(iconSize)
             )
         }
     }
