@@ -88,6 +88,7 @@ object NewPipeHttpGate {
         @Volatile var permitWaitMs: Long = 0L
         @Volatile var requestCount: Int = 0
         @Volatile var fallbackCount: Int = 0
+        @Volatile var networkBytes: Long = 0L
 
         fun expired(): Boolean = deadlineElapsedMs > 0L &&
             android.os.SystemClock.elapsedRealtime() >
@@ -140,15 +141,14 @@ object NewPipeHttpGate {
     private val queueNextWaiting = AtomicInteger(0)
 
     /** Carriles del feed: lo que el usuario está mirando
-     *  puede pedir 3 a la vez (las 3 semillas de los
-     *  defaults visibles: con 2, la tercera semilla
-     *  esperaba en el carril y el diagnóstico sumaba
-     *  ~2 s de espera en Playlists); el fondo/default no
+     *  puede pedir 2 a la vez (ahorro manda: velocidad
+     *  por prioridad/caché/cancelar lo viejo, no por
+     *  más peticiones paralelas); el fondo/default no
      *  visible solo 1 y nunca bloquea lo interactivo.
      *  La descarga de audio conserva su extracción en
      *  serie aparte (speculativePermit con videoId), sin
      *  pasar por aquí. */
-    private val interactiveRequestPermit = Semaphore(3, true)
+    private val interactiveRequestPermit = Semaphore(2, true)
     private val backgroundRequestPermit = Semaphore(1, true)
 
     fun urgentInFlightCount(): Int = urgentInFlight.get()
@@ -652,6 +652,18 @@ object NewPipeHttpGate {
         if (fallback) context.fallbackCount += 1
     }
 
+    /** Bytes de red conocidos (Content-Length de red si
+     *  consta; si no, cuerpo descomprimido como techo
+     *  honesto). Para que el diagnóstico del feed enseñe
+     *  gasto, no solo peticiones. */
+    internal fun noteContextBytes(
+        context: RequestContext?,
+        bytes: Long
+    ) {
+        if (context == null || bytes <= 0L) return
+        context.networkBytes += bytes
+    }
+
     internal fun register(call: Call, context: RequestContext?) {
         activeCalls += ActiveCall(call, context)
     }
@@ -953,6 +965,13 @@ class NewPipeDownloaderImpl : Downloader() {
             return call.execute().use { response ->
                 val responseBody = response.body
                 val bytes = responseBody?.bytes() ?: ByteArray(0)
+                NewPipeHttpGate.noteContextBytes(
+                    context,
+                    response.networkResponse
+                        ?.header("Content-Length")
+                        ?.toLongOrNull()
+                        ?: bytes.size.toLong()
+                )
                 val charset = responseBody?.contentType()?.charset()
                     ?: Charsets.UTF_8
                 val text = String(bytes, charset)

@@ -934,15 +934,16 @@ fun LibraryScreen(
         // emisoras y episodios después, con presupuesto
         // de fondo en el ViewModel. Podcast defaults no
         // se piden en Inicio (no se pintan ahí).
-        // Inicio carga íntegro con conexión: sus bloques
-        // propios (canciones primero) sin esperar acceso
-        // ni scroll. Eso no precarga defaults completos
-        // de Artistas/Álbumes/Playlists/Podcasts: esas
-        // secciones siguen lazy solo al acceder, y
-        // Emisoras en Inicio es solo vista previa.
-        viewModel.loadMusicSuggestions(
-            youTubeManager, homeSeeds,
-            visible = true, origin = "inicio"
+        // Inicio íntegro visualmente con conexión, pero
+        // «Tu mood»/«Porque escuchas» son preview ligero:
+        // solo portada desde caché, sin pedir listas de
+        // canciones ni construir sugerencias. Al abrir
+        // la sección carga interactivo e incremental.
+        // Defaults completos de Artistas/Álbumes/
+        // Playlists/Podcasts siguen lazy solo al acceder,
+        // y Emisoras en Inicio es solo vista previa.
+        viewModel.loadMusicSuggestionsPreview(
+            youTubeManager, homeSeeds
         )
         kotlinx.coroutines.delay(1_800L)
         viewModel.loadRadioSuggestions(previewOnly = true)
@@ -985,7 +986,8 @@ fun LibraryScreen(
         // las canciones online del primer momento.
         kotlinx.coroutines.delay(900L)
         viewModel.loadSimilarArtists(
-            youTubeManager, similarSeeds, similarExcludeNames
+            youTubeManager, similarSeeds,
+            similarExcludeNames, previewOnly = true
         )
     }
     val homeContinueItem = remember(podcastProgress, podcastShows) {
@@ -1529,7 +1531,28 @@ fun LibraryScreen(
                                     }.toSet(),
                             artistLastSeen = artistLastSeen,
                             onOpenAffiliate = onOpenAffiliate,
-                            similarArtists = similarArtists
+                            similarArtists = similarArtists,
+                            onOpenOnlineSongs = {
+                                viewModel.setSearchOnline(true)
+                                onTabSelected(
+                                    tabOrder.indexOf("songs")
+                                )
+                            },
+                            onOpenOnlineArtists = {
+                                viewModel.setSearchOnline(true)
+                                onTabSelected(
+                                    tabOrder.indexOf("artists")
+                                )
+                            },
+                            hasSimilarSeeds =
+                                similarSeeds.isNotEmpty(),
+                            onLoadSimilarArtists = {
+                                viewModel.loadSimilarArtists(
+                                    youTubeManager,
+                                    similarSeeds,
+                                    similarExcludeNames
+                                )
+                            }
                         )
 
                         "songs" -> if (searchOnline) {
@@ -3161,7 +3184,11 @@ private fun HomeTab(
     artistLastSeen: Map<String, String> = emptyMap(),
     onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {},
     similarArtists: List<com.aural.player.youtube.SimilarArtist> =
-        emptyList()
+        emptyList(),
+    onOpenOnlineSongs: () -> Unit = {},
+    onOpenOnlineArtists: () -> Unit = {},
+    hasSimilarSeeds: Boolean = false,
+    onLoadSimilarArtists: () -> Unit = {}
 ) {
     val homeListState = rememberLazyListState()
     // Punto 14: el odómetro dispara apenas la tarjeta asoma por encima
@@ -3218,42 +3245,100 @@ private fun HomeTab(
                     // «Para ti» expandido: tarjetas online desde
                     // la escucha real (sugerencias cacheadas).
                     // Sin conexión no aparecen.
-                    if (hasInternet && onlineSongsUi.isNotEmpty()) {
+                    if (hasInternet && moodArtist != null) {
                         Spacer(Modifier.height(12.dp))
-                        val moodCover = onlineSongsUi.firstOrNull()
-                            ?.let { it.albumArtLargeUri ?: it.albumArtUri }
-                        val becauseArtist = moodArtist?.let { artist ->
-                            onlineSuggestions?.artists?.firstOrNull {
-                                it.title.contains(artist, ignoreCase = true)
-                            } ?: onlineSuggestions?.artists?.firstOrNull()
-                        }
+                        // Preview ligero: portada de caché o
+                        // local de la semilla, sin lista
+                        // completa. Sin caché, placeholder
+                        // elegante y toque = abrir sección.
+                        val localSeedCover = songs
+                            .firstOrNull { song ->
+                                song.artist.contains(
+                                    moodArtist,
+                                    ignoreCase = true
+                                )
+                            }?.let { song ->
+                                customCovers[song.id]
+                                    ?: song.albumArtUri
+                            }
+                        val moodCover = onlineSongsUi
+                            .firstOrNull()
+                            ?.let {
+                                it.albumArtLargeUri
+                                    ?: it.albumArtUri
+                            } ?: localSeedCover
+                        val becauseArtist = onlineSuggestions
+                            ?.artists?.firstOrNull {
+                                it.title.contains(
+                                    moodArtist,
+                                    ignoreCase = true
+                                )
+                            } ?: onlineSuggestions
+                            ?.artists?.firstOrNull()
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             HomeOnlineCard(
                                 title = "Tu mood actual",
-                                subtitle = "${onlineSongsUi.size} canciones para ti",
+                                subtitle = if (
+                                    onlineSongsUi.isNotEmpty()
+                                ) {
+                                    "${onlineSongsUi.size} canciones para ti"
+                                } else {
+                                    "Toca para cargar"
+                                },
                                 coverUri = moodCover,
-                                onClick = { onOpenMoodDetail(onlineSongsUi) },
-                                onPlay = { onPlayOnlineSongs(onlineSongsUi) },
+                                onClick = {
+                                    if (onlineSongsUi
+                                            .isNotEmpty()
+                                    ) {
+                                        onOpenMoodDetail(
+                                            onlineSongsUi
+                                        )
+                                    } else {
+                                        onOpenOnlineSongs()
+                                    }
+                                },
+                                onPlay = {
+                                    if (onlineSongsUi
+                                            .isNotEmpty()
+                                    ) {
+                                        onPlayOnlineSongs(
+                                            onlineSongsUi
+                                        )
+                                    } else {
+                                        onOpenOnlineSongs()
+                                    }
+                                },
                                 modifier = Modifier.weight(1f)
                             )
-                            if (moodArtist != null) {
-                                HomeOnlineCard(
-                                    title = "Porque escuchas a $moodArtist",
-                                    subtitle = becauseArtist?.title
-                                        ?: "Artistas similares",
-                                    coverUri = becauseArtist?.thumbnailLargeUrl
-                                        ?: moodCover,
-                                    onClick = {
-                                        if (becauseArtist != null) {
-                                            onOpenOnlineCollection(becauseArtist)
-                                        } else {
-                                            onPlayOnlineSongs(onlineSongsUi)
-                                        }
-                                    },
-                                    onPlay = { onPlayOnlineSongs(onlineSongsUi) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            HomeOnlineCard(
+                                title = "Porque escuchas a $moodArtist",
+                                subtitle = becauseArtist?.title
+                                    ?: "Toca para cargar",
+                                coverUri = becauseArtist
+                                    ?.thumbnailLargeUrl
+                                    ?: moodCover,
+                                onClick = {
+                                    if (becauseArtist != null) {
+                                        onOpenOnlineCollection(
+                                            becauseArtist
+                                        )
+                                    } else {
+                                        onOpenOnlineArtists()
+                                    }
+                                },
+                                onPlay = {
+                                    if (onlineSongsUi
+                                            .isNotEmpty()
+                                    ) {
+                                        onPlayOnlineSongs(
+                                            onlineSongsUi
+                                        )
+                                    } else {
+                                        onOpenOnlineArtists()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -3299,6 +3384,31 @@ private fun HomeTab(
                         bottom = 8.dp, end = 16.dp
                     )
                 )
+            }
+        } else if (hasInternet && hasSimilarSeeds) {
+            // Preview sin caché: placeholder con portada
+            // local; la lista completa carga al abrir.
+            item(key = "similar_artists_preview") {
+                Row(
+                    Modifier.padding(
+                        start = 16.dp, top = 8.dp,
+                        bottom = 8.dp, end = 16.dp
+                    )
+                ) {
+                    HomeOnlineCard(
+                        title = "Descubre artistas",
+                        subtitle = "Toca para cargar",
+                        coverUri = songs.firstOrNull()
+                            ?.let { song ->
+                                customCovers[song.id]
+                                    ?: song.albumArtUri
+                            },
+                        onClick = onLoadSimilarArtists,
+                        onPlay = onLoadSimilarArtists,
+                        modifier = Modifier
+                            .fillMaxWidth(0.5f)
+                    )
+                }
             }
         }
         // Radio Aural en Inicio: CUBA e INTERNACIONAL con

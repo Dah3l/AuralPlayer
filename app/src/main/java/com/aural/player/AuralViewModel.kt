@@ -1542,6 +1542,47 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private var musicSuggestionsPreviewKey: String? = null
+
+    /** Preview de Inicio («Tu mood»/«Porque escuchas»):
+     *  solo portada desde caché en disco, cero red y
+     *  cero construcción de sugerencias. No marca
+     *  secciones completadas: al abrir la sección, el
+     *  acceso interactivo carga las canciones. */
+    fun loadMusicSuggestionsPreview(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        seeds: List<String>
+    ) {
+        if (youTubeManager == null) return
+        val seedKey = seeds.map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }.sorted()
+            .joinToString("|")
+        if (seedKey.isBlank() ||
+            musicSuggestionsPreviewKey == seedKey
+        ) {
+            return
+        }
+        musicSuggestionsPreviewKey = seedKey
+        viewModelScope.launch {
+            val cached = youTubeManager
+                .peekSuggestionsCache(seeds)
+            if (musicSuggestionsHasContent(cached) &&
+                !musicSuggestionsHasContent(
+                    _musicSuggestions.value
+                )
+            ) {
+                val merged = mergeMusicSuggestions(
+                    _musicSuggestions.value, cached,
+                    com.aural.player.youtube
+                        .OnlineSearchSection.values().toSet()
+                )
+                _musicSuggestions.value = merged
+                _musicSuggestionsSongsUi.value =
+                    registerOnlineSongs(merged.songs)
+            }
+        }
+    }
+
     /** Defaults musicales con semillas únicas Inicio/Online.
      *  Canciones primero; Álbumes/Playlists/Artistas solo
      *  al entrar a su pestaña ([section]). Si cambian las
@@ -1748,10 +1789,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private var similarArtistsJob: Job? = null
     private var similarArtistsSeedKey: String? = null
 
+    /** [previewOnly]: Inicio solo pinta avatar/portada
+     *  desde caché local; la lista completa carga al
+     *  abrir la sección (acceso interactivo, sin
+     *  presupuesto de fondo). */
     fun loadSimilarArtists(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
         seeds: List<Pair<String, String>>,
-        excludeNames: Set<String>
+        excludeNames: Set<String>,
+        previewOnly: Boolean = false
     ) {
         val cleanSeeds = seeds
             .map { it.first.trim() to it.second.trim() }
@@ -1761,38 +1807,60 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val seedKey = cleanSeeds
             .joinToString("|") { it.first.lowercase() } +
             "#" + excludeNames.sorted().joinToString("|")
-        if (similarArtistsSeedKey == seedKey &&
+        if (!previewOnly &&
+            similarArtistsSeedKey == seedKey &&
             _similarArtists.value.isNotEmpty()
+        ) return
+        if (previewOnly &&
+            similarArtistsSeedKey == seedKey
         ) return
         if (similarArtistsJob?.isActive == true &&
             similarArtistsSeedKey == seedKey
         ) return
         similarArtistsJob?.cancel()
-        similarArtistsSeedKey = seedKey
+        if (!previewOnly) {
+            similarArtistsSeedKey = seedKey
+        }
         if (cleanSeeds.isEmpty() || youTubeManager == null) {
             _similarArtists.value = emptyList()
             return
         }
-        val allowNetwork = hasInternet() &&
+        val allowNetwork = !previewOnly &&
+            hasInternet() &&
             !DataSaverGate.active(
                 getApplication<Application>()
             )
         similarArtistsJob = viewModelScope.launch {
             try {
-                val loaded = withFeedBackgroundBudget {
+                val load: suspend () ->
+                    List<com.aural.player.youtube
+                        .SimilarArtist> = {
                     withTimeoutOrNull(30_000L) {
                         youTubeManager.fetchSimilarArtists(
                             cleanSeeds, excludeNames,
-                            allowNetwork
+                            allowNetwork,
+                            origin = if (previewOnly) {
+                                "inicio-preview"
+                            } else {
+                                "acceso"
+                            }
                         )
                     } ?: emptyList()
+                }
+                val loaded = if (previewOnly) {
+                    load()
+                } else {
+                    // Apertura de la sección: interactivo,
+                    // sin esperar presupuesto de fondo.
+                    noteFeedInteractiveIntent()
+                    load()
                 }
                 if (loaded.isNotEmpty() ||
                     _similarArtists.value.isEmpty()
                 ) {
                     _similarArtists.value = loaded
                 }
-                if (loaded.isEmpty()) {
+                if (loaded.isEmpty() && !previewOnly) {
                     // Vacío no consume: reintento al reentrar.
                     similarArtistsSeedKey = null
                 }

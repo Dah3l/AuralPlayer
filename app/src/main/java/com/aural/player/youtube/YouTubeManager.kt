@@ -236,6 +236,7 @@ object FeedDiagnostic {
         val bufferItems: Int,
         val firstPaintMs: Long,
         val finalPaintMs: Long = 0L,
+        val networkBytes: Long = 0L,
         val atElapsedMs: Long =
             android.os.SystemClock.elapsedRealtime()
     )
@@ -286,6 +287,7 @@ object FeedDiagnostic {
                     "${event.surface}/${event.section} · " +
                         "caché ${event.cache} · fuente ${event.source} · " +
                         "peticiones ${event.requests} · " +
+                        "red ${event.networkBytes} B · " +
                         "fallback ${event.fallback} · " +
                         "espera carril ${event.permitWaitMs} ms · " +
                         "speculative cancelado " +
@@ -492,7 +494,8 @@ class YouTubeManager(private val context: Context) {
         val fallback: Int = 0,
         val permitWaitMs: Long = 0L,
         val operationId: Long = 0L,
-        val firstPartialMs: Long? = null
+        val firstPartialMs: Long? = null,
+        val networkBytes: Long = 0L
     )
 
     private fun <T> withFeedOperation(
@@ -531,7 +534,8 @@ class YouTubeManager(private val context: Context) {
             requests = captured?.requestCount ?: 0,
             fallback = captured?.fallbackCount ?: 0,
             permitWaitMs = captured?.permitWaitMs ?: 0L,
-            operationId = operationId
+            operationId = operationId,
+            networkBytes = captured?.networkBytes ?: 0L
         )
     }
 
@@ -2369,6 +2373,54 @@ private data class DownloadsSearchCacheEntry(
         }
     }
 
+    /** Preview de Inicio («Tu mood»/«Porque escuchas»):
+     *  solo caché en disco para la portada, cero red y
+     *  cero construcción de sugerencias. Las canciones
+     *  cargan al abrir la sección (acceso interactivo). */
+    suspend fun peekSuggestionsCache(
+        seeds: List<String>
+    ): OnlineSearchResults = withContext(Dispatchers.IO) {
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
+        val cleanSeeds = seeds.map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .take(3)
+        val cached = if (cleanSeeds.isEmpty()) {
+            null
+        } else {
+            loadSuggestionsCacheEntry(
+                suggestionsSeedKey(cleanSeeds)
+            )
+        }
+        val results = cappedSuggestions(
+            cached?.results ?: OnlineSearchResults()
+        )
+        FeedDiagnostic.record(
+            FeedDiagnostic.Event(
+                surface = "inicio-preview-portada",
+                section = "songs",
+                cache = if (cached == null) {
+                    "sin caché"
+                } else {
+                    "disco"
+                },
+                source = "cache-sin-red",
+                requests = 0,
+                fallback = 0,
+                permitWaitMs = 0L,
+                speculativeCancelled = 0,
+                items = results.songs.size,
+                bufferItems = 0,
+                firstPaintMs =
+                    android.os.SystemClock.elapsedRealtime() -
+                        startedElapsedMs,
+                networkBytes = 0L
+            )
+        )
+        results
+    }
+
     /**
      * Sugerencias online sin texto de búsqueda: busca por los
      * artistas semilla de la escucha del usuario (favoritos,
@@ -2524,7 +2576,8 @@ private data class DownloadsSearchCacheEntry(
                         .elapsedRealtime() - startedElapsedMs),
                 finalPaintMs =
                     android.os.SystemClock.elapsedRealtime() -
-                        startedElapsedMs
+                        startedElapsedMs,
+                networkBytes = suggestionStats.networkBytes
             )
         )
         built
@@ -2568,6 +2621,8 @@ private data class DownloadsSearchCacheEntry(
         val totalFallback =
             java.util.concurrent.atomic.AtomicInteger(0)
         val totalPermitWaitMs =
+            java.util.concurrent.atomic.AtomicLong(0L)
+        val totalNetworkBytes =
             java.util.concurrent.atomic.AtomicLong(0L)
         suspend fun publish() {
             // Publicación serializada: dos semillas que
@@ -2737,6 +2792,9 @@ private data class DownloadsSearchCacheEntry(
                         totalPermitWaitMs.addAndGet(
                             stats.permitWaitMs
                         )
+                        totalNetworkBytes.addAndGet(
+                            stats.networkBytes
+                        )
                         built
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines
@@ -2802,7 +2860,8 @@ private data class DownloadsSearchCacheEntry(
             fallback = totalFallback.get(),
             permitWaitMs = totalPermitWaitMs.get(),
             firstPartialMs = firstPartialMs.get()
-                .takeIf { it >= 0L }
+                .takeIf { it >= 0L },
+            networkBytes = totalNetworkBytes.get()
         )
     }
 
@@ -4141,8 +4200,11 @@ private data class DownloadsSearchCacheEntry(
     suspend fun fetchSimilarArtists(
         seeds: List<Pair<String, String>>,
         excludeNames: Set<String>,
-        allowNetwork: Boolean = true
+        allowNetwork: Boolean = true,
+        origin: String = "acceso"
     ): List<SimilarArtist> = withContext(Dispatchers.IO) {
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
         val cleanSeeds = seeds
             .map { it.first.trim() to it.second.trim() }
             .filter { it.first.isNotBlank() }
@@ -4165,8 +4227,34 @@ private data class DownloadsSearchCacheEntry(
                 cached.artists, cleanSeeds, excludeNames
             )
         }
-        if (!allowNetwork) return@withContext emptyList()
-        val built = buildSimilarArtists(cleanSeeds)
+        if (!allowNetwork) {
+            // Preview de Inicio sin caché: placeholder,
+            // cero browse/search completo.
+            FeedDiagnostic.record(
+                FeedDiagnostic.Event(
+                    surface = "inicio-preview-portada",
+                    section = "artistas-sugeridos",
+                    cache = "sin caché",
+                    source = "cache-sin-red",
+                    requests = 0,
+                    fallback = 0,
+                    permitWaitMs = 0L,
+                    speculativeCancelled = 0,
+                    items = 0,
+                    bufferItems = 0,
+                    firstPaintMs =
+                        android.os.SystemClock
+                            .elapsedRealtime() -
+                            startedElapsedMs,
+                    networkBytes = 0L
+                )
+            )
+            return@withContext emptyList()
+        }
+        val built = buildSimilarArtists(
+            cleanSeeds,
+            interactive = origin == "acceso"
+        )
         if (built.isNotEmpty()) {
             saveSimilarArtistsCacheEntry(seedKey, built)
         }
@@ -4196,7 +4284,8 @@ private data class DownloadsSearchCacheEntry(
      *  y con techo de tiempo; entrelazados por semilla
      *  para que el seguido principal no tape al resto. */
     private suspend fun buildSimilarArtists(
-        cleanSeeds: List<Pair<String, String>>
+        cleanSeeds: List<Pair<String, String>>,
+        interactive: Boolean = false
     ): List<SimilarArtist> {
         val perSeed = coroutineScope {
             cleanSeeds.map { (name, url) ->
@@ -4204,10 +4293,18 @@ private data class DownloadsSearchCacheEntry(
                     withTimeoutOrNull(20_000L) {
                         runCatching {
                             withFeedOperation(
-                                priority =
+                                priority = if (interactive) {
                                     NewPipeRequestPriority
-                                        .BACKGROUND,
-                                label = "inicio/descubre",
+                                        .INTERACTIVE
+                                } else {
+                                    NewPipeRequestPriority
+                                        .BACKGROUND
+                                },
+                                label = if (interactive) {
+                                    "acceso/descubre"
+                                } else {
+                                    "inicio/descubre"
+                                },
                                 deadlineMs = 20_000L
                             ) {
                                 val channelId =
@@ -5915,6 +6012,15 @@ object InnerTubeSearch {
         return try {
             call.execute().use { response ->
                 val text = response.body?.string().orEmpty()
+                NewPipeHttpGate.noteContextBytes(
+                    context,
+                    response.networkResponse
+                        ?.header("Content-Length")
+                        ?.toLongOrNull()
+                        ?: text.toByteArray(
+                            Charsets.UTF_8
+                        ).size.toLong()
+                )
                 response.code to text
             }
         } catch (_: java.io.IOException) {
