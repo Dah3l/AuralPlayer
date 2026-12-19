@@ -54,7 +54,10 @@ import com.aural.player.shared.LyricsTranslationResult
 import com.aural.player.shared.OnlineLyricsTranslator
 import com.aural.player.data.MeaningClient
 import com.aural.player.data.MeaningResult
+import com.aural.player.data.MeaningContent
 import com.aural.player.data.MeaningStage
+import com.aural.player.data.MeaningWebPlan
+import com.aural.player.ui.components.MeaningWebSurface
 import com.aural.player.AuralLink
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
@@ -241,40 +244,79 @@ fun LyricsScreen(
     var meaningGeneration by remember(title, artist) {
         mutableIntStateOf(0)
     }
+    var meaningWebPlan by remember(title, artist) {
+        mutableStateOf<MeaningWebPlan?>(null)
+    }
     fun loadMeaning(forceRefresh: Boolean = false) {
-        if (meaningLoading) return
+        if (meaningWebPlan != null) return
+        if (meaningLoading && meaningJob != null) return
         val generation = ++meaningGeneration
         meaningLoading = true
+        if (forceRefresh) meaningResult = null
         meaningJob = scope.launch {
             try {
-                val result = MeaningClient.getMeaning(
+                // Caché primero: positivo de cualquier edad
+                // y negativo confirmado de 24 h no gastan
+                // red ni abren la página.
+                val cached = MeaningClient.getCachedMeaning(
                     context = context,
                     artist = artist,
                     track = title,
                     forceRefresh = forceRefresh
                 )
-                if (generation == meaningGeneration) {
-                    meaningResult = result
+                if (generation != meaningGeneration) {
+                    return@launch
+                }
+                if (cached != null) {
+                    meaningResult = cached
+                    meaningWebPlan = null
+                    meaningLoading = false
+                } else {
+                    val plan = MeaningClient.webPlan(
+                        artist,
+                        title
+                    )
+                    if (plan == null) {
+                        meaningResult =
+                            MeaningResult.Unavailable
+                        meaningLoading = false
+                    } else {
+                        // Sin caché: superficie visible de
+                        // Letras.com en la zona de la letra.
+                        // OkHttp ya recibió 403 en el
+                        // teléfono; no se repite ese gasto.
+                        meaningResult = null
+                        meaningWebPlan = plan
+                        meaningLoading = true
+                    }
                 }
             } catch (e: CancellationException) {
                 // Cerrar la vista o cambiar de canción
-                // cancela la búsqueda: no se gasta más red
-                // ni se pinta un resultado viejo.
+                // cancela la lectura de caché: no se pinta
+                // un resultado viejo.
             } finally {
-                if (generation == meaningGeneration) {
-                    meaningLoading = false
+                if (generation == meaningGeneration &&
+                    meaningWebPlan == null
+                ) {
                     meaningJob = null
                 }
             }
         }
     }
-    LaunchedEffect(meaningVisible, title, artist) {
-        if (meaningVisible) {
-            if (meaningResult == null) loadMeaning()
-        } else {
+    LaunchedEffect(meaningVisible, active, title, artist) {
+        if (meaningVisible && active) {
+            if (meaningResult == null &&
+                meaningWebPlan == null
+            ) {
+                loadMeaning()
+            }
+        } else if (!meaningVisible) {
+            // Cerrar destruye el WebView (sale de
+            // composición) y cancela cualquier extracción.
             meaningGeneration++
             meaningJob?.cancel()
             meaningJob = null
+            meaningWebPlan = null
             meaningLoading = false
         }
     }
@@ -848,6 +890,19 @@ fun LyricsScreen(
                     artist = artist,
                     lyricFontSizeSp = lyricFontSizeSp,
                     translationOn = showTranslation,
+                    webPlan = meaningWebPlan,
+                    active = active,
+                    onWebFound = { content ->
+                        meaningResult =
+                            MeaningResult.Found(content)
+                        meaningWebPlan = null
+                        meaningLoading = false
+                    },
+                    onWebLoadingChanged = { loadingWeb ->
+                        if (meaningWebPlan != null) {
+                            meaningLoading = loadingWeb
+                        }
+                    },
                     onRetry = { loadMeaning(forceRefresh = true) },
                     modifier = Modifier
                         .weight(1f)
@@ -1213,8 +1268,30 @@ private fun MeaningPanel(
     lyricFontSizeSp: Int,
     translationOn: Boolean,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    webPlan: MeaningWebPlan? = null,
+    active: Boolean = true,
+    onWebFound: (MeaningContent) -> Unit = {},
+    onWebLoadingChanged: (Boolean) -> Unit = {}
 ) {
+    if (webPlan != null && result !is MeaningResult.Found) {
+        if (active) {
+            MeaningWebSurface(
+                plan = webPlan,
+                modifier = modifier,
+                onFound = onWebFound,
+                onLoadingChanged = onWebLoadingChanged
+            )
+        } else {
+            Box(
+                modifier = modifier,
+                contentAlignment = Alignment.Center
+            ) {
+                AuralLoadingIndicator()
+            }
+        }
+        return
+    }
     val context = LocalContext.current
     val bodySize = if (translationOn) {
         (lyricFontSizeSp - 4).coerceAtLeast(14)

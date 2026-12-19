@@ -2455,7 +2455,7 @@ private data class DownloadsSearchCacheEntry(
         )
         FeedDiagnostic.record(
             FeedDiagnostic.Event(
-                surface = "inicio-preview-portada",
+                surface = origin,
                 section = "songs",
                 cache = if (cached == null) {
                     "sin caché"
@@ -4394,12 +4394,13 @@ private data class DownloadsSearchCacheEntry(
             )
         }
         if (!allowNetwork) {
-            // Preview de Inicio sin caché: placeholder,
-            // cero browse/search completo. En acceso, el
-            // ViewModel explica ahorro/sin conexión.
+            // Sin conexión no hay carrusel nuevo que
+            // pedir; con conexión el ahorro no frena los
+            // metadatos/fotos de Descubre en Inicio ni
+            // en su lista. Canciones no se precargan.
             FeedDiagnostic.record(
                 FeedDiagnostic.Event(
-                    surface = "inicio-preview-portada",
+                    surface = origin,
                     section = "artistas-sugeridos",
                     cache = "sin caché",
                     source = "cache-sin-red",
@@ -4418,13 +4419,9 @@ private data class DownloadsSearchCacheEntry(
             )
             return@withContext SimilarArtistsResult(
                 artists = emptyList(),
-                diagnostic = if (origin == "acceso") {
-                    "No se pidió la lista: revisa la " +
-                        "conexión o el ahorro de datos."
-                } else {
-                    null
-                },
-                failed = origin == "acceso"
+                diagnostic = "Sin conexión para pedir " +
+                    "artistas similares.",
+                failed = true
             )
         }
         val interactive = origin == "acceso"

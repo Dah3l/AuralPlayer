@@ -2114,8 +2114,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Descubrimiento de Inicio: artistas similares a
      *  los seguidos o, si no hay, a los escuchados
      *  frecuentes/recientes, con estado propio para no
-     *  pisar las sugerencias. Inicio solo preview de
-     *  caché; la lista carga una vez al abrir. Caché
+     *  pisar las sugerencias. Inicio pinta el carrusel
+     *  con metadatos/fotos de artistas también con
+     *  ahorro activo; no precarga canciones ni perfiles.
+     *  Caché
      *  de 7 días en YouTubeManager; un vacío por fallo
      *  deja diagnóstico y reintento, no consume. */
     private val _similarArtists = MutableStateFlow<
@@ -2126,6 +2128,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     > = _similarArtists.asStateFlow()
     private var similarArtistsJob: Job? = null
     private var similarArtistsSeedKey: String? = null
+    private var similarArtistsHomeSeedKey: String? = null
+    private var similarArtistsHomeAttemptMs = 0L
     private var similarArtistsLoadGeneration = 0L
     private val _similarArtistsLoading = MutableStateFlow(false)
     val similarArtistsLoading: StateFlow<Boolean> =
@@ -2135,10 +2139,13 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val similarArtistsDiagnostic: StateFlow<String?> =
         _similarArtistsDiagnostic.asStateFlow()
 
-    /** [previewOnly]: Inicio solo pinta avatar/portada
-     *  desde caché local; la lista completa carga al
-     *  abrir la sección (acceso interactivo, sin
-     *  presupuesto de fondo). [force] es Reintentar. */
+    /** [previewOnly]: carrusel de Inicio. Carga solo
+     *  metadatos/fotos de artistas, también con ahorro
+     *  activo, con caché de 7 días y sin precargar
+     *  canciones ni perfiles; tocar una tarjeta abre
+     *  el perfil y ahí sí cargan sus canciones. Sin
+     *  preview es la lista propia por encabezado.
+     *  [force] es Reintentar. */
     fun loadSimilarArtists(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
         seeds: List<com.aural.player.youtube.SimilarSeed>,
@@ -2166,7 +2173,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _similarArtists.value.isNotEmpty()
         ) return
         if (!force && previewOnly &&
-            similarArtistsSeedKey == seedKey
+            similarArtistsHomeSeedKey == seedKey &&
+            ((_similarArtists.value.isNotEmpty() &&
+                System.currentTimeMillis() -
+                    similarArtistsHomeAttemptMs <
+                    6L * 60L * 60L * 1000L) ||
+                (_similarArtists.value.isEmpty() &&
+                    System.currentTimeMillis() -
+                        similarArtistsHomeAttemptMs <
+                        10L * 60L * 1000L))
         ) return
         if (!force &&
             similarArtistsJob?.isActive == true &&
@@ -2174,7 +2189,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         ) return
         similarArtistsJob?.cancel()
         val loadGeneration = ++similarArtistsLoadGeneration
-        if (!previewOnly) {
+        if (previewOnly) {
+            similarArtistsHomeSeedKey = seedKey
+            similarArtistsHomeAttemptMs =
+                System.currentTimeMillis()
+        } else {
             similarArtistsSeedKey = seedKey
         }
         if (cleanSeeds.isEmpty() || youTubeManager == null) {
@@ -2186,16 +2205,16 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _similarArtistsLoading.value = false
             return
         }
-        val saverActive = DataSaverGate.active(
-            getApplication<Application>()
-        )
-        val allowNetwork = !previewOnly &&
-            hasInternet() && !saverActive
-        if (!previewOnly) {
-            _similarArtistsDiagnostic.value = null
-            if (_similarArtists.value.isEmpty()) {
-                _similarArtistsLoading.value = true
-            }
+        // Descubre en Inicio y en su lista carga los
+        // metadatos/fotos de artistas también con ahorro
+        // activo, como antes: el ahorro frena precargar
+        // canciones/perfiles, no el carrusel visible.
+        // Tope 3 semillas y caché de 7 días; las
+        // canciones de cada artista cargan al tocarlo.
+        val allowNetwork = hasInternet()
+        _similarArtistsDiagnostic.value = null
+        if (_similarArtists.value.isEmpty()) {
+            _similarArtistsLoading.value = true
         }
         similarArtistsJob = viewModelScope.launch {
             try {
@@ -2207,7 +2226,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                             cleanSeeds, excludeNames,
                             allowNetwork,
                             origin = if (previewOnly) {
-                                "inicio-preview"
+                                "inicio-carrusel"
                             } else {
                                 "acceso"
                             }
@@ -2228,29 +2247,25 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                     noteFeedInteractiveIntent()
                     load()
                 }
+                if (loadGeneration !=
+                    similarArtistsLoadGeneration
+                ) {
+                    return@launch
+                }
                 if (result.artists.isNotEmpty() ||
                     _similarArtists.value.isEmpty()
                 ) {
                     _similarArtists.value = result.artists
                 }
-                if (!previewOnly) {
-                    _similarArtistsDiagnostic.value =
-                        if (result.artists.isEmpty() &&
-                            !allowNetwork
-                        ) {
-                            if (saverActive) {
-                                "Ahorro de datos activo: " +
-                                    "no se pidió la lista. " +
-                                    "Desactívalo o reintenta " +
-                                    "con Wi-Fi."
-                            } else {
-                                "Sin conexión para pedir " +
-                                    "artistas similares."
-                            }
-                        } else {
-                            result.diagnostic
-                        }
-                }
+                _similarArtistsDiagnostic.value =
+                    if (result.artists.isEmpty() &&
+                        !allowNetwork
+                    ) {
+                        "Sin conexión para pedir " +
+                            "artistas similares."
+                    } else {
+                        result.diagnostic
+                    }
                 if (result.artists.isEmpty() &&
                     !previewOnly
                 ) {

@@ -1550,9 +1550,15 @@ internal fun AffiliateArtistsSection(
 internal fun SimilarArtistsSection(
     similar: List<SimilarArtist>,
     onOpenArtist: (OnlineCollectionResult) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+    diagnostic: String? = null,
+    onOpenDetail: (() -> Unit)? = null,
+    onRetry: (() -> Unit)? = null
 ) {
-    if (similar.isEmpty()) return
+    if (similar.isEmpty() && !loading &&
+        diagnostic.isNullOrBlank()
+    ) return
     Column(
         modifier
             .fillMaxWidth()
@@ -1570,11 +1576,25 @@ internal fun SimilarArtistsSection(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .then(
+                    if (onOpenDetail != null) {
+                        Modifier.clickable {
+                            onOpenDetail()
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         )
         Spacer(Modifier.height(4.dp))
         Text(
             text = when {
+                similar.isEmpty() && loading ->
+                    "Buscando artistas para ti…"
+                similar.isEmpty() ->
+                    "No se pudieron cargar ahora"
                 similar.all {
                     it.seedReason ==
                         SimilarSeedReason.LISTENED
@@ -1590,19 +1610,59 @@ internal fun SimilarArtistsSection(
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         Spacer(Modifier.height(12.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(similar, key = { it.artist.url }) { item ->
-                MediaGridCard(
-                    coverUri = item.artist.thumbnailLargeUrl
-                        ?: item.artist.thumbnailUrl,
-                    title = item.artist.title,
-                    subtitle = item.seedLabel,
-                    onClick = { onOpenArtist(item.artist) },
-                    modifier = Modifier.width(168.dp)
+        if (similar.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(similar, key = { it.artist.url }) { item ->
+                    MediaGridCard(
+                        // Foto de lista, no la grande: el
+                        // carrusel carga también con ahorro.
+                        coverUri = item.artist.thumbnailUrl
+                            ?: item.artist.thumbnailLargeUrl,
+                        title = item.artist.title,
+                        subtitle = item.seedLabel,
+                        onClick = { onOpenArtist(item.artist) },
+                        modifier = Modifier.width(168.dp)
+                    )
+                }
+            }
+        } else if (loading) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
+                repeat(3) {
+                    Box(
+                        Modifier
+                            .width(168.dp)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                MaterialTheme.colorScheme
+                                    .surfaceContainerHigh
+                            )
+                    )
+                }
+            }
+        } else {
+            if (!diagnostic.isNullOrBlank()) {
+                Text(
+                    text = diagnostic,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
+            }
+            if (onRetry != null) {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Text("Reintentar")
+                }
             }
         }
     }

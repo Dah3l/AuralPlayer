@@ -2,11 +2,14 @@
 //
 // Solo se busca cuando el usuario toca «Significado»:
 // nada se precarga al abrir la letra ni al cambiar de
-// canción. La resolución es acotada (slug directo y, si
-// hace falta, el índice de significados del artista) y
-// una página solo se acepta si su H1/metadatos confirman
-// artista y título normalizados. Así un homónimo o un
+// canción. Primero manda la caché; sin caché se abre el
+// índice visible de Letras.com en un WebView y solo se
+// acepta el enlace exacto cuya página confirma artista
+// y título normalizados en su H1. Así un homónimo o un
 // cover no se cuela como si fuera la canción que suena.
+// OkHttp quedó probado en el teléfono y Akamai lo sigue
+// rechazando con 403 aunque el navegador entra, así que
+// la lectura nueva no gasta esa petición condenada.
 package com.aural.player.data
 
 import android.content.Context
@@ -86,6 +89,30 @@ sealed interface MeaningResult {
     data object Failed : MeaningResult
     data object Unavailable : MeaningResult
 }
+
+/** Plan de resolución visible en Letras.com. */
+data class MeaningWebPlan(
+    val artist: String,
+    val title: String,
+    val artistKey: String,
+    val titleKey: String,
+    val artistSlug: String,
+    val titleSlug: String,
+    val indexUrl: String,
+    val directUrl: String
+)
+
+/** Enlace candidato leído del índice visible. */
+data class MeaningWebCandidate(
+    val label: String,
+    val url: String
+)
+
+/** Bloque de texto leído del DOM de la página visible. */
+data class MeaningWebBlock(
+    val tag: String,
+    val text: String
+)
 
 object MeaningClient {
 
@@ -202,6 +229,204 @@ object MeaningClient {
                 }
             }
         }
+    }
+
+    /**
+     * Solo caché, sin red: positivo guardado (aunque sea
+     * viejo, porque ya es texto del usuario) o negativo
+     * reciente. Null significa «toca abrir Letras.com».
+     */
+    suspend fun getCachedMeaning(
+        context: Context,
+        artist: String,
+        track: String,
+        forceRefresh: Boolean = false
+    ): MeaningResult? = withContext(Dispatchers.IO) {
+        val identity = identityOf(artist, track)
+            ?: return@withContext MeaningResult.Unavailable
+        if (forceRefresh) return@withContext null
+        when (val cached = readCache(
+            cacheFile(context, identity),
+            identity
+        )) {
+            is Cached.Found -> MeaningResult.Found(
+                cached.content.copy(fromCache = true)
+            )
+            is Cached.NotFound -> {
+                val age = System.currentTimeMillis() -
+                    cached.fetchedAtMs
+                if (age < NEGATIVE_TTL_MS) {
+                    MeaningResult.NotFound
+                } else {
+                    null
+                }
+            }
+            null -> null
+        }
+    }
+
+    /** URLs y claves exactas para la superficie visible. */
+    fun webPlan(
+        artist: String,
+        track: String
+    ): MeaningWebPlan? {
+        val identity = identityOf(artist, track) ?: return null
+        return MeaningWebPlan(
+            artist = identity.artist,
+            title = identity.title,
+            artistKey = identity.artistKey,
+            titleKey = identity.titleKey,
+            artistSlug = identity.artistSlug,
+            titleSlug = identity.titleSlug,
+            indexUrl = "https://www.letras.com/" +
+                "${identity.artistSlug}/significados.html",
+            directUrl = "https://www.letras.com/" +
+                "${identity.artistSlug}/${identity.titleSlug}" +
+                "/significado.html"
+        )
+    }
+
+    /** True solo para HTTPS de letras.com/www.letras.com. */
+    fun isLetrasWebUrl(url: String): Boolean =
+        resolveLetrasUrl(url) != null
+
+    /**
+     * Filtra los enlaces del índice con la misma regla
+     * estricta del cliente HTTP: etiqueta exacta tras
+     * limpiar ruido de plataforma y ruta dentro del slug
+     * del artista terminada en significado.html.
+     */
+    fun filterWebCandidates(
+        plan: MeaningWebPlan,
+        candidates: List<MeaningWebCandidate>
+    ): List<String> {
+        val found = linkedSetOf<String>()
+        for (candidate in candidates) {
+            if (normalizeForMatch(cleanTitle(candidate.label)) !=
+                plan.titleKey &&
+                normalizeForMatch(candidate.label) !=
+                plan.titleKey
+            ) {
+                continue
+            }
+            val resolved = resolveLetrasUrl(candidate.url)
+                ?: continue
+            val segments = URI(resolved).path
+                .split('/')
+                .filter { it.isNotBlank() }
+            if (segments.size != 3) continue
+            if (segments[0] != plan.artistSlug) continue
+            if (segments[2] != "significado.html") continue
+            found += resolved
+        }
+        return found.toList()
+    }
+
+    /**
+     * Acepta y cachea el texto extraído del DOM solo si
+     * la URL es la canónica del artista y el H1 confirma
+     * artista+título. Devuelve null si no coincide o si
+     * los párrafos no alcanzan para ser el significado.
+     */
+    fun acceptWebMeaning(
+        context: Context,
+        artist: String,
+        track: String,
+        pageTitle: String,
+        pageArtist: String,
+        blocks: List<MeaningWebBlock>,
+        sourceUrl: String
+    ): MeaningContent? {
+        val identity = identityOf(artist, track) ?: return null
+        val resolved = resolveLetrasUrl(sourceUrl) ?: return null
+        val segments = URI(resolved).path
+            .split('/')
+            .filter { it.isNotBlank() }
+        if (segments.size != 3 ||
+            segments[0] != identity.artistSlug ||
+            segments[2] != "significado.html"
+        ) {
+            return null
+        }
+        val pageIdentity = pageTitle.trim() to pageArtist.trim()
+        if (!matchesIdentity(pageIdentity, identity)) {
+            return null
+        }
+        var meaningTitle = ""
+        val paragraphs = mutableListOf<String>()
+        for (block in blocks.take(100)) {
+            val tag = block.tag.lowercase()
+            val text = block.text
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(4_000)
+            if (text.isBlank()) continue
+            val low = text.lowercase()
+            if (isStopMarker(low)) break
+            if (tag == "h2" || tag == "h3") {
+                if (paragraphs.isNotEmpty()) break
+                if (meaningTitle.isEmpty() &&
+                    isMeaningHeading(text, identity)
+                ) {
+                    meaningTitle = text
+                }
+                continue
+            }
+            if (tag != "p") continue
+            if (!isMeaningParagraph(text)) {
+                if (paragraphs.isNotEmpty() &&
+                    isBoilerplate(low)
+                ) {
+                    break
+                }
+                continue
+            }
+            if (paragraphs.lastOrNull() != text) {
+                paragraphs += text
+            }
+        }
+        val totalChars = paragraphs.sumOf { it.length }
+        if (paragraphs.isEmpty() || totalChars < 120 ||
+            paragraphs.none { it.length >= 60 }
+        ) {
+            return null
+        }
+        val content = MeaningContent(
+            meaningTitle = meaningTitle.ifBlank {
+                "Significado de ${identity.title}"
+            },
+            artist = pageIdentity.second,
+            songTitle = pageIdentity.first,
+            paragraphs = paragraphs,
+            sourceUrl = resolved,
+            sourceId = sourceIdOf(resolved),
+            fetchedAtMs = System.currentTimeMillis(),
+            fromCache = false
+        )
+        writeCache(
+            cacheFile(context, identity),
+            identity,
+            content
+        )
+        return content
+    }
+
+    /**
+     * Negativo confirmado desde el índice visible: solo
+     * se llama cuando el índice del artista cargó y no
+     * traía ningún enlace exacto para esta canción.
+     */
+    fun rememberWebNotFound(
+        context: Context,
+        artist: String,
+        track: String
+    ) {
+        val identity = identityOf(artist, track) ?: return
+        writeNegativeCache(
+            cacheFile(context, identity),
+            identity,
+            System.currentTimeMillis()
+        )
     }
 
     // ---------- Resolución acotada ----------

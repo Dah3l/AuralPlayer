@@ -443,6 +443,10 @@ fun LibraryScreen(
         .collectAsStateWithLifecycle()
     val similarArtists by viewModel.similarArtists
         .collectAsStateWithLifecycle()
+    val similarArtistsLoading by viewModel
+        .similarArtistsLoading.collectAsStateWithLifecycle()
+    val similarArtistsDiagnostic by viewModel
+        .similarArtistsDiagnostic.collectAsStateWithLifecycle()
     val searchFocusRequester = remember { FocusRequester() }
     val dailyPlaylist by viewModel.dailyPlaylist.collectAsStateWithLifecycle()
     val favoriteOrder by viewModel.favoriteOrder.collectAsStateWithLifecycle()
@@ -1574,6 +1578,10 @@ fun LibraryScreen(
                             artistLastSeen = artistLastSeen,
                             onOpenAffiliate = onOpenAffiliate,
                             similarArtists = similarArtists,
+                            similarArtistsLoading =
+                                similarArtistsLoading,
+                            similarArtistsDiagnostic =
+                                similarArtistsDiagnostic,
                             // Tu mood / Porque / sugeridos
                             // abren su lista propia, nunca la
                             // sección genérica de Música.
@@ -1602,6 +1610,15 @@ fun LibraryScreen(
                                 onOpenSimilarDetail(
                                     similarSeeds,
                                     similarExcludeNames
+                                )
+                            },
+                            onRetrySimilarArtists = {
+                                viewModel.loadSimilarArtists(
+                                    youTubeManager,
+                                    similarSeeds,
+                                    similarExcludeNames,
+                                    previewOnly = true,
+                                    force = true
                                 )
                             }
                         )
@@ -3241,10 +3258,13 @@ private fun HomeTab(
     onOpenAffiliate: (com.aural.player.data.AffiliateArtist) -> Unit = {},
     similarArtists: List<com.aural.player.youtube.SimilarArtist> =
         emptyList(),
+    similarArtistsLoading: Boolean = false,
+    similarArtistsDiagnostic: String? = null,
     onOpenOnlineSongs: () -> Unit = {},
     onOpenOnlineArtists: () -> Unit = {},
     hasSimilarSeeds: Boolean = false,
-    onLoadSimilarArtists: () -> Unit = {}
+    onLoadSimilarArtists: () -> Unit = {},
+    onRetrySimilarArtists: () -> Unit = {}
 ) {
     val homeListState = rememberLazyListState()
     // Punto 14: el odómetro dispara apenas la tarjeta asoma por encima
@@ -3421,45 +3441,30 @@ private fun HomeTab(
                 )
             }
         }
-        // Descubrimiento: similares a tus seguidos o
-        // a tu escucha, justo debajo de los afiliados
-        // (pedido de Dahel). Sin similares reales ni
-        // caché, placeholder ligero que abre la lista.
-        if (similarArtists.isNotEmpty()) {
+        // Descubrimiento: carrusel visible en Inicio,
+        // justo debajo de los afiliados. Carga solo
+        // metadatos/fotos de artistas también con ahorro
+        // activo; las canciones de cada uno cargan al
+        // tocar su tarjeta. El encabezado abre la lista
+        // propia, pero nunca sustituye el carrusel.
+        if (hasSimilarSeeds &&
+            (similarArtists.isNotEmpty() ||
+                similarArtistsLoading ||
+                !similarArtistsDiagnostic.isNullOrBlank())
+        ) {
             item(key = "similar_artists") {
                 SimilarArtistsSection(
                     similar = similarArtists,
                     onOpenArtist = onOpenOnlineCollection,
+                    loading = similarArtistsLoading,
+                    diagnostic = similarArtistsDiagnostic,
+                    onOpenDetail = onLoadSimilarArtists,
+                    onRetry = onRetrySimilarArtists,
                     modifier = Modifier.padding(
                         start = 16.dp, top = 8.dp,
                         bottom = 8.dp, end = 16.dp
                     )
                 )
-            }
-        } else if (hasInternet && hasSimilarSeeds) {
-            // Preview sin caché: placeholder con portada
-            // local; la lista completa carga al abrir.
-            item(key = "similar_artists_preview") {
-                Row(
-                    Modifier.padding(
-                        start = 16.dp, top = 8.dp,
-                        bottom = 8.dp, end = 16.dp
-                    )
-                ) {
-                    HomeOnlineCard(
-                        title = "Descubre artistas",
-                        subtitle = "Toca para cargar",
-                        coverUri = songs.firstOrNull()
-                            ?.let { song ->
-                                customCovers[song.id]
-                                    ?: song.albumArtUri
-                            },
-                        onClick = onLoadSimilarArtists,
-                        onPlay = onLoadSimilarArtists,
-                        modifier = Modifier
-                            .fillMaxWidth(0.5f)
-                    )
-                }
             }
         }
         // Radio Aural en Inicio: CUBA e INTERNACIONAL con
