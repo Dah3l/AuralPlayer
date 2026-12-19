@@ -70,7 +70,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import android.app.Application
-import com.aural.player.data.AuralMood
+import com.aural.player.data.AuralMoodOption
 import com.aural.player.data.Song
 import com.aural.player.ui.components.MiniPlayer
 import com.aural.player.ui.components.MoodArtwork
@@ -2255,6 +2255,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                         .collectAsStateWithLifecycle()
                     val auralMood by viewModel.auralMood
                         .collectAsStateWithLifecycle()
+                    val customMoods by viewModel.customMoods
+                        .collectAsStateWithLifecycle()
                     val isMood = s.detailKey == "mood"
                     // Una sola fuente de recarga: el mood
                     // guardado. El selector solo lo cambia;
@@ -2268,7 +2270,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             if (isMood) {
                                 auralMood
                             } else {
-                                AuralMood.AUTOMATIC
+                                AuralMoodOption.AUTOMATIC
                             }
                         )
                     }
@@ -2362,9 +2364,39 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     )
                                     MoodSelector(
                                         selected = auralMood,
+                                        customMoods =
+                                            customMoods,
+                                        selectOnCreate = true,
                                         onSelect = { mood ->
                                             viewModel
                                                 .setAuralMood(mood)
+                                        },
+                                        onCreate = { name,
+                                            description, icon,
+                                            select, onResult ->
+                                            viewModel
+                                                .createCustomMood(
+                                                    name,
+                                                    description,
+                                                    icon, select,
+                                                    onResult
+                                                )
+                                        },
+                                        onUpdate = { id, name,
+                                            description, icon,
+                                            onResult ->
+                                            viewModel
+                                                .updateCustomMood(
+                                                    id, name,
+                                                    description,
+                                                    icon, onResult
+                                                )
+                                        },
+                                        onDelete = { custom ->
+                                            viewModel
+                                                .deleteCustomMood(
+                                                    custom.id
+                                                )
                                         }
                                     )
                                     if (!moodLoading &&
@@ -2423,7 +2455,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                     if (isMood) {
                                                         auralMood
                                                     } else {
-                                                        AuralMood
+                                                        AuralMoodOption
                                                             .AUTOMATIC
                                                     },
                                                     forceRefresh = true

@@ -195,6 +195,10 @@ class SettingsStore(private val context: Context) {
         // Perfil (misma fuente). Ausente/desconocido =
         // Automático, el valor seguro.
         val KEY_AURAL_MOOD = stringPreferencesKey("aural_mood")
+        // Moods personalizados (JSON): nombre, descripción
+        // libre e icono del set existente, con id estable.
+        val KEY_CUSTOM_MOODS =
+            stringPreferencesKey("custom_moods_json")
         val KEY_PROFILE_ASKED = booleanPreferencesKey("profile_asked")
         val KEY_BIRTHDAY_SHOWN = stringPreferencesKey("birthday_shown_date")
         val KEY_REMINDERS_ENABLED =
@@ -3191,16 +3195,166 @@ class SettingsStore(private val context: Context) {
         prefs[KEY_PROFILE_PHOTO]?.takeIf { it.isNotBlank() }
     }
 
-    /** Mood guardado de «Tu mood» (Automático por defecto). */
-    val auralMood: Flow<AuralMood> =
+    /** Moods personalizados guardados (vacío si no hay). */
+    val customMoods: Flow<List<CustomAuralMood>> =
         context.dataStore.data.map { prefs ->
-            AuralMood.fromKey(prefs[KEY_AURAL_MOOD])
+            decodeCustomMoods(prefs[KEY_CUSTOM_MOODS])
+        }
+
+    /**
+     * Mood guardado de «Tu mood», predefinido o
+     * personalizado. Clave huérfana o desconocida cae en
+     * Automático; nunca apunta a un mood borrado.
+     */
+    val auralMood: Flow<AuralMoodOption> =
+        context.dataStore.data.map { prefs ->
+            AuralMoodOption.resolve(
+                prefs[KEY_AURAL_MOOD],
+                decodeCustomMoods(prefs[KEY_CUSTOM_MOODS])
+            )
         }
 
     /** Guarda el mood elegido; mood y Perfil leen esto. */
-    suspend fun setAuralMood(mood: AuralMood) {
+    suspend fun setAuralMood(mood: AuralMoodOption) {
         context.dataStore.edit { prefs ->
             prefs[KEY_AURAL_MOOD] = mood.key
+        }
+    }
+
+    /** Resultado de crear/editar un mood personalizado. */
+    enum class CustomMoodResult {
+        OK, DUPLICATE_NAME, LIMIT, INVALID, NOT_FOUND
+    }
+
+    private fun moodNameTaken(
+        name: String,
+        customs: List<CustomAuralMood>,
+        exceptId: String? = null
+    ): Boolean {
+        val normalized = normalizeMoodName(name)
+        return AuralMood.entries.any {
+            normalizeMoodName(it.label) == normalized
+        } || customs.any {
+            it.id != exceptId &&
+                normalizeMoodName(it.name) == normalized
+        }
+    }
+
+    /**
+     * Crea un personalizado con id estable. Si
+     * [select] es true queda elegido en la misma
+     * escritura (crear desde Tu mood carga; desde Perfil
+     * se crea sin seleccionar y sin gastar datos).
+     */
+    suspend fun createCustomMood(
+        name: String,
+        description: String,
+        icon: AuralMood,
+        select: Boolean
+    ): Pair<CustomMoodResult, CustomAuralMood?> {
+        val cleanName = sanitizeMoodName(name)
+        val cleanDescription =
+            sanitizeMoodDescription(description)
+        if (cleanName.isBlank() ||
+            cleanDescription.isBlank()
+        ) {
+            return CustomMoodResult.INVALID to null
+        }
+        var result = CustomMoodResult.OK
+        var created: CustomAuralMood? = null
+        context.dataStore.edit { prefs ->
+            val customs =
+                decodeCustomMoods(prefs[KEY_CUSTOM_MOODS])
+            when {
+                customs.size >= CUSTOM_MOODS_MAX ->
+                    result = CustomMoodResult.LIMIT
+                moodNameTaken(cleanName, customs) ->
+                    result = CustomMoodResult.DUPLICATE_NAME
+                else -> {
+                    val mood = CustomAuralMood(
+                        id = java.util.UUID.randomUUID()
+                            .toString(),
+                        name = cleanName,
+                        description = cleanDescription,
+                        icon = icon
+                    )
+                    created = mood
+                    prefs[KEY_CUSTOM_MOODS] =
+                        encodeCustomMoods(customs + mood)
+                    if (select) {
+                        prefs[KEY_AURAL_MOOD] = mood.key
+                    }
+                }
+            }
+        }
+        return result to created
+    }
+
+    /**
+     * Edita un personalizado en sitio (mismo id). Si era
+     * el elegido, la opción resuelta cambia y la página
+     * abierta recarga por su efecto; la caché vieja no
+     * se reusa porque la clave lleva la descripción.
+     */
+    suspend fun updateCustomMood(
+        id: String,
+        name: String,
+        description: String,
+        icon: AuralMood
+    ): CustomMoodResult {
+        val cleanName = sanitizeMoodName(name)
+        val cleanDescription =
+            sanitizeMoodDescription(description)
+        if (cleanName.isBlank() ||
+            cleanDescription.isBlank()
+        ) {
+            return CustomMoodResult.INVALID
+        }
+        var result = CustomMoodResult.OK
+        context.dataStore.edit { prefs ->
+            val customs =
+                decodeCustomMoods(prefs[KEY_CUSTOM_MOODS])
+            when {
+                customs.none { it.id == id } ->
+                    result = CustomMoodResult.NOT_FOUND
+                moodNameTaken(cleanName, customs, id) ->
+                    result = CustomMoodResult.DUPLICATE_NAME
+                else -> {
+                    prefs[KEY_CUSTOM_MOODS] = encodeCustomMoods(
+                        customs.map { mood ->
+                            if (mood.id == id) {
+                                mood.copy(
+                                    name = cleanName,
+                                    description =
+                                        cleanDescription,
+                                    icon = icon
+                                )
+                            } else {
+                                mood
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Borra un personalizado. Si era el elegido, la
+     * selección cae en Automático en la misma escritura.
+     */
+    suspend fun deleteCustomMood(id: String) {
+        context.dataStore.edit { prefs ->
+            val customs =
+                decodeCustomMoods(prefs[KEY_CUSTOM_MOODS])
+            prefs[KEY_CUSTOM_MOODS] = encodeCustomMoods(
+                customs.filterNot { it.id == id }
+            )
+            if (prefs[KEY_AURAL_MOOD] == "custom:$id") {
+                prefs[KEY_AURAL_MOOD] =
+                    AuralMood.AUTOMATIC.key
+            }
         }
     }
 
@@ -3360,7 +3514,8 @@ class SettingsStore(private val context: Context) {
         // el archivo local no va dentro del JSON y una ruta
         // muerta al restaurar cae en la inicial de siempre.
         "profile_photo" to KEY_PROFILE_PHOTO,
-        "aural_mood" to KEY_AURAL_MOOD
+        "aural_mood" to KEY_AURAL_MOOD,
+        "custom_moods_json" to KEY_CUSTOM_MOODS
     )
 
     private val backupBooleanKeys = listOf(
@@ -3568,6 +3723,29 @@ class SettingsStore(private val context: Context) {
                     for ((name, key) in backupBooleanKeys) {
                         if (prefsJson.has(name)) prefs[key] = prefsJson.getBoolean(name)
                     }
+                    // Personalizados del respaldo: se
+                    // sanean al entrar y la selección nunca
+                    // queda huérfana (respaldo viejo sin la
+                    // clave, JSON roto o mood borrado caen
+                    // en Automático).
+                    if (prefsJson.has("custom_moods_json")) {
+                        prefs[KEY_CUSTOM_MOODS] =
+                            encodeCustomMoods(
+                                decodeCustomMoods(
+                                    prefs[KEY_CUSTOM_MOODS]
+                                )
+                            )
+                    }
+                    val restoredCustoms = decodeCustomMoods(
+                        prefs[KEY_CUSTOM_MOODS]
+                    )
+                    val restoredSelection =
+                        AuralMoodOption.resolve(
+                            prefs[KEY_AURAL_MOOD],
+                            restoredCustoms
+                        )
+                    prefs[KEY_AURAL_MOOD] =
+                        restoredSelection.key
                 }
                 // Letras: escribir los archivos y regenerar las rutas del mapa
                 // (las rutas viejas de filesDir no valen en otra instalación;

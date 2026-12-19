@@ -113,7 +113,9 @@ import com.aural.player.data.PodcastEpisode
 import com.aural.player.data.PodcastProgress
 import com.aural.player.data.PodcastShow
 import com.aural.player.data.RadioStation
-import com.aural.player.data.AuralMood
+import com.aural.player.data.AuralMoodOption
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.aural.player.data.Song
 import com.aural.player.data.TopArtist
 import com.aural.player.data.WeekStats
@@ -931,11 +933,13 @@ internal fun HomeOnlineCard(
 
 /** Tarjeta «Tu mood» de Inicio: icono PNG de Dahel del
  *  mood guardado sobre degradado, sin cargar portada ni
- *  pedir canciones (0 peticiones/0 B). Al tocar abre su
- *  lista propia y recién ahí carga. */
+ *  pedir canciones (0 peticiones/0 B). Sin descripción:
+ *  solo «Tu mood» + nombre, con el icono protagonista y
+ *  aire; la descripción vive en el modal y la página.
+ *  Al tocar abre su lista propia y recién ahí carga. */
 @Composable
 internal fun MoodHomeCard(
-    mood: AuralMood,
+    mood: AuralMoodOption,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -945,11 +949,16 @@ internal fun MoodHomeCard(
             .shadow(4.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() }
+            .semantics {
+                contentDescription =
+                    "Tu mood: ${mood.label}. Abrir"
+            }
     ) {
         MoodArtwork(
             mood = mood,
             modifier = Modifier.fillMaxSize(),
-            iconSize = 56.dp
+            iconSize = 72.dp,
+            iconOffsetY = (-18).dp
         )
         Box(
             Modifier
@@ -958,52 +967,54 @@ internal fun MoodHomeCard(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0f to Color.Transparent,
-                            0.55f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.72f)
+                            0.62f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.66f)
                         )
                     )
                 )
         )
-        Row(
+        Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(
+                    start = 14.dp, end = 66.dp,
+                    bottom = 14.dp
+                )
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "Tu mood · ${mood.label}",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+            Text(
+                text = "Tu mood",
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White.copy(alpha = 0.88f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = mood.label,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp)
+                .size(44.dp)
+                .background(
+                    MaterialTheme.colorScheme.primary,
+                    CircleShape
                 )
-                Text(
-                    text = mood.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(
-                        MaterialTheme.colorScheme.primary,
-                        CircleShape
-                    )
-            ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    "Abrir Tu mood",
-                    tint = MaterialTheme.colorScheme.onPrimary
-                )
-            }
+        ) {
+            Icon(
+                Icons.Rounded.PlayArrow,
+                "Abrir Tu mood",
+                tint = MaterialTheme.colorScheme.onPrimary
+            )
         }
         Box(
             Modifier

@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aural.player.data.Album
 import com.aural.player.data.AuralMood
+import com.aural.player.data.AuralMoodOption
+import com.aural.player.data.CustomAuralMood
 import com.aural.player.data.AlbumsSort
 import com.aural.player.data.albumCoverKey
 import com.aural.player.data.Artist
@@ -1902,7 +1904,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
         detailKey: String,
         seeds: List<String>,
-        mood: AuralMood = AuralMood.AUTOMATIC,
+        mood: AuralMoodOption = AuralMoodOption.AUTOMATIC,
         forceRefresh: Boolean = false
     ) {
         val isMood = detailKey == "mood"
@@ -1913,7 +1915,12 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         // La clave incluye el mood: cambiarlo en la
         // página recarga; el mismo mood no repite.
         val key = detailKey + "|" +
-            (if (isMood) mood.key else "because") + "|" +
+            (if (isMood) {
+                mood.key + ":" +
+                    mood.queryTerms.hashCode().toString()
+            } else {
+                "because"
+            }) + "|" +
             cleanSeeds.map { it.lowercase() }.sorted()
                 .joinToString("|")
         // «Porque» no repite si ya cargó. «Tu mood» sí
@@ -2007,8 +2014,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         .joinToString("|") {
                             moodSongKey(it.title, it.artist)
                         }
+                    if (queries.isEmpty() &&
+                        mood.queryTerms.isNotBlank()
+                    ) {
+                        // Personalizado sin semillas
+                        // recientes: busca por su
+                        // descripción, sin inventar gusto.
+                        queries = listOf(mood.queryTerms)
+                    }
                     cacheSuffix = "|mood:${mood.key}:" +
-                        signature.hashCode().toString()
+                        mood.queryTerms.hashCode().toString() +
+                        ":" + signature.hashCode().toString()
                     if (queries.isEmpty()) {
                         _moodDetailSongsUi.value =
                             moodLocalFallback(recentKeys)
@@ -2507,18 +2523,71 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mood guardado: misma fuente en Inicio, página
      *  «Tu mood» y Perfil. Automático por defecto. */
-    val auralMood: StateFlow<AuralMood> =
+    val auralMood: StateFlow<AuralMoodOption> =
         settings.auralMood.stateIn(
             viewModelScope, SharingStarted.Eagerly,
-            AuralMood.AUTOMATIC
+            AuralMoodOption.AUTOMATIC
+        )
+
+    /** Personalizados guardados, para el modal. */
+    val customMoods: StateFlow<List<CustomAuralMood>> =
+        settings.customMoods.stateIn(
+            viewModelScope, SharingStarted.Eagerly,
+            emptyList()
         )
 
     /** Guarda el mood; no busca nada por sí solo. La
      *  página mood abierta recarga por su efecto y
      *  Perfil/Inicio solo repintan el icono. */
-    fun setAuralMood(mood: AuralMood) {
+    fun setAuralMood(mood: AuralMoodOption) {
         if (auralMood.value == mood) return
         viewModelScope.launch { settings.setAuralMood(mood) }
+    }
+
+    /**
+     * Crea un personalizado. [select] true solo desde la
+     * página Tu mood (queda elegido y su efecto carga);
+     * desde Perfil se crea sin seleccionar ni gastar.
+     */
+    fun createCustomMood(
+        name: String,
+        description: String,
+        icon: AuralMood,
+        select: Boolean,
+        onResult: (SettingsStore.CustomMoodResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val (result, _) = settings.createCustomMood(
+                name, description, icon, select
+            )
+            onResult(result)
+        }
+    }
+
+    /** Edita un personalizado; si era el elegido, la
+     *  página abierta recarga una vez por su efecto. */
+    fun updateCustomMood(
+        id: String,
+        name: String,
+        description: String,
+        icon: AuralMood,
+        onResult: (SettingsStore.CustomMoodResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(
+                settings.updateCustomMood(
+                    id, name, description, icon
+                )
+            )
+        }
+    }
+
+    /** Borra un personalizado; si era el elegido cae
+     *  en Automático en la misma escritura. */
+    fun deleteCustomMood(id: String) {
+        viewModelScope.launch {
+            settings.deleteCustomMood(id)
+        }
     }
 
     /**

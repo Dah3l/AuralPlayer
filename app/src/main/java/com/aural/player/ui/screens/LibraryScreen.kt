@@ -101,7 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
-import com.aural.player.data.AuralMood
+import com.aural.player.data.AuralMoodOption
 import com.aural.player.data.Playlist
 import com.aural.player.data.Song
 import com.aural.player.data.TopArtist
@@ -3176,7 +3176,7 @@ private fun HomeTab(
     onlineSuggestions: com.aural.player.youtube.OnlineSearchResults? = null,
     onlineSongsUi: List<Song> = emptyList(),
     moodArtist: String? = null,
-    auralMood: AuralMood = AuralMood.AUTOMATIC,
+    auralMood: AuralMoodOption = AuralMoodOption.AUTOMATIC,
     onPlayOnlineSongs: (List<Song>) -> Unit = {},
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
     onOpenMoodDetail: (

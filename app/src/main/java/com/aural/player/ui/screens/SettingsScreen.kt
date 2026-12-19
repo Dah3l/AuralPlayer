@@ -2644,6 +2644,8 @@ private fun ProfileSectionContent(
         .collectAsStateWithLifecycle()
     val auralMood by viewModel.auralMood
         .collectAsStateWithLifecycle()
+    val customMoods by viewModel.customMoods
+        .collectAsStateWithLifecycle()
     // Foto de perfil: mismo picker + recorte que la foto de
     // playlist; el recorte se guarda en archivos de la app.
     var pendingCropUri by remember { mutableStateOf<String?>(null) }
@@ -2817,8 +2819,26 @@ private fun ProfileSectionContent(
         Spacer(Modifier.height(10.dp))
         MoodSelector(
             selected = auralMood,
+            customMoods = customMoods,
+            selectOnCreate = false,
             onSelect = { mood ->
                 viewModel.setAuralMood(mood)
+            },
+            onCreate = { name, description, icon,
+                select, onResult ->
+                viewModel.createCustomMood(
+                    name, description, icon, select,
+                    onResult
+                )
+            },
+            onUpdate = { id, name, description, icon,
+                onResult ->
+                viewModel.updateCustomMood(
+                    id, name, description, icon, onResult
+                )
+            },
+            onDelete = { custom ->
+                viewModel.deleteCustomMood(custom.id)
             }
         )
     }
