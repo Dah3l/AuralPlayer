@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aural.player.data.Album
+import com.aural.player.data.AuralMood
 import com.aural.player.data.AlbumsSort
 import com.aural.player.data.albumCoverKey
 import com.aural.player.data.Artist
@@ -1775,10 +1776,18 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Detalle propio de «Tu mood» / «Porque escuchas»:
-     *  desde Inicio solo se pinta la portada preview; la
-     *  lista carga interactiva SOLO al abrir el detalle,
-     *  con caché stale primero si existe. Estado propio
-     *  para no pisar los defaults de Online. */
+     *  desde Inicio no se precarga la lista; carga
+     *  interactiva SOLO al abrir el detalle, con caché
+     *  stale primero si existe. Estado propio para no
+     *  pisar los defaults de Online.
+     *
+     *  «Tu mood» nace de lo reproducido recientemente
+     *  (últimas canciones, no el top histórico): varias
+     *  semillas recientes distintas, búsqueda con el
+     *  mood elegido, intercalado y tope por artista para
+     *  que no dominen uno o dos. Sin recientes bastantes,
+     *  rellenan seguidos/favoritos/local; las semillas de
+     *  Inicio solo entran como último respaldo. */
     private val _moodDetailSongsUi =
         MutableStateFlow<List<Song>>(emptyList())
     val moodDetailSongsUi: StateFlow<List<Song>> =
@@ -1790,19 +1799,128 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private var moodDetailKey: String? = null
     private var moodDetailCompletedKey: String? = null
 
+    /** Artista principal para semilla/tope: primera
+     *  firma antes de colaboración («A, B», «A & B»,
+     *  «A feat. B»). Sin inventar: si no consta, vacío. */
+    private fun moodPrimaryArtist(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isBlank() ||
+            clean.equals("Artista misterioso", true)
+        ) {
+            return ""
+        }
+        return clean
+            .split(
+                Regex(
+                    "(?i)\\s*(,|&|\\bfeat\\.?\\b|\\bft\\.?\\b|" +
+                        "\\bcon\\b|\\bx\\b)\\s*"
+                )
+            )
+            .firstOrNull()?.trim().orEmpty()
+    }
+
+    private fun moodSongKey(title: String, artist: String): String =
+        title.trim().lowercase() + "|" +
+            moodPrimaryArtist(artist).lowercase()
+
+    /**
+     * Variedad real tras el merge: deduplica por id y
+     * por título+artista (online descargada y local son
+     * la misma), intercala por artista y aplica tope
+     * por artista. Las recién reproducidas quedan fuera
+     * si hay alternativas; solo rellenan si la lista
+     * quedaría corta.
+     */
+    private fun diversifyMoodSongs(
+        songs: List<Song>,
+        recentKeys: Set<String>
+    ): List<Song> {
+        val unique = songs
+            .distinctBy { it.id }
+            .distinctBy { moodSongKey(it.title, it.artist) }
+        fun capped(
+            source: List<Song>,
+            perArtist: Int
+        ): List<Song> {
+            val counts = mutableMapOf<String, Int>()
+            val groups = linkedMapOf<String, MutableList<Song>>()
+            source.forEach { song ->
+                val artist = moodPrimaryArtist(song.artist)
+                    .lowercase().ifBlank { "sin-artista" }
+                val count = counts[artist] ?: 0
+                if (count < perArtist) {
+                    counts[artist] = count + 1
+                    groups.getOrPut(artist) { mutableListOf() }
+                        .add(song)
+                }
+            }
+            val out = mutableListOf<Song>()
+            var round = 0
+            while (out.size < 40) {
+                var added = false
+                groups.values.forEach { group ->
+                    group.getOrNull(round)?.let {
+                        out += it
+                        added = true
+                    }
+                }
+                if (!added) break
+                round++
+            }
+            return out.take(40)
+        }
+        val fresh = unique.filter {
+            moodSongKey(it.title, it.artist) !in recentKeys
+        }
+        var result = capped(fresh, perArtist = 3)
+        if (result.size < 18) {
+            val seen = result.map { it.id }.toSet()
+            result = result + capped(
+                unique.filter { it.id !in seen },
+                perArtist = 5
+            ).filter { it.id !in seen }
+        }
+        if (result.size < 12) {
+            val seen = result.map { it.id }.toSet()
+            result = result + unique.filter { it.id !in seen }
+        }
+        return result.distinctBy { it.id }.take(40)
+    }
+
+    /** Respaldo local honesto sin red/caché: favoritos y
+     *  biblioteca, variados por artista. No se marca
+     *  completado: reabrir reintenta online. */
+    private fun moodLocalFallback(
+        recentKeys: Set<String>
+    ): List<Song> {
+        val pool = (favoriteSongs() + visibleSongs())
+            .distinctBy { it.id }
+        return diversifyMoodSongs(pool, recentKeys)
+    }
+
     fun loadMoodDetail(
         youTubeManager: com.aural.player.youtube.YouTubeManager?,
         detailKey: String,
-        seeds: List<String>
+        seeds: List<String>,
+        mood: AuralMood = AuralMood.AUTOMATIC,
+        forceRefresh: Boolean = false
     ) {
+        val isMood = detailKey == "mood"
         val cleanSeeds = seeds.map { it.trim() }
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
             .take(3)
-        val key = detailKey + "|" + cleanSeeds
-            .map { it.lowercase() }.sorted()
-            .joinToString("|")
-        if (moodDetailCompletedKey == key &&
+        // La clave incluye el mood: cambiarlo en la
+        // página recarga; el mismo mood no repite.
+        val key = detailKey + "|" +
+            (if (isMood) mood.key else "because") + "|" +
+            cleanSeeds.map { it.lowercase() }.sorted()
+                .joinToString("|")
+        // «Porque» no repite si ya cargó. «Tu mood» sí
+        // revisa al reabrir: lo reproducido hace poco
+        // pudo cambiar; la caché fresca evita gasto.
+        if (!forceRefresh && !isMood &&
+            moodDetailCompletedKey == key &&
             _moodDetailSongsUi.value.isNotEmpty()
         ) {
             return
@@ -1814,11 +1932,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
         moodDetailJob?.cancel()
         moodDetailKey = key
-        if (cleanSeeds.isEmpty() || youTubeManager == null) {
+        if (youTubeManager == null ||
+            (!isMood && cleanSeeds.isEmpty())
+        ) {
             _moodDetailSongsUi.value = emptyList()
             _moodDetailLoading.value = false
             return
         }
+        // Al cambiar de mood no se enseña la lista del
+        // anterior como si fuera la nueva: skeleton hasta
+        // que pinte caché/parcial del mood elegido.
+        if (isMood) _moodDetailSongsUi.value = emptyList()
         _moodDetailLoading.value =
             _moodDetailSongsUi.value.isEmpty()
         val feedGeneration = noteFeedInteractiveIntent(
@@ -1826,24 +1950,105 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         )
         moodDetailJob = viewModelScope.launch {
             try {
+                var recentKeys = emptySet<String>()
+                var queries = cleanSeeds
+                var cacheSuffix = ""
+                if (isMood) {
+                    val recent = playHistory
+                        .getRecentSongs(limit = 30)
+                    recentKeys = recent.map {
+                        moodSongKey(it.title, it.artist)
+                    }.toSet()
+                    val seedArtists = mutableListOf<String>()
+                    fun addArtist(raw: String?) {
+                        val artist = moodPrimaryArtist(
+                            raw.orEmpty()
+                        )
+                        if (artist.isNotBlank() &&
+                            seedArtists.none {
+                                it.equals(artist, true)
+                            }
+                        ) {
+                            seedArtists += artist
+                        }
+                    }
+                    // Recientes primero, en orden de
+                    // recencia y con artistas distintos.
+                    recent.forEach { addArtist(it.artist) }
+                    if (seedArtists.size < 3) {
+                        followedArtistMeta.value.values
+                            .forEach { addArtist(it.name) }
+                    }
+                    if (seedArtists.size < 3) {
+                        favoriteSongs().forEach {
+                            addArtist(it.artist)
+                        }
+                    }
+                    if (seedArtists.size < 3) {
+                        visibleSongs().forEach {
+                            addArtist(it.artist)
+                        }
+                    }
+                    if (seedArtists.size < 3) {
+                        cleanSeeds.forEach { addArtist(it) }
+                    }
+                    val chosen = seedArtists.take(3)
+                    queries = chosen.map { artist ->
+                        if (mood.queryTerms.isBlank()) {
+                            artist
+                        } else {
+                            "$artist ${mood.queryTerms}"
+                        }
+                    }
+                    // Caché por mood + firma de recientes:
+                    // si cambia lo escuchado hace poco, la
+                    // lista no queda clavada a la vieja.
+                    val signature = recent.take(12)
+                        .joinToString("|") {
+                            moodSongKey(it.title, it.artist)
+                        }
+                    cacheSuffix = "|mood:${mood.key}:" +
+                        signature.hashCode().toString()
+                    if (queries.isEmpty()) {
+                        _moodDetailSongsUi.value =
+                            moodLocalFallback(recentKeys)
+                        moodDetailCompletedKey = null
+                        return@launch
+                    }
+                }
+                suspend fun publish(
+                    results: List<com.aural.player.youtube.YTResult>
+                ) {
+                    if (moodDetailKey != key ||
+                        results.isEmpty()
+                    ) {
+                        return
+                    }
+                    val registered = registerOnlineSongs(
+                        results.distinctBy { it.videoId }
+                            .take(60)
+                    )
+                    _moodDetailSongsUi.value =
+                        if (isMood) {
+                            diversifyMoodSongs(
+                                registered, recentKeys
+                            )
+                        } else {
+                            registered.distinctBy { it.id }
+                                .take(40)
+                        }
+                    if (_moodDetailSongsUi.value.isNotEmpty()) {
+                        _moodDetailLoading.value = false
+                    }
+                }
                 // Caché stale primero: pintar ya, refrescar
                 // detrás sin skeleton si hay lista.
                 val cached = youTubeManager
-                    .peekSuggestionsCache(cleanSeeds)
-                if (moodDetailKey == key &&
-                    cached.songs.isNotEmpty()
-                ) {
-                    _moodDetailSongsUi.value =
-                        registerOnlineSongs(
-                            cached.songs.distinctBy {
-                                it.videoId
-                            }.take(40)
-                        )
-                    _moodDetailLoading.value = false
-                }
+                    .peekSuggestionsCache(queries, cacheSuffix)
+                publish(cached.songs)
                 val loaded = withTimeoutOrNull(30_000L) {
                     youTubeManager.searchSuggestions(
-                        seeds = cleanSeeds,
+                        seeds = queries,
                         sections = setOf(
                             com.aural.player.youtube
                                 .OnlineSearchSection.SONGS
@@ -1851,20 +2056,15 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         priority = com.aural.player.youtube
                             .NewPipeRequestPriority.INTERACTIVE,
                         generation = feedGeneration,
-                        origin = "acceso",
+                        origin = if (isMood) {
+                            "acceso-mood"
+                        } else {
+                            "acceso"
+                        },
+                        cacheKeySuffix = cacheSuffix,
+                        forceRefresh = forceRefresh,
                         onPartial = { partial, _ ->
-                            if (moodDetailKey == key &&
-                                partial.songs.isNotEmpty()
-                            ) {
-                                _moodDetailSongsUi.value =
-                                    registerOnlineSongs(
-                                        partial.songs
-                                            .distinctBy {
-                                                it.videoId
-                                            }.take(40)
-                                    )
-                                _moodDetailLoading.value = false
-                            }
+                            publish(partial.songs)
                         }
                     )
                 }
@@ -1872,15 +2072,17 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                 if (loaded != null &&
                     loaded.songs.isNotEmpty()
                 ) {
-                    _moodDetailSongsUi.value =
-                        registerOnlineSongs(
-                            loaded.songs.distinctBy {
-                                it.videoId
-                            }.take(40)
-                        )
+                    publish(loaded.songs)
                     moodDetailCompletedKey = key
                 } else if (_moodDetailSongsUi.value.isEmpty()) {
-                    // Vacío/fallo no consume: reabrir reintenta.
+                    if (isMood) {
+                        // Sin red y sin caché: respaldo
+                        // local variado, sin marcar
+                        // completado para reintentar
+                        // online al reabrir.
+                        _moodDetailSongsUi.value =
+                            moodLocalFallback(recentKeys)
+                    }
                     moodDetailCompletedKey = null
                 } else {
                     moodDetailCompletedKey = key
@@ -2302,6 +2504,22 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val profilePhoto: StateFlow<String?> = settings.profilePhoto.stateIn(
         viewModelScope, SharingStarted.Eagerly, null
     )
+
+    /** Mood guardado: misma fuente en Inicio, página
+     *  «Tu mood» y Perfil. Automático por defecto. */
+    val auralMood: StateFlow<AuralMood> =
+        settings.auralMood.stateIn(
+            viewModelScope, SharingStarted.Eagerly,
+            AuralMood.AUTOMATIC
+        )
+
+    /** Guarda el mood; no busca nada por sí solo. La
+     *  página mood abierta recarga por su efecto y
+     *  Perfil/Inicio solo repintan el icono. */
+    fun setAuralMood(mood: AuralMood) {
+        if (auralMood.value == mood) return
+        viewModelScope.launch { settings.setAuralMood(mood) }
+    }
 
     /**
      * Cliente Radio Aural + Jam: vive en el ViewModel para que la

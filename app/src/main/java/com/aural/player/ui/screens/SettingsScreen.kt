@@ -150,6 +150,7 @@ import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
 import com.aural.player.ui.components.CropImageDialog
+import com.aural.player.ui.components.MoodSelector
 import com.aural.player.ui.components.ProfileFormDialog
 import com.aural.player.ui.components.saveCroppedCover
 import com.aural.player.ui.components.formatMonthDay
@@ -2641,6 +2642,8 @@ private fun ProfileSectionContent(
     val scope = rememberCoroutineScope()
     val followedCount by viewModel.followedArtists
         .collectAsStateWithLifecycle()
+    val auralMood by viewModel.auralMood
+        .collectAsStateWithLifecycle()
     // Foto de perfil: mismo picker + recorte que la foto de
     // playlist; el recorte se guarda en archivos de la app.
     var pendingCropUri by remember { mutableStateOf<String?>(null) }
@@ -2795,6 +2798,30 @@ private fun ProfileSectionContent(
         onClick = onEditProfile
     )
     Spacer(Modifier.height(20.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            "Tu mood",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "El mismo estado de la página Tu mood. " +
+                "Cambiarlo aquí no gasta datos: la lista " +
+                "carga cuando la abras.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        MoodSelector(
+            selected = auralMood,
+            onSelect = { mood ->
+                viewModel.setAuralMood(mood)
+            }
+        )
+    }
+    Spacer(Modifier.height(20.dp))
     Row(
         Modifier
             .fillMaxWidth()
@@ -2901,6 +2928,7 @@ private fun normalizeSettingsSearch(value: String): String =
 private val settingsSearchIndex = listOf(
     SettingsSearchEntry(Icons.Rounded.Person, "Foto de perfil", "Tu perfil", SettingsSection.PROFILE, "foto imagen avatar radio party"),
     SettingsSearchEntry(Icons.Rounded.Person, "Nombre y cumpleaños", "Tu perfil", SettingsSection.PROFILE, "nombre cumpleanos saludo"),
+    SettingsSearchEntry(Icons.Rounded.GraphicEq, "Tu mood", "Tu perfil", SettingsSection.PROFILE, "mood animo estado feliz chill enfocado entrenamiento triste romantico fiesta"),
     SettingsSearchEntry(Icons.Rounded.Favorite, "Artistas seguidos", "Tu perfil", SettingsSection.PROFILE, "seguir seguidos artistas sugerencias"),
     SettingsSearchEntry(Icons.Rounded.GraphicEq, "Ecualizador", "Sonido y reproducción", SettingsSection.SOUND, "eq bajos agudos normalizar volumen"),
     SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido entre canciones", "Sonido y reproducción", SettingsSection.SOUND, "crossfade fundido"),

@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -69,8 +70,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import android.app.Application
+import com.aural.player.data.AuralMood
 import com.aural.player.data.Song
 import com.aural.player.ui.components.MiniPlayer
+import com.aural.player.ui.components.MoodArtwork
+import com.aural.player.ui.components.MoodSelector
 import com.aural.player.ui.components.navBackSpec
 import com.aural.player.ui.components.navForwardSpec
 import com.aural.player.ui.components.navOverlayEnter
@@ -79,6 +83,7 @@ import com.aural.player.ui.components.PageTouchScrim
 import com.aural.player.ui.components.PeekingSkull
 import com.aural.player.ui.components.DoomsdayAmbient
 import com.aural.player.ui.screens.DetailScreen
+import com.aural.player.ui.screens.DetailMenuOption
 import com.aural.player.ui.screens.DetailOptionsMenu
 import com.aural.player.ui.screens.MoreFromArtistSection
 import com.aural.player.ui.screens.localPlaylistOptions
@@ -2248,29 +2253,58 @@ private fun AuralApp(viewModel: AuralViewModel,
                     val moodLoading by viewModel
                         .moodDetailLoading
                         .collectAsStateWithLifecycle()
-                    LaunchedEffect(s.detailKey, s.seeds) {
+                    val auralMood by viewModel.auralMood
+                        .collectAsStateWithLifecycle()
+                    val isMood = s.detailKey == "mood"
+                    // Una sola fuente de recarga: el mood
+                    // guardado. El selector solo lo cambia;
+                    // este efecto cancela la búsqueda
+                    // anterior y carga la nueva.
+                    LaunchedEffect(s.detailKey, auralMood) {
                         viewModel.loadMoodDetail(
-                            youTubeManager, s.detailKey, s.seeds
+                            youTubeManager,
+                            s.detailKey,
+                            s.seeds,
+                            if (isMood) {
+                                auralMood
+                            } else {
+                                AuralMood.AUTOMATIC
+                            }
                         )
                     }
                     DetailScreen(
                         viewModel = viewModel,
-                        title = s.title,
-                        subtitle = if (moodSongs.isNotEmpty()) {
-                            "${moodSongs.size} canciones para ti"
-                        } else if (moodLoading) {
-                            "Cargando…"
+                        title = if (isMood) {
+                            "Tu mood · ${auralMood.label}"
                         } else {
-                            "Sin canciones por ahora"
+                            s.title
+                        },
+                        subtitle = if (isMood) {
+                            auralMood.description
+                        } else {
+                            "Canciones relacionadas con " +
+                                "tu escucha reciente"
                         },
                         songs = moodSongs,
-                        coverUri = moodSongs.firstOrNull()
-                            ?.albumArtUri ?: s.coverUri,
-                        coverLargeUri = moodSongs.firstOrNull()
-                            ?.albumArtLargeUri
-                            ?: moodSongs.firstOrNull()
-                                ?.albumArtUri
-                            ?: s.coverUri,
+                        // Tu mood no carga portada: su
+                        // cabecera es el icono vectorial.
+                        // Porque usa la foto del artista
+                        // que ya constaba en Inicio.
+                        coverUri = if (isMood) {
+                            null
+                        } else {
+                            s.coverUri
+                        },
+                        coverLargeUri = if (isMood) {
+                            null
+                        } else {
+                            s.coverUri
+                        },
+                        coverEntityKey = if (isMood) {
+                            "mood:${auralMood.key}"
+                        } else {
+                            "because:${s.seeds.firstOrNull().orEmpty()}"
+                        },
                         listState = detailListState(
                             "mood:${s.detailKey}"
                         ),
@@ -2286,6 +2320,118 @@ private fun AuralApp(viewModel: AuralViewModel,
                         onPlaySongs = { list, index, shuffle ->
                             viewModel.playOnlineSongs(
                                 list, index, shuffle
+                            )
+                        },
+                        profileHeader = true,
+                        headerSubtitle = if (isMood) {
+                            auralMood.description
+                        } else {
+                            "Según tu escucha reciente"
+                        },
+                        showCountsLine = true,
+                        headerArtwork = if (isMood) {
+                            {
+                                MoodArtwork(
+                                    mood = auralMood,
+                                    modifier = Modifier.fillMaxSize(),
+                                    iconSize = 82.dp
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        contentBeforeSongs = if (isMood) {
+                            {
+                                Column(
+                                    Modifier.padding(
+                                        top = 4.dp,
+                                        bottom = 8.dp
+                                    )
+                                ) {
+                                    Text(
+                                        "¿Cómo te sientes?",
+                                        style = MaterialTheme
+                                            .typography
+                                            .titleMedium,
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                        modifier = Modifier
+                                            .padding(
+                                                horizontal = 16.dp
+                                            )
+                                    )
+                                    MoodSelector(
+                                        selected = auralMood,
+                                        onSelect = { mood ->
+                                            viewModel
+                                                .setAuralMood(mood)
+                                        },
+                                        showDescription = false
+                                    )
+                                    if (!moodLoading &&
+                                        moodSongs.isEmpty()
+                                    ) {
+                                        Spacer(
+                                            Modifier.height(24.dp)
+                                        )
+                                        Text(
+                                            "Sin canciones por " +
+                                                "ahora. Prueba otro " +
+                                                "mood o actualiza " +
+                                                "desde el menú ⋮.",
+                                            style = MaterialTheme
+                                                .typography
+                                                .bodyMedium,
+                                            color = MaterialTheme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            modifier = Modifier
+                                                .padding(
+                                                    horizontal = 16.dp
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        headerMenu = { iconTint, _ ->
+                            DetailOptionsMenu(
+                                title = if (isMood) {
+                                    "Tu mood · " +
+                                        auralMood.label
+                                } else {
+                                    s.title
+                                },
+                                coverUri = if (isMood) {
+                                    null
+                                } else {
+                                    s.coverUri
+                                },
+                                iconTint = iconTint,
+                                options = listOf(
+                                    DetailMenuOption(
+                                        label =
+                                            "Actualizar canciones",
+                                        icon = Icons.Rounded.Refresh,
+                                        onClick = {
+                                            viewModel
+                                                .loadMoodDetail(
+                                                    youTubeManager,
+                                                    s.detailKey,
+                                                    s.seeds,
+                                                    if (isMood) {
+                                                        auralMood
+                                                    } else {
+                                                        AuralMood
+                                                            .AUTOMATIC
+                                                    },
+                                                    forceRefresh = true
+                                                )
+                                        }
+                                    )
+                                )
                             )
                         }
                     )

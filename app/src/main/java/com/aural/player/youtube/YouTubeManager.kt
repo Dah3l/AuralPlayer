@@ -2396,12 +2396,13 @@ private data class DownloadsSearchCacheEntry(
         }
     }
 
-    /** Preview de Inicio («Tu mood»/«Porque escuchas»):
-     *  solo caché en disco para la portada, cero red y
-     *  cero construcción de sugerencias. Las canciones
-     *  cargan al abrir la sección (acceso interactivo). */
+    /** Solo caché en disco, cero red: preview de
+     *  Inicio para «Porque escuchas» y stale-first al
+     *  abrir «Tu mood»/«Porque». La tarjeta mood de
+     *  Inicio no pide ni portada ni canciones. */
     suspend fun peekSuggestionsCache(
-        seeds: List<String>
+        seeds: List<String>,
+        cacheKeySuffix: String = ""
     ): OnlineSearchResults = withContext(Dispatchers.IO) {
         val startedElapsedMs =
             android.os.SystemClock.elapsedRealtime()
@@ -2413,7 +2414,7 @@ private data class DownloadsSearchCacheEntry(
             null
         } else {
             loadSuggestionsCacheEntry(
-                suggestionsSeedKey(cleanSeeds)
+                suggestionsSeedKey(cleanSeeds) + cacheKeySuffix
             )
         }
         val results = cappedSuggestions(
@@ -2458,6 +2459,8 @@ private data class DownloadsSearchCacheEntry(
             NewPipeRequestPriority.BACKGROUND,
         generation: Long = 0L,
         origin: String = "acceso",
+        cacheKeySuffix: String = "",
+        forceRefresh: Boolean = false,
         onPartial: (suspend (
             OnlineSearchResults,
             Set<OnlineSearchSection>
@@ -2487,12 +2490,15 @@ private data class DownloadsSearchCacheEntry(
             .filter { it in sections }
             .toSet()
             .ifEmpty { setOf(OnlineSearchSection.SONGS) }
-        val seedKey = suggestionsSeedKey(cleanSeeds)
+        val seedKey = suggestionsSeedKey(cleanSeeds) +
+            cacheKeySuffix
         val cached = loadSuggestionsCacheEntry(seedKey)
         val nowMs = System.currentTimeMillis()
         val completedCached = cached?.sectionSavedAtMs
             ?.keys?.intersect(requested) ?: emptySet()
-        val staleSections = requested.filter { section ->
+        val staleSections = if (forceRefresh) {
+            requested
+        } else requested.filter { section ->
             val savedAt = cached?.sectionSavedAtMs?.get(section)
             savedAt == null ||
                 nowMs - savedAt >= suggestionsCacheTtlMs
@@ -2519,7 +2525,11 @@ private data class DownloadsSearchCacheEntry(
             return@withContext cached?.results
                 ?: OnlineSearchResults()
         }
-        val missingSections = requested - completedCached
+        val missingSections = if (forceRefresh) {
+            requested
+        } else {
+            requested - completedCached
+        }
         if (missingSections.isEmpty() &&
             cached != null && cached.results.hasContent()
         ) {
@@ -2662,8 +2672,30 @@ private data class DownloadsSearchCacheEntry(
                     songs = if (
                         OnlineSearchSection.SONGS in sections
                     ) {
-                        seedResults.flatMap { it.songs }
-                            .distinctBy { it.videoId }.take(40)
+                        // Intercalado por semilla: la
+                        // primera en responder no llena la
+                        // lista ni domina un solo artista.
+                        run {
+                            val bySeed = seedResults.map {
+                                it.songs
+                            }
+                            val mixed = mutableListOf<YTResult>()
+                            var round = 0
+                            while (mixed.size < 60) {
+                                var added = false
+                                bySeed.forEach { seedSongs ->
+                                    seedSongs.getOrNull(round)
+                                        ?.let {
+                                            mixed += it
+                                            added = true
+                                        }
+                                }
+                                if (!added) break
+                                round++
+                            }
+                            mixed.distinctBy { it.videoId }
+                                .take(40)
+                        }
                             .ifEmpty { initial.songs }
                     } else {
                         merged.songs
@@ -3014,7 +3046,7 @@ private data class DownloadsSearchCacheEntry(
                 keys.sortedByDescending {
                     root.optJSONObject(it)
                         ?.optLong("savedAtMs", 0L) ?: 0L
-                }.drop(4).forEach { root.remove(it) }
+                }.drop(12).forEach { root.remove(it) }
                 file.writeText(root.toString())
             } catch (e: Exception) {
                 // La caché es oportunista: si no se puede

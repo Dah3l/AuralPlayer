@@ -113,6 +113,7 @@ import com.aural.player.data.PodcastEpisode
 import com.aural.player.data.PodcastProgress
 import com.aural.player.data.PodcastShow
 import com.aural.player.data.RadioStation
+import com.aural.player.data.AuralMood
 import com.aural.player.data.Song
 import com.aural.player.data.TopArtist
 import com.aural.player.data.WeekStats
@@ -131,6 +132,7 @@ import com.aural.player.ui.components.HalloweenHomeAmbient
 import com.aural.player.ui.components.ChristmasGarland
 import com.aural.player.ui.components.ChristmasHomeAmbient
 import com.aural.player.ui.components.MediaGridCard
+import com.aural.player.ui.components.MoodArtwork
 import com.aural.player.ui.components.NewsModal
 import com.aural.player.ui.components.ProfileFormDialog
 import com.aural.player.ui.theme.HalloweenFontFamily
@@ -911,6 +913,94 @@ internal fun HomeOnlineCard(
                 Icon(
                     Icons.Rounded.PlayArrow,
                     "Reproducir",
+                    tint = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+        )
+    }
+}
+
+/** Tarjeta «Tu mood» de Inicio: icono vectorial del
+ *  mood guardado sobre degradado, sin cargar portada ni
+ *  pedir canciones (0 peticiones/0 B). Al tocar abre su
+ *  lista propia y recién ahí carga. */
+@Composable
+internal fun MoodHomeCard(
+    mood: AuralMood,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .shadow(4.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+    ) {
+        MoodArtwork(
+            mood = mood,
+            modifier = Modifier.fillMaxSize(),
+            iconSize = 56.dp
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.72f)
+                        )
+                    )
+                )
+        )
+        Row(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Tu mood · ${mood.label}",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = mood.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary,
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    "Abrir Tu mood",
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
             }

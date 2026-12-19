@@ -191,6 +191,10 @@ class SettingsStore(private val context: Context) {
         val KEY_USER_NAME = stringPreferencesKey("user_name")
         val KEY_BIRTHDAY = stringPreferencesKey("birthday_md")
         val KEY_PROFILE_PHOTO = stringPreferencesKey("profile_photo")
+        // «Tu mood»: estado elegido en la página mood o en
+        // Perfil (misma fuente). Ausente/desconocido =
+        // Automático, el valor seguro.
+        val KEY_AURAL_MOOD = stringPreferencesKey("aural_mood")
         val KEY_PROFILE_ASKED = booleanPreferencesKey("profile_asked")
         val KEY_BIRTHDAY_SHOWN = stringPreferencesKey("birthday_shown_date")
         val KEY_REMINDERS_ENABLED =
@@ -3187,6 +3191,19 @@ class SettingsStore(private val context: Context) {
         prefs[KEY_PROFILE_PHOTO]?.takeIf { it.isNotBlank() }
     }
 
+    /** Mood guardado de «Tu mood» (Automático por defecto). */
+    val auralMood: Flow<AuralMood> =
+        context.dataStore.data.map { prefs ->
+            AuralMood.fromKey(prefs[KEY_AURAL_MOOD])
+        }
+
+    /** Guarda el mood elegido; mood y Perfil leen esto. */
+    suspend fun setAuralMood(mood: AuralMood) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_AURAL_MOOD] = mood.key
+        }
+    }
+
     /** Guarda la foto de perfil (null o vacío = quitarla). */
     suspend fun setProfilePhoto(photoUri: String?) {
         context.dataStore.edit { prefs ->
@@ -3342,7 +3359,8 @@ class SettingsStore(private val context: Context) {
         // Foto de perfil: viaja la URI como en las portadas;
         // el archivo local no va dentro del JSON y una ruta
         // muerta al restaurar cae en la inicial de siempre.
-        "profile_photo" to KEY_PROFILE_PHOTO
+        "profile_photo" to KEY_PROFILE_PHOTO,
+        "aural_mood" to KEY_AURAL_MOOD
     )
 
     private val backupBooleanKeys = listOf(

@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
+import com.aural.player.data.AuralMood
 import com.aural.player.data.Playlist
 import com.aural.player.data.Song
 import com.aural.player.data.TopArtist
@@ -501,6 +502,8 @@ fun LibraryScreen(
     }
     // Escuchadas recientemente y estadísticas de la semana (Inicio).
     val recentSongs by viewModel.recentSongs.collectAsStateWithLifecycle()
+    val auralMood by viewModel.auralMood
+        .collectAsStateWithLifecycle()
     val weekStats by viewModel.weekStats.collectAsStateWithLifecycle()
     val streak by viewModel.streak.collectAsStateWithLifecycle()
     val remindersEnabled by viewModel.remindersEnabled
@@ -1497,6 +1500,7 @@ fun LibraryScreen(
                             onlineSuggestions = musicSuggestions,
                             onlineSongsUi = musicSuggestionsSongsUi,
                             moodArtist = homeSeeds.firstOrNull(),
+                            auralMood = auralMood,
                             onOpenMoodDetail = onOpenMoodDetail,
                             homeSeeds = homeSeeds,
                             onPlayOnlineSongs = { songs ->
@@ -1545,7 +1549,8 @@ fun LibraryScreen(
                             // sección genérica de Música.
                             onOpenOnlineSongs = {
                                 onOpenMoodDetail(
-                                    "mood", "Tu mood actual",
+                                    "mood",
+                                    "Tu mood · ${auralMood.label}",
                                     homeSeeds, null
                                 )
                             },
@@ -3171,6 +3176,7 @@ private fun HomeTab(
     onlineSuggestions: com.aural.player.youtube.OnlineSearchResults? = null,
     onlineSongsUi: List<Song> = emptyList(),
     moodArtist: String? = null,
+    auralMood: AuralMood = AuralMood.AUTOMATIC,
     onPlayOnlineSongs: (List<Song>) -> Unit = {},
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
     onOpenMoodDetail: (
@@ -3265,92 +3271,74 @@ private fun HomeTab(
                     // «Para ti» expandido: tarjetas online desde
                     // la escucha real (sugerencias cacheadas).
                     // Sin conexión no aparecen.
-                    if (hasInternet && moodArtist != null) {
-                        Spacer(Modifier.height(12.dp))
-                        // Preview ligero: portada de caché o
-                        // local de la semilla, sin lista
-                        // completa. Sin caché, placeholder
-                        // elegante y toque = abrir sección.
-                        val localSeedCover = songs
-                            .firstOrNull { song ->
-                                song.artist.contains(
-                                    moodArtist,
-                                    ignoreCase = true
-                                )
-                            }?.let { song ->
-                                customCovers[song.id]
-                                    ?: song.albumArtUri
-                            }
-                        val moodCover = onlineSongsUi
-                            .firstOrNull()
-                            ?.let {
-                                it.albumArtLargeUri
-                                    ?: it.albumArtUri
-                            } ?: localSeedCover
-                        val becauseArtist = onlineSuggestions
-                            ?.artists?.firstOrNull {
+                    // «Tu mood» siempre con su icono: no
+                    // carga portada ni canciones desde
+                    // Inicio. «Porque escuchas» conserva
+                    // su foto de artista si ya consta en
+                    // caché/local, sin gasto extra.
+                    Spacer(Modifier.height(12.dp))
+                    val becauseArtist = if (
+                        hasInternet && moodArtist != null
+                    ) {
+                        onlineSuggestions?.artists
+                            ?.firstOrNull {
                                 it.title.contains(
                                     moodArtist,
                                     ignoreCase = true
                                 )
                             } ?: onlineSuggestions
                             ?.artists?.firstOrNull()
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    } else {
+                        null
+                    }
+                    val becauseCover = becauseArtist
+                        ?.thumbnailLargeUrl
+                        ?: becauseArtist?.thumbnailUrl
+                        ?: songs.firstOrNull { song ->
+                            moodArtist != null &&
+                                song.artist.contains(
+                                    moodArtist,
+                                    ignoreCase = true
+                                )
+                        }?.let { song ->
+                            customCovers[song.id]
+                                ?: song.albumArtLargeUri
+                                ?: song.albumArtUri
+                        }
+                    Row(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(12.dp)
+                    ) {
+                        MoodHomeCard(
+                            mood = auralMood,
+                            onClick = {
+                                onOpenMoodDetail(
+                                    "mood",
+                                    "Tu mood · " +
+                                        auralMood.label,
+                                    homeSeeds,
+                                    null
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (hasInternet &&
+                            moodArtist != null
+                        ) {
                             HomeOnlineCard(
-                                title = "Tu mood actual",
-                                subtitle = if (
-                                    onlineSongsUi.isNotEmpty()
-                                ) {
-                                    "${onlineSongsUi.size} canciones para ti"
-                                } else {
-                                    "Toca para cargar"
-                                },
-                                coverUri = moodCover,
-                                onClick = {
-                                    // Su lista propia siempre,
-                                    // con skeleton si aún no
-                                    // cargó: nunca Música.
-                                    onOpenMoodDetail(
-                                        "mood",
-                                        "Tu mood actual",
-                                        homeSeeds,
-                                        moodCover
-                                    )
-                                },
-                                onPlay = {
-                                    if (onlineSongsUi
-                                            .isNotEmpty()
-                                    ) {
-                                        onPlayOnlineSongs(
-                                            onlineSongsUi
-                                        )
-                                    } else {
-                                        onOpenMoodDetail(
-                                            "mood",
-                                            "Tu mood actual",
-                                            homeSeeds,
-                                            moodCover
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            HomeOnlineCard(
-                                title = "Porque escuchas a $moodArtist",
-                                subtitle = becauseArtist?.title
-                                    ?: "Toca para cargar",
-                                coverUri = becauseArtist
-                                    ?.thumbnailLargeUrl
-                                    ?: moodCover,
+                                title = "Porque escuchas a " +
+                                    moodArtist,
+                                subtitle = becauseArtist
+                                    ?.title
+                                    ?: "Canciones para ti",
+                                coverUri = becauseCover,
                                 onClick = {
                                     onOpenMoodDetail(
                                         "because",
                                         "Porque escuchas a " +
                                             moodArtist,
                                         listOf(moodArtist),
-                                        becauseArtist
-                                            ?.thumbnailLargeUrl
-                                            ?: moodCover
+                                        becauseCover
                                     )
                                 },
                                 onPlay = {
@@ -3359,13 +3347,13 @@ private fun HomeTab(
                                         "Porque escuchas a " +
                                             moodArtist,
                                         listOf(moodArtist),
-                                        becauseArtist
-                                            ?.thumbnailLargeUrl
-                                            ?: moodCover
+                                        becauseCover
                                     )
                                 },
                                 modifier = Modifier.weight(1f)
                             )
+                        } else {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

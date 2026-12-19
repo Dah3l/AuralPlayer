@@ -188,6 +188,9 @@ private fun DetailHeader(
     titleVerified: Boolean = false,
     /** Perfil de artista: info en texto bajo el nombre. */
     headerInfo: (@Composable () -> Unit)? = null,
+    /** Arte vectorial de cabecera («Tu mood»): sustituye
+     *  la portada, sin cargar ninguna imagen. */
+    headerArtwork: (@Composable () -> Unit)? = null,
     /** Perfil afiliado: logo de Aural en la esquina. */
     headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
@@ -199,8 +202,8 @@ private fun DetailHeader(
      * degradado suave al fondo del tema, título enorme,
      * info fina y fila con Play grande del tema y
      * aleatorio a la izquierda, acciones a la derecha.
-     * Artista, álbum y playlist lo activan; carpeta y
-     * mood quedan como siempre.
+     * Artista, álbum, playlist, «Tu mood» y «Porque
+     * escuchas» lo activan; carpeta queda como siempre.
      */
     profileHeader: Boolean = false,
     /** Hay canciones para Play/aleatorio en modo perfil. */
@@ -263,7 +266,13 @@ private fun DetailHeader(
             var headerLargeLoaded by remember(headerUri) {
                 mutableStateOf(false)
             }
-            if (!headerUri.isNullOrBlank()) {
+            if (headerArtwork != null) {
+                // «Tu mood»: icono vectorial grande, cero
+                // portada y cero red en la cabecera.
+                Box(Modifier.fillMaxSize()) {
+                    headerArtwork()
+                }
+            } else if (!headerUri.isNullOrBlank()) {
                 if (!headerLargeLoaded &&
                     !headerThumbUri.isNullOrBlank() &&
                     headerThumbUri != headerUri
@@ -1098,6 +1107,8 @@ fun DetailScreen(
     titleVerified: Boolean = false,
     /** Perfil de artista: info en texto bajo el nombre. */
     headerInfo: (@Composable () -> Unit)? = null,
+    /** Arte vectorial de cabecera («Tu mood»). */
+    headerArtwork: (@Composable () -> Unit)? = null,
     /** Perfil afiliado: logo de Aural en la esquina. */
     headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
@@ -1117,8 +1128,8 @@ fun DetailScreen(
     /**
      * Molde perfil (opt-in, default apagado): portada o
      * foto grande con degradado al tema, título enorme,
-     * info fina y Play del tema a la derecha. Artista,
-     * álbum y playlist lo activan.
+     * info fina y Play+shuffle a la izquierda. Artista,
+     * álbum, playlist, mood y Porque lo activan.
      */
     profileHeader: Boolean = false,
     /**
@@ -1604,6 +1615,7 @@ fun DetailScreen(
                     titleAlpha = bigTitleAlpha,
                     titleVerified = titleVerified,
                     headerInfo = headerInfo,
+                    headerArtwork = headerArtwork,
                     headerCornerBadge = headerCornerBadge,
                     profileActions = profileActions,
                     profileHeader = profileHeader,
