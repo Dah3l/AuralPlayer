@@ -14,6 +14,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.aural.player.data.CoverArtClient
@@ -2339,7 +2341,7 @@ private data class DownloadsSearchCacheEntry(
             OnlineSearchSection.values().toSet(),
         priority: NewPipeRequestPriority =
             NewPipeRequestPriority.BACKGROUND,
-        onPartial: ((
+        onPartial: (suspend (
             OnlineSearchResults,
             Set<OnlineSearchSection>
         ) -> Unit)? = null
@@ -2473,7 +2475,7 @@ private data class DownloadsSearchCacheEntry(
         priority: NewPipeRequestPriority,
         initial: OnlineSearchResults = OnlineSearchResults(),
         initialCompleted: Set<OnlineSearchSection> = emptySet(),
-        onPartial: ((
+        onPartial: (suspend (
             OnlineSearchResults,
             Set<OnlineSearchSection>
         ) -> Unit)? = null
@@ -2488,7 +2490,7 @@ private data class DownloadsSearchCacheEntry(
         ).filter { it in sections }
         val partials = mutableMapOf<String, OnlineSearchResults>()
         val completed = initialCompleted.toMutableSet()
-        val publishLock = Any()
+        val publishMutex = Mutex()
         var merged = initial
         val totalRequests =
             java.util.concurrent.atomic.AtomicInteger(0)
@@ -2496,11 +2498,13 @@ private data class DownloadsSearchCacheEntry(
             java.util.concurrent.atomic.AtomicInteger(0)
         val totalPermitWaitMs =
             java.util.concurrent.atomic.AtomicLong(0L)
-        fun publish() {
+        suspend fun publish() {
             // Publicación serializada: dos semillas que
             // llegan a la vez no se pisan ni invierten el
-            // orden de los parciales.
-            synchronized(publishLock) {
+            // orden de los parciales. Mutex y no monitor:
+            // el callback registra canciones (suspend) y
+            // no puede suspender dentro de synchronized.
+            publishMutex.withLock {
                 val seedResults = synchronized(partials) {
                     partials.values.toList()
                 }
@@ -2686,13 +2690,13 @@ private data class DownloadsSearchCacheEntry(
                 }
             }
             if (finished) {
-                synchronized(publishLock) {
+                publishMutex.withLock {
                     completed += section
                 }
                 publish()
             }
         }
-        val result = synchronized(publishLock) { merged }
+        val result = publishMutex.withLock { merged }
         return result to FeedOpStats(
             requests = totalRequests.get(),
             fallback = totalFallback.get(),
