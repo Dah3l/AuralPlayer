@@ -54,6 +54,7 @@ import com.aural.player.shared.LyricsTranslationResult
 import com.aural.player.shared.OnlineLyricsTranslator
 import com.aural.player.data.MeaningClient
 import com.aural.player.data.MeaningResult
+import com.aural.player.data.MeaningStage
 import com.aural.player.AuralLink
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.FeatureDot
@@ -1222,6 +1223,19 @@ private fun MeaningPanel(
     }
     val noteSize = (lyricFontSizeSp - 8).coerceAtLeast(12)
     val scrollState = rememberScrollState()
+    fun openLetras(url: String) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            )
+        } catch (e: Exception) {
+            Toast.makeText(
+                context,
+                "No se pudo abrir letras.com",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
     Column(
         modifier = modifier
             .verticalScroll(scrollState)
@@ -1314,22 +1328,7 @@ private fun MeaningPanel(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clickable {
-                            try {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(
-                                            content.sourceUrl
-                                        )
-                                    )
-                                )
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    "No se pudo abrir la fuente",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
+                            openLetras(content.sourceUrl)
                         }
                         .padding(vertical = 8.dp)
                 )
@@ -1353,10 +1352,38 @@ private fun MeaningPanel(
                             "significado. Si ya lo habías " +
                             "abierto antes, quedaría guardado " +
                             "en tu teléfono."
-                    MeaningResult.Blocked ->
-                        "Letras.com no dejó leer la página " +
-                            "ahora mismo. Aural no salta " +
-                            "bloqueos ni captchas."
+                    is MeaningResult.Blocked -> {
+                        val stageText = when (result.stage) {
+                            MeaningStage.DIRECT ->
+                                "la página directa"
+                            MeaningStage.INDEX ->
+                                "el índice del artista"
+                            MeaningStage.CANONICAL ->
+                                "la página del significado"
+                        }
+                        "Letras.com rechazó la petición de " +
+                            "Aural (HTTP ${result.httpCode}) " +
+                            "al buscar $stageText. No " +
+                            "significa que el significado no " +
+                            "exista: puedes reintentarlo o " +
+                            "abrirlo en letras.com."
+                    }
+                    is MeaningResult.Captcha -> {
+                        val codeText = result.httpCode
+                            ?.let { " (HTTP $it)" }
+                            .orEmpty()
+                        "Letras.com pidió una verificación " +
+                            "humana$codeText. Aural no la " +
+                            "resuelve por ti: puedes abrir " +
+                            "la página en letras.com o " +
+                            "reintentarlo más tarde."
+                    }
+                    is MeaningResult.Ambiguous ->
+                        "Hay más de un significado posible " +
+                            "para $artist — $title y Aural " +
+                            "no va a adivinar cuál es. " +
+                            "Puedes abrir el índice del " +
+                            "artista en letras.com."
                     MeaningResult.Unavailable ->
                         "Falta el artista o el título de " +
                             "esta canción para buscar su " +
@@ -1365,6 +1392,12 @@ private fun MeaningPanel(
                         "No se pudo leer el significado. " +
                             "La reproducción sigue igual; " +
                             "puedes intentarlo otra vez."
+                }
+                val openUrl = when (result) {
+                    is MeaningResult.Blocked -> result.openUrl
+                    is MeaningResult.Captcha -> result.openUrl
+                    is MeaningResult.Ambiguous -> result.openUrl
+                    else -> null
                 }
                 Column(
                     modifier = Modifier
@@ -1391,6 +1424,12 @@ private fun MeaningPanel(
                         textAlign = TextAlign.Center
                     )
                     if (result != MeaningResult.Unavailable) {
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            verticalArrangement =
+                                Arrangement.spacedBy(12.dp)
+                        ) {
                         Button(
                             onClick = onRetry,
                             enabled = !loading,
@@ -1415,6 +1454,23 @@ private fun MeaningPanel(
                                 },
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+                        if (openUrl != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    openLetras(openUrl)
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 52.dp)
+                                    .padding(horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Abrir en letras.com",
+                                    fontWeight =
+                                        FontWeight.SemiBold
+                                )
+                            }
+                        }
                         }
                     }
                 }

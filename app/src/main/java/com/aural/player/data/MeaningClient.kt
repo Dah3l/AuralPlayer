@@ -47,12 +47,40 @@ data class MeaningContent(
     val fromCache: Boolean
 )
 
-/** Resultado honesto: un fallo de red nunca es ausencia. */
+/** Etapa de la resolución en la que Letras.com rechazó. */
+enum class MeaningStage {
+    DIRECT,
+    INDEX,
+    CANONICAL
+}
+
+/**
+ * Resultado honesto: un fallo de red nunca es ausencia.
+ *
+ * [Blocked] es un rechazo HTTP (p. ej. el 403 de un
+ * cortafuegos) sin captcha confirmado; [Captcha] solo
+ * aparece cuando el título, el H1 o una frase visible de
+ * la página piden verificación humana. Ninguno de los dos
+ * se cachea como «no existe». [Blocked.openUrl] y
+ * [Captcha.openUrl] llevan la página canónica si ya se
+ * resolvió, o el índice de significados del artista si
+ * todavía no, para que el usuario pueda abrirla fuera.
+ */
 sealed interface MeaningResult {
     data class Found(val content: MeaningContent) : MeaningResult
     data object NotFound : MeaningResult
     data object Offline : MeaningResult
-    data object Blocked : MeaningResult
+    data class Blocked(
+        val httpCode: Int,
+        val stage: MeaningStage,
+        val openUrl: String
+    ) : MeaningResult
+    data class Captcha(
+        val httpCode: Int?,
+        val stage: MeaningStage,
+        val openUrl: String
+    ) : MeaningResult
+    data class Ambiguous(val openUrl: String) : MeaningResult
     data object Failed : MeaningResult
     data object Unavailable : MeaningResult
 }
@@ -168,7 +196,8 @@ object MeaningClient {
         data object WrongMatch : PageOutcome
         data object NotFound : PageOutcome
         data object Offline : PageOutcome
-        data object Blocked : PageOutcome
+        data class Blocked(val httpCode: Int) : PageOutcome
+        data class Captcha(val httpCode: Int?) : PageOutcome
         data object Failed : PageOutcome
     }
 
@@ -187,6 +216,9 @@ object MeaningClient {
             val directUrl = "https://www.letras.com/" +
                 "${identity.artistSlug}/${identity.titleSlug}" +
                 "/significado.html"
+            val indexUrl = "https://www.letras.com/" +
+                "${identity.artistSlug}/significados.html"
+            var directBlocked403 = false
             when (val direct = fetchPage(fetcher, directUrl, identity)) {
                 is PageOutcome.Found ->
                     return MeaningResult.Found(direct.content)
@@ -194,8 +226,29 @@ object MeaningClient {
                     return MeaningResult.NotFound
                 PageOutcome.Offline ->
                     return MeaningResult.Offline
-                PageOutcome.Blocked ->
-                    return MeaningResult.Blocked
+                is PageOutcome.Blocked -> {
+                    // Un 403 directo puede ser el cortafuegos
+                    // rechazando ese slug concreto (el caso
+                    // Lucid Dreams: el canónico lleva otro
+                    // slug). Se prueba el índice una sola vez
+                    // para resolver el canónico; un 429 no se
+                    // reintenta por otra puerta, se respeta.
+                    if (direct.httpCode == 403) {
+                        directBlocked403 = true
+                    } else {
+                        return MeaningResult.Blocked(
+                            httpCode = direct.httpCode,
+                            stage = MeaningStage.DIRECT,
+                            openUrl = indexUrl
+                        )
+                    }
+                }
+                is PageOutcome.Captcha ->
+                    return MeaningResult.Captcha(
+                        httpCode = direct.httpCode,
+                        stage = MeaningStage.DIRECT,
+                        openUrl = indexUrl
+                    )
                 PageOutcome.Failed ->
                     return MeaningResult.Failed
                 PageOutcome.NotFound,
@@ -203,56 +256,149 @@ object MeaningClient {
             }
 
             // 2) Índice de significados del artista: resuelve
-            // el ID canónico cuando el slug de la canción no
-            // existe (p. ej. Wham! / Last Christmas). Solo se
+            // el ID/slug canónico cuando el directo no existe
+            // o fue rechazado con 403 (p. ej. Wham! / Last
+            // Christmas, Juice WRLD / Lucid Dreams). Solo se
             // acepta un enlace exacto de título dentro del
             // slug del artista; si hay varios distintos, no
             // se adivina.
             currentCoroutineContext().ensureActive()
-            val indexUrl = "https://www.letras.com/" +
-                "${identity.artistSlug}/significados.html"
             return when (val index = fetcher.get(indexUrl)) {
                 is HttpOutcome.Offline ->
-                    MeaningResult.Offline
-                is HttpOutcome.Blocked ->
-                    MeaningResult.Blocked
-                is HttpOutcome.Failed ->
-                    MeaningResult.Failed
-                is HttpOutcome.NotFound ->
-                    MeaningResult.NotFound
-                is HttpOutcome.Ok -> {
-                    val candidates = parseIndexCandidates(
-                        index.body,
-                        identity
-                    )
-                    if (candidates.size != 1) {
-                        MeaningResult.NotFound
+                    if (directBlocked403) {
+                        MeaningResult.Blocked(
+                            httpCode = 403,
+                            stage = MeaningStage.DIRECT,
+                            openUrl = indexUrl
+                        )
                     } else {
-                        val candidate = candidates.single()
-                        if (candidate == directUrl) {
-                            MeaningResult.NotFound
-                        } else {
-                            when (
-                                val page = fetchPage(
-                                    fetcher,
-                                    candidate,
-                                    identity
-                                )
-                            ) {
-                                is PageOutcome.Found ->
-                                    MeaningResult.Found(
-                                        page.content
+                        MeaningResult.Offline
+                    }
+                is HttpOutcome.Blocked ->
+                    if (index.captchaConfirmed) {
+                        MeaningResult.Captcha(
+                            httpCode = index.httpCode,
+                            stage = MeaningStage.INDEX,
+                            openUrl = indexUrl
+                        )
+                    } else {
+                        MeaningResult.Blocked(
+                            httpCode = index.httpCode,
+                            stage = MeaningStage.INDEX,
+                            openUrl = indexUrl
+                        )
+                    }
+                is HttpOutcome.Failed ->
+                    if (directBlocked403) {
+                        MeaningResult.Blocked(
+                            httpCode = 403,
+                            stage = MeaningStage.DIRECT,
+                            openUrl = indexUrl
+                        )
+                    } else {
+                        MeaningResult.Failed
+                    }
+                is HttpOutcome.NotFound ->
+                    if (directBlocked403) {
+                        // Sin índice no hay ausencia confirmada:
+                        // el directo fue rechazado, no negado.
+                        MeaningResult.Blocked(
+                            httpCode = 403,
+                            stage = MeaningStage.DIRECT,
+                            openUrl = indexUrl
+                        )
+                    } else {
+                        MeaningResult.NotFound
+                    }
+                is HttpOutcome.Ok -> {
+                    if (isCaptchaConfirmedHtml(index.body)) {
+                        MeaningResult.Captcha(
+                            httpCode = null,
+                            stage = MeaningStage.INDEX,
+                            openUrl = indexUrl
+                        )
+                    } else {
+                        val candidates = parseIndexCandidates(
+                            index.body,
+                            identity
+                        )
+                        when {
+                            candidates.isEmpty() ->
+                                if (directBlocked403) {
+                                    // El índice no resolvió el
+                                    // canónico tras un rechazo:
+                                    // no se cachea ausencia.
+                                    MeaningResult.Blocked(
+                                        httpCode = 403,
+                                        stage =
+                                            MeaningStage.DIRECT,
+                                        openUrl = indexUrl
                                     )
-                                PageOutcome.VerifiedNoMeaning,
-                                PageOutcome.NotFound,
-                                PageOutcome.WrongMatch ->
+                                } else {
                                     MeaningResult.NotFound
-                                PageOutcome.Offline ->
-                                    MeaningResult.Offline
-                                PageOutcome.Blocked ->
-                                    MeaningResult.Blocked
-                                PageOutcome.Failed ->
-                                    MeaningResult.Failed
+                                }
+                            candidates.size > 1 ->
+                                MeaningResult.Ambiguous(indexUrl)
+                            else -> {
+                                val candidate =
+                                    candidates.single()
+                                if (candidate == directUrl) {
+                                    if (directBlocked403) {
+                                        // El índice confirma que
+                                        // ese slug era el
+                                        // canónico y fue el
+                                        // rechazado.
+                                        MeaningResult.Blocked(
+                                            httpCode = 403,
+                                            stage =
+                                                MeaningStage
+                                                    .CANONICAL,
+                                            openUrl = candidate
+                                        )
+                                    } else {
+                                        MeaningResult.NotFound
+                                    }
+                                } else {
+                                    when (
+                                        val page = fetchPage(
+                                            fetcher,
+                                            candidate,
+                                            identity
+                                        )
+                                    ) {
+                                        is PageOutcome.Found ->
+                                            MeaningResult.Found(
+                                                page.content
+                                            )
+                                        PageOutcome
+                                            .VerifiedNoMeaning,
+                                        PageOutcome.NotFound,
+                                        PageOutcome.WrongMatch ->
+                                            MeaningResult.NotFound
+                                        PageOutcome.Offline ->
+                                            MeaningResult.Offline
+                                        is PageOutcome.Blocked ->
+                                            MeaningResult.Blocked(
+                                                httpCode =
+                                                    page.httpCode,
+                                                stage =
+                                                    MeaningStage
+                                                        .CANONICAL,
+                                                openUrl = candidate
+                                            )
+                                        is PageOutcome.Captcha ->
+                                            MeaningResult.Captcha(
+                                                httpCode =
+                                                    page.httpCode,
+                                                stage =
+                                                    MeaningStage
+                                                        .CANONICAL,
+                                                openUrl = candidate
+                                            )
+                                        PageOutcome.Failed ->
+                                            MeaningResult.Failed
+                                    }
+                                }
                             }
                         }
                     }
@@ -271,7 +417,12 @@ object MeaningClient {
         currentCoroutineContext().ensureActive()
         return when (val http = fetcher.get(url)) {
             is HttpOutcome.Offline -> PageOutcome.Offline
-            is HttpOutcome.Blocked -> PageOutcome.Blocked
+            is HttpOutcome.Blocked ->
+                if (http.captchaConfirmed) {
+                    PageOutcome.Captcha(http.httpCode)
+                } else {
+                    PageOutcome.Blocked(http.httpCode)
+                }
             is HttpOutcome.Failed -> PageOutcome.Failed
             is HttpOutcome.NotFound -> PageOutcome.NotFound
             is HttpOutcome.Ok -> parseMeaningPage(
@@ -290,12 +441,8 @@ object MeaningClient {
         identity: Identity
     ): PageOutcome {
         val clean = stripScriptsAndStyles(html)
-        val lower = clean.lowercase()
-        if (lower.contains("captcha") ||
-            lower.contains("verify you are human") ||
-            lower.contains("verifica que eres humano")
-        ) {
-            return PageOutcome.Blocked
+        if (isCaptchaConfirmedHtml(clean)) {
+            return PageOutcome.Captcha(httpCode = null)
         }
         val pageIdentity = pageIdentity(clean)
             ?: return PageOutcome.WrongMatch
@@ -358,6 +505,66 @@ object MeaningClient {
                 fromCache = false
             )
         )
+    }
+
+    /**
+     * Captcha confirmado, no sospecha: solo cuenta si el
+     * título o el H1 lo nombran, o si una frase visible de
+     * verificación humana aparece en el texto de la página.
+     * Un «captcha» suelto en un script, un pie o un atributo
+     * no convierte un 403 de cortafuegos en captcha.
+     */
+    private fun isCaptchaConfirmedHtml(html: String): Boolean {
+        val clean = stripScriptsAndStyles(html)
+        val headings = listOf(
+            Regex("(?is)<title[^>]*>(.*?)</title\\s*>"),
+            Regex("(?is)<h1\\b[^>]*>(.*?)</h1\\s*>")
+        ).flatMap { regex ->
+            regex.findAll(clean).map { match ->
+                normalizeForMatch(
+                    cleanHtmlText(match.groupValues[1])
+                )
+            }
+        }
+        val headingPhrases = listOf(
+            "captcha verification",
+            "verificacion captcha",
+            "human verification",
+            "verificacion humana",
+            "verify you are human",
+            "verifica que eres humano",
+            "are you a robot",
+            "eres un robot"
+        )
+        if (headings.any { heading ->
+                heading == "captcha" ||
+                    headingPhrases.any { phrase ->
+                        heading.contains(phrase)
+                    }
+            }
+        ) {
+            return true
+        }
+        val visible = normalizeForMatch(cleanHtmlText(clean))
+        val visiblePhrases = listOf(
+            "verify you are human",
+            "please verify you are human",
+            "verifica que eres humano",
+            "confirma que eres humano",
+            "are you a robot",
+            "eres un robot",
+            "im not a robot",
+            "no soy un robot",
+            "complete the captcha",
+            "completa el captcha",
+            "solve the captcha",
+            "resuelve el captcha",
+            "captcha verification",
+            "verificacion captcha"
+        )
+        return visiblePhrases.any { phrase ->
+            visible.contains(phrase)
+        }
     }
 
     /** (título, artista) según H1 o descripción meta. */
@@ -867,7 +1074,10 @@ object MeaningClient {
         ) : HttpOutcome
         data object NotFound : HttpOutcome
         data object Offline : HttpOutcome
-        data object Blocked : HttpOutcome
+        data class Blocked(
+            val httpCode: Int,
+            val captchaConfirmed: Boolean
+        ) : HttpOutcome
         data object Failed : HttpOutcome
     }
 
@@ -964,7 +1174,28 @@ object MeaningClient {
                             )
                         }
                         404, 410 -> HttpOutcome.NotFound
-                        401, 403, 429 -> HttpOutcome.Blocked
+                        401, 403, 429 -> {
+                            // Se lee el cuerpo de error acotado
+                            // solo para distinguir un captcha
+                            // confirmado de un rechazo seco del
+                            // cortafuegos; no se salta nada.
+                            val errorBody = try {
+                                readBody(
+                                    connection,
+                                    errorStream = true,
+                                    maxBytes = 512_000
+                                )
+                            } catch (e: Exception) {
+                                null
+                            }
+                            HttpOutcome.Blocked(
+                                httpCode = code,
+                                captchaConfirmed = errorBody
+                                    ?.let {
+                                        isCaptchaConfirmedHtml(it)
+                                    } ?: false
+                            )
+                        }
                         else -> HttpOutcome.Failed
                     }
                 } catch (e: UnknownHostException) {
@@ -986,7 +1217,9 @@ object MeaningClient {
         }
 
         private fun readBody(
-            connection: HttpURLConnection
+            connection: HttpURLConnection,
+            errorStream: Boolean = false,
+            maxBytes: Int = MAX_HTML_BYTES
         ): String? {
             val contentType = connection.contentType
                 ?.lowercase().orEmpty()
@@ -997,7 +1230,11 @@ object MeaningClient {
                 return null
             }
             val raw = BufferedInputStream(
-                connection.inputStream
+                if (errorStream) {
+                    connection.errorStream ?: return null
+                } else {
+                    connection.inputStream
+                }
             )
             val stream = if (
                 connection.contentEncoding
@@ -1014,9 +1251,7 @@ object MeaningClient {
                 while (true) {
                     val read = input.read(buffer)
                     if (read < 0) break
-                    if (output.size() + read >
-                        MAX_HTML_BYTES
-                    ) {
+                    if (output.size() + read > maxBytes) {
                         return null
                     }
                     output.write(buffer, 0, read)
