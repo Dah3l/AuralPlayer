@@ -2003,7 +2003,7 @@ internal fun SongActionsSheet(
                 onDismiss()
             }
         },
-        heightFraction = 0.76f,
+        heightFraction = 0.50f,
         minHeight = 440.dp,
         containerColor = MaterialTheme.colorScheme.surface
     ) {

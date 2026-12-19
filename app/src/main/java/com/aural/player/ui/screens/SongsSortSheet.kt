@@ -146,7 +146,7 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
 ) {
     AuralFixedSheet(
         onDismissRequest = onDismiss,
-        heightFraction = 0.74f,
+        heightFraction = 0.50f,
         minHeight = 460.dp,
         containerColor = MaterialTheme.colorScheme.surface
     ) {

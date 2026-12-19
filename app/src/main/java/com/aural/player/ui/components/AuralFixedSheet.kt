@@ -34,11 +34,14 @@ import androidx.compose.ui.unit.dp
 /**
  * Molde único de hoja fija.
  *
- * [heightFraction] fija el alto (cola, listas y flujos de
- * letra); si es null, la hoja crece con su contenido
- * hasta [maxHeightFraction] (menús cortos). En pantalla
- * pequeña el alto se acota entre [minHeight] y
- * [maxHeight], sin pasar del 92 % de la pantalla.
+ * [heightFraction] fija el alto (cola y listas); si es
+ * null, la hoja crece con su contenido hasta
+ * [maxHeightFraction] (menús cortos). Por defecto
+ * ninguna hoja de lista/menú pasa de la mitad de la
+ * pantalla: [limitToHalfScreen] impone ese techo aunque
+ * un llamador pida más o su mínimo no quepa. Solo los
+ * flujos de vista previa de letra lo apagan, porque
+ * necesitan enseñar la tarjeta/video y sus controles.
  *
  * El contenido recibe [ColumnScope]: cabecera fija, lista
  * con `weight(1f)` y scroll propio. El botón Cerrar va
@@ -54,10 +57,11 @@ internal fun AuralFixedSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     heightFraction: Float? = null,
-    maxHeightFraction: Float = 0.78f,
+    maxHeightFraction: Float = 0.50f,
     minHeight: Dp = 320.dp,
     maxHeight: Dp = 760.dp,
     containerColor: Color = BottomSheetDefaults.ContainerColor,
+    limitToHalfScreen: Boolean = true,
     showCloseButton: Boolean = true,
     closeLabel: String = "Cerrar",
     onCloseRequest: (() -> Unit)? = null,
@@ -65,9 +69,10 @@ internal fun AuralFixedSheet(
 ) {
     val screenHeightDp =
         LocalConfiguration.current.screenHeightDp
+    val screenCap = if (limitToHalfScreen) 0.50f else 0.92f
     val upperBound = minOf(
         maxHeight,
-        (screenHeightDp * 0.92f).dp
+        (screenHeightDp * screenCap).dp
     )
     val lowerBound = minOf(minHeight, upperBound)
     val sheetModifier = if (heightFraction != null) {
@@ -112,11 +117,16 @@ internal fun AuralFixedSheet(
                         .padding(horizontal = 20.dp)
                         .heightIn(min = 54.dp),
                     shape = RoundedCornerShape(16.dp),
+                    // Primary/onPrimary: en Doomsday el
+                    // contenedor y surfaceContainerHigh son
+                    // el mismo color y Cerrar se perdía.
+                    // El par del tema se distingue del
+                    // fondo en claro, oscuro y Sakura.
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme
-                            .colorScheme.surfaceContainerHigh,
+                            .colorScheme.primary,
                         contentColor = MaterialTheme
-                            .colorScheme.onSurface
+                            .colorScheme.onPrimary
                     )
                 ) {
                     Text(

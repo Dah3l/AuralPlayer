@@ -589,10 +589,14 @@ internal fun ArtistOptionsMenu(
     if (showSheet) {
         AuralFixedSheet(
             onDismissRequest = { showSheet = false },
-            maxHeightFraction = 0.70f,
+            maxHeightFraction = 0.50f,
             minHeight = 280.dp
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -652,9 +656,11 @@ internal fun ArtistOptionsMenu(
                 }
                 Spacer(Modifier.height(8.dp))
                 Column(
-                    Modifier.verticalScroll(
-                        rememberScrollState()
-                    )
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(
+                            rememberScrollState()
+                        )
                 ) {
                 ArtistOptionRow(
                     label = "Compartir",

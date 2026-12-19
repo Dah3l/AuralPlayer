@@ -340,7 +340,7 @@ fun MoodSelector(
                     showModal = false
                 }
             },
-            heightFraction = 0.72f,
+            heightFraction = 0.50f,
             minHeight = 440.dp,
             showCloseButton = !creating && editing == null
         ) {

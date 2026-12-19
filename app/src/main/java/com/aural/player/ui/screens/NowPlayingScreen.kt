@@ -2204,7 +2204,7 @@ fun NowPlayingScreen(
     if (showQueue) {
         AuralFixedSheet(
             onDismissRequest = { showQueue = false },
-            heightFraction = 0.68f,
+            heightFraction = 0.50f,
             minHeight = 380.dp,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
@@ -3486,7 +3486,7 @@ internal fun ShareSheet(
 
     AuralFixedSheet(
         onDismissRequest = onDismiss,
-        heightFraction = 0.72f,
+        heightFraction = 0.50f,
         minHeight = 420.dp
     ) {
         Column(

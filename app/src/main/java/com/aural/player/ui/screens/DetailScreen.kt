@@ -780,10 +780,14 @@ fun DetailOptionsMenu(
     if (showSheet) {
         AuralFixedSheet(
             onDismissRequest = { showSheet = false },
-            maxHeightFraction = 0.70f,
+            maxHeightFraction = 0.50f,
             minHeight = 280.dp
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -834,9 +838,11 @@ fun DetailOptionsMenu(
                 }
                 Spacer(Modifier.height(8.dp))
                 Column(
-                    Modifier.verticalScroll(
-                        rememberScrollState()
-                    )
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(
+                            rememberScrollState()
+                        )
                 ) {
                 options.forEach { option ->
                     val rowColor = if (option.destructive) {
