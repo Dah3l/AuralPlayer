@@ -2435,7 +2435,8 @@ private data class DownloadsSearchCacheEntry(
      *  Inicio no pide ni portada ni canciones. */
     suspend fun peekSuggestionsCache(
         seeds: List<String>,
-        cacheKeySuffix: String = ""
+        cacheKeySuffix: String = "",
+        origin: String = "inicio-preview-portada"
     ): OnlineSearchResults = withContext(Dispatchers.IO) {
         val startedElapsedMs =
             android.os.SystemClock.elapsedRealtime()
