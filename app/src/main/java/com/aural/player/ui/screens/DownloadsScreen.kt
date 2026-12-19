@@ -87,6 +87,8 @@ fun DownloadsScreen(
         ?.collectAsStateWithLifecycle()?.value
     var query by remember { mutableStateOf("") }
     val results by youTubeManager.results.collectAsState()
+    val downloadsPageState by youTubeManager.downloadsPageState
+        .collectAsStateWithLifecycle()
     val isSearching by youTubeManager.isSearching.collectAsState()
     val downloading by youTubeManager.downloading.collectAsState()
     val progress by youTubeManager.progress.collectAsState()
@@ -901,6 +903,16 @@ fun DownloadsScreen(
                             }
                         }
                     }
+                }
+            }
+            if (downloadsTab == 0 && results.isNotEmpty()) {
+                item(key = "load_more_downloads") {
+                    OnlineLoadMoreFooter(
+                        pageState = downloadsPageState,
+                        onLoadMore = {
+                            youTubeManager.loadMoreDownloadsSearch()
+                        }
+                    )
                 }
             }
         }

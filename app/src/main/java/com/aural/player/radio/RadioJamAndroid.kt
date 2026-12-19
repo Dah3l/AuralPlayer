@@ -49,6 +49,7 @@ import com.aural.player.ui.theme.AppTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import com.aural.player.youtube.YTResult
+import com.aural.player.youtube.StreamingFormatPreference
 import com.aural.player.youtube.YouTubeStreamResolver
 import com.aural.player.youtube.YouTubeManager
 import kotlinx.coroutines.Dispatchers
@@ -75,12 +76,21 @@ class AndroidJamBridge(
     @Volatile
     private var resolutionInfo: JamResolutionInfo? = null
 
-    private suspend fun preferQuality(): Boolean {
+    /** Calidad + formato locales: Radio/Party usan el
+     *  mismo ajuste del teléfono, sin tocar servidor ni
+     *  sincronía. */
+    private suspend fun streamingPrefs():
+        Pair<Boolean, StreamingFormatPreference> {
         val context = viewModel.getApplication<android.app.Application>()
         return try {
-            SettingsStore(context).streamingQuality.first() == "quality"
+            val store = SettingsStore(context)
+            val quality = store.streamingQuality.first() == "quality"
+            val format = StreamingFormatPreference.fromSetting(
+                store.streamingFormat.first()
+            )
+            quality to format
         } catch (_: Exception) {
-            false
+            false to StreamingFormatPreference.M4A
         }
     }
 
@@ -266,9 +276,10 @@ class AndroidJamBridge(
             // por el servidor.
             val resolveStartedAtMs =
                 android.os.SystemClock.elapsedRealtime()
+            val prefs = streamingPrefs()
             val resolved = withContext(Dispatchers.IO) {
                 YouTubeStreamResolver.resolveStream(
-                    track.id, preferQuality()
+                    track.id, prefs.first, prefs.second
                 )
             } ?: throw IllegalStateException(
                 "No se pudo resolver «${track.title}» " +

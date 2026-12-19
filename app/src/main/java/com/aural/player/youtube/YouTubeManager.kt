@@ -25,6 +25,7 @@ import com.aural.player.data.TagEditor
 import com.aural.player.data.TagWriteResult
 import com.aural.player.shared.YoutubeTitleParser
 import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.StreamingService
@@ -187,6 +188,29 @@ data class OnlineSearchResults(
     val artists: List<OnlineCollectionResult> = emptyList()
 )
 
+/** Formato elegido para streaming. M4A es el de siempre y
+ *  el valor por defecto; OPUS solo entra si el usuario lo
+ *  elige en Ajustes. Las descargas no usan esta preferencia. */
+enum class StreamingFormatPreference {
+    M4A,
+    OPUS;
+
+    companion object {
+        fun fromSetting(value: String?): StreamingFormatPreference =
+            if (value == "opus") OPUS else M4A
+    }
+}
+
+/** Estado honesto del botón «Cargar más» de una sección:
+ *  hay más, está cargando, falló y se puede reintentar, o
+ *  la fuente ya dijo que no quedan resultados. */
+data class OnlinePageState(
+    val hasMore: Boolean = false,
+    val loading: Boolean = false,
+    val error: Boolean = false,
+    val exhausted: Boolean = false
+)
+
 /**
  * Busca y descarga audio de YouTube sin necesidad de API key.
  */
@@ -223,12 +247,52 @@ class YouTubeManager(private val context: Context) {
     val onlineLoadedSections: StateFlow<Set<OnlineSearchSection>> =
         _onlineLoadedSections.asStateFlow()
 
+    private val _onlinePageStates =
+        MutableStateFlow<Map<OnlineSearchSection, OnlinePageState>>(
+            emptyMap()
+        )
+    val onlinePageStates:
+        StateFlow<Map<OnlineSearchSection, OnlinePageState>> =
+        _onlinePageStates.asStateFlow()
+
+    private val _downloadsPageState =
+        MutableStateFlow(OnlinePageState())
+    val downloadsPageState: StateFlow<OnlinePageState> =
+        _downloadsPageState.asStateFlow()
+
     /** Entrada de la caché de búsqueda con texto: resultados
      *  por sección y cuándo se guardó cada sección. */
+    /** Cursor de la siguiente página de una sección. La
+     *  fuente queda registrada para no mezclar continuaciones
+     *  InnerTube con páginas NewPipe ni con el respaldo WEB. */
+    private data class SearchCursor(
+        val source: String,
+        val token: String? = null,
+        val newPipePage: Page? = null,
+        val query: String = "",
+        val filter: String? = null,
+        val generalAlbums: Boolean = false,
+        val exhausted: Boolean = false,
+        val pageNumber: Int = 1
+    ) {
+        val hasMore: Boolean
+            get() = !exhausted &&
+                (source == "bootstrap" ||
+                    !token.isNullOrBlank() ||
+                    Page.isValid(newPipePage))
+    }
+
+    private data class SearchPage<T>(
+        val items: List<T>,
+        val cursor: SearchCursor?
+    )
+
     private data class SearchCacheEntry(
         val query: String,
         val sectionSavedAtMs: Map<OnlineSearchSection, Long>,
-        val results: OnlineSearchResults
+        val results: OnlineSearchResults,
+        val cursors: Map<OnlineSearchSection, SearchCursor> =
+            emptyMap()
     )
 
     private val searchCacheTtlMs = 24L * 60L * 60L * 1000L
@@ -277,12 +341,24 @@ class YouTubeManager(private val context: Context) {
             .take(3)
         if (ids.isEmpty()) return
         scope.launch {
+            val settings = SettingsStore(context)
             val preferQuality = try {
-                SettingsStore(context).streamingQuality.first() == "quality"
+                settings.streamingQuality.first() == "quality"
             } catch (_: Exception) {
                 false
             }
-            ids.forEach { YouTubeStreamResolver.prefetch(it, preferQuality) }
+            val format = try {
+                StreamingFormatPreference.fromSetting(
+                    settings.streamingFormat.first()
+                )
+            } catch (_: Exception) {
+                StreamingFormatPreference.M4A
+            }
+            ids.forEach {
+                YouTubeStreamResolver.prefetch(
+                    it, preferQuality, format
+                )
+            }
         }
     }
 
@@ -329,16 +405,36 @@ class YouTubeManager(private val context: Context) {
     }
 
     init {
-        // Inicializar NewPipe con el downloader por defecto
-        try {
-            NewPipe.init(NewPipeDownloaderImpl())
-        } catch (_: Exception) {
-            // Ya inicializado
-        }
+        // NewPipe se inicializa una sola vez para todo el
+        // proceso, con el downloader OkHttp compartido.
+        YouTubeStreamResolver.ensureNewPipeInitialized()
     }
 
     @Volatile
     private var downloadsSearchGeneration = 0
+
+    private data class DownloadsSearchCacheEntry(
+        val results: List<YTResult>,
+        val cursor: SearchCursor?
+    )
+
+    private val downloadsSearchCache =
+        java.util.Collections.synchronizedMap(
+            object : LinkedHashMap<String, DownloadsSearchCacheEntry>(
+                16, 0.75f, true
+            ) {
+                override fun removeEldestEntry(
+                    eldest: MutableMap.MutableEntry<
+                        String, DownloadsSearchCacheEntry>? 
+                ): Boolean = size > 16
+            }
+        )
+
+    @Volatile
+    private var downloadsSearchQuery: String = ""
+
+    @Volatile
+    private var downloadsSearchCursor: SearchCursor? = null
 
     /**
      * Búsqueda de la pestaña Descargas: la MISMA híbrida de
@@ -353,28 +449,123 @@ class YouTubeManager(private val context: Context) {
         val clean = query.trim()
         if (clean.isBlank()) return
         val generation = ++downloadsSearchGeneration
+        downloadsSearchQuery = clean
+        val cacheKey = normalizeSearchQuery(clean)
+        synchronized(downloadsSearchCache) {
+            downloadsSearchCache[cacheKey]
+        }?.let { cached ->
+            downloadsSearchCursor = cached.cursor
+            _results.value = cached.results
+            _downloadsPageState.value = pageStateFor(cached.cursor)
+            _isSearching.value = false
+            return
+        }
         _isSearching.value = true
         _results.value = emptyList()
+        _downloadsPageState.value = OnlinePageState(loading = true)
         scope.launch {
             try {
                 val service: StreamingService = NewPipe.getService("YouTube")
-                val items = runCatching {
-                    searchSongsHybrid(service, clean)
-                }.getOrDefault(emptyList())
+                val page = runCatching {
+                    searchSongsHybridPage(service, clean)
+                }.getOrNull()
+                val items = page?.items.orEmpty()
                     .distinctBy { it.videoId }
-                    .take(20)
+                val cursor = page?.cursor
+                // Un vacío/fallo transitorio no se cachea: al
+                // volver a buscar se reintenta de verdad.
+                if (items.isNotEmpty()) {
+                    synchronized(downloadsSearchCache) {
+                        downloadsSearchCache[cacheKey] =
+                            DownloadsSearchCacheEntry(items, cursor)
+                    }
+                }
                 withContext(Dispatchers.Main) {
                     if (generation != downloadsSearchGeneration) {
                         return@withContext
                     }
+                    downloadsSearchCursor = cursor
                     _results.value = items
+                    _downloadsPageState.value = if (page == null) {
+                        OnlinePageState(error = true)
+                    } else {
+                        pageStateFor(cursor)
+                    }
                     _isSearching.value = false
                 }
             } catch (e: Exception) {
                 android.util.Log.e("YouTubeManager", "Error buscando: ${e.message}")
                 withContext(Dispatchers.Main) {
                     if (generation == downloadsSearchGeneration) {
+                        _downloadsPageState.value =
+                            OnlinePageState(error = true)
                         _isSearching.value = false
+                    }
+                }
+            }
+        }
+    }
+
+    /** «Cargar más» de Descargas: solo al tocar, añade sin
+     *  duplicados y conserva lo ya visto si la página falla. */
+    fun loadMoreDownloadsSearch() {
+        val clean = downloadsSearchQuery
+        val cursor = downloadsSearchCursor ?: return
+        if (clean.isBlank() || !cursor.hasMore ||
+            _downloadsPageState.value.loading
+        ) {
+            return
+        }
+        val generation = downloadsSearchGeneration
+        _downloadsPageState.value =
+            _downloadsPageState.value.copy(
+                loading = true,
+                error = false
+            )
+        scope.launch {
+            try {
+                val service: StreamingService =
+                    NewPipe.getService("YouTube")
+                val page = fetchNextSongsPage(service, clean, cursor)
+                val merged = (_results.value + page.items)
+                    .distinctBy { it.videoId }
+                val added = merged.size - _results.value.size
+                val nextCursor = if (added <= 0) {
+                    page.cursor?.copy(exhausted = true)
+                        ?: cursor.copy(exhausted = true)
+                } else {
+                    page.cursor
+                }
+                synchronized(downloadsSearchCache) {
+                    downloadsSearchCache[normalizeSearchQuery(clean)] =
+                        DownloadsSearchCacheEntry(merged, nextCursor)
+                }
+                withContext(Dispatchers.Main) {
+                    if (generation != downloadsSearchGeneration ||
+                        downloadsSearchQuery != clean
+                    ) {
+                        return@withContext
+                    }
+                    downloadsSearchCursor = nextCursor
+                    _results.value = merged
+                    _downloadsPageState.value =
+                        pageStateFor(nextCursor)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    throw e
+                }
+                android.util.Log.e(
+                    "YouTubeManager",
+                    "Error cargando más en Descargas: ${e.message}"
+                )
+                withContext(Dispatchers.Main) {
+                    if (generation == downloadsSearchGeneration) {
+                        _downloadsPageState.value =
+                            OnlinePageState(
+                                hasMore = true,
+                                error = true
+                            )
                     }
                 }
             }
@@ -471,6 +662,15 @@ class YouTubeManager(private val context: Context) {
         if (currentOnlineCacheKey != normalizeSearchQuery(entry.query)) return
         _onlineResults.value = entry.results.copy(query = entry.query)
         _onlineLoadedSections.value = entry.sectionSavedAtMs.keys
+        _onlinePageStates.value = OnlineSearchSection.values()
+            .associateWith { section ->
+                val previous = _onlinePageStates.value[section]
+                if (previous?.loading == true) {
+                    previous
+                } else {
+                    pageStateFor(entry.cursors[section])
+                }
+            }
         _onlineSearching.value =
             OnlineSearchSection.SONGS !in entry.sectionSavedAtMs
         _onlineError.value = null
@@ -498,6 +698,14 @@ class YouTubeManager(private val context: Context) {
         OnlineSearchSection.ARTISTS -> base.copy(artists = fetched.artists)
     }
 
+    private fun pageStateFor(cursor: SearchCursor?): OnlinePageState =
+        when {
+            cursor == null -> OnlinePageState()
+            cursor.hasMore -> OnlinePageState(hasMore = true)
+            cursor.exhausted -> OnlinePageState(exhausted = true)
+            else -> OnlinePageState()
+        }
+
     private fun fetchOnlineSection(
         clean: String,
         cacheKey: String,
@@ -518,34 +726,55 @@ class YouTubeManager(private val context: Context) {
             // Sin duplicados: un mismo videoId dos veces se
             // registra como el mismo Song (id negativo) y la
             // LazyColumn crashea con «Key was already used».
+            var fetchedCursor: SearchCursor? = null
             val fetched = when (section) {
-                OnlineSearchSection.SONGS -> OnlineSearchResults(
-                    query = clean,
-                    songs = runCatching {
-                        searchSongsHybrid(service, clean)
-                    }.getOrDefault(emptyList()).distinctBy { it.videoId }
-                )
-                OnlineSearchSection.ALBUMS -> OnlineSearchResults(
-                    query = clean,
-                    albums = runCatching {
-                        searchAlbumsHybrid(service, clean)
-                    }.getOrDefault(emptyList()).distinctBy { it.url }
-                )
-                OnlineSearchSection.PLAYLISTS -> OnlineSearchResults(
-                    query = clean,
-                    playlists = runCatching {
-                        searchCollections(
+                OnlineSearchSection.SONGS -> {
+                    val page = runCatching {
+                        searchSongsHybridPage(service, clean)
+                    }.getOrNull()
+                    fetchedCursor = page?.cursor
+                    OnlineSearchResults(
+                        query = clean,
+                        songs = page?.items.orEmpty()
+                            .distinctBy { it.videoId }
+                    )
+                }
+                OnlineSearchSection.ALBUMS -> {
+                    val page = runCatching {
+                        searchAlbumsHybridPage(service, clean)
+                    }.getOrNull()
+                    fetchedCursor = page?.cursor
+                    OnlineSearchResults(
+                        query = clean,
+                        albums = page?.items.orEmpty()
+                            .distinctBy { it.url }
+                    )
+                }
+                OnlineSearchSection.PLAYLISTS -> {
+                    val page = runCatching {
+                        searchCollectionsPage(
                             service, clean, "music_playlists",
-                            OnlineCollectionKind.PLAYLIST
+                            OnlineCollectionKind.PLAYLIST, null
                         )
-                    }.getOrDefault(emptyList()).distinctBy { it.url }
-                )
-                OnlineSearchSection.ARTISTS -> OnlineSearchResults(
-                    query = clean,
-                    artists = runCatching {
-                        searchArtistsHybrid(service, clean)
-                    }.getOrDefault(emptyList()).distinctBy { it.url }
-                )
+                    }.getOrNull()
+                    fetchedCursor = page?.cursor
+                    OnlineSearchResults(
+                        query = clean,
+                        playlists = page?.items.orEmpty()
+                            .distinctBy { it.url }
+                    )
+                }
+                OnlineSearchSection.ARTISTS -> {
+                    val page = runCatching {
+                        searchArtistsHybridPage(service, clean)
+                    }.getOrNull()
+                    fetchedCursor = page?.cursor
+                    OnlineSearchResults(
+                        query = clean,
+                        artists = page?.items.orEmpty()
+                            .distinctBy { it.url }
+                    )
+                }
             }
             // La fusión y el guardado se serializan recargando
             // la entrada más fresca: dos secciones que terminan
@@ -582,7 +811,15 @@ class YouTubeManager(private val context: Context) {
                         sectionSavedAtMs =
                             (freshExisting?.sectionSavedAtMs ?: emptyMap()) +
                                 (section to System.currentTimeMillis()),
-                        results = merged
+                        results = merged,
+                        cursors =
+                            (freshExisting?.cursors ?: emptyMap()) +
+                                (section to (fetchedCursor
+                                    ?: SearchCursor(
+                                        source = "none",
+                                        query = clean,
+                                        exhausted = true
+                                    )))
                     )
                     saveSearchCacheEntry(cacheKey, built)
                     built
@@ -617,6 +854,236 @@ class YouTubeManager(private val context: Context) {
             }
         }
     }
+
+    /**
+     * «Cargar más» de una sección online: solo al tocar.
+     * Añade la siguiente página sin duplicados, guarda
+     * resultados + cursor en la caché de disco y conserva
+     * lo ya visto si la página falla. Si la fuente no
+     * aporta nada nuevo, se marca el fin y no se entra en
+     * un bucle de peticiones.
+     */
+    fun loadMoreOnlineSection(
+        query: String,
+        section: OnlineSearchSection
+    ) {
+        val clean = query.trim()
+        if (clean.isBlank()) return
+        val cacheKey = normalizeSearchQuery(clean)
+        if (currentOnlineCacheKey != cacheKey) return
+        val generation = onlineSearchGeneration
+        scope.launch {
+            val entry = loadSearchCacheEntry(cacheKey) ?: return@launch
+            val cursor = entry.cursors[section] ?: return@launch
+            if (!cursor.hasMore) return@launch
+            val flightKey = "$cacheKey|${section.name}|more"
+            synchronized(searchCacheLock) {
+                if (!onlineSectionInFlight.add(flightKey)) {
+                    return@launch
+                }
+            }
+            _onlinePageStates.value =
+                _onlinePageStates.value + (section to OnlinePageState(
+                    hasMore = true,
+                    loading = true
+                ))
+            try {
+                val service: StreamingService =
+                    NewPipe.getService("YouTube")
+                val pageResults: OnlineSearchResults
+                val nextCursor: SearchCursor?
+                if (cursor.source == "bootstrap") {
+                    // Caché anterior a la paginación: se pide
+                    // la primera página solo para obtener su
+                    // cursor y se fusiona sin quitar lo visto.
+                    val first = fetchFirstOnlinePage(
+                        service, clean, section
+                    )
+                    pageResults = first.first
+                    nextCursor = first.second
+                } else {
+                    val next = fetchNextOnlinePage(
+                        service, clean, section, cursor
+                    )
+                    pageResults = next.first
+                    nextCursor = next.second
+                }
+                val built = synchronized(searchCacheLock) {
+                    val fresh = loadSearchCacheEntry(cacheKey)
+                        ?: entry
+                    val merged = appendSearchPage(
+                        fresh.results, pageResults, section
+                    ).copy(query = clean)
+                    val beforeCount = sectionCount(
+                        fresh.results, section
+                    )
+                    val afterCount = sectionCount(merged, section)
+                    val finalCursor = if (afterCount <= beforeCount) {
+                        nextCursor?.copy(exhausted = true)
+                            ?: cursor.copy(exhausted = true)
+                    } else {
+                        nextCursor
+                    }
+                    val updated = fresh.copy(
+                        query = clean,
+                        sectionSavedAtMs =
+                            fresh.sectionSavedAtMs +
+                                (section to System.currentTimeMillis()),
+                        results = merged,
+                        cursors = fresh.cursors +
+                            (section to (finalCursor
+                                ?: SearchCursor(
+                                    source = "none",
+                                    query = clean,
+                                    exhausted = true
+                                )))
+                    )
+                    saveSearchCacheEntry(cacheKey, updated)
+                    updated
+                }
+                publishSearchEntry(built, generation)
+                // publishSearchEntry conserva un loading en
+                // curso ajeno; esta página ya terminó.
+                if (generation == onlineSearchGeneration &&
+                    currentOnlineCacheKey == cacheKey
+                ) {
+                    _onlinePageStates.value =
+                        _onlinePageStates.value + (section to
+                            pageStateFor(built.cursors[section]))
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    throw e
+                }
+                android.util.Log.e(
+                    "YouTubeManager",
+                    "Error cargando más ${section.name}: ${e.message}"
+                )
+                if (generation == onlineSearchGeneration &&
+                    currentOnlineCacheKey == cacheKey
+                ) {
+                    _onlinePageStates.value =
+                        _onlinePageStates.value + (section to
+                            OnlinePageState(
+                                hasMore = true,
+                                error = true
+                            ))
+                }
+            } finally {
+                synchronized(searchCacheLock) {
+                    onlineSectionInFlight.remove(flightKey)
+                }
+            }
+        }
+    }
+
+    private fun sectionCount(
+        results: OnlineSearchResults,
+        section: OnlineSearchSection
+    ): Int = when (section) {
+        OnlineSearchSection.SONGS -> results.songs.size
+        OnlineSearchSection.ALBUMS -> results.albums.size
+        OnlineSearchSection.PLAYLISTS -> results.playlists.size
+        OnlineSearchSection.ARTISTS -> results.artists.size
+    }
+
+    private fun appendSearchPage(
+        base: OnlineSearchResults,
+        page: OnlineSearchResults,
+        section: OnlineSearchSection
+    ): OnlineSearchResults = when (section) {
+        OnlineSearchSection.SONGS -> base.copy(
+            songs = (base.songs + page.songs)
+                .distinctBy { it.videoId }
+        )
+        OnlineSearchSection.ALBUMS -> base.copy(
+            // Estudio primero también al crecer la lista:
+            // orden estable por tipo, sin esconder singles.
+            albums = rankAlbumsByReleaseType(
+                (base.albums + page.albums)
+                    .distinctBy { it.url }
+            )
+        )
+        OnlineSearchSection.PLAYLISTS -> base.copy(
+            playlists = (base.playlists + page.playlists)
+                .distinctBy { it.url }
+        )
+        OnlineSearchSection.ARTISTS -> base.copy(
+            artists = (base.artists + page.artists)
+                .distinctBy { it.url }
+        )
+    }
+
+    private fun fetchFirstOnlinePage(
+        service: StreamingService,
+        clean: String,
+        section: OnlineSearchSection
+    ): Pair<OnlineSearchResults, SearchCursor?> =
+        when (section) {
+            OnlineSearchSection.SONGS -> {
+                val page = searchSongsHybridPage(service, clean)
+                OnlineSearchResults(
+                    query = clean, songs = page.items
+                ) to page.cursor
+            }
+            OnlineSearchSection.ALBUMS -> {
+                val page = searchAlbumsHybridPage(service, clean)
+                OnlineSearchResults(
+                    query = clean, albums = page.items
+                ) to page.cursor
+            }
+            OnlineSearchSection.PLAYLISTS -> {
+                val page = searchCollectionsPage(
+                    service, clean, "music_playlists",
+                    OnlineCollectionKind.PLAYLIST, null
+                )
+                OnlineSearchResults(
+                    query = clean, playlists = page.items
+                ) to page.cursor
+            }
+            OnlineSearchSection.ARTISTS -> {
+                val page = searchArtistsHybridPage(service, clean)
+                OnlineSearchResults(
+                    query = clean, artists = page.items
+                ) to page.cursor
+            }
+        }
+
+    private fun fetchNextOnlinePage(
+        service: StreamingService,
+        clean: String,
+        section: OnlineSearchSection,
+        cursor: SearchCursor
+    ): Pair<OnlineSearchResults, SearchCursor?> =
+        when (section) {
+            OnlineSearchSection.SONGS -> {
+                val page = fetchNextSongsPage(service, clean, cursor)
+                OnlineSearchResults(
+                    query = clean, songs = page.items
+                ) to page.cursor
+            }
+            OnlineSearchSection.ALBUMS -> {
+                val page = fetchNextAlbumsPage(service, clean, cursor)
+                OnlineSearchResults(
+                    query = clean, albums = page.items
+                ) to page.cursor
+            }
+            OnlineSearchSection.PLAYLISTS -> {
+                val page = fetchNextCollectionsPage(
+                    service, clean, cursor,
+                    OnlineCollectionKind.PLAYLIST
+                )
+                OnlineSearchResults(
+                    query = clean, playlists = page.items
+                ) to page.cursor
+            }
+            OnlineSearchSection.ARTISTS -> {
+                val page = fetchNextArtistsPage(service, clean, cursor)
+                OnlineSearchResults(
+                    query = clean, artists = page.items
+                ) to page.cursor
+            }
+        }
 
     // --- Caché en disco de búsquedas con texto (24 h) ---
 
@@ -699,21 +1166,119 @@ class YouTubeManager(private val context: Context) {
                                     encodeCollections(entry.results.artists)
                             }
                         )
+                        entry.cursors[section]?.let { cursor ->
+                            put("cursor", encodeSearchCursor(cursor))
+                        }
                     })
                 }
             })
         }
+
+    private fun encodeSearchCursor(cursor: SearchCursor): JSONObject =
+        JSONObject().apply {
+            put("source", cursor.source)
+            cursor.token?.let { put("token", it) }
+            put("query", cursor.query)
+            cursor.filter?.let { put("filter", it) }
+            if (cursor.generalAlbums) put("generalAlbums", true)
+            if (cursor.exhausted) put("exhausted", true)
+            put("pageNumber", cursor.pageNumber)
+            cursor.newPipePage?.let { page ->
+                put("newPipePage", JSONObject().apply {
+                    page.url?.let { put("url", it) }
+                    page.id?.let { put("id", it) }
+                    page.ids?.let { ids ->
+                        put("ids", JSONArray(ids))
+                    }
+                    page.cookies?.let { cookies ->
+                        put("cookies", JSONObject(cookies))
+                    }
+                    page.body?.let { body ->
+                        put(
+                            "body",
+                            android.util.Base64.encodeToString(
+                                body, android.util.Base64.NO_WRAP
+                            )
+                        )
+                    }
+                })
+            }
+        }
+
+    private fun decodeSearchCursor(obj: JSONObject?): SearchCursor? {
+        if (obj == null) return null
+        val source = obj.optString("source")
+        if (source.isBlank()) return null
+        val pageObj = obj.optJSONObject("newPipePage")
+        val page = pageObj?.let {
+            val idsArray = it.optJSONArray("ids")
+            val ids = idsArray?.let { array ->
+                buildList {
+                    for (i in 0 until array.length()) {
+                        array.optString(i)
+                            .takeIf { value -> value.isNotBlank() }
+                            ?.let { value -> add(value) }
+                    }
+                }
+            }
+            val cookiesObj = it.optJSONObject("cookies")
+            val cookies = cookiesObj?.let { cookiesJson ->
+                buildMap {
+                    val keys = cookiesJson.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        put(key, cookiesJson.optString(key))
+                    }
+                }
+            }
+            val body = it.optString("body")
+                .takeIf { value -> value.isNotBlank() }
+                ?.let { value ->
+                    runCatching {
+                        android.util.Base64.decode(
+                            value, android.util.Base64.NO_WRAP
+                        )
+                    }.getOrNull()
+                }
+            Page(
+                it.optString("url").takeIf { value ->
+                    value.isNotBlank()
+                },
+                it.optString("id").takeIf { value ->
+                    value.isNotBlank()
+                },
+                ids,
+                cookies,
+                body
+            )
+        }
+        return SearchCursor(
+            source = source,
+            token = obj.optString("token")
+                .takeIf { it.isNotBlank() },
+            newPipePage = page,
+            query = obj.optString("query"),
+            filter = obj.optString("filter")
+                .takeIf { it.isNotBlank() },
+            generalAlbums = obj.optBoolean("generalAlbums"),
+            exhausted = obj.optBoolean("exhausted"),
+            pageNumber = obj.optInt("pageNumber", 1)
+        )
+    }
 
     private fun decodeSearchCacheEntry(obj: JSONObject): SearchCacheEntry? {
         val query = obj.optString("query")
         if (query.isBlank()) return null
         val sectionsObj = obj.optJSONObject("sections") ?: return null
         val savedAt = mutableMapOf<OnlineSearchSection, Long>()
+        val cursors = mutableMapOf<OnlineSearchSection, SearchCursor>()
         fun sectionItems(section: OnlineSearchSection): JSONArray? {
             val sectionObj =
                 sectionsObj.optJSONObject(section.name.lowercase())
                     ?: return null
             savedAt[section] = sectionObj.optLong("savedAtMs", 0L)
+            decodeSearchCursor(sectionObj.optJSONObject("cursor"))
+                ?.let { cursors[section] = it }
             return sectionObj.optJSONArray("items")
         }
         val results = OnlineSearchResults(
@@ -726,7 +1291,28 @@ class YouTubeManager(private val context: Context) {
             artists = decodeCollections(sectionItems(OnlineSearchSection.ARTISTS))
         )
         if (savedAt.isEmpty()) return null
-        return SearchCacheEntry(query, savedAt, results)
+        // Cachés anteriores a «Cargar más» no traen cursor:
+        // con resultados se ofrece bootstrap (primera página
+        // solo para obtener cursor); sin resultados, fin.
+        savedAt.keys.forEach { section ->
+            if (section !in cursors) {
+                cursors[section] = if (
+                    sectionHasContent(results, section)
+                ) {
+                    SearchCursor(
+                        source = "bootstrap",
+                        query = query
+                    )
+                } else {
+                    SearchCursor(
+                        source = "none",
+                        query = query,
+                        exhausted = true
+                    )
+                }
+            }
+        }
+        return SearchCacheEntry(query, savedAt, results, cursors)
     }
 
     private fun encodeSongs(songs: List<YTResult>): JSONArray =
@@ -1071,6 +1657,10 @@ class YouTubeManager(private val context: Context) {
         onlineSearchGeneration++
         synchronized(searchCacheLock) { onlineSectionInFlight.clear() }
         _onlineLoadingSections.value = emptySet()
+        _onlinePageStates.value = _onlinePageStates.value
+            .mapValues { (_, state) ->
+                state.copy(loading = false)
+            }
         _onlineSearching.value = false
         _onlineError.value = null
     }
@@ -1079,17 +1669,71 @@ class YouTubeManager(private val context: Context) {
         service: StreamingService,
         query: String,
         filter: String?
-    ): List<org.schabi.newpipe.extractor.InfoItem> {
-        val searchInfo: SearchInfo = SearchInfo.getInfo(
-            service,
-            if (filter == null) {
-                service.searchQHFactory.fromQuery(query)
-            } else {
-                service.searchQHFactory.fromQuery(query, listOf(filter), "")
-            }
-        )
-        return searchInfo.relatedItems
+    ): List<org.schabi.newpipe.extractor.InfoItem> =
+        searchItemsPage(service, query, filter, null).items
+
+    /** Primera página o siguiente de NewPipe, conservando
+     *  el Page real del extractor para «Cargar más». */
+    private fun searchItemsPage(
+        service: StreamingService,
+        query: String,
+        filter: String?,
+        page: Page?
+    ): SearchPage<org.schabi.newpipe.extractor.InfoItem> {
+        val handler = if (filter == null) {
+            service.searchQHFactory.fromQuery(query)
+        } else {
+            service.searchQHFactory.fromQuery(
+                query, listOf(filter), ""
+            )
+        }
+        return if (page == null) {
+            val info: SearchInfo = SearchInfo.getInfo(service, handler)
+            SearchPage(
+                items = info.relatedItems.orEmpty(),
+                cursor = newPipeCursor(
+                    query, filter, false, info.nextPage, 1
+                )
+            )
+        } else {
+            val more = SearchInfo.getMoreItems(service, handler, page)
+            SearchPage(
+                items = more.items.orEmpty(),
+                cursor = newPipeCursor(
+                    query, filter, false, more.nextPage, 2
+                )
+            )
+        }
     }
+
+    private fun newPipeCursor(
+        query: String,
+        filter: String?,
+        generalAlbums: Boolean,
+        page: Page?,
+        pageNumber: Int
+    ): SearchCursor = SearchCursor(
+        source = "newpipe",
+        newPipePage = page?.takeIf { Page.isValid(it) },
+        query = query,
+        filter = filter,
+        generalAlbums = generalAlbums,
+        exhausted = !Page.isValid(page),
+        pageNumber = pageNumber
+    )
+
+    private fun innerTubeCursor(
+        source: String,
+        query: String,
+        token: String?,
+        pageNumber: Int = 1
+    ): SearchCursor = SearchCursor(
+        source = source,
+        token = token?.takeIf { it.isNotBlank() },
+        query = query,
+        exhausted = token.isNullOrBlank(),
+        pageNumber = pageNumber
+    )
 
     /** Variantes de miniatura: pequeña para filas (la menor
      *  que basta para 48–56 dp) y grande para detalle/Now
@@ -1147,25 +1791,50 @@ class YouTubeManager(private val context: Context) {
         ).takeIf { it.videoId.isNotBlank() }
     } catch (_: Exception) { null }
 
-    private fun searchSongs(service: StreamingService, query: String): List<YTResult> {
-        val musicSongs = runCatching {
-            searchItems(service, query, "music_songs")
+    private fun searchSongsPage(
+        service: StreamingService,
+        query: String,
+        filter: String?,
+        page: Page?
+    ): SearchPage<YTResult> {
+        val raw = searchItemsPage(service, query, filter, page)
+        val catalog = filter == "music_songs"
+        return SearchPage(
+            items = raw.items
                 .filterIsInstance<StreamInfoItem>()
                 .take(20)
-                .mapNotNull { mapSongItem(it, isCatalogSong = true) }
-        }.getOrDefault(emptyList())
-        if (musicSongs.isNotEmpty()) return musicSongs.distinctBy { it.videoId }
+                .mapNotNull { mapSongItem(it, catalog) }
+                .distinctBy { it.videoId },
+            cursor = raw.cursor
+        )
+    }
+
+    private fun searchSongsNewPipePage(
+        service: StreamingService,
+        query: String
+    ): SearchPage<YTResult> {
+        val music = runCatching {
+            searchSongsPage(service, query, "music_songs", null)
+        }.getOrNull()
+        if (!music?.items.isNullOrEmpty()) return music!!
         // Respaldo sin VPN: el filtro music_songs puede volver
         // vacío o fallar aunque la búsqueda general sí devuelva
-        // videos. Se mapean igual que las canciones, mismo diseño.
+        // videos. Se mapean igual que las canciones.
         return runCatching {
-            searchItems(service, query, null)
-                .filterIsInstance<StreamInfoItem>()
-                .take(20)
-                .mapNotNull { mapSongItem(it) }
-                .distinctBy { it.videoId }
-        }.getOrDefault(emptyList())
+            searchSongsPage(service, query, null, null)
+        }.getOrDefault(
+            SearchPage(
+                emptyList(),
+                SearchCursor(
+                    source = "none", query = query,
+                    exhausted = true
+                )
+            )
+        )
     }
+
+    private fun searchSongs(service: StreamingService, query: String): List<YTResult> =
+        searchSongsNewPipePage(service, query).items
 
     private fun mapCollectionItem(
         item: PlaylistInfoItem,
@@ -1190,48 +1859,92 @@ class YouTubeManager(private val context: Context) {
         )
     }
 
+    private fun searchCollectionsPage(
+        service: StreamingService,
+        query: String,
+        filter: String?,
+        kind: OnlineCollectionKind,
+        page: Page?,
+        generalAlbums: Boolean = false
+    ): SearchPage<OnlineCollectionResult> {
+        val raw = searchItemsPage(service, query, filter, page)
+        val items = raw.items
+            .filterIsInstance<PlaylistInfoItem>()
+            .filter { item ->
+                !generalAlbums ||
+                    (item.url ?: "").contains("OLAK")
+            }
+            .take(12)
+            .mapNotNull { mapCollectionItem(it, kind) }
+            .distinctBy { it.url }
+        return SearchPage(
+            items = items,
+            cursor = raw.cursor?.copy(
+                generalAlbums = generalAlbums
+            )
+        )
+    }
+
     private fun searchCollections(
         service: StreamingService,
         query: String,
         filter: String,
         kind: OnlineCollectionKind
     ): List<OnlineCollectionResult> =
-        searchItems(service, query, filter)
-            .filterIsInstance<PlaylistInfoItem>()
-            .take(12)
-            .mapNotNull { mapCollectionItem(it, kind) }
-            .distinctBy { it.url }
+        searchCollectionsPage(
+            service, query, filter, kind, null
+        ).items
 
     /** Álbumes con cadena de respaldo (adaptación LastWave): sin
      *  VPN el filtro music_albums puede volver vacío aunque el
      *  artista tenga álbumes. Directo → búsqueda general (solo
-     *  playlists de álbum OLAK) → misma búsqueda con "album". */
+     *  playlists de álbum OLAK) → misma búsqueda con "album".
+     *  El cursor guarda qué rama respondió para paginar esa,
+     *  no otra distinta. */
+    private fun searchAlbumsNewPipePage(
+        service: StreamingService,
+        query: String
+    ): SearchPage<OnlineCollectionResult> {
+        val direct = runCatching {
+            searchCollectionsPage(
+                service, query, "music_albums",
+                OnlineCollectionKind.ALBUM, null
+            )
+        }.getOrNull()
+        if (!direct?.items.isNullOrEmpty()) return direct!!
+        fun generalAlbums(q: String): SearchPage<OnlineCollectionResult>? =
+            runCatching {
+                searchCollectionsPage(
+                    service, q, null,
+                    OnlineCollectionKind.ALBUM, null,
+                    generalAlbums = true
+                )
+            }.getOrNull()
+        val general = generalAlbums(query)
+        if (!general?.items.isNullOrEmpty()) return general!!
+        if (!query.lowercase().contains("album")) {
+            val withAlbum = runCatching {
+                searchCollectionsPage(
+                    service, "$query album", "music_albums",
+                    OnlineCollectionKind.ALBUM, null
+                )
+            }.getOrNull()
+            if (!withAlbum?.items.isNullOrEmpty()) return withAlbum!!
+            generalAlbums("$query album")?.let { return it }
+        }
+        return SearchPage(
+            emptyList(),
+            SearchCursor(
+                source = "none", query = query, exhausted = true
+            )
+        )
+    }
+
     private fun searchAlbums(
         service: StreamingService,
         query: String
-    ): List<OnlineCollectionResult> {
-        val direct = runCatching {
-            searchCollections(service, query, "music_albums", OnlineCollectionKind.ALBUM)
-        }.getOrDefault(emptyList())
-        if (direct.isNotEmpty()) return direct
-        fun generalAlbums(q: String): List<OnlineCollectionResult> = runCatching {
-            searchItems(service, q, null)
-                .filterIsInstance<PlaylistInfoItem>()
-                .filter { (it.url ?: "").contains("OLAK") }
-                .take(12)
-                .mapNotNull { mapCollectionItem(it, OnlineCollectionKind.ALBUM) }
-        }.getOrDefault(emptyList())
-        val general = generalAlbums(query)
-        if (general.isNotEmpty()) return general
-        if (!query.lowercase().contains("album")) {
-            val withAlbum = runCatching {
-                searchCollections(service, "$query album", "music_albums", OnlineCollectionKind.ALBUM)
-            }.getOrDefault(emptyList())
-            if (withAlbum.isNotEmpty()) return withAlbum
-            return generalAlbums("$query album")
-        }
-        return emptyList()
-    }
+    ): List<OnlineCollectionResult> =
+        searchAlbumsNewPipePage(service, query).items
 
     /** Busca el artista online por nombre (para abrir su
      *  sección desde el Inicio). */
@@ -1254,47 +1967,79 @@ class YouTubeManager(private val context: Context) {
             }
         }
 
+    private fun mapArtistItem(
+        item: ChannelInfoItem
+    ): OnlineCollectionResult? {
+        val url = item.url ?: return null
+        val thumbs = thumbnailVariants(item.thumbnails)
+        return OnlineCollectionResult(
+            kind = OnlineCollectionKind.ARTIST,
+            url = url,
+            title = item.name ?: "Artista misterioso",
+            subtitle = "Artista",
+            thumbnailUrl = thumbs.small,
+            thumbnailLargeUrl = thumbs.large,
+            // Lo que el canal ya da en la búsqueda, sin claves
+            // nuevas: descripción, suscriptores y verificado
+            // para el perfil.
+            description = item.description.orEmpty(),
+            subscriberCount = item.subscriberCount.coerceAtLeast(0L),
+            verified = item.isVerified
+        )
+    }
+
+    private fun searchArtistsPage(
+        service: StreamingService,
+        query: String,
+        page: Page?
+    ): SearchPage<OnlineCollectionResult> {
+        val raw = searchItemsPage(service, query, "channels", page)
+        return SearchPage(
+            items = raw.items
+                .filterIsInstance<ChannelInfoItem>()
+                .take(8)
+                .mapNotNull { mapArtistItem(it) }
+                .distinctBy { it.url },
+            cursor = raw.cursor
+        )
+    }
+
     private fun searchArtists(
         service: StreamingService,
         query: String
     ): List<OnlineCollectionResult> =
-        searchItems(service, query, "channels")
-            .filterIsInstance<ChannelInfoItem>()
-            .take(8)
-            .mapNotNull { item ->
-                val url = item.url ?: return@mapNotNull null
-                val thumbs = thumbnailVariants(item.thumbnails)
-                OnlineCollectionResult(
-                    kind = OnlineCollectionKind.ARTIST,
-                    url = url,
-                    title = item.name ?: "Artista misterioso",
-                    subtitle = "Artista",
-                    thumbnailUrl = thumbs.small,
-                    thumbnailLargeUrl = thumbs.large,
-                    // Lo que el canal ya da en la búsqueda,
-                    // sin claves nuevas: descripción,
-                    // suscriptores y verificado para el
-                    // perfil. Banner/enlaces no vienen en
-                    // este item: esa capa queda preparada.
-                    description = item.description.orEmpty(),
-                    subscriberCount = item.subscriberCount
-                        .coerceAtLeast(0L),
-                    verified = item.isVerified
-                )
-            }
-            .distinctBy { it.url }
+        runCatching {
+            searchArtistsPage(service, query, null).items
+        }.getOrDefault(emptyList())
 
     /** Etapa 1 sin VPN: InnerTube WEB_REMIX es la fuente principal
      *  de canciones/álbumes/artistas (ahí viven las oficiales y los
      *  álbumes OLAK que NewPipe no devuelve sin VPN); NewPipe queda
      *  de respaldo donde ya funciona. La UI no cambia. */
-    private fun searchSongsHybrid(service: StreamingService, query: String): List<YTResult> {
-        val inner = runCatching { InnerTubeSearch.searchSongs(query) }.getOrDefault(emptyList())
-        // Catálogo primero; la búsqueda general de videos solo
-        // entra si el catálogo viene vacío (sin VPN puede pasar).
-        val merged = inner.ifEmpty { searchSongs(service, query) }
-        return rankDownloadResults(merged, query)
+    private fun searchSongsHybridPage(
+        service: StreamingService,
+        query: String
+    ): SearchPage<YTResult> {
+        val inner = runCatching {
+            InnerTubeSearch.searchSongsPage(query)
+        }.getOrNull()
+        if (!inner?.items.isNullOrEmpty()) {
+            return SearchPage(
+                items = rankDownloadResults(inner!!.items, query),
+                cursor = innerTubeCursor(
+                    "innertube", query, inner.token
+                )
+            )
+        }
+        val fallback = searchSongsNewPipePage(service, query)
+        return SearchPage(
+            items = rankDownloadResults(fallback.items, query),
+            cursor = fallback.cursor
+        )
     }
+
+    private fun searchSongsHybrid(service: StreamingService, query: String): List<YTResult> =
+        searchSongsHybridPage(service, query).items
 
     /** Normaliza para comparar señales: minúsculas, sin tildes. */
     private fun normalizeSignal(value: String): String =
@@ -1370,24 +2115,208 @@ class YouTubeManager(private val context: Context) {
             .map { it.value }
     }
 
+    private fun searchAlbumsHybridPage(
+        service: StreamingService,
+        query: String
+    ): SearchPage<OnlineCollectionResult> {
+        val inner = runCatching {
+            InnerTubeSearch.searchAlbumsPage(query)
+        }.getOrNull()
+        if (!inner?.items.isNullOrEmpty()) {
+            return SearchPage(
+                items = rankAlbumsByReleaseType(inner!!.items),
+                cursor = innerTubeCursor(
+                    inner.source, query, inner.token
+                )
+            )
+        }
+        val fallback = searchAlbumsNewPipePage(service, query)
+        return SearchPage(
+            items = rankAlbumsByReleaseType(fallback.items),
+            cursor = fallback.cursor
+        )
+    }
+
     private fun searchAlbumsHybrid(
         service: StreamingService,
         query: String
-    ): List<OnlineCollectionResult> {
-        val inner = runCatching { InnerTubeSearch.searchAlbums(query) }.getOrDefault(emptyList())
-        // Estudio primero también en el respaldo: si no
-        // trae tipos, el orden queda como vino.
-        return rankAlbumsByReleaseType(
-            inner.ifEmpty { searchAlbums(service, query) }
+    ): List<OnlineCollectionResult> =
+        searchAlbumsHybridPage(service, query).items
+
+    private fun searchArtistsHybridPage(
+        service: StreamingService,
+        query: String
+    ): SearchPage<OnlineCollectionResult> {
+        val inner = runCatching {
+            InnerTubeSearch.searchArtistsPage(query)
+        }.getOrNull()
+        if (!inner?.items.isNullOrEmpty()) {
+            return SearchPage(
+                items = inner!!.items,
+                cursor = innerTubeCursor(
+                    "innertube", query, inner.token
+                )
+            )
+        }
+        return runCatching {
+            searchArtistsPage(service, query, null)
+        }.getOrDefault(
+            SearchPage(
+                emptyList(),
+                SearchCursor(
+                    source = "none", query = query,
+                    exhausted = true
+                )
+            )
         )
     }
 
     private fun searchArtistsHybrid(
         service: StreamingService,
         query: String
-    ): List<OnlineCollectionResult> {
-        val inner = runCatching { InnerTubeSearch.searchArtists(query) }.getOrDefault(emptyList())
-        return inner.ifEmpty { searchArtists(service, query) }
+    ): List<OnlineCollectionResult> =
+        searchArtistsHybridPage(service, query).items
+
+    /** Siguiente página de canciones desde el cursor que
+     *  dejó la primera: misma fuente, sin mezclar. Un fallo
+     *  de red lanza para que la UI enseñe reintento y no
+     *  marque un fin falso. */
+    private fun fetchNextSongsPage(
+        service: StreamingService,
+        query: String,
+        cursor: SearchCursor
+    ): SearchPage<YTResult> = when (cursor.source) {
+        "innertube" -> {
+            val token = cursor.token
+                ?: throw IllegalStateException("Sin continuación")
+            val page = InnerTubeSearch.continuationSongsPage(token)
+                ?: throw IllegalStateException(
+                    "La siguiente página no respondió"
+                )
+            SearchPage(
+                items = rankDownloadResults(page.items, query),
+                cursor = innerTubeCursor(
+                    "innertube", query, page.token,
+                    cursor.pageNumber + 1
+                )
+            )
+        }
+        "newpipe" -> {
+            val page = searchSongsPage(
+                service,
+                cursor.query.ifBlank { query },
+                cursor.filter,
+                cursor.newPipePage
+            )
+            SearchPage(
+                items = rankDownloadResults(page.items, query),
+                cursor = page.cursor?.copy(
+                    pageNumber = cursor.pageNumber + 1
+                )
+            )
+        }
+        else -> throw IllegalStateException("Cursor no válido")
+    }
+
+    private fun fetchNextAlbumsPage(
+        service: StreamingService,
+        query: String,
+        cursor: SearchCursor
+    ): SearchPage<OnlineCollectionResult> = when (cursor.source) {
+        "innertube", "innertube_web" -> {
+            val token = cursor.token
+                ?: throw IllegalStateException("Sin continuación")
+            val page = InnerTubeSearch.continuationAlbumsPage(
+                token, web = cursor.source == "innertube_web"
+            ) ?: throw IllegalStateException(
+                "La siguiente página no respondió"
+            )
+            SearchPage(
+                items = rankAlbumsByReleaseType(page.items),
+                cursor = innerTubeCursor(
+                    cursor.source, query, page.token,
+                    cursor.pageNumber + 1
+                )
+            )
+        }
+        "newpipe" -> {
+            val page = searchCollectionsPage(
+                service,
+                cursor.query.ifBlank { query },
+                cursor.filter,
+                OnlineCollectionKind.ALBUM,
+                cursor.newPipePage,
+                generalAlbums = cursor.generalAlbums
+            )
+            SearchPage(
+                items = rankAlbumsByReleaseType(page.items),
+                cursor = page.cursor?.copy(
+                    pageNumber = cursor.pageNumber + 1
+                )
+            )
+        }
+        else -> throw IllegalStateException("Cursor no válido")
+    }
+
+    private fun fetchNextArtistsPage(
+        service: StreamingService,
+        query: String,
+        cursor: SearchCursor
+    ): SearchPage<OnlineCollectionResult> = when (cursor.source) {
+        "innertube" -> {
+            val token = cursor.token
+                ?: throw IllegalStateException("Sin continuación")
+            val page = InnerTubeSearch.continuationArtistsPage(token)
+                ?: throw IllegalStateException(
+                    "La siguiente página no respondió"
+                )
+            SearchPage(
+                items = page.items,
+                cursor = innerTubeCursor(
+                    "innertube", query, page.token,
+                    cursor.pageNumber + 1
+                )
+            )
+        }
+        "newpipe" -> {
+            val page = searchArtistsPage(
+                service,
+                cursor.query.ifBlank { query },
+                cursor.newPipePage
+            )
+            SearchPage(
+                items = page.items,
+                cursor = page.cursor?.copy(
+                    pageNumber = cursor.pageNumber + 1
+                )
+            )
+        }
+        else -> throw IllegalStateException("Cursor no válido")
+    }
+
+    private fun fetchNextCollectionsPage(
+        service: StreamingService,
+        query: String,
+        cursor: SearchCursor,
+        kind: OnlineCollectionKind
+    ): SearchPage<OnlineCollectionResult> {
+        if (cursor.source != "newpipe") {
+            throw IllegalStateException("Cursor no válido")
+        }
+        val page = searchCollectionsPage(
+            service,
+            cursor.query.ifBlank { query },
+            cursor.filter,
+            kind,
+            cursor.newPipePage,
+            generalAlbums = cursor.generalAlbums
+        )
+        return SearchPage(
+            items = page.items,
+            cursor = page.cursor?.copy(
+                pageNumber = cursor.pageNumber + 1
+            )
+        )
     }
 
     /**
@@ -1769,8 +2698,10 @@ class YouTubeManager(private val context: Context) {
         collectionSongsCache[collectionCacheKey(result)]
 
     suspend fun fetchCollectionSongs(result: OnlineCollectionResult): List<YTResult> {
-        cachedCollectionSongs(result)?.let {
-            return inheritCollectionAlbum(result, it)
+        cachedCollectionSongs(result)?.let { cached ->
+            val songs = inheritCollectionAlbum(result, cached)
+            prefetchFirstCollectionSong(result, songs)
+            return songs
         }
         val fetched = inheritCollectionAlbum(
             result, fetchCollectionSongsFresh(result)
@@ -1778,7 +2709,26 @@ class YouTubeManager(private val context: Context) {
         if (fetched.isNotEmpty()) {
             collectionSongsCache[collectionCacheKey(result)] = fetched
         }
+        prefetchFirstCollectionSong(result, fetched)
         return fetched
+    }
+
+    /** Primera canción de álbum/artista pre-resuelta al
+     *  abrir el detalle: es la probable al tocar Play.
+     *  prefetchVisibleSongs ya corta en datos móviles con
+     *  ahorro y usa el formato guardado. */
+    private fun prefetchFirstCollectionSong(
+        result: OnlineCollectionResult,
+        songs: List<YTResult>
+    ) {
+        if (result.kind != OnlineCollectionKind.ALBUM &&
+            result.kind != OnlineCollectionKind.ARTIST
+        ) {
+            return
+        }
+        songs.firstOrNull()?.let { first ->
+            prefetchVisibleSongs(listOf(first))
+        }
     }
 
     /**
@@ -3119,6 +4069,15 @@ object InnerTubeSearch {
         val visitorData: String?
     )
 
+    /** Página InnerTube con su continuación real: sin token
+     *  no se inventa un «Cargar más». source distingue
+     *  Music de WEB para pedir la siguiente a la misma. */
+    data class InnerTubePage<T>(
+        val items: List<T>,
+        val token: String?,
+        val source: String = "innertube"
+    )
+
     @Volatile
     private var webConfig: WebConfig? = null
     @Volatile
@@ -3341,61 +4300,198 @@ object InnerTubeSearch {
         return postJson("$MUSIC_API/search?key=${config.apiKey}&prettyPrint=false", body, config)
     }
 
-    fun searchSongs(query: String): List<YTResult> {
-        fun run(params: String?): List<YTResult> =
-            searchRoot(query, params)?.let { parseSongs(it) } ?: emptyList()
-        var results = run(SONG_SEARCH_FILTER)
-        if (results.isEmpty()) results = run(null)
-        if (results.isEmpty()) {
+    /** Token de continuación real de la respuesta, si lo trae.
+     *  Se busca en continuationItemRenderer (estanterías de
+     *  Music) y en nextContinuationData (WEB); sin token no
+     *  hay página siguiente que prometer. */
+    private fun extractContinuationToken(
+        root: org.json.JSONObject
+    ): String? {
+        val shelfTokens = mutableListOf<String>()
+        val webTokens = mutableListOf<String>()
+        fun walk(node: Any?) {
+            when (node) {
+                is org.json.JSONObject -> {
+                    node.optJSONObject("continuationItemRenderer")
+                        ?.optJSONObject("continuationEndpoint")
+                        ?.optJSONObject("continuationCommand")
+                        ?.optString("token")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { shelfTokens += it }
+                    node.optJSONObject("nextContinuationData")
+                        ?.optString("continuation")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { webTokens += it }
+                    val keys = node.keys()
+                    while (keys.hasNext()) walk(node.opt(keys.next()))
+                }
+                is org.json.JSONArray -> {
+                    for (i in 0 until node.length()) walk(node.opt(i))
+                }
+            }
+        }
+        walk(root)
+        return shelfTokens.firstOrNull() ?: webTokens.firstOrNull()
+    }
+
+    /** Siguiente página Music: mismo cliente y contexto,
+     *  solo cambia el cuerpo a la continuación. */
+    private fun continuationRoot(
+        token: String
+    ): org.json.JSONObject? {
+        val config = webConfig()
+        val body = org.json.JSONObject()
+            .put("context", clientContext(config, clean = false))
+            .put("continuation", token)
+        return postJson(
+            "$MUSIC_API/search?key=${config.apiKey}&prettyPrint=false",
+            body, config
+        )
+    }
+
+    fun searchSongsPage(query: String): InnerTubePage<YTResult> {
+        fun run(params: String?): InnerTubePage<YTResult> {
+            val root = searchRoot(query, params)
+                ?: return InnerTubePage(emptyList(), null)
+            return InnerTubePage(
+                items = parseSongs(root),
+                token = extractContinuationToken(root)
+            )
+        }
+        var page = run(SONG_SEARCH_FILTER)
+        if (page.items.isEmpty()) page = run(null)
+        if (page.items.isEmpty()) {
             // Visitante fresco y reintento: un visitante malo deja la
             // búsqueda oficial vacía aunque el catálogo exista.
             if (fetchFreshVisitorData() != null) {
-                results = run(SONG_SEARCH_FILTER)
-                if (results.isEmpty()) results = run(null)
+                page = run(SONG_SEARCH_FILTER)
+                if (page.items.isEmpty()) page = run(null)
             }
         }
         // Con álbum primero: esas descargan con metadata completa.
-        return results.distinctBy { it.videoId }
-            .sortedByDescending { !it.album.isNullOrBlank() }
-            .take(20)
+        // Sin corte aquí: cortar perdería el resto de esta
+        // página, porque la continuación ya salta a la otra.
+        return page.copy(
+            items = page.items.distinctBy { it.videoId }
+                .sortedByDescending { !it.album.isNullOrBlank() }
+        )
     }
 
-    fun searchAlbums(query: String): List<OnlineCollectionResult> {
-        fun run(q: String, params: String?): List<OnlineCollectionResult> =
-            searchRoot(q, params)?.let { parseAlbums(it) } ?: emptyList()
-        var results = run(query, ALBUM_SEARCH_FILTER)
-        if (results.isEmpty()) results = run(query, null)
-        if (results.isEmpty()) {
+    fun searchSongs(query: String): List<YTResult> =
+        searchSongsPage(query).items.take(20)
+
+    fun continuationSongsPage(
+        token: String
+    ): InnerTubePage<YTResult>? {
+        val root = continuationRoot(token) ?: return null
+        return InnerTubePage(
+            items = parseSongs(root).distinctBy { it.videoId }
+                .sortedByDescending { !it.album.isNullOrBlank() },
+            token = extractContinuationToken(root)
+        )
+    }
+
+    fun searchAlbumsPage(
+        query: String
+    ): InnerTubePage<OnlineCollectionResult> {
+        fun run(
+            q: String,
+            params: String?
+        ): InnerTubePage<OnlineCollectionResult> {
+            val root = searchRoot(q, params)
+                ?: return InnerTubePage(emptyList(), null)
+            return InnerTubePage(
+                items = parseAlbums(root),
+                token = extractContinuationToken(root)
+            )
+        }
+        var page = run(query, ALBUM_SEARCH_FILTER)
+        if (page.items.isEmpty()) page = run(query, null)
+        if (page.items.isEmpty()) {
             // Respaldo WEB (youtube.com): desde redes donde
             // YouTube Music devuelve vacío, el YouTube normal sí
             // trae las listas de álbum (OLAK), como el
             // searchEntitiesFallback de LastWave.
-            results = webSearchAlbums(query)
+            page = webSearchAlbumsPage(query)
         }
-        if (results.isEmpty() && !query.lowercase().contains("album")) {
-            results = run("$query album", null)
-            if (results.isEmpty()) results = webSearchAlbums("$query album")
+        if (page.items.isEmpty() &&
+            !query.lowercase().contains("album")
+        ) {
+            page = run("$query album", null)
+            if (page.items.isEmpty()) {
+                page = webSearchAlbumsPage("$query album")
+            }
         }
-        // Discografía primero ANTES del corte: ordenar
-        // después perdería los álbumes que quedaron
-        // fuera de los 12 primeros entre singles.
-        return rankAlbumsByReleaseType(
-            results.distinctBy { it.url }
-        ).take(12)
+        // Discografía primero ANTES de entregar la página: el
+        // orden se conserva al anexar las siguientes. Sin corte
+        // a 12 aquí o se perdería el resto de esta página.
+        return page.copy(
+            items = rankAlbumsByReleaseType(
+                page.items.distinctBy { it.url }
+            )
+        )
     }
 
-    private fun webSearchAlbums(query: String): List<OnlineCollectionResult> {
-        fun run(params: String?): List<OnlineCollectionResult> =
-            webSearchRoot(query, params)?.let { parseWebAlbums(it) } ?: emptyList()
-        var results = run(WEB_PLAYLIST_SEARCH_PARAMS)
-        if (results.isEmpty()) results = run(null)
-        return results
+    fun searchAlbums(query: String): List<OnlineCollectionResult> =
+        searchAlbumsPage(query).items.take(12)
+
+    fun continuationAlbumsPage(
+        token: String,
+        web: Boolean
+    ): InnerTubePage<OnlineCollectionResult>? {
+        val root = if (web) {
+            webContinuationRoot(token)
+        } else {
+            continuationRoot(token)
+        } ?: return null
+        val items = if (web) parseWebAlbums(root) else parseAlbums(root)
+        return InnerTubePage(
+            items = rankAlbumsByReleaseType(
+                items.distinctBy { it.url }
+            ),
+            token = extractContinuationToken(root),
+            source = if (web) "innertube_web" else "innertube"
+        )
+    }
+
+    private fun webSearchAlbumsPage(
+        query: String
+    ): InnerTubePage<OnlineCollectionResult> {
+        fun run(
+            params: String?
+        ): InnerTubePage<OnlineCollectionResult> {
+            val root = webSearchRoot(query, params)
+                ?: return InnerTubePage(
+                    emptyList(), null, "innertube_web"
+                )
+            return InnerTubePage(
+                items = parseWebAlbums(root),
+                token = extractContinuationToken(root),
+                source = "innertube_web"
+            )
+        }
+        var page = run(WEB_PLAYLIST_SEARCH_PARAMS)
+        if (page.items.isEmpty()) page = run(null)
+        return page
     }
 
     /** Búsqueda en el YouTube normal con cliente WEB: mismo
      *  catálogo que Music (los álbumes viven como listas OLAK),
      *  sin la restricción regional de YouTube Music. */
-    private fun webSearchRoot(query: String, params: String?): org.json.JSONObject? {
+    private fun webSearchRoot(
+        query: String,
+        params: String?
+    ): org.json.JSONObject? = webRoot(query, params, null)
+
+    private fun webContinuationRoot(
+        token: String
+    ): org.json.JSONObject? = webRoot(null, null, token)
+
+    private fun webRoot(
+        query: String?,
+        params: String?,
+        continuation: String?
+    ): org.json.JSONObject? {
         val config = youtubeWebConfig() ?: return null
         val client = org.json.JSONObject()
             .put("clientName", "WEB")
@@ -3407,8 +4503,12 @@ object InnerTubeSearch {
         }
         val body = org.json.JSONObject()
             .put("context", org.json.JSONObject().put("client", client))
-            .put("query", query)
-        if (params != null) body.put("params", params)
+        if (continuation != null) {
+            body.put("continuation", continuation)
+        } else {
+            body.put("query", query)
+            if (params != null) body.put("params", params)
+        }
         var connection: java.net.HttpURLConnection? = null
         return try {
             connection = java.net.URL(
@@ -3424,17 +4524,25 @@ object InnerTubeSearch {
             connection.setRequestProperty("Referer", "$YOUTUBE_ORIGIN/")
             connection.setRequestProperty("X-Goog-Api-Format-Version", "1")
             connection.setRequestProperty("X-YouTube-Client-Name", "1")
-            connection.setRequestProperty("X-YouTube-Client-Version", config.clientVersion)
+            connection.setRequestProperty(
+                "X-YouTube-Client-Version", config.clientVersion
+            )
             connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
             connection.setRequestProperty("Cookie", CONSENT_COOKIE)
             if (isValidVisitorData(config.visitorData)) {
-                connection.setRequestProperty("X-Goog-Visitor-Id", config.visitorData)
+                connection.setRequestProperty(
+                    "X-Goog-Visitor-Id", config.visitorData
+                )
             }
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray())
+            }
             if (connection.responseCode !in 200..299) {
                 null
             } else {
-                org.json.JSONObject(connection.inputStream.bufferedReader().readText())
+                org.json.JSONObject(
+                    connection.inputStream.bufferedReader().readText()
+                )
             }
         } catch (_: Exception) {
             null
@@ -3535,12 +4643,37 @@ object InnerTubeSearch {
         return ""
     }
 
-    fun searchArtists(query: String): List<OnlineCollectionResult> {
-        fun run(params: String?): List<OnlineCollectionResult> =
-            searchRoot(query, params)?.let { parseArtists(it) } ?: emptyList()
-        var results = run(ARTIST_SEARCH_FILTER)
-        if (results.isEmpty()) results = run(null)
-        return results.distinctBy { it.url }.take(8)
+    fun searchArtistsPage(
+        query: String
+    ): InnerTubePage<OnlineCollectionResult> {
+        fun run(
+            params: String?
+        ): InnerTubePage<OnlineCollectionResult> {
+            val root = searchRoot(query, params)
+                ?: return InnerTubePage(emptyList(), null)
+            return InnerTubePage(
+                items = parseArtists(root),
+                token = extractContinuationToken(root)
+            )
+        }
+        var page = run(ARTIST_SEARCH_FILTER)
+        if (page.items.isEmpty()) page = run(null)
+        return page.copy(
+            items = page.items.distinctBy { it.url }
+        )
+    }
+
+    fun searchArtists(query: String): List<OnlineCollectionResult> =
+        searchArtistsPage(query).items.take(8)
+
+    fun continuationArtistsPage(
+        token: String
+    ): InnerTubePage<OnlineCollectionResult>? {
+        val root = continuationRoot(token) ?: return null
+        return InnerTubePage(
+            items = parseArtists(root).distinctBy { it.url },
+            token = extractContinuationToken(root)
+        )
     }
 
     /**
@@ -4042,14 +5175,26 @@ object YouTubeStreamResolver {
         val saverForced: Boolean = false,
         val requestHeaders: Map<String, String> = BROWSER_HEADERS,
         /** Cuándo se resolvió la URL (diagnóstico Jam). */
-        val resolvedAtMs: Long = 0L
+        val resolvedAtMs: Long = 0L,
+        /** Formato real de esta candidata: M4A u OPUS. */
+        val formatLabel: String = "M4A",
+        /** true si viene de una extracción completa guardada
+         *  entera: sabemos si falta Opus o un bitrate. Las
+         *  entradas viejas de un solo modo no lo saben. */
+        val completeSet: Boolean = false
     )
 
     /** De dónde salió la última resolución de un video. */
     data class ResolutionInfo(
         val fromCache: Boolean,
         val resolvedAtMs: Long,
-        val quality: String
+        val quality: String,
+        val formatLabel: String = "M4A",
+        val bitrateKbps: Int = 0,
+        /** Toque/resolución hasta URL entregada. */
+        val durationMs: Long = 0L,
+        /** Resumen de peticiones del extractor sin secretos. */
+        val requestSummary: String = ""
     )
 
     private val lastResolutionInfos =
@@ -4090,6 +5235,51 @@ object YouTubeStreamResolver {
 
     fun loadedUntilMs(videoId: String): Long =
         loadedUntilMsByVideo[videoId] ?: 0L
+
+    /** Tiempos honestos de arranque por video: inicio de
+     *  carga de Media3, primera carga completada y primer
+     *  sonido. No se inventa un «primer byte» que Media3
+     *  no expone aquí. */
+    private data class StreamTiming(
+        val loadStartedElapsedMs: Long,
+        var firstLoadMs: Long? = null,
+        var firstSoundMs: Long? = null
+    )
+
+    private val streamTimings =
+        java.util.concurrent.ConcurrentHashMap<String, StreamTiming>()
+
+    fun noteLoadStarted(videoId: String) {
+        if (videoId.isBlank()) return
+        val existing = streamTimings[videoId]
+        if (existing == null || existing.firstSoundMs != null) {
+            streamTimings[videoId] = StreamTiming(
+                android.os.SystemClock.elapsedRealtime()
+            )
+        }
+    }
+
+    fun noteFirstLoadCompleted(
+        videoId: String,
+        bytesLoaded: Long,
+        loadDurationMs: Long
+    ) {
+        if (videoId.isBlank() || bytesLoaded <= 0L) return
+        val timing = streamTimings[videoId] ?: return
+        if (timing.firstLoadMs == null) {
+            timing.firstLoadMs = loadDurationMs
+        }
+    }
+
+    fun noteFirstSound(videoId: String) {
+        if (videoId.isBlank()) return
+        val timing = streamTimings[videoId] ?: return
+        if (timing.firstSoundMs == null) {
+            timing.firstSoundMs =
+                android.os.SystemClock.elapsedRealtime() -
+                    timing.loadStartedElapsedMs
+        }
+    }
 
     private val BROWSER_HEADERS: Map<String, String> = mapOf(
         "User-Agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
@@ -4208,14 +5398,93 @@ object YouTubeStreamResolver {
                         network: android.net.Network
                     ) {
                         clearConnectionSamples()
+                        // Conexiones del extractor de la red
+                        // anterior fuera del pool; las activas
+                        // de reproducción no se tocan aquí.
+                        NewPipeHttpGate.evictConnections()
                     }
 
                     override fun onLost(network: android.net.Network) {
                         clearConnectionSamples()
+                        NewPipeHttpGate.evictConnections()
                     }
                 }
             )
         }
+    }
+
+    private val newPipeInitLock = Any()
+
+    @Volatile
+    private var newPipeInitialized = false
+
+    /** NewPipe se inicializa una sola vez por proceso, con
+     *  el downloader OkHttp compartido. Repetirlo no cambia
+     *  IP ni crea sesión nueva; solo tiraba el pool. Si
+     *  YouTube bloquea la IP/VPN, el backoff del gate pausa
+     *  lo especulativo hasta que el bloqueo pase. */
+    fun ensureNewPipeInitialized() {
+        if (newPipeInitialized) return
+        synchronized(newPipeInitLock) {
+            if (newPipeInitialized) return
+            runCatching {
+                NewPipe.init(NewPipeDownloaderImpl.shared)
+            }
+            newPipeInitialized = true
+        }
+    }
+
+    /** Calienta solo DNS/TCP/TLS antes del primer toque.
+     *  Quien llama decide red/ahorro: en datos móviles con
+     *  ahorro no se llama, nada especulativo. */
+    fun warmUpExtractorConnection() {
+        ensureNewPipeInitialized()
+        prefetchExecutor.execute {
+            NewPipeHttpGate.warmConnection()
+        }
+    }
+
+    /** Diagnóstico de resolución alcanzable desde Ajustes:
+     *  últimas resoluciones y peticiones, sin URL firmada,
+     *  cookies ni visitorData. */
+    fun diagnosticSummary(): String {
+        val resolutions = lastResolutionInfos.entries
+            .sortedByDescending { it.value.resolvedAtMs }
+            .take(6)
+        return buildString {
+            appendLine(NewPipeHttpGate.diagnosticSummary())
+            if (resolutions.isNotEmpty()) {
+                appendLine()
+                appendLine("Últimas resoluciones:")
+                resolutions.forEach { (_, info) ->
+                    appendLine(
+                        "${info.formatLabel} ${info.bitrateKbps} kbps · " +
+                            (if (info.fromCache) "caché" else "extracción") +
+                            " · ${info.durationMs} ms" +
+                            if (info.requestSummary.isNotBlank()) {
+                                " · ${info.requestSummary}"
+                            } else {
+                                ""
+                            }
+                    )
+                }
+            }
+            val timings = streamTimings.values
+                .sortedByDescending { it.loadStartedElapsedMs }
+                .take(4)
+            if (timings.isNotEmpty()) {
+                appendLine()
+                appendLine("Arranques recientes:")
+                timings.forEach { timing ->
+                    appendLine(
+                        "carga→primera carga " +
+                            "${timing.firstLoadMs ?: -1} ms · " +
+                            "carga→primer sonido " +
+                            "${timing.firstSoundMs ?: -1} ms"
+                    )
+                }
+            }
+        }.trim()
     }
 
     private fun clearConnectionSamples() {
@@ -4249,19 +5518,46 @@ object YouTubeStreamResolver {
                 if (url.isBlank() || diskKey.isBlank()) continue
                 val bitrate = obj.optInt("bitrateKbps", 0)
                 val saverForced = obj.optBoolean("saverForced", false)
-                cache[key] = CachedUrl(
+                // Migración: las claves viejas eran por modo
+                // (yt:<id>:quality|saver) y el formato/bitrate
+                // vivía en diskKey. La clave nueva es por
+                // candidata, para guardar TODAS las de una
+                // extracción sin que se pisen entre formatos.
+                val diskParts = diskKey.split(":")
+                val videoId = diskParts.getOrNull(1)
+                    ?.takeIf { diskParts.firstOrNull() == "yt" }
+                    ?: key.removePrefix("yt:")
+                        .substringBefore(":")
+                if (videoId.isBlank()) continue
+                val formatLabel = obj.optString("formatLabel")
+                    .takeIf { it == "OPUS" || it == "M4A" }
+                    ?: when (diskParts.getOrNull(3)) {
+                        "WEBMA_OPUS", "OPUS" -> "OPUS"
+                        else -> "M4A"
+                    }
+                val candidateKey = candidateCacheKey(
+                    videoId, formatLabel, bitrate, url
+                )
+                cache[candidateKey] = CachedUrl(
                     url, expiresAtMs, diskKey, bitrate,
                     saverForced = saverForced,
                     requestHeaders = headersForStreamUrl(url),
-                    resolvedAtMs = obj.optLong("resolvedAtMs", 0L)
+                    resolvedAtMs = obj.optLong("resolvedAtMs", 0L),
+                    formatLabel = formatLabel,
+                    completeSet = obj.optBoolean("completeSet", false)
                 )
-                val videoId = key.removePrefix("yt:")
-                    .substringBeforeLast(":")
-                if (bitrate > 0) streamBitrates[videoId] = bitrate
-                streamSaverForced[videoId] = saverForced
             }
         }
     }
+
+    private fun candidateCacheKey(
+        videoId: String,
+        formatLabel: String,
+        bitrateKbps: Int,
+        url: String
+    ): String =
+        "yt:$videoId:cand:$formatLabel:$bitrateKbps:" +
+            Integer.toHexString(url.hashCode())
 
     private fun persistDiskCache() {
         val file = diskCacheFile() ?: return
@@ -4278,7 +5574,9 @@ object YouTubeStreamResolver {
                         .put("diskKey", cached.diskKey)
                         .put("bitrateKbps", cached.bitrateKbps)
                         .put("saverForced", cached.saverForced)
-                    .put("resolvedAtMs", cached.resolvedAtMs)
+                        .put("resolvedAtMs", cached.resolvedAtMs)
+                        .put("formatLabel", cached.formatLabel)
+                        .put("completeSet", cached.completeSet)
                 )
             }
             val root = org.json.JSONObject().put("entries", entries)
@@ -4313,15 +5611,38 @@ object YouTubeStreamResolver {
     fun streamSaverForced(videoId: String): Boolean =
         streamSaverForced[videoId] == true
 
-    /** Limpia URLs y bitrates cacheados: al cambiar la calidad
-     *  en Ajustes, la próxima resolución ya usa la calidad
-     *  nueva. La canción que suena no se reinicia. */
+    /** Formato real del stream vigente por video (M4A/OPUS):
+     *  la pill lo enseña junto al bitrate, sin adivinar. */
+    private val streamFormats =
+        java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun streamFormatLabel(videoId: String): String? =
+        streamFormats[videoId]
+
+    /** Opus de plataforma desde Android 10 (API 29). En
+     *  API 26–28 se cae a M4A sin tocar el ajuste guardado. */
+    fun opusSupported(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 29
+
+    /** Videos donde el decodificador rechazó Opus en esta
+     *  sesión: se resuelven en M4A sin cambiar el ajuste. */
+    private val opusRejectedVideos: MutableSet<String> =
+        java.util.Collections.newSetFromMap(
+            java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        )
+
+    /** Cambiar calidad/formato en Ajustes NO tira las
+     *  candidatas válidas: la caché guarda todas las de la
+     *  extracción y la próxima resolución elige la que toca
+     *  sin re-resolver. La canción que suena no se reinicia
+     *  y su pill sigue enseñando su formato real. */
+    fun onStreamingPreferenceChanged() {
+        // Sin limpieza destructiva a propósito.
+    }
+
+    @Deprecated("Las candidatas válidas se conservan")
     fun clearAll() {
-        cache.clear()
-        lastResolutionInfos.clear()
-        streamBitrates.clear()
-        streamSaverForced.clear()
-        persistDiskCacheAsync()
+        onStreamingPreferenceChanged()
     }
 
     // Medición de conexión para el indicador del Now Playing:
@@ -4460,20 +5781,56 @@ object YouTubeStreamResolver {
         speculativePausedFlag = paused
     }
 
+    private data class StreamCandidate(
+        val url: String,
+        val formatLabel: String,
+        val formatToken: String,
+        val bitrateKbps: Int,
+        val diskKey: String,
+        val expiresAtMs: Long,
+        val requestHeaders: Map<String, String>,
+        val resolvedAtMs: Long,
+        val completeSet: Boolean
+    ) {
+        val formatKey: String get() = "$formatToken:$bitrateKbps"
+    }
+
+    private class PrefetchTask(
+        val videoId: String,
+        @Volatile var sessionNext: Boolean
+    ) {
+        @Volatile var future: java.util.concurrent.Future<*>? = null
+    }
+
+    private val prefetchTasks =
+        java.util.concurrent.ConcurrentHashMap<String, PrefetchTask>()
+
+    /** Cancela prefetch especulativo aún en cola de otras
+     *  canciones. El que ya corre lo cancela el gate de
+     *  OkHttp; la siguiente de sesión nunca se toca. */
+    private fun cancelQueuedSpeculativeExcept(videoId: String) {
+        prefetchTasks.values.forEach { task ->
+            if (task.videoId != videoId && !task.sessionNext) {
+                task.future?.cancel(false)
+            }
+        }
+    }
+
     /**
      * Pre-resuelve en segundo plano. Devuelve true si fue
      * ACEPTADO (en curso) y false si se descartó, para que
      * quien pide no consuma su clave ni lo dé por hecho.
      * La siguiente de una sesión Radio/Party ([sessionNext])
-     * está exenta de la pausa especulativa: es la que va a
-     * sonar al cambiar y descartarla en silencio hacía que
-     * la canción nueva naciera en el segundo 30-40. Lo
-     * demás (visibles, cola lejana) sigue cediendo la
-     * conexión a la canción que suena con el colchón bajo.
+     * está exenta de la pausa especulativa y del backoff:
+     * es la que va a sonar al cambiar. Lo demás (visibles,
+     * cola lejana) cede ante la canción tocada y ante un
+     * bloqueo temporal del extractor.
      */
     fun prefetch(
         videoId: String,
         preferQuality: Boolean,
+        format: StreamingFormatPreference =
+            StreamingFormatPreference.M4A,
         sessionNext: Boolean = false
     ): Boolean {
         if (videoId.isBlank()) return false
@@ -4484,48 +5841,117 @@ object YouTubeStreamResolver {
             )
             return false
         }
+        if (!sessionNext &&
+            NewPipeHttpGate.speculativeBackoffRemainingMs() > 0L
+        ) {
+            lastPrefetchInfos[videoId] = PrefetchInfo(
+                "descartado (backoff extractor)",
+                System.currentTimeMillis()
+            )
+            return false
+        }
+        val existing = prefetchTasks[videoId]
+        if (existing != null &&
+            existing.future?.isDone == false
+        ) {
+            if (sessionNext) existing.sessionNext = true
+            return true
+        }
+        val task = PrefetchTask(videoId, sessionNext)
+        prefetchTasks[videoId] = task
         lastPrefetchInfos[videoId] = PrefetchInfo(
             "en curso", System.currentTimeMillis()
         )
-        prefetchExecutor.execute {
+        task.future = prefetchExecutor.submit(Runnable {
             val ok = try {
-                resolveStream(videoId, preferQuality) != null
+                synchronized(lockFor(videoId)) {
+                    resolveStreamInternal(
+                        videoId, preferQuality, format,
+                        forceFresh = false,
+                        excludeUrl = null,
+                        priority = if (task.sessionNext) {
+                            NewPipeRequestPriority.SESSION_NEXT
+                        } else {
+                            NewPipeRequestPriority.SPECULATIVE
+                        }
+                    ) != null
+                }
             } catch (_: Exception) {
                 false
+            }
+            if (prefetchTasks[videoId] === task) {
+                prefetchTasks.remove(videoId)
             }
             lastPrefetchInfos[videoId] = PrefetchInfo(
                 if (ok) "caché lista" else "falló",
                 System.currentTimeMillis()
             )
-        }
+        })
         return true
     }
 
-    fun resolve(videoId: String, preferQuality: Boolean): String? =
-        resolveStream(videoId, preferQuality)?.url
+    fun resolve(
+        videoId: String,
+        preferQuality: Boolean,
+        format: StreamingFormatPreference =
+            StreamingFormatPreference.M4A
+    ): String? = resolveStream(videoId, preferQuality, format)?.url
 
-    fun resolveStream(videoId: String, preferQuality: Boolean): ResolvedStream? =
-        synchronized(lockFor(videoId)) {
-            resolveStreamInternal(videoId, preferQuality, forceFresh = false, excludeUrl = null)
+    /** Resolución urgente: la canción tocada manda. Promueve
+     *  la misma si ya se pre-resolvía (single-flight por
+     *  video) y cancela lo especulativo de otras. */
+    fun resolveStream(
+        videoId: String,
+        preferQuality: Boolean,
+        format: StreamingFormatPreference =
+            StreamingFormatPreference.M4A
+    ): ResolvedStream? {
+        if (videoId.isBlank()) return null
+        cancelQueuedSpeculativeExcept(videoId)
+        NewPipeHttpGate.promote(videoId)
+        NewPipeHttpGate.cancelSpeculativeExcept(videoId)
+        return synchronized(lockFor(videoId)) {
+            resolveStreamInternal(
+                videoId, preferQuality, format,
+                forceFresh = false, excludeUrl = null,
+                priority = NewPipeRequestPriority.URGENT
+            )
         }
+    }
 
-    /** Re-resuelve con StreamInfo fresco tras un 403/410 o corte de
-     *  googlevideo, excluyendo la URL que falló. */
+    /** Tras un 403/410 o corte: primero candidatas ya
+     *  cacheadas en orden mismo formato/bitrate, otro del
+     *  formato y último cruzado, sondeadas porque ya hubo
+     *  un fallo; si ninguna responde, extracción fresca
+     *  excluyendo la URL muerta. Las demás candidatas no
+     *  se tiran. */
     fun refreshStream(
         videoId: String,
         preferQuality: Boolean,
+        format: StreamingFormatPreference,
         failedUrl: String?,
         failedKey: String? = null
-    ): ResolvedStream? = synchronized(lockFor(videoId)) {
-        if (!failedUrl.isNullOrBlank()) lastFailedUrls[videoId] = failedUrl
-        // La URL muerta sale de memoria y de disco antes de
-        // re-resolver: la caché persistente nunca la deja pegada.
-        cache.keys.removeAll { it.startsWith("yt:$videoId:") }
-        persistDiskCacheAsync()
-        resolveStreamInternal(
-            videoId, preferQuality, forceFresh = true,
-            excludeUrl = failedUrl, sameFormatKey = formatKeyOf(failedKey)
-        )
+    ): ResolvedStream? {
+        if (videoId.isBlank()) return null
+        cancelQueuedSpeculativeExcept(videoId)
+        NewPipeHttpGate.promote(videoId)
+        NewPipeHttpGate.cancelSpeculativeExcept(videoId)
+        return synchronized(lockFor(videoId)) {
+            if (!failedUrl.isNullOrBlank()) {
+                lastFailedUrls[videoId] = failedUrl
+                removeCandidateUrl(videoId, failedUrl)
+                persistDiskCacheAsync()
+            }
+            resolveStreamInternal(
+                videoId, preferQuality, format,
+                forceFresh = false,
+                excludeUrl = failedUrl,
+                sameFormatKey = formatKeyOf(failedKey),
+                priority = NewPipeRequestPriority.URGENT,
+                probeCachedFirst = true,
+                freshIfCacheMisses = true
+            )
+        }
     }
 
     /** Formato/bitrate de una clave de caché: el refresco busca
@@ -4536,152 +5962,352 @@ object YouTubeStreamResolver {
         return if (parts.size >= 5) parts[3] + ":" + parts[4] else null
     }
 
+    private fun removeCandidateUrl(videoId: String, url: String) {
+        val prefix = "yt:$videoId:"
+        cache.entries.removeAll {
+            it.key.startsWith(prefix) && it.value.url == url
+        }
+    }
+
+    private fun cachedCandidates(
+        videoId: String,
+        now: Long
+    ): List<StreamCandidate> {
+        val prefix = "yt:$videoId:"
+        return cache.entries
+            .filter {
+                it.key.startsWith(prefix) &&
+                    it.value.expiresAtMs > now + 30_000L
+            }
+            .map { (_, cached) ->
+                val token = cached.diskKey.split(":")
+                    .getOrNull(3)
+                    ?: if (cached.formatLabel == "OPUS") {
+                        "WEBMA_OPUS"
+                    } else {
+                        "M4A"
+                    }
+                StreamCandidate(
+                    url = cached.url,
+                    formatLabel = cached.formatLabel,
+                    formatToken = token,
+                    bitrateKbps = cached.bitrateKbps,
+                    diskKey = diskKeyWithMode(cached.diskKey, false),
+                    expiresAtMs = cached.expiresAtMs,
+                    requestHeaders = cached.requestHeaders,
+                    resolvedAtMs = cached.resolvedAtMs,
+                    completeSet = cached.completeSet
+                )
+            }
+            .distinctBy { it.url }
+    }
+
+    /** Orden de candidatas según ajuste. M4A como hoy.
+     *  Ahorro+Opus: ~50, ~70, M4A de respaldo y solo al
+     *  final un Opus alto que gastaría de más. Calidad+Opus:
+     *  mayor hasta ~160, ~70, M4A 128 de respaldo y un Opus
+     *  mayor de 160 solo al final, sin gastar en silencio.
+     *  Bitrate desconocido nunca gana por orden. En refresco
+     *  manda mismo formato/bitrate, luego mismo formato y
+     *  último cruzado, para conservar offsets si se puede. */
+    private fun orderCandidates(
+        candidates: List<StreamCandidate>,
+        effectiveQuality: Boolean,
+        format: StreamingFormatPreference,
+        videoId: String,
+        sameFormatKey: String?
+    ): List<StreamCandidate> {
+        val opusAllowed = opusSupported() &&
+            videoId !in opusRejectedVideos
+        val sameToken = sameFormatKey?.substringBefore(":")
+        val eligible = candidates.filter { candidate ->
+            when {
+                candidate.formatLabel != "OPUS" -> true
+                !opusAllowed -> false
+                format == StreamingFormatPreference.OPUS -> true
+                // Refresco de lo que ya sonaba en Opus aunque
+                // el ajuste haya cambiado: conservar formato
+                // conserva offsets; la próxima canción ya
+                // nace en el formato guardado.
+                sameToken == candidate.formatToken -> true
+                else -> false
+            }
+        }.distinctBy { it.url }
+        fun known(list: List<StreamCandidate>) =
+            list.filter { it.bitrateKbps > 0 }
+        val m4a = eligible.filter { it.formatLabel == "M4A" }
+        val opus = eligible.filter { it.formatLabel == "OPUS" }
+        val m4aQuality = known(m4a)
+            .filter { it.bitrateKbps >= 128 }
+            .sortedBy { it.bitrateKbps }
+        val m4aSaver = known(m4a)
+            .filter { it.bitrateKbps < 128 }
+            .sortedBy { it.bitrateKbps }
+        val m4aSaverDesc = m4aSaver.sortedByDescending {
+            it.bitrateKbps
+        }
+        val opusSaver = known(opus)
+            .filter { it.bitrateKbps <= 70 }
+            .sortedBy { it.bitrateKbps }
+        val opusQuality = known(opus)
+            .filter { it.bitrateKbps <= 160 }
+            .sortedByDescending { it.bitrateKbps }
+        val opusHigh = known(opus)
+            .filter { it.bitrateKbps > 160 }
+            .sortedBy { it.bitrateKbps }
+        val unknown = eligible
+            .filter { it.bitrateKbps <= 0 }
+            .sortedBy { it.formatLabel }
+        val preferred = when {
+            format == StreamingFormatPreference.OPUS &&
+                opusAllowed && effectiveQuality ->
+                opusQuality + m4aQuality + m4aSaverDesc +
+                    opusHigh + unknown
+            format == StreamingFormatPreference.OPUS &&
+                opusAllowed ->
+                opusSaver + m4aSaver + m4aQuality +
+                    opusHigh + unknown
+            effectiveQuality ->
+                m4aQuality + m4aSaverDesc + unknown
+            else -> m4aSaver + m4aQuality + unknown
+        }.distinctBy { it.url }
+        if (sameFormatKey == null) return preferred
+        val targetBitrate = sameFormatKey
+            .substringAfter(":", "")
+            .toIntOrNull()
+        val exact = preferred.filter {
+            it.formatKey == sameFormatKey
+        }
+        val sameFormat = preferred.filter {
+            it.formatToken == sameToken &&
+                it.formatKey != sameFormatKey
+        }.sortedWith(
+            compareBy<StreamCandidate> {
+                if (it.bitrateKbps <= 0 || targetBitrate == null) {
+                    Int.MAX_VALUE
+                } else {
+                    kotlin.math.abs(it.bitrateKbps - targetBitrate)
+                }
+            }.thenBy { preferred.indexOf(it) }
+        )
+        val rest = preferred.filter {
+            it.formatToken != sameToken
+        }
+        return (exact + sameFormat + rest).distinctBy { it.url }
+    }
+
+    private fun candidateSatisfiesPreference(
+        candidate: StreamCandidate,
+        effectiveQuality: Boolean,
+        format: StreamingFormatPreference,
+        videoId: String
+    ): Boolean {
+        val opusWanted = format == StreamingFormatPreference.OPUS &&
+            opusSupported() && videoId !in opusRejectedVideos
+        if (opusWanted && candidate.formatLabel != "OPUS") {
+            return false
+        }
+        if (!opusWanted && candidate.formatLabel == "OPUS") {
+            return false
+        }
+        return if (effectiveQuality) {
+            candidate.bitrateKbps >= 70
+        } else {
+            candidate.bitrateKbps in 1..127
+        }
+    }
+
+    private fun deliverCandidate(
+        videoId: String,
+        candidate: StreamCandidate,
+        allCandidates: List<StreamCandidate>,
+        preferQuality: Boolean,
+        effectiveQuality: Boolean,
+        fromCache: Boolean,
+        startedElapsedMs: Long
+    ): ResolvedStream {
+        val saverForced = preferQuality && !effectiveQuality &&
+            candidate.bitrateKbps in 1..127 &&
+            allCandidates.any {
+                it.bitrateKbps >= 128 ||
+                    (candidate.formatLabel == "OPUS" &&
+                        it.formatLabel == "OPUS" &&
+                        it.bitrateKbps > candidate.bitrateKbps)
+            }
+        if (candidate.bitrateKbps > 0) {
+            streamBitrates[videoId] = candidate.bitrateKbps
+            lastStreamBitrateKbps = candidate.bitrateKbps
+        } else {
+            streamBitrates.remove(videoId)
+        }
+        streamFormats[videoId] = candidate.formatLabel
+        streamSaverForced[videoId] = saverForced
+        val metrics = NewPipeHttpGate.metricsSince(startedElapsedMs)
+        lastResolutionInfos[videoId] = ResolutionInfo(
+            fromCache = fromCache,
+            resolvedAtMs = candidate.resolvedAtMs,
+            quality = if (effectiveQuality) "quality" else "saver",
+            formatLabel = candidate.formatLabel,
+            bitrateKbps = candidate.bitrateKbps,
+            durationMs = android.os.SystemClock.elapsedRealtime() -
+                startedElapsedMs,
+            requestSummary = if (metrics.isEmpty()) {
+                "sin petición del extractor"
+            } else {
+                "${metrics.size} peticiones · " +
+                    "${metrics.sumOf { it.durationMs }} ms · " +
+                    "${metrics.sumOf { it.responseBytes }} B cuerpo"
+            }
+        )
+        lastFailedUrls.remove(videoId)
+        return ResolvedStream(
+            candidate.url,
+            candidate.diskKey,
+            false,
+            candidate.requestHeaders
+        )
+    }
+
     private fun resolveStreamInternal(
         videoId: String,
         preferQuality: Boolean,
+        format: StreamingFormatPreference,
         forceFresh: Boolean,
         excludeUrl: String?,
-        sameFormatKey: String? = null
+        sameFormatKey: String? = null,
+        priority: NewPipeRequestPriority =
+            NewPipeRequestPriority.URGENT,
+        probeCachedFirst: Boolean = false,
+        freshIfCacheMisses: Boolean = true
     ): ResolvedStream? {
         if (videoId.isBlank()) return null
+        val startedElapsedMs =
+            android.os.SystemClock.elapsedRealtime()
         val now = System.currentTimeMillis()
-        val effectiveQuality = preferQuality && now >= temporarySaverUntilMs
-        val cacheKey = "yt:$videoId:${if (effectiveQuality) "quality" else "saver"}"
+        val effectiveQuality =
+            preferQuality && now >= temporarySaverUntilMs
         val effectiveExclude = excludeUrl ?: lastFailedUrls[videoId]
         if (!forceFresh) {
-            // Clave pedida y, si no está, la del otro modo
-            // SOLO si el bitrate guardado es del modo pedido:
-            // un prefetch guardado bajo la otra clave (la del
-            // modo real al elegir candidata) se reutiliza en
-            // vez de re-resolver 30 s al cambiar de canción,
-            // sin bajar la calidad pedida ni gastar de más.
-            val otherKey = "yt:$videoId:" +
-                if (effectiveQuality) "saver" else "quality"
-            val hit = cache[cacheKey] ?: cache[otherKey]
-                ?.takeIf { cached ->
-                    if (effectiveQuality) {
-                        cached.bitrateKbps >= 128
-                    } else {
-                        cached.bitrateKbps in 1..127
+            val cached = cachedCandidates(videoId, now)
+            val ordered = orderCandidates(
+                cached, effectiveQuality, format,
+                videoId, sameFormatKey
+            ).sortedBy { it.url == effectiveExclude }
+            val usable = ordered.filter {
+                it.url != effectiveExclude
+            }.ifEmpty { ordered }
+            val first = usable.firstOrNull()
+            val complete = cached.any { it.completeSet }
+            // Una caché vieja de un solo candidato no debe
+            // esconder el formato/calidad recién elegido: si
+            // no satisface el ajuste y no sabemos si la
+            // extracción traía algo mejor, se extrae fresco.
+            val cacheUsable = first != null &&
+                (complete || probeCachedFirst ||
+                    candidateSatisfiesPreference(
+                        first, effectiveQuality, format, videoId
+                    ))
+            if (cacheUsable) {
+                var considered = 0
+                for (candidate in usable) {
+                    considered++
+                    if (considered > 6) break
+                    if (probeCachedFirst &&
+                        !probeCandidate(
+                            candidate.url,
+                            candidate.requestHeaders
+                        )
+                    ) {
+                        removeCandidateUrl(videoId, candidate.url)
+                        continue
                     }
-                }
-            hit?.let { cached ->
-                if (cached.expiresAtMs > now + 30_000L && cached.url != effectiveExclude) {
-                    // La URL cacheada se entrega directo, sin
-                    // re-sonda: sondearla en cada apertura leía
-                    // 1 MB de red y serializaba la carga. Si la
-                    // red cambió y la URL falla al sonar, el
-                    // refresco 403/410 la invalida y re-resuelve.
-                    if (cached.bitrateKbps > 0) {
-                        streamBitrates[videoId] = cached.bitrateKbps
-                        lastStreamBitrateKbps = cached.bitrateKbps
-                    }
-                    streamSaverForced[videoId] = cached.saverForced
-                    lastResolutionInfos[videoId] = ResolutionInfo(
+                    return deliverCandidate(
+                        videoId, candidate, cached,
+                        preferQuality, effectiveQuality,
                         fromCache = true,
-                        resolvedAtMs = cached.resolvedAtMs,
-                        quality = if (effectiveQuality) {
-                            "quality"
-                        } else {
-                            "saver"
-                        }
-                    )
-                    return ResolvedStream(
-                        cached.url,
-                        diskKeyWithMode(cached.diskKey, false),
-                        false,
-                        cached.requestHeaders
+                        startedElapsedMs = startedElapsedMs
                     )
                 }
+                persistDiskCacheAsync()
+                if (!freshIfCacheMisses) return null
             }
         }
         return try {
-            try {
-                NewPipe.init(NewPipeDownloaderImpl())
-            } catch (_: Exception) {
-                // Ya inicializado
+            ensureNewPipeInitialized()
+            val service: StreamingService =
+                NewPipe.getService("YouTube")
+            // Arranque rápido: la primera candidata se entrega
+            // SIN sonda. La sonda corta queda para respaldos.
+            // Sin escalera InnerTube de reproducción, sin
+            // PoToken/BotGuard y sin descifrado de firmas.
+            val streamInfo = NewPipeHttpGate.withPriority(
+                priority, videoId
+            ) {
+                StreamInfo.getInfo(
+                    service,
+                    "https://www.youtube.com/watch?v=$videoId"
+                )
             }
-            val service: StreamingService = NewPipe.getService("YouTube")
-            val streamInfo = StreamInfo.getInfo(
-                service,
-                "https://www.youtube.com/watch?v=$videoId"
+            val freshNow = System.currentTimeMillis()
+            val allCandidates = allStreamCandidates(
+                videoId, streamInfo, freshNow
             )
-            // Motor simple (decisión de Dahel 2026-11-26): NewPipe
-            // resuelve y Media3 reproduce directo en M4A. Sin
-            // escalera InnerTube ni Opus primero: un reintento
-            // fresco excluyendo la URL fallida lo hace
-            // PlaybackManager. Arranque rápido (Dahel
-            // 2026-11-26): la primera candidata se entrega SIN
-            // sonda — sondearla bajaba 512 KB que se botaban y
-            // la primera canción tardaba 10–20 s en sonar; si
-            // googlevideo la rechaza (403/410/corte), el
-            // refresco existente la invalida y re-resuelve
-            // excluyéndola. La sonda corta queda solo para las
-            // candidatas de respaldo.
-            val candidates = candidateStreams(streamInfo, effectiveQuality)
-                .sortedByDescending {
-                    sameFormatKey != null &&
-                        "${it.format}:${it.averageBitrate}" == sameFormatKey
-                }
-            // La URL fallida se excluye solo si hay otra
-            // candidata: si es la única, excluirla dejaba
-            // la canción sin resolver quemando reintentos
-            // (canciones que antes sonaban en silencio).
-            // Con StreamInfo fresco puede venir re-firmada.
-            val ordered = candidates.take(3)
-                .sortedBy { it.content == effectiveExclude }
+            if (allCandidates.isEmpty()) {
+                android.util.Log.e(
+                    "YouTubeStreamResolver",
+                    "Sin candidatas M4A/Opus para $videoId"
+                )
+                return null
+            }
+            // Se guardan TODAS las candidatas de la extracción
+            // con su expiración: cambiar formato/calidad o
+            // caer a respaldo no re-resuelve. La clave de
+            // bytes sigue separada por formato+bitrate.
+            val prefix = "yt:$videoId:"
+            cache.keys.removeAll { it.startsWith(prefix) }
+            allCandidates.forEach { candidate ->
+                cache[candidateCacheKey(
+                    videoId,
+                    candidate.formatLabel,
+                    candidate.bitrateKbps,
+                    candidate.url
+                )] = CachedUrl(
+                    url = candidate.url,
+                    expiresAtMs = candidate.expiresAtMs,
+                    diskKey = candidate.diskKey,
+                    bitrateKbps = candidate.bitrateKbps,
+                    requestHeaders = candidate.requestHeaders,
+                    resolvedAtMs = candidate.resolvedAtMs,
+                    formatLabel = candidate.formatLabel,
+                    completeSet = true
+                )
+            }
+            persistDiskCacheAsync()
+            val ordered = orderCandidates(
+                allCandidates, effectiveQuality, format,
+                videoId, sameFormatKey
+            ).sortedBy { it.url == effectiveExclude }
+            val usable = ordered.filter {
+                it.url != effectiveExclude
+            }.ifEmpty { ordered }
             var considered = 0
-            for (audioStream in ordered) {
-                val url = audioStream.content ?: continue
+            for (candidate in usable) {
                 considered++
-                val streamHeaders = headersForStreamUrl(url)
-                if (considered > 1 && !probeCandidate(url, streamHeaders)) continue
-                // La clave es la del modo REAL del stream elegido:
-                // un refresco sameFormat puede entregar 128 con
-                // effectiveQuality en ahorro, y guardarlo bajo
-                // "saver" envenenaría el próximo resolve().
-                val realMode =
-                    if (audioStream.averageBitrate >= 128) "quality" else "saver"
-                val realCacheKey = "yt:$videoId:$realMode"
-                val baseDiskKey = "$realCacheKey:${audioStream.format}:${audioStream.averageBitrate}"
-                val diskKey = diskKeyWithMode(baseDiskKey, false)
-                // Forzado solo si el ajuste es Calidad, el ahorro
-                // temporal está activo, el video ofrece M4A >= 128
-                // y aun así se eligió un bitrate menor: si no hay
-                // M4A mayor, es lo mejor disponible (verde).
-                val saverForced = preferQuality && !effectiveQuality &&
-                    candidates.any { it.averageBitrate >= 128 } &&
-                    audioStream.averageBitrate < 128
-                val stored = CachedUrl(
-                    url,
-                    minOf(expiryMs(url, now), now + 4 * 3_600_000L),
-                    diskKey, audioStream.averageBitrate,
-                    saverForced = saverForced,
-                    requestHeaders = streamHeaders,
-                    resolvedAtMs = now
-                )
-                cache[realCacheKey] = stored
-                // También bajo la clave PEDIDA: si se pidió
-                // calidad y la única candidata era <128 (o al
-                // revés en ahorro), el próximo resolve con la
-                // misma petición encuentra la caché en vez de
-                // re-resolver. Es la candidata que ese modo
-                // elegiría de todos modos; al cambiar de modo
-                // la búsqueda del otro lado exige su bitrate.
-                if (cacheKey != realCacheKey) {
-                    cache[cacheKey] = stored
+                if (considered > 6) break
+                if (considered > 1 &&
+                    !probeCandidate(
+                        candidate.url,
+                        candidate.requestHeaders
+                    )
+                ) {
+                    continue
                 }
-                lastResolutionInfos[videoId] = ResolutionInfo(
+                return deliverCandidate(
+                    videoId, candidate, allCandidates,
+                    preferQuality, effectiveQuality,
                     fromCache = false,
-                    resolvedAtMs = now,
-                    quality = realMode
+                    startedElapsedMs = startedElapsedMs
                 )
-                persistDiskCacheAsync()
-                streamBitrates[videoId] = audioStream.averageBitrate
-                lastStreamBitrateKbps = audioStream.averageBitrate
-                streamSaverForced[videoId] = saverForced
-                lastFailedUrls.remove(videoId)
-                return ResolvedStream(url, diskKey, false, streamHeaders)
             }
             android.util.Log.e(
                 "YouTubeStreamResolver",
@@ -4689,10 +6315,62 @@ object YouTubeStreamResolver {
             )
             null
         } catch (e: Exception) {
-            android.util.Log.e("YouTubeStreamResolver", "No se pudo resolver $videoId: ${e.message}")
+            android.util.Log.e(
+                "YouTubeStreamResolver",
+                "No se pudo resolver $videoId: ${e.message}"
+            )
             null
         }
     }
+
+    /** Todas las candidatas de streaming de una extracción:
+     *  M4A y Opus en WebM (WEBMA_OPUS exacto del extractor;
+     *  nunca WEBMA genérico, que podría ser Vorbis). Las
+     *  descargas usan su propia selección M4A y no se tocan:
+     *  el usuario nunca recibe WebM como descarga. */
+    private fun allStreamCandidates(
+        videoId: String,
+        streamInfo: StreamInfo,
+        now: Long
+    ): List<StreamCandidate> =
+        streamInfo.audioStreams.mapNotNull { audioStream ->
+            val url = audioStream.content
+                ?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val formatLabel: String
+            val formatToken: String
+            when (audioStream.format) {
+                MediaFormat.M4A -> {
+                    formatLabel = "M4A"
+                    formatToken = "M4A"
+                }
+                MediaFormat.WEBMA_OPUS -> {
+                    formatLabel = "OPUS"
+                    formatToken = "WEBMA_OPUS"
+                }
+                else -> return@mapNotNull null
+            }
+            val bitrate = audioStream.averageBitrate
+            val realMode =
+                if (bitrate >= 128) "quality" else "saver"
+            StreamCandidate(
+                url = url,
+                formatLabel = formatLabel,
+                formatToken = formatToken,
+                bitrateKbps = bitrate,
+                diskKey = diskKeyWithMode(
+                    "yt:$videoId:$realMode:$formatToken:$bitrate",
+                    false
+                ),
+                expiresAtMs = minOf(
+                    expiryMs(url, now),
+                    now + 4 * 3_600_000L
+                ),
+                requestHeaders = headersForStreamUrl(url),
+                resolvedAtMs = now,
+                completeSet = true
+            )
+        }.distinctBy { it.url }
 
     /** Clave de caché con modo: el motor simple solo usa
      *  directo; el sufijo se conserva para que las claves
@@ -4765,19 +6443,48 @@ object YouTubeStreamResolver {
         synchronized(lockFor(videoId)) {
             cache.keys.removeAll { it.startsWith("yt:$videoId:") }
             streamBitrates.remove(videoId)
+            streamFormats.remove(videoId)
             streamSaverForced.remove(videoId)
             persistDiskCacheAsync()
         }
     }
 
-    /** Marca la URL cacheada de ese video como fallida: el
-     *  reintento de PlaybackManager re-resuelve con StreamInfo
-     *  fresco excluyéndola, conservando la posición. */
+    /** Marca fallida SOLO la URL vigente de ese video: el
+     *  reintento elige la siguiente candidata ya cacheada
+     *  (otro del formato y último cruzado) sin re-resolver
+     *  ni tirar las demás. */
     fun markFailed(videoId: String) {
         synchronized(lockFor(videoId)) {
-            val cached = cache.entries.firstOrNull { it.key.startsWith("yt:$videoId:") }?.value
-            if (cached != null) lastFailedUrls[videoId] = cached.url
-            invalidate(videoId)
+            val prefix = "yt:$videoId:"
+            val currentFormat = streamFormats[videoId]
+            val currentBitrate = streamBitrates[videoId]
+            val current = cache.entries
+                .filter { it.key.startsWith(prefix) }
+                .map { it.value }
+                .firstOrNull {
+                    it.formatLabel == currentFormat &&
+                        it.bitrateKbps == currentBitrate
+                }
+                ?: cache.entries
+                    .firstOrNull { it.key.startsWith(prefix) }
+                    ?.value
+            if (current != null) {
+                lastFailedUrls[videoId] = current.url
+                removeCandidateUrl(videoId, current.url)
+                persistDiskCacheAsync()
+            }
+        }
+    }
+
+    /** El decodificador rechazó Opus en ese video: queda
+     *  fuera para esta sesión y el reintento cae a M4A sin
+     *  cambiar el ajuste guardado. Devuelve true solo si
+     *  lo vigente era Opus y hay caída posible. */
+    fun markOpusDecoderRejected(videoId: String): Boolean {
+        synchronized(lockFor(videoId)) {
+            if (streamFormats[videoId] != "OPUS") return false
+            opusRejectedVideos += videoId
+            return true
         }
     }
 
@@ -4789,28 +6496,6 @@ object YouTubeStreamResolver {
     }
 
     private val lastFailedUrls = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-    /** Candidatas M4A para streaming (bitrate NewPipe en KBPS:
-     *  ahorro 48, calidad 128). En Calidad: 128, luego 256 y
-     *  48 solo como último recurso — el orden ascendente
-     *  anterior hacía que un fallo de la URL de 128 cayera a
-     *  48 y ahí se quedaba. En Ahorro: 48 primero y
-     *  ascendentes. Las descargas usan su propia selección y
-     *  no se tocan. */
-    private fun candidateStreams(
-        streamInfo: StreamInfo,
-        preferQuality: Boolean
-    ): List<org.schabi.newpipe.extractor.stream.AudioStream> {
-        val m4a = streamInfo.audioStreams
-            .filter { it.format == MediaFormat.M4A }
-        val ordered = if (preferQuality) {
-            m4a.filter { it.averageBitrate >= 128 }.sortedBy { it.averageBitrate } +
-                m4a.filter { it.averageBitrate < 128 }.sortedByDescending { it.averageBitrate }
-        } else {
-            m4a.sortedBy { it.averageBitrate }
-        }
-        return ordered.distinctBy { it.content }
-    }
 
     /** Sonda corta de respaldos: 16 KB bastan para saber si
      *  googlevideo acepta la URL; la sonda de 512 KB se

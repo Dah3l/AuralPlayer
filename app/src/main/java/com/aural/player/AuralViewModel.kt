@@ -582,36 +582,161 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     private var podcastSearchJob: Job? = null
 
     /** Caché de navegación de Emisoras/Podcasts: resultados
-     *  por consulta en memoria de sesión. Cambiar de pestaña
-     *  o subpestaña no vuelve a buscar; solo un texto nuevo. */
-    private val radioSearchCache = mutableMapOf<String, List<RadioStation>>()
-    private val podcastSearchCache = mutableMapOf<String, List<PodcastShow>>()
+     *  y página por consulta en memoria de sesión. Cambiar
+     *  de pestaña no vuelve a buscar; «Cargar más» solo al
+     *  tocar y añade sin duplicados. */
+    private data class RadioSearchCacheEntry(
+        val results: List<RadioStation>,
+        val nextOffset: Int,
+        val exhausted: Boolean
+    )
+
+    private data class PodcastSearchCacheEntry(
+        val results: List<PodcastShow>,
+        val nextLimit: Int,
+        val exhausted: Boolean
+    )
+
+    private val radioSearchCache =
+        mutableMapOf<String, RadioSearchCacheEntry>()
+    private val podcastSearchCache =
+        mutableMapOf<String, PodcastSearchCacheEntry>()
+
+    private val _radioPageState = MutableStateFlow(
+        com.aural.player.youtube.OnlinePageState()
+    )
+    val radioPageState:
+        StateFlow<com.aural.player.youtube.OnlinePageState> =
+        _radioPageState.asStateFlow()
+
+    private val _podcastPageState = MutableStateFlow(
+        com.aural.player.youtube.OnlinePageState()
+    )
+    val podcastPageState:
+        StateFlow<com.aural.player.youtube.OnlinePageState> =
+        _podcastPageState.asStateFlow()
+
+    private fun radioPageStateFor(
+        entry: RadioSearchCacheEntry?
+    ): com.aural.player.youtube.OnlinePageState = when {
+        entry == null ->
+            com.aural.player.youtube.OnlinePageState()
+        entry.exhausted ->
+            com.aural.player.youtube.OnlinePageState(
+                exhausted = true
+            )
+        else -> com.aural.player.youtube.OnlinePageState(
+            hasMore = true
+        )
+    }
+
+    private fun podcastPageStateFor(
+        entry: PodcastSearchCacheEntry?
+    ): com.aural.player.youtube.OnlinePageState = when {
+        entry == null ->
+            com.aural.player.youtube.OnlinePageState()
+        entry.exhausted ->
+            com.aural.player.youtube.OnlinePageState(
+                exhausted = true
+            )
+        else -> com.aural.player.youtube.OnlinePageState(
+            hasMore = true
+        )
+    }
 
     fun searchRadio(query: String) {
         val term = query.trim()
         if (term.isBlank()) {
             _radioSearchQuery.value = ""
             _radioSearching.value = false
+            _radioPageState.value =
+                com.aural.player.youtube.OnlinePageState()
             return
         }
         val key = term.lowercase()
         radioSearchCache[key]?.let { cached ->
             radioSearchJob?.cancel()
-            _radioSearchResults.value = cached
+            _radioSearchResults.value = cached.results
             _radioSearchQuery.value = term
             _radioSearching.value = false
+            _radioPageState.value = radioPageStateFor(cached)
             return
         }
-        if (_radioSearching.value && _radioSearchQuery.value == term) return
+        if (_radioSearching.value &&
+            _radioSearchQuery.value == term
+        ) {
+            return
+        }
         radioSearchJob?.cancel()
         _radioSearching.value = true
+        _radioPageState.value =
+            com.aural.player.youtube.OnlinePageState(
+                loading = true
+            )
         radioSearchJob = viewModelScope.launch {
-            val results = RadioBrowserClient.search(term)
+            val results = RadioBrowserClient.search(term, 50, 0)
                 .distinctBy { it.id }
-            radioSearchCache[key] = results
+            val entry = RadioSearchCacheEntry(
+                results = results,
+                nextOffset = 50,
+                exhausted = results.size < 50
+            )
+            if (results.isNotEmpty()) {
+                radioSearchCache[key] = entry
+            }
             _radioSearchResults.value = results
             _radioSearchQuery.value = term
             _radioSearching.value = false
+            _radioPageState.value = radioPageStateFor(entry)
+        }
+    }
+
+    fun loadMoreRadioSearch() {
+        val term = _radioSearchQuery.value
+        if (term.isBlank() || _radioPageState.value.loading ||
+            !_radioPageState.value.hasMore
+        ) {
+            return
+        }
+        val key = term.lowercase()
+        val cached = radioSearchCache[key] ?: return
+        if (cached.exhausted) return
+        _radioPageState.value =
+            com.aural.player.youtube.OnlinePageState(
+                hasMore = true,
+                loading = true
+            )
+        radioSearchJob = viewModelScope.launch {
+            try {
+                val page = RadioBrowserClient.search(
+                    term, 50, cached.nextOffset
+                ).distinctBy { it.id }
+                val merged = (cached.results + page)
+                    .distinctBy { it.id }
+                val entry = RadioSearchCacheEntry(
+                    results = merged,
+                    nextOffset = cached.nextOffset + 50,
+                    exhausted = page.isEmpty() ||
+                        merged.size == cached.results.size
+                )
+                radioSearchCache[key] = entry
+                if (_radioSearchQuery.value == term) {
+                    _radioSearchResults.value = merged
+                    _radioPageState.value =
+                        radioPageStateFor(entry)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    throw e
+                }
+                if (_radioSearchQuery.value == term) {
+                    _radioPageState.value =
+                        com.aural.player.youtube.OnlinePageState(
+                            hasMore = true,
+                            error = true
+                        )
+                }
+            }
         }
     }
 
@@ -620,26 +745,96 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (term.isBlank()) {
             _podcastSearchQuery.value = ""
             _podcastSearching.value = false
+            _podcastPageState.value =
+                com.aural.player.youtube.OnlinePageState()
             return
         }
         val key = term.lowercase()
         podcastSearchCache[key]?.let { cached ->
             podcastSearchJob?.cancel()
-            _podcastSearchResults.value = cached
+            _podcastSearchResults.value = cached.results
             _podcastSearchQuery.value = term
             _podcastSearching.value = false
+            _podcastPageState.value = podcastPageStateFor(cached)
             return
         }
-        if (_podcastSearching.value && _podcastSearchQuery.value == term) return
+        if (_podcastSearching.value &&
+            _podcastSearchQuery.value == term
+        ) {
+            return
+        }
         podcastSearchJob?.cancel()
         _podcastSearching.value = true
+        _podcastPageState.value =
+            com.aural.player.youtube.OnlinePageState(
+                loading = true
+            )
         podcastSearchJob = viewModelScope.launch {
-            val results = PodcastClient.searchPodcasts(term)
+            val results = PodcastClient.searchPodcasts(term, 30)
                 .distinctBy { it.feedUrl }
-            podcastSearchCache[key] = results
+            val entry = PodcastSearchCacheEntry(
+                results = results,
+                nextLimit = 50,
+                exhausted = results.size < 30
+            )
+            if (results.isNotEmpty()) {
+                podcastSearchCache[key] = entry
+            }
             _podcastSearchResults.value = results
             _podcastSearchQuery.value = term
             _podcastSearching.value = false
+            _podcastPageState.value = podcastPageStateFor(entry)
+        }
+    }
+
+    /** El directorio de podcasts no pagina por cursor en
+     *  esta vía: se pide el tope de 50 una sola vez al
+     *  tocar, se añade sin duplicados y ahí termina. */
+    fun loadMorePodcastSearch() {
+        val term = _podcastSearchQuery.value
+        if (term.isBlank() || _podcastPageState.value.loading ||
+            !_podcastPageState.value.hasMore
+        ) {
+            return
+        }
+        val key = term.lowercase()
+        val cached = podcastSearchCache[key] ?: return
+        if (cached.exhausted) return
+        _podcastPageState.value =
+            com.aural.player.youtube.OnlinePageState(
+                hasMore = true,
+                loading = true
+            )
+        podcastSearchJob = viewModelScope.launch {
+            try {
+                val page = PodcastClient.searchPodcasts(
+                    term, cached.nextLimit
+                ).distinctBy { it.feedUrl }
+                val merged = (cached.results + page)
+                    .distinctBy { it.feedUrl }
+                val entry = PodcastSearchCacheEntry(
+                    results = merged,
+                    nextLimit = cached.nextLimit,
+                    exhausted = true
+                )
+                podcastSearchCache[key] = entry
+                if (_podcastSearchQuery.value == term) {
+                    _podcastSearchResults.value = merged
+                    _podcastPageState.value =
+                        podcastPageStateFor(entry)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    throw e
+                }
+                if (_podcastSearchQuery.value == term) {
+                    _podcastPageState.value =
+                        com.aural.player.youtube.OnlinePageState(
+                            hasMore = true,
+                            error = true
+                        )
+                }
+            }
         }
     }
 
@@ -4245,10 +4440,32 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.setStreamingQuality(quality)
             // La próxima resolución ya usa la calidad nueva;
-            // la canción que suena no se reinicia.
-            com.aural.player.youtube.YouTubeStreamResolver.clearAll()
+            // las candidatas válidas se conservan y la
+            // canción que suena no se reinicia.
+            com.aural.player.youtube.YouTubeStreamResolver
+                .onStreamingPreferenceChanged()
         }
     }
+
+    /** Formato de streaming ("m4a" por defecto u "opus").
+     *  Solo streaming: las descargas siguen en M4A. */
+    val streamingFormat: StateFlow<String> =
+        settings.streamingFormat.stateIn(
+            viewModelScope, SharingStarted.Eagerly, "m4a"
+        )
+
+    fun setStreamingFormat(format: String) {
+        viewModelScope.launch {
+            settings.setStreamingFormat(format)
+            com.aural.player.youtube.YouTubeStreamResolver
+                .onStreamingPreferenceChanged()
+        }
+    }
+
+    /** Diagnóstico de resolución online sin secretos. */
+    fun streamingDiagnostic(): String =
+        com.aural.player.youtube.YouTubeStreamResolver
+            .diagnosticSummary()
 
     /** Streaming solo con Wi-Fi. */
     val streamingWifiOnly: StateFlow<Boolean> = settings.streamingWifiOnly.stateIn(

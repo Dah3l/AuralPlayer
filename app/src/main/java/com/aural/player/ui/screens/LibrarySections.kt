@@ -1196,6 +1196,72 @@ internal fun OnlineSearchCollectionRow(
     }
 }
 
+/** Pie «Cargar más» de las búsquedas online: solo pide la
+ *  siguiente página al tocar. Carga, error con reintento y
+ *  fin claro, sin texto cortado en pantallas pequeñas. */
+@Composable
+internal fun OnlineLoadMoreFooter(
+    pageState: com.aural.player.youtube.OnlinePageState?,
+    onLoadMore: () -> Unit
+) {
+    if (pageState == null) return
+    if (!pageState.hasMore && !pageState.loading &&
+        !pageState.error && !pageState.exhausted
+    ) {
+        return
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        when {
+            pageState.loading -> {
+                AuralLoadingIndicator()
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Cargando más…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+            pageState.error -> {
+                Text(
+                    "No se pudo cargar la siguiente página.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = onLoadMore,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Reintentar", softWrap = true)
+                }
+            }
+            pageState.hasMore -> {
+                Button(
+                    onClick = onLoadMore,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cargar más", softWrap = true)
+                }
+            }
+            pageState.exhausted -> {
+                Text(
+                    "No hay más resultados",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
 /**
  * Artistas de la búsqueda online en LISTA de filas (2ª tanda
  * de consumo): miniatura pequeña + texto, no tarjetas. La
@@ -1208,7 +1274,9 @@ internal fun OnlineArtistsTab(
     listState: androidx.compose.foundation.lazy.LazyListState,
     // Hueco inferior de la barra A-Z: 100 dp con MiniPlayer,
     // 8 dp sin él. Online no lleva selector de orden.
-    bottomInset: Dp = 100.dp
+    bottomInset: Dp = 100.dp,
+    pageState: com.aural.player.youtube.OnlinePageState? = null,
+    onLoadMore: () -> Unit = {}
 ) {
     if (artists.isEmpty()) {
         OnlineEmptyState(); return
@@ -1227,6 +1295,9 @@ internal fun OnlineArtistsTab(
                     ),
                     onOpen = onOpen
                 )
+            }
+            item(key = "load_more_artists") {
+                OnlineLoadMoreFooter(pageState, onLoadMore)
             }
         }
         val artistNames = remember(artists) { artists.map { it.title } }
@@ -1250,7 +1321,9 @@ internal fun OnlineAlbumsTab(
     listState: androidx.compose.foundation.lazy.LazyListState,
     // Hueco inferior de la barra A-Z: 100 dp con MiniPlayer,
     // 8 dp sin él. Online no lleva selector de orden.
-    bottomInset: Dp = 100.dp
+    bottomInset: Dp = 100.dp,
+    pageState: com.aural.player.youtube.OnlinePageState? = null,
+    onLoadMore: () -> Unit = {}
 ) {
     if (albums.isEmpty()) {
         OnlineEmptyState(); return
@@ -1264,6 +1337,9 @@ internal fun OnlineAlbumsTab(
         ) {
             items(albums.distinctBy { it.url }, key = { it.url }) { album ->
                 OnlineSearchCollectionRow(collection = album, onOpen = onOpen)
+            }
+            item(key = "load_more_albums") {
+                OnlineLoadMoreFooter(pageState, onLoadMore)
             }
         }
         val albumTitles = remember(albums) { albums.map { it.title } }
@@ -1287,7 +1363,9 @@ internal fun OnlinePlaylistsTab(
     onPlay: (com.aural.player.youtube.OnlineCollectionResult) -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     savedUrls: Set<String> = emptySet(),
-    onToggleSaved: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {}
+    onToggleSaved: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
+    pageState: com.aural.player.youtube.OnlinePageState? = null,
+    onLoadMore: () -> Unit = {}
 ) {
     if (playlists.isEmpty()) {
         OnlineEmptyState(); return
@@ -1333,6 +1411,9 @@ internal fun OnlinePlaylistsTab(
                     }
                 }
             )
+        }
+        item(key = "load_more_playlists") {
+            OnlineLoadMoreFooter(pageState, onLoadMore)
         }
     }
 }
@@ -2378,7 +2459,9 @@ internal fun SongsTab(
     // defecto, lo de siempre (online incluido).
     showAlphabetBar: Boolean = true,
     alphabetByArtist: Boolean = false,
-    alphabetReversed: Boolean = false
+    alphabetReversed: Boolean = false,
+    pageState: com.aural.player.youtube.OnlinePageState? = null,
+    onLoadMore: () -> Unit = {}
 ) {
     if (songs.isEmpty()) {
         EmptyState(emptyText)
@@ -2456,6 +2539,9 @@ internal fun SongsTab(
                         }
                     }
                 )
+            }
+            item(key = "load_more_songs") {
+                OnlineLoadMoreFooter(pageState, onLoadMore)
             }
         }
         if (alphabetBar.mounted) {
@@ -3667,7 +3753,9 @@ internal fun RadioSearchTab(
     onPlay: (RadioStation) -> Unit,
     onToggleSaved: (RadioStation) -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
-    headerContent: @Composable () -> Unit = {}
+    headerContent: @Composable () -> Unit = {},
+    pageState: com.aural.player.youtube.OnlinePageState? = null,
+    onLoadMore: () -> Unit = {}
 ) {
     LazyColumn(
         state = listState,
@@ -3712,6 +3800,11 @@ internal fun RadioSearchTab(
                 )
             }
         }
+        if (stations.isNotEmpty()) {
+            item(key = "load_more_radio") {
+                OnlineLoadMoreFooter(pageState, onLoadMore)
+            }
+        }
     }
 }
 
@@ -3736,7 +3829,9 @@ internal fun PodcastSearchTab(
     onOpen: (PodcastShow) -> Unit,
     onPlay: (PodcastShow) -> Unit,
     onToggleSaved: (PodcastShow) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    pageState: com.aural.player.youtube.OnlinePageState? = null,
+    onLoadMore: () -> Unit = {}
 ) {
     if (!hasInternet) {
         OnlineEmptyState(
@@ -3768,6 +3863,9 @@ internal fun PodcastSearchTab(
                     else "Agregar a mis Podcasts",
                     onMenuAction = { onToggleSaved(show) }
                 )
+            }
+            item(key = "load_more_podcasts") {
+                OnlineLoadMoreFooter(pageState, onLoadMore)
             }
         }
     }

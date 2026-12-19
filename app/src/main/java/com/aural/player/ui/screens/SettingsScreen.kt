@@ -1375,10 +1375,14 @@ private fun DataSectionContent(
 ) {
     val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
     val streamingQuality by viewModel.streamingQuality.collectAsStateWithLifecycle()
+    val streamingFormat by viewModel.streamingFormat.collectAsStateWithLifecycle()
     val streamingWifiOnly by viewModel.streamingWifiOnly.collectAsStateWithLifecycle()
     val dataSaverEnabled by viewModel.dataSaverEnabled.collectAsStateWithLifecycle()
     var showDownloadQuality by remember { mutableStateOf(false) }
     var showStreamingQuality by remember { mutableStateOf(false) }
+    var showStreamingFormat by remember { mutableStateOf(false) }
+    var showStreamingDiagnostic by remember { mutableStateOf(false) }
+    val opusSelected = streamingFormat == "opus"
     SettingsRow(
         icon = Icons.Rounded.Download,
         title = "Calidad de descarga",
@@ -1421,7 +1425,14 @@ private fun DataSectionContent(
     SettingsRow(
         icon = Icons.Rounded.PlayArrow,
         title = "Calidad de streaming",
-        subtitle = if (streamingQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps",
+        subtitle = when {
+            streamingQuality == "quality" && opusSelected ->
+                "Calidad · Opus hasta ~160 Kbps"
+            streamingQuality == "quality" ->
+                "Calidad · M4A 128 Kbps"
+            opusSelected -> "Ahorro de datos · Opus ~50 Kbps"
+            else -> "Ahorro de datos · M4A 48 Kbps"
+        },
         trailing = { DropdownChevron(expanded = showStreamingQuality) },
         onClick = { showStreamingQuality = !showStreamingQuality }
     )
@@ -1445,16 +1456,130 @@ private fun DataSectionContent(
         ) {
             DownloadQualityOption(
                 title = "Ahorro de datos",
-                subtitle = "48 Kbps · gasta menos datos al escuchar en línea.",
+                subtitle = if (opusSelected) {
+                    "Opus ~50 Kbps · casi los mismos datos que M4A 48."
+                } else {
+                    "M4A 48 Kbps · gasta menos datos al escuchar en línea."
+                },
                 selected = streamingQuality != "quality",
                 onClick = { viewModel.setStreamingQuality("data_saver") }
             )
             DownloadQualityOption(
                 title = "Calidad",
-                subtitle = "128 Kbps · suena mejor y gasta más datos.",
+                subtitle = if (opusSelected) {
+                    "Opus hasta ~160 Kbps · hasta 25 % más datos que M4A 128."
+                } else {
+                    "M4A 128 Kbps · suena mejor y gasta más datos."
+                },
                 selected = streamingQuality == "quality",
                 onClick = { viewModel.setStreamingQuality("quality") }
             )
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.GraphicEq,
+        title = "Formato de streaming",
+        subtitle = if (opusSelected) {
+            "OPUS · solo en línea, descargas en M4A"
+        } else {
+            "M4A · como siempre"
+        },
+        trailing = {
+            DropdownChevron(expanded = showStreamingFormat)
+        },
+        onClick = { showStreamingFormat = !showStreamingFormat }
+    )
+    AnimatedVisibility(
+        visible = showStreamingFormat,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            DownloadQualityOption(
+                title = "M4A",
+                subtitle = "El de siempre: 48 Kbps en Ahorro y 128 Kbps en Calidad.",
+                selected = !opusSelected,
+                onClick = { viewModel.setStreamingFormat("m4a") }
+            )
+            DownloadQualityOption(
+                title = "OPUS",
+                subtitle = "Ahorro ~50 Kbps, casi igual que M4A 48. " +
+                    "Calidad hasta ~160 Kbps, hasta 25 % más datos " +
+                    "que M4A 128. Si no está disponible o tu Android " +
+                    "no lo reproduce, Aural cae a M4A solo. " +
+                    "Las descargas siguen en M4A.",
+                selected = opusSelected,
+                onClick = { viewModel.setStreamingFormat("opus") }
+            )
+        }
+    }
+    SettingsRow(
+        icon = Icons.Rounded.Code,
+        title = "Diagnóstico de streaming",
+        subtitle = "Tiempos de resolución y peticiones, sin secretos",
+        trailing = {
+            DropdownChevron(expanded = showStreamingDiagnostic)
+        },
+        onClick = {
+            showStreamingDiagnostic = !showStreamingDiagnostic
+        }
+    )
+    AnimatedVisibility(
+        visible = showStreamingDiagnostic,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        val context = LocalContext.current
+        val diagnostic = remember(showStreamingDiagnostic) {
+            viewModel.streamingDiagnostic()
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = diagnostic,
+                style = MaterialTheme.typography.bodySmall
+            )
+            TextButton(
+                onClick = {
+                    val clipboard = context.getSystemService(
+                        android.content.Context.CLIPBOARD_SERVICE
+                    ) as? android.content.ClipboardManager
+                    clipboard?.setPrimaryClip(
+                        android.content.ClipData.newPlainText(
+                            "Diagnóstico Aural", diagnostic
+                        )
+                    )
+                    Toast.makeText(
+                        context, "Diagnóstico copiado",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            ) {
+                Text("Copiar diagnóstico")
+            }
         }
     }
     SettingsRow(
@@ -2760,6 +2885,8 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(Icons.Rounded.FlashOn, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
     SettingsSearchEntry(Icons.Rounded.Download, "Calidad de descarga", "Datos y descargas", SettingsSection.DATA, "descargar kbps calidad"),
     SettingsSearchEntry(Icons.Rounded.CloudDownload, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
+    SettingsSearchEntry(Icons.Rounded.GraphicEq, "Formato de streaming", "Datos y descargas", SettingsSection.DATA, "opus m4a formato streaming"),
+    SettingsSearchEntry(Icons.Rounded.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion newpipe tiempos"),
     SettingsSearchEntry(Icons.Rounded.CloudDownload, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
     SettingsSearchEntry(Icons.Rounded.CloudDownload, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
     SettingsSearchEntry(Icons.Rounded.Mic, "Destello en la letra", "Letras", SettingsSection.LYRICS, "letra palabra destello karaoke"),

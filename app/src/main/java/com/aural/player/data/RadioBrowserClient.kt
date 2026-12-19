@@ -17,13 +17,21 @@ object RadioBrowserClient {
 
     /** Búsqueda de descubrimiento: nombre, género y país en
      *  una sola lista sin duplicados, con Cuba primero. */
-    suspend fun search(query: String, limit: Int = 50): List<RadioStation> {
+    suspend fun search(
+        query: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<RadioStation> {
         val term = query.trim()
         if (term.isBlank()) return emptyList()
         val merged = LinkedHashMap<String, RadioStation>()
-        searchByName(term, limit).forEach { merged[it.id] = it }
-        searchByTag(term, limit).forEach { merged.putIfAbsent(it.id, it) }
-        searchByCountry(term, limit).forEach { merged.putIfAbsent(it.id, it) }
+        searchByName(term, limit, offset).forEach { merged[it.id] = it }
+        searchByTag(term, limit, offset).forEach {
+            merged.putIfAbsent(it.id, it)
+        }
+        searchByCountry(term, limit, offset).forEach {
+            merged.putIfAbsent(it.id, it)
+        }
         return merged.values
             .sortedWith(compareBy { station ->
                 if (station.country.equals("Cuba", ignoreCase = true)) 0 else 1
@@ -31,19 +39,36 @@ object RadioBrowserClient {
             .take(limit)
     }
 
-    suspend fun searchByName(name: String, limit: Int = 50): List<RadioStation> =
-        search(mapOf("name" to name), limit)
+    suspend fun searchByName(
+        name: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<RadioStation> =
+        search(mapOf("name" to name), limit, offset)
 
-    suspend fun searchByCountry(country: String = "Cuba", limit: Int = 50): List<RadioStation> =
-        search(mapOf("country" to country), limit)
+    suspend fun searchByCountry(
+        country: String = "Cuba",
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<RadioStation> =
+        search(mapOf("country" to country), limit, offset)
 
-    suspend fun searchByTag(tag: String, limit: Int = 50): List<RadioStation> =
-        search(mapOf("tag" to tag), limit)
+    suspend fun searchByTag(
+        tag: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<RadioStation> =
+        search(mapOf("tag" to tag), limit, offset)
 
-    private suspend fun search(params: Map<String, String>, limit: Int): List<RadioStation> =
+    private suspend fun search(
+        params: Map<String, String>,
+        limit: Int,
+        offset: Int = 0
+    ): List<RadioStation> =
         withContext(Dispatchers.IO) {
             val query = (params + mapOf(
                 "limit" to limit.coerceIn(1, 100).toString(),
+                "offset" to offset.coerceAtLeast(0).toString(),
                 "hidebroken" to "true",
                 "order" to "votes",
                 "reverse" to "true"

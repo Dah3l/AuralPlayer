@@ -414,6 +414,8 @@ fun LibraryScreen(
     val podcastSearchResults by viewModel.podcastSearchResults.collectAsStateWithLifecycle()
     val podcastSearching by viewModel.podcastSearching.collectAsStateWithLifecycle()
     val podcastSearchQuery by viewModel.podcastSearchQuery.collectAsStateWithLifecycle()
+    val radioPageState by viewModel.radioPageState.collectAsStateWithLifecycle()
+    val podcastPageState by viewModel.podcastPageState.collectAsStateWithLifecycle()
     val radioSuggestions by viewModel.radioSuggestions.collectAsStateWithLifecycle()
     val radioSuggestionsLoading by viewModel.radioSuggestionsLoading
         .collectAsStateWithLifecycle()
@@ -659,12 +661,23 @@ fun LibraryScreen(
                 emptySet<com.aural.player.youtube.OnlineSearchSection>()
             )
     }
+    val onlinePageStatesFlow = remember(youTubeManager) {
+        youTubeManager?.onlinePageStates
+            ?: kotlinx.coroutines.flow.MutableStateFlow(
+                emptyMap<
+                    com.aural.player.youtube.OnlineSearchSection,
+                    com.aural.player.youtube.OnlinePageState
+                    >()
+            )
+    }
     val onlineResults by onlineResultsFlow.collectAsStateWithLifecycle()
     val onlineSearching by onlineSearchingFlow.collectAsStateWithLifecycle()
     val onlineError by onlineErrorFlow.collectAsStateWithLifecycle()
     val onlineLoadedSections by onlineLoadedSectionsFlow
         .collectAsStateWithLifecycle()
     val onlineLoadingSections by onlineLoadingSectionsFlow
+        .collectAsStateWithLifecycle()
+    val onlinePageStates by onlinePageStatesFlow
         .collectAsStateWithLifecycle()
     val onlineArtistsListState = rememberLazyListState()
     val onlineAlbumsListState = rememberLazyListState()
@@ -1486,7 +1499,28 @@ fun LibraryScreen(
                                         customMetadata = customMetadata,
                                         emptyText = ONLINE_EMPTY_TEXT,
                                         onVisibleSongsIdle =
-                                            prefetchVisibleOnlineSongs
+                                            prefetchVisibleOnlineSongs,
+                                        pageState = if (
+                                            showingSuggestions
+                                        ) {
+                                            null
+                                        } else {
+                                            onlinePageStates[
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .SONGS
+                                            ]
+                                        },
+                                        onLoadMore = {
+                                            youTubeManager
+                                                ?.loadMoreOnlineSection(
+                                                    onlineQuery,
+                                                    com.aural.player
+                                                        .youtube
+                                                        .OnlineSearchSection
+                                                        .SONGS
+                                                )
+                                        }
                                     )
                                 }
                             }
@@ -1568,7 +1602,28 @@ fun LibraryScreen(
                                         artists = artistsUi,
                                         onOpen = onOpenOnlineCollection,
                                         listState = onlineArtistsListState,
-                                        bottomInset = alphabetBottomInset
+                                        bottomInset = alphabetBottomInset,
+                                        pageState = if (
+                                            library.query.isBlank()
+                                        ) {
+                                            null
+                                        } else {
+                                            onlinePageStates[
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .ARTISTS
+                                            ]
+                                        },
+                                        onLoadMore = {
+                                            youTubeManager
+                                                ?.loadMoreOnlineSection(
+                                                    onlineQuery,
+                                                    com.aural.player
+                                                        .youtube
+                                                        .OnlineSearchSection
+                                                        .ARTISTS
+                                                )
+                                        }
                                     )
                                 }
                             }
@@ -1629,7 +1684,28 @@ fun LibraryScreen(
                                         albums = albumsUi,
                                         onOpen = onOpenOnlineCollection,
                                         listState = onlineAlbumsListState,
-                                        bottomInset = alphabetBottomInset
+                                        bottomInset = alphabetBottomInset,
+                                        pageState = if (
+                                            library.query.isBlank()
+                                        ) {
+                                            null
+                                        } else {
+                                            onlinePageStates[
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .ALBUMS
+                                            ]
+                                        },
+                                        onLoadMore = {
+                                            youTubeManager
+                                                ?.loadMoreOnlineSection(
+                                                    onlineQuery,
+                                                    com.aural.player
+                                                        .youtube
+                                                        .OnlineSearchSection
+                                                        .ALBUMS
+                                                )
+                                        }
                                     )
                                 }
                             }
@@ -1702,6 +1778,27 @@ fun LibraryScreen(
                                             .map { it.url }.toSet(),
                                         onToggleSaved = {
                                             viewModel.toggleSavedOnlinePlaylist(it)
+                                        },
+                                        pageState = if (
+                                            library.query.isBlank()
+                                        ) {
+                                            null
+                                        } else {
+                                            onlinePageStates[
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .PLAYLISTS
+                                            ]
+                                        },
+                                        onLoadMore = {
+                                            youTubeManager
+                                                ?.loadMoreOnlineSection(
+                                                    onlineQuery,
+                                                    com.aural.player
+                                                        .youtube
+                                                        .OnlineSearchSection
+                                                        .PLAYLISTS
+                                                )
                                         }
                                     )
                                 }
@@ -1868,6 +1965,14 @@ fun LibraryScreen(
                                     onOpenRadioJam = onOpenRadioJam,
                                     active = pagerState.currentPage == page
                                 )
+                            },
+                            pageState = if (showingSuggestions) {
+                                null
+                            } else {
+                                radioPageState
+                            },
+                            onLoadMore = {
+                                viewModel.loadMoreRadioSearch()
                             }
                         )
                     } else RadioTab(
@@ -1922,7 +2027,15 @@ fun LibraryScreen(
                                         viewModel.addPodcastShow(show)
                                     }
                                 },
-                                listState = podcastsListState
+                                listState = podcastsListState,
+                                pageState = if (showingSuggestions) {
+                                    null
+                                } else {
+                                    podcastPageState
+                                },
+                                onLoadMore = {
+                                    viewModel.loadMorePodcastSearch()
+                                }
                             )
                         } else PodcastsTab(
                             shows = if (library.query.isBlank()) {

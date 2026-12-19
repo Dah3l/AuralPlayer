@@ -81,6 +81,9 @@ data class PlayerUiState(
      *  si aún no se resolvió o la pista es local: alimenta la
      *  pill de calidad junto a «En línea». */
     val streamBitrateKbps: Int? = null,
+    /** Formato real del stream online (M4A/OPUS), o null en
+     *  local/podcast: la pill nunca inventa un formato. */
+    val streamFormatLabel: String? = null,
     /** El stream vigente salió del ahorro temporal (ajuste en
      *  Calidad forzado a un bitrate menor): la pill va
      *  naranja; en cualquier otro caso, verde. */
@@ -400,6 +403,10 @@ class PlaybackManager(private val context: Context) {
      *  ventana del final; se limpia cuando la canción suena. */
     private val endRetryVideoIds = mutableSetOf<String>()
 
+    /** Videos donde ya se cayó de Opus a M4A por rechazo del
+     *  decodificador: un solo intento por video, sin bucle. */
+    private val decoderFallbackVideoIds = mutableSetOf<String>()
+
     /** Canción online en curso para la libertad condicional
      *  del ahorro temporal: si suena limpia de principio a
      *  fin (sin rebuffer tras los 30 s), el ahorro se levanta
@@ -425,7 +432,17 @@ class PlaybackManager(private val context: Context) {
         if (!com.aural.player.youtube.YouTubeStreamResolver.isSaverForced()) return
         val bitrate = com.aural.player.youtube.YouTubeStreamResolver
             .streamBitrateKbps(videoId) ?: return
-        if (bitrate <= 48) return
+        // Suelo de ahorro por formato: Opus ~50/70 ya es
+        // ahorro; bajarlo otra vez sería un seek inútil.
+        val saverFloor = if (
+            com.aural.player.youtube.YouTubeStreamResolver
+                .streamFormatLabel(videoId) == "OPUS"
+        ) {
+            70
+        } else {
+            48
+        }
+        if (bitrate <= saverFloor) return
         val pos = c.currentPosition
         if (pos <= 3_000L) return
         val curIdx = c.currentMediaItemIndex
@@ -781,6 +798,10 @@ class PlaybackManager(private val context: Context) {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             publishState()
             if (isPlaying) {
+                _state.value.currentSong?.onlineVideoId?.let {
+                    com.aural.player.youtube.YouTubeStreamResolver
+                        .noteFirstSound(it)
+                }
                 // El día de racha cuenta al comenzar a escuchar.
                 ioScope.launch { playHistory.markDayStarted() }
                 startTicker()
@@ -898,6 +919,38 @@ class PlaybackManager(private val context: Context) {
                 // avisa y se pausa; no se salta en silencio.
                 checkMp2AfterStall(current)
                 return
+            }
+            // Decodificador rechaza Opus: caída a M4A en la
+            // misma posición, sin cambiar el ajuste guardado
+            // y sin gastar los reintentos normales. En
+            // Radio/Party tampoco salta la canción: solo si
+            // M4A también falla entra el fallo de sesión.
+            val decoderVideoId = current.onlineVideoId
+            val causeNames = generateSequence<Throwable>(error) {
+                it.cause
+            }.map { it.javaClass.simpleName }.toList()
+            val decoderError = error.errorCode in 4000..4999 ||
+                causeNames.any {
+                    it.contains("Decoder") ||
+                        it.contains("MediaCodec")
+                }
+            if (decoderError && decoderVideoId != null &&
+                decoderVideoId !in decoderFallbackVideoIds &&
+                com.aural.player.youtube.YouTubeStreamResolver
+                    .markOpusDecoderRejected(decoderVideoId)
+            ) {
+                decoderFallbackVideoIds += decoderVideoId
+                com.aural.player.youtube.YouTubeStreamResolver
+                    .markFailed(decoderVideoId)
+                val retryIdx = c.currentMediaItemIndex
+                val retryPos = c.currentPosition
+                if (retryIdx >= 0) {
+                    c.seekTo(retryIdx, retryPos)
+                    c.prepare()
+                    c.playWhenReady = c.playWhenReady || !jamMode
+                    publishState()
+                    return
+                }
             }
             // Error cerca del final: ventana corta de ~5 s y
             // gatillo SOLO por playhead (el de bufferedPosition
@@ -2067,6 +2120,10 @@ class PlaybackManager(private val context: Context) {
             streamBitrateKbps = current?.onlineVideoId?.let { videoId ->
                 com.aural.player.youtube.YouTubeStreamResolver.streamBitrateKbps(videoId)
             } ?: current?.streamBitrateKbps,
+            streamFormatLabel = current?.onlineVideoId?.let { videoId ->
+                com.aural.player.youtube.YouTubeStreamResolver
+                    .streamFormatLabel(videoId)
+            },
             streamSaverForced = current?.onlineVideoId?.let { videoId ->
                 com.aural.player.youtube.YouTubeStreamResolver.streamSaverForced(videoId)
             } ?: false,

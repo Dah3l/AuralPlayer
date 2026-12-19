@@ -1773,7 +1773,14 @@ fun NowPlayingScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                "$streamKbps kbps",
+                                if (isOnlineStream &&
+                                    state.streamFormatLabel != null
+                                ) {
+                                    "${state.streamFormatLabel} " +
+                                        "$streamKbps kbps"
+                                } else {
+                                    "$streamKbps kbps"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = pillTextColor,
                                 maxLines = 1

@@ -98,6 +98,9 @@ class SettingsStore(private val context: Context) {
         // Streaming (1.3.0): calidad, solo Wi-Fi, aviso de datos ya
         // mostrado y registro persistente de canciones online.
         val KEY_STREAMING_QUALITY = stringPreferencesKey("streaming_quality")
+        // Formato de streaming: "m4a" por defecto u "opus" si el
+        // usuario lo elige. Las descargas no usan esta clave.
+        val KEY_STREAMING_FORMAT = stringPreferencesKey("streaming_format")
         val KEY_STREAMING_WIFI_ONLY = booleanPreferencesKey("streaming_wifi_only")
         val KEY_STREAMING_DATA_NOTICE_SEEN = booleanPreferencesKey("streaming_data_notice_seen")
         val KEY_DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
@@ -1394,6 +1397,21 @@ class SettingsStore(private val context: Context) {
         if (quality != "quality" && quality != "data_saver") return
         context.dataStore.edit { prefs ->
             prefs[KEY_STREAMING_QUALITY] = quality
+        }
+    }
+
+    /** Formato de streaming: "m4a" (por defecto, como siempre)
+     *  u "opus" (solo si el usuario lo elige en Ajustes). Un
+     *  valor desconocido en disco cae a M4A, nunca a un formato
+     *  inventado. Las descargas siguen en M4A. */
+    val streamingFormat: Flow<String> = context.dataStore.data.map { prefs ->
+        if (prefs[KEY_STREAMING_FORMAT] == "opus") "opus" else "m4a"
+    }
+
+    suspend fun setStreamingFormat(format: String) {
+        if (format != "opus" && format != "m4a") return
+        context.dataStore.edit { prefs ->
+            prefs[KEY_STREAMING_FORMAT] = format
         }
     }
 
@@ -3172,6 +3190,8 @@ class SettingsStore(private val context: Context) {
         "default_artists_sort" to KEY_DEFAULT_ARTISTS_SORT,
         "default_albums_sort" to KEY_DEFAULT_ALBUMS_SORT,
         "download_quality" to KEY_DOWNLOAD_QUALITY,
+        "streaming_quality" to KEY_STREAMING_QUALITY,
+        "streaming_format" to KEY_STREAMING_FORMAT,
         "hidden_folders_json" to KEY_HIDDEN_FOLDERS,
         "included_folders_json" to KEY_INCLUDED_FOLDERS,
         "library_tab_order" to KEY_TAB_ORDER,

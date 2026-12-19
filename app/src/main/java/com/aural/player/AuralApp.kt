@@ -49,6 +49,16 @@ class AuralApp : Application() {
         // Caché de resolución de streaming persistente: se
         // carga a memoria al arrancar.
         com.aural.player.youtube.YouTubeStreamResolver.attachContext(this)
+        // NewPipe una sola vez por proceso. Calentar solo la
+        // conexión antes del primer toque, sin pedir
+        // canciones; en datos móviles con ahorro, nada
+        // especulativo.
+        com.aural.player.youtube.YouTubeStreamResolver
+            .ensureNewPipeInitialized()
+        if (!com.aural.player.data.DataSaverGate.active(this)) {
+            com.aural.player.youtube.YouTubeStreamResolver
+                .warmUpExtractorConnection()
+        }
         playback = PlaybackManager(this)
         // Conectar el MediaController con el servicio en segundo plano
         playback.connect()

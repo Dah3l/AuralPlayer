@@ -67,6 +67,7 @@ import com.aural.player.ui.island.IslandOverlayContent
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.theme.AuralTheme
 import com.aural.player.ui.island.QuickAction
+import com.aural.player.youtube.StreamingFormatPreference
 import com.aural.player.youtube.YouTubeStreamResolver
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -167,9 +168,14 @@ class MusicService : MediaSessionService() {
     /** Fundido al saltar (Ajustes): la notificación funde
      *  igual que la app fuera de sesión, consistente. */
     private var skipFadeEnabledCache = true
-    /** Calidad de streaming en caché (true = 128 Kbps). */
+    /** Calidad de streaming en caché (true = Calidad). */
     @Volatile
     private var streamingQualityCache = false
+
+    /** Formato de streaming en caché: M4A por defecto. */
+    @Volatile
+    private var streamingFormatCache =
+        StreamingFormatPreference.M4A
 
     /** Caché de disco del streaming (una sola instancia por proceso). */
     @Volatile
@@ -362,7 +368,8 @@ class MusicService : MediaSessionService() {
                     ?: throw IOException("Streaming sin video")
                 val resolved = YouTubeStreamResolver.resolveStream(
                     videoId,
-                    streamingQualityCache
+                    streamingQualityCache,
+                    streamingFormatCache
                 ) ?: throw IOException("No se pudo resolver el streaming")
                 return dataSpec.buildUpon()
                     .setUri(android.net.Uri.parse(resolved.url))
@@ -396,6 +403,7 @@ class MusicService : MediaSessionService() {
             val refreshed = YouTubeStreamResolver.refreshStream(
                 videoId,
                 streamingQualityCache,
+                streamingFormatCache,
                 failedSpec.uri.toString(),
                 failedSpec.key
             ) ?: return@ChunkedRangeDataSourceFactory null
@@ -516,6 +524,27 @@ class MusicService : MediaSessionService() {
      *  completada de googlevideo aporta bytes/tiempo al
      *  medidor del resolver (sin gastar datos extra). */
     private val connectionAnalyticsListener = object : AnalyticsListener {
+        override fun onLoadStarted(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData
+        ) {
+            val uri = loadEventInfo.dataSpec.uri
+            val videoId = if (uri.scheme == "aural-online") {
+                uri.lastPathSegment
+            } else {
+                val parts = loadEventInfo.dataSpec.key?.split(":")
+                if (parts != null && parts.size >= 2 &&
+                    parts[0] == "yt"
+                ) {
+                    parts[1]
+                } else {
+                    null
+                }
+            } ?: return
+            YouTubeStreamResolver.noteLoadStarted(videoId)
+        }
+
         override fun onLoadCompleted(
             eventTime: AnalyticsListener.EventTime,
             loadEventInfo: LoadEventInfo,
@@ -533,6 +562,11 @@ class MusicService : MediaSessionService() {
             } ?: return
             YouTubeStreamResolver.noteConnectionLoad(
                 videoId, loadEventInfo.bytesLoaded, loadEventInfo.loadDurationMs
+            )
+            YouTubeStreamResolver.noteFirstLoadCompleted(
+                videoId,
+                loadEventInfo.bytesLoaded,
+                loadEventInfo.loadDurationMs
             )
             // Diagnóstico honesto de precarga: hasta qué ms
             // de esa pista hay bytes cargados de verdad.
@@ -567,7 +601,14 @@ class MusicService : MediaSessionService() {
         val bitrate = YouTubeStreamResolver.streamBitrateKbps(videoId)
         val kbps = YouTubeStreamResolver.connectionKbps(videoId)
         val shrinking = bufferedAhead < abrLastBufferedAheadMs
-        val low = bitrate != null && bitrate > 48 &&
+        val saverFloor = if (
+            YouTubeStreamResolver.streamFormatLabel(videoId) == "OPUS"
+        ) {
+            70
+        } else {
+            48
+        }
+        val low = bitrate != null && bitrate > saverFloor &&
             kbps != null && kbps < bitrate * 1.3 &&
             shrinking &&
             bufferedAhead < 45_000L
@@ -635,6 +676,7 @@ class MusicService : MediaSessionService() {
                 if (seen.add(videoId)) {
                     YouTubeStreamResolver.prefetch(
                         videoId, streamingQualityCache,
+                        streamingFormatCache,
                         sessionNext = sessionNext
                     )
                 }
@@ -884,6 +926,12 @@ class MusicService : MediaSessionService() {
         }
         serviceScope.launch {
             app.settings.streamingQuality.collect { streamingQualityCache = it == "quality" }
+        }
+        serviceScope.launch {
+            app.settings.streamingFormat.collect {
+                streamingFormatCache =
+                    StreamingFormatPreference.fromSetting(it)
+            }
         }
         serviceScope.launch {
             app.settings.batterySaverPlayback.collect {
