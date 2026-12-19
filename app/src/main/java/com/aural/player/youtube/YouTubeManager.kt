@@ -6095,8 +6095,7 @@ object YouTubeStreamResolver {
         val priority: NewPipeRequestPriority,
         val queueWaitMs: Long = 0L,
         val lockWaitMs: Long = 0L,
-        val preferenceGeneration: Long =
-            preferenceGeneration.get(),
+        val preferenceGeneration: Long,
         val refresh: Boolean = false
     )
 
@@ -6823,7 +6822,10 @@ object YouTubeStreamResolver {
         probeCachedFirst: Boolean = false,
         freshIfCacheMisses: Boolean = true,
         cacheOnly: Boolean = false,
-        context: ResolutionContext = ResolutionContext(priority)
+        context: ResolutionContext = ResolutionContext(
+            priority = priority,
+            preferenceGeneration = preferenceGeneration.get()
+        )
     ): ResolvedStream? {
         if (videoId.isBlank()) return null
         val startedElapsedMs =
