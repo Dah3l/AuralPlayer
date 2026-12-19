@@ -285,7 +285,14 @@ fun LibraryScreen(
     onOpenArtist: (artistName: String) -> Unit,
     onOpenPlaylist: (playlistId: String) -> Unit,
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
-    onOpenMoodDetail: (List<Song>) -> Unit = {},
+    onOpenMoodDetail: (
+        detailKey: String, title: String,
+        seeds: List<String>, coverUri: String?
+    ) -> Unit = { _, _, _, _ -> },
+    onOpenSimilarDetail: (
+        seeds: List<Pair<String, String>>,
+        excludeNames: Set<String>
+    ) -> Unit = { _, _ -> },
     onOpenRadioStation: (com.aural.player.data.RadioStation) -> Unit = {},
     onOpenPodcastShow: (com.aural.player.data.PodcastShow) -> Unit = {},
     onOpenPodcastContinue: () -> Unit = {},
@@ -1491,6 +1498,7 @@ fun LibraryScreen(
                             onlineSongsUi = musicSuggestionsSongsUi,
                             moodArtist = homeSeeds.firstOrNull(),
                             onOpenMoodDetail = onOpenMoodDetail,
+                            homeSeeds = homeSeeds,
                             onPlayOnlineSongs = { songs ->
                                 viewModel.playOnlineSongs(songs, 0)
                             },
@@ -1532,23 +1540,31 @@ fun LibraryScreen(
                             artistLastSeen = artistLastSeen,
                             onOpenAffiliate = onOpenAffiliate,
                             similarArtists = similarArtists,
+                            // Tu mood / Porque / sugeridos
+                            // abren su lista propia, nunca la
+                            // sección genérica de Música.
                             onOpenOnlineSongs = {
-                                viewModel.setSearchOnline(true)
-                                onTabSelected(
-                                    tabOrder.indexOf("songs")
+                                onOpenMoodDetail(
+                                    "mood", "Tu mood actual",
+                                    homeSeeds, null
                                 )
                             },
                             onOpenOnlineArtists = {
-                                viewModel.setSearchOnline(true)
-                                onTabSelected(
-                                    tabOrder.indexOf("artists")
+                                onOpenMoodDetail(
+                                    "because",
+                                    "Porque escuchas a " +
+                                        (homeSeeds.firstOrNull()
+                                            ?: ""),
+                                    listOfNotNull(
+                                        homeSeeds.firstOrNull()
+                                    ),
+                                    null
                                 )
                             },
                             hasSimilarSeeds =
                                 similarSeeds.isNotEmpty(),
                             onLoadSimilarArtists = {
-                                viewModel.loadSimilarArtists(
-                                    youTubeManager,
+                                onOpenSimilarDetail(
                                     similarSeeds,
                                     similarExcludeNames
                                 )
@@ -3157,7 +3173,11 @@ private fun HomeTab(
     moodArtist: String? = null,
     onPlayOnlineSongs: (List<Song>) -> Unit = {},
     onOpenOnlineCollection: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
-    onOpenMoodDetail: (List<Song>) -> Unit = {},
+    onOpenMoodDetail: (
+        detailKey: String, title: String,
+        seeds: List<String>, coverUri: String?
+    ) -> Unit = { _, _, _, _ -> },
+    homeSeeds: List<String> = emptyList(),
     onOpenOnlineArtistName: (String) -> Unit = {},
     onPlayTrendSongs: (
         List<com.aural.player.shared.AnonymousStatsTrendSong>,
@@ -3287,15 +3307,15 @@ private fun HomeTab(
                                 },
                                 coverUri = moodCover,
                                 onClick = {
-                                    if (onlineSongsUi
-                                            .isNotEmpty()
-                                    ) {
-                                        onOpenMoodDetail(
-                                            onlineSongsUi
-                                        )
-                                    } else {
-                                        onOpenOnlineSongs()
-                                    }
+                                    // Su lista propia siempre,
+                                    // con skeleton si aún no
+                                    // cargó: nunca Música.
+                                    onOpenMoodDetail(
+                                        "mood",
+                                        "Tu mood actual",
+                                        homeSeeds,
+                                        moodCover
+                                    )
                                 },
                                 onPlay = {
                                     if (onlineSongsUi
@@ -3305,7 +3325,12 @@ private fun HomeTab(
                                             onlineSongsUi
                                         )
                                     } else {
-                                        onOpenOnlineSongs()
+                                        onOpenMoodDetail(
+                                            "mood",
+                                            "Tu mood actual",
+                                            homeSeeds,
+                                            moodCover
+                                        )
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -3318,24 +3343,26 @@ private fun HomeTab(
                                     ?.thumbnailLargeUrl
                                     ?: moodCover,
                                 onClick = {
-                                    if (becauseArtist != null) {
-                                        onOpenOnlineCollection(
-                                            becauseArtist
-                                        )
-                                    } else {
-                                        onOpenOnlineArtists()
-                                    }
+                                    onOpenMoodDetail(
+                                        "because",
+                                        "Porque escuchas a " +
+                                            moodArtist,
+                                        listOf(moodArtist),
+                                        becauseArtist
+                                            ?.thumbnailLargeUrl
+                                            ?: moodCover
+                                    )
                                 },
                                 onPlay = {
-                                    if (onlineSongsUi
-                                            .isNotEmpty()
-                                    ) {
-                                        onPlayOnlineSongs(
-                                            onlineSongsUi
-                                        )
-                                    } else {
-                                        onOpenOnlineArtists()
-                                    }
+                                    onOpenMoodDetail(
+                                        "because",
+                                        "Porque escuchas a " +
+                                            moodArtist,
+                                        listOf(moodArtist),
+                                        becauseArtist
+                                            ?.thumbnailLargeUrl
+                                            ?: moodCover
+                                    )
                                 },
                                 modifier = Modifier.weight(1f)
                             )

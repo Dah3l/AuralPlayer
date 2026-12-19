@@ -1773,6 +1773,125 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Detalle propio de «Tu mood» / «Porque escuchas»:
+     *  desde Inicio solo se pinta la portada preview; la
+     *  lista carga interactiva SOLO al abrir el detalle,
+     *  con caché stale primero si existe. Estado propio
+     *  para no pisar los defaults de Online. */
+    private val _moodDetailSongsUi =
+        MutableStateFlow<List<Song>>(emptyList())
+    val moodDetailSongsUi: StateFlow<List<Song>> =
+        _moodDetailSongsUi.asStateFlow()
+    private val _moodDetailLoading = MutableStateFlow(false)
+    val moodDetailLoading: StateFlow<Boolean> =
+        _moodDetailLoading.asStateFlow()
+    private var moodDetailJob: Job? = null
+    private var moodDetailKey: String? = null
+    private var moodDetailCompletedKey: String? = null
+
+    fun loadMoodDetail(
+        youTubeManager: com.aural.player.youtube.YouTubeManager?,
+        detailKey: String,
+        seeds: List<String>
+    ) {
+        val cleanSeeds = seeds.map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .take(3)
+        val key = detailKey + "|" + cleanSeeds
+            .map { it.lowercase() }.sorted()
+            .joinToString("|")
+        if (moodDetailCompletedKey == key &&
+            _moodDetailSongsUi.value.isNotEmpty()
+        ) {
+            return
+        }
+        if (moodDetailJob?.isActive == true &&
+            moodDetailKey == key
+        ) {
+            return
+        }
+        moodDetailJob?.cancel()
+        moodDetailKey = key
+        if (cleanSeeds.isEmpty() || youTubeManager == null) {
+            _moodDetailSongsUi.value = emptyList()
+            _moodDetailLoading.value = false
+            return
+        }
+        _moodDetailLoading.value =
+            _moodDetailSongsUi.value.isEmpty()
+        val feedGeneration = noteFeedInteractiveIntent(
+            newGeneration = true
+        )
+        moodDetailJob = viewModelScope.launch {
+            try {
+                // Caché stale primero: pintar ya, refrescar
+                // detrás sin skeleton si hay lista.
+                val cached = youTubeManager
+                    .peekSuggestionsCache(cleanSeeds)
+                if (moodDetailKey == key &&
+                    cached.songs.isNotEmpty()
+                ) {
+                    _moodDetailSongsUi.value =
+                        registerOnlineSongs(
+                            cached.songs.distinctBy {
+                                it.videoId
+                            }.take(40)
+                        )
+                    _moodDetailLoading.value = false
+                }
+                val loaded = withTimeoutOrNull(30_000L) {
+                    youTubeManager.searchSuggestions(
+                        seeds = cleanSeeds,
+                        sections = setOf(
+                            com.aural.player.youtube
+                                .OnlineSearchSection.SONGS
+                        ),
+                        priority = com.aural.player.youtube
+                            .NewPipeRequestPriority.INTERACTIVE,
+                        generation = feedGeneration,
+                        origin = "acceso",
+                        onPartial = { partial, _ ->
+                            if (moodDetailKey == key &&
+                                partial.songs.isNotEmpty()
+                            ) {
+                                _moodDetailSongsUi.value =
+                                    registerOnlineSongs(
+                                        partial.songs
+                                            .distinctBy {
+                                                it.videoId
+                                            }.take(40)
+                                    )
+                                _moodDetailLoading.value = false
+                            }
+                        }
+                    )
+                }
+                if (moodDetailKey != key) return@launch
+                if (loaded != null &&
+                    loaded.songs.isNotEmpty()
+                ) {
+                    _moodDetailSongsUi.value =
+                        registerOnlineSongs(
+                            loaded.songs.distinctBy {
+                                it.videoId
+                            }.take(40)
+                        )
+                    moodDetailCompletedKey = key
+                } else if (_moodDetailSongsUi.value.isEmpty()) {
+                    // Vacío/fallo no consume: reabrir reintenta.
+                    moodDetailCompletedKey = null
+                } else {
+                    moodDetailCompletedKey = key
+                }
+            } finally {
+                if (moodDetailKey == key) {
+                    _moodDetailLoading.value = false
+                }
+            }
+        }
+    }
+
     /** Descubrimiento de Inicio: artistas similares a
      *  los seguidos, con estado propio para no pisar
      *  las sugerencias. Una carga por sesión y solo
@@ -1788,6 +1907,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     > = _similarArtists.asStateFlow()
     private var similarArtistsJob: Job? = null
     private var similarArtistsSeedKey: String? = null
+    private val _similarArtistsLoading = MutableStateFlow(false)
+    val similarArtistsLoading: StateFlow<Boolean> =
+        _similarArtistsLoading.asStateFlow()
 
     /** [previewOnly]: Inicio solo pinta avatar/portada
      *  desde caché local; la lista completa carga al
@@ -1830,6 +1952,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             !DataSaverGate.active(
                 getApplication<Application>()
             )
+        if (!previewOnly &&
+            _similarArtists.value.isEmpty()
+        ) {
+            _similarArtistsLoading.value = true
+        }
         similarArtistsJob = viewModelScope.launch {
             try {
                 val load: suspend () ->
@@ -1869,6 +1996,8 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
                         .CancellationException
                 ) throw e
                 _similarArtists.value = emptyList()
+            } finally {
+                _similarArtistsLoading.value = false
             }
         }
     }

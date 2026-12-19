@@ -653,7 +653,36 @@ class YouTubeManager(private val context: Context) {
     /**
      * Cancela una descarga en curso.
      */
+    /** Descargas pausadas por el usuario: el supervisor
+     *  espera sin gastar red y conserva el parcial. */
+    private val pausedDownloads =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    fun pauseDownload(videoId: String) {
+        if (videoId !in _downloading.value) return
+        pausedDownloads += videoId
+        _details.value[videoId]?.let { detail ->
+            _details.value = _details.value + (videoId to detail.copy(
+                status = "Pausada", paused = true, speedBytesPerSec = 0L
+            ))
+        }
+    }
+
+    fun resumeDownload(videoId: String) {
+        pausedDownloads -= videoId
+        _details.value[videoId]?.let { detail ->
+            _details.value = _details.value + (videoId to detail.copy(
+                status = "Reanudando…", paused = false
+            ))
+        }
+        // Trabajo en espera de acción: reintento manual =
+        // camino fresco siempre.
+        retryWaitingDownload(videoId)
+    }
+
     fun cancelDownload(videoId: String) {
+        pausedDownloads -= videoId
+        removePersistentDownload(videoId)
         // Al quitarlo de _downloading, el loop de descarga lo detecta y se detiene
         _downloading.value = _downloading.value - videoId
         _progress.value = _progress.value - videoId
@@ -668,6 +697,9 @@ class YouTubeManager(private val context: Context) {
         // NewPipe se inicializa una sola vez para todo el
         // proceso, con el downloader OkHttp compartido.
         YouTubeStreamResolver.ensureNewPipeInitialized()
+        // Descargas explícitas que sobrevivieron al cierre
+        // del proceso: se reanudan solas al abrir la app.
+        resumePersistentDownloads()
     }
 
     @Volatile
@@ -4612,7 +4644,11 @@ private data class DownloadsSearchCacheEntry(
         val kind: OnlineCollectionKind = OnlineCollectionKind.PLAYLIST,
         val coverUrl: String? = null,
         /** Calidad elegida para esta descarga (null = la general). */
-        val quality: String? = null
+        val quality: String? = null,
+        /** El proceso murió con la colección en curso:
+         *  se reanuda sola al abrir Descargas. Una
+         *  cancelación del usuario nunca auto-reanuda. */
+        val autoResume: Boolean = false
     ) {
         val fraction: Float
             get() = if (total > 0) completed.toFloat() / total else 0f
@@ -4638,7 +4674,8 @@ private data class DownloadsSearchCacheEntry(
         val results: List<YTResult>,
         val doneIds: MutableSet<String> = mutableSetOf(),
         var interrupted: Boolean = false,
-        var activeVideoId: String? = null
+        var activeVideoId: String? = null,
+        var autoResume: Boolean = false
     )
 
     private val collectionJobs = LinkedHashMap<String, CollectionJob>()
@@ -4659,7 +4696,8 @@ private data class DownloadsSearchCacheEntry(
                 interrupted = job.interrupted,
                 kind = job.kind,
                 coverUrl = job.coverUrl,
-                quality = job.quality
+                quality = job.quality,
+                autoResume = job.autoResume
             ))
     }
 
@@ -4698,6 +4736,7 @@ private data class DownloadsSearchCacheEntry(
                         put("quality", job.quality ?: JSONObject.NULL)
                         put("results", songs)
                         put("doneIds", JSONArray(job.doneIds.toList()))
+                        put("interrupted", job.interrupted)
                     })
                 }
                 val file = collectionJobsFile()
@@ -4776,7 +4815,14 @@ private data class DownloadsSearchCacheEntry(
                         .takeIf { it.isNotBlank() && it != "null" },
                     results = results,
                     doneIds = done,
-                    interrupted = true
+                    interrupted = true,
+                    // En disco no constaba interrumpida: el
+                    // proceso murió en curso y se reanuda
+                    // sola. Si Dahel la canceló, consta y
+                    // espera su Reanudar manual.
+                    autoResume = !obj.optBoolean(
+                        "interrupted", false
+                    )
                 )
                 if (job.key.isBlank()) continue
                 synchronized(collectionJobsLock) {
@@ -4857,6 +4903,7 @@ private data class DownloadsSearchCacheEntry(
             ?: return
         if (!job.interrupted || job.activeVideoId != null) return
         job.interrupted = false
+        job.autoResume = false
         saveCollectionJobs()
         publishCollectionJob(job)
         runCollection(job, job.results, onCollectionComplete, onSongComplete)
@@ -4871,6 +4918,7 @@ private data class DownloadsSearchCacheEntry(
         val job = synchronized(collectionJobsLock) { collectionJobs[key] }
             ?: return
         job.interrupted = true
+        job.autoResume = false
         saveCollectionJobs()
         publishCollectionJob(job)
         job.activeVideoId?.let { cancelDownload(it) }
@@ -5004,8 +5052,9 @@ private data class DownloadsSearchCacheEntry(
             } else 0
             downloadInternal(
                 result, albumName, albumCoverProvider, trackNumber,
-                job.quality
-            ) { fileName, mediaId, tagsEmbedded, effectiveAlbum, _ ->
+                job.quality, deletePartialOnCancel = false
+            ) { fileName, mediaId, tagsEmbedded, effectiveAlbum,
+                _, _ ->
                 if (synchronized(collectionJobsLock) {
                         collectionJobs[job.key] !== job
                     }
@@ -5228,6 +5277,297 @@ private data class DownloadsSearchCacheEntry(
     }
 
     /**
+     * Trabajo de descarga individual guardado en disco: la
+     * intención explícita de Dahel sobrevive al cierre del
+     * proceso. Un fallo transitorio nunca lo mata: el
+     * supervisor reintenta con backoff; solo un fallo
+     * permanente lo deja «esperando acción», y el reintento
+     * manual siempre busca un enlace fresco.
+     */
+    private data class PersistentDownloadJob(
+        val result: YTResult,
+        val albumName: String?,
+        val trackNumber: Int,
+        val quality: String?,
+        var attempt: Int = 0,
+        var waitingAction: Boolean = false,
+        var lastError: String = ""
+    )
+
+    private val persistentDownloads =
+        LinkedHashMap<String, PersistentDownloadJob>()
+    private val persistentDownloadsLock = Any()
+    private var persistentDownloadsLoaded = false
+
+    /** Descargas terminadas sin entregar a la biblioteca
+     *  (reanudadas al abrir, sin pantalla que reciba el
+     *  callback): Descargas las recoge al abrirse. */
+    data class PendingDownloadCompletion(
+        val fileName: String,
+        val mediaId: Long,
+        val result: YTResult,
+        val tagsEmbedded: Boolean
+    )
+
+    private val pendingCompletions =
+        mutableListOf<PendingDownloadCompletion>()
+
+    private fun persistentDownloadsFile(): File =
+        File(context.filesDir, "song_downloads.json")
+
+    private fun resultToJson(r: YTResult): JSONObject =
+        JSONObject().apply {
+            put("videoId", r.videoId)
+            put("title", r.title)
+            put("artist", r.artist)
+            put("durationSec", r.durationSec)
+            put("thumbnailUrl", r.thumbnailUrl ?: JSONObject.NULL)
+            put(
+                "thumbnailLargeUrl",
+                r.thumbnailLargeUrl ?: JSONObject.NULL
+            )
+            put("album", r.album ?: JSONObject.NULL)
+            put("channelName", r.channelName ?: JSONObject.NULL)
+            put("rawTitle", r.rawTitle ?: JSONObject.NULL)
+            put("isCatalogSong", r.isCatalogSong)
+        }
+
+    private fun resultFromJson(s: JSONObject): YTResult? {
+        val videoId = s.optString("videoId")
+        if (videoId.isBlank()) return null
+        fun nullable(key: String): String? =
+            if (s.isNull(key)) null else s.optString(key)
+                .takeIf { it.isNotBlank() }
+        return YTResult(
+            videoId = videoId,
+            title = s.optString("title"),
+            artist = s.optString("artist"),
+            durationSec = s.optLong("durationSec"),
+            thumbnailUrl = nullable("thumbnailUrl"),
+            thumbnailLargeUrl = nullable("thumbnailLargeUrl"),
+            album = nullable("album"),
+            channelName = nullable("channelName"),
+            rawTitle = nullable("rawTitle"),
+            isCatalogSong = s.optBoolean("isCatalogSong")
+        )
+    }
+
+    private fun savePersistentDownloads() {
+        synchronized(persistentDownloadsLock) {
+            runCatching {
+                val jobs = JSONArray()
+                persistentDownloads.values.forEach { job ->
+                    jobs.put(JSONObject().apply {
+                        put("result", resultToJson(job.result))
+                        put(
+                            "albumName",
+                            job.albumName ?: JSONObject.NULL
+                        )
+                        put("trackNumber", job.trackNumber)
+                        put("quality", job.quality ?: JSONObject.NULL)
+                        put("attempt", job.attempt)
+                        put("waitingAction", job.waitingAction)
+                        put("lastError", job.lastError)
+                    })
+                }
+                val done = JSONArray()
+                pendingCompletions.forEach { c ->
+                    done.put(JSONObject().apply {
+                        put("fileName", c.fileName)
+                        put("mediaId", c.mediaId)
+                        put("result", resultToJson(c.result))
+                        put("tagsEmbedded", c.tagsEmbedded)
+                    })
+                }
+                val root = JSONObject().apply {
+                    put("jobs", jobs)
+                    put("pendingCompletions", done)
+                }
+                val file = persistentDownloadsFile()
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(root.toString())
+                if (!tmp.renameTo(file)) {
+                    file.writeText(root.toString())
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    private fun loadPersistentDownloads() {
+        synchronized(persistentDownloadsLock) {
+            if (persistentDownloadsLoaded) return
+            persistentDownloadsLoaded = true
+        }
+        runCatching {
+            val file = persistentDownloadsFile()
+            if (!file.exists()) return
+            val root = JSONObject(file.readText())
+            val jobs = root.optJSONArray("jobs") ?: JSONArray()
+            for (i in 0 until jobs.length()) {
+                val obj = jobs.optJSONObject(i) ?: continue
+                val result = obj.optJSONObject("result")
+                    ?.let { resultFromJson(it) } ?: continue
+                fun nullable(key: String): String? =
+                    if (obj.isNull(key)) null else obj
+                        .optString(key).takeIf { it.isNotBlank() }
+                synchronized(persistentDownloadsLock) {
+                    persistentDownloads[result.videoId] =
+                        PersistentDownloadJob(
+                            result = result,
+                            albumName = nullable("albumName"),
+                            trackNumber = obj.optInt("trackNumber"),
+                            quality = nullable("quality"),
+                            attempt = obj.optInt("attempt"),
+                            waitingAction =
+                                obj.optBoolean("waitingAction"),
+                            lastError = obj.optString("lastError")
+                        )
+                }
+            }
+            val done = root.optJSONArray("pendingCompletions")
+                ?: JSONArray()
+            for (i in 0 until done.length()) {
+                val obj = done.optJSONObject(i) ?: continue
+                val result = obj.optJSONObject("result")
+                    ?.let { resultFromJson(it) } ?: continue
+                synchronized(persistentDownloadsLock) {
+                    pendingCompletions += PendingDownloadCompletion(
+                        fileName = obj.optString("fileName"),
+                        mediaId = obj.optLong("mediaId"),
+                        result = result,
+                        tagsEmbedded =
+                            obj.optBoolean("tagsEmbedded")
+                    )
+                }
+            }
+        }
+    }
+
+    private fun removePersistentDownload(videoId: String) {
+        loadPersistentDownloads()
+        val removed = synchronized(persistentDownloadsLock) {
+            persistentDownloads.remove(videoId) != null
+        }
+        if (removed) savePersistentDownloads()
+    }
+
+    /** Recoge las descargas terminadas sin entregar. */
+    fun drainPendingDownloadCompletions():
+        List<PendingDownloadCompletion> {
+        loadPersistentDownloads()
+        val drained = synchronized(persistentDownloadsLock) {
+            val copy = pendingCompletions.toList()
+            pendingCompletions.clear()
+            copy
+        }
+        if (drained.isNotEmpty()) savePersistentDownloads()
+        return drained
+    }
+
+    /** Reanuda al abrir la app lo que quedó en curso; lo
+     *  que espera acción se publica visible, sin gastar red
+     *  hasta que Dahel reintente. */
+    private fun resumePersistentDownloads() {
+        loadPersistentDownloads()
+        val jobs = synchronized(persistentDownloadsLock) {
+            persistentDownloads.values.toList()
+        }
+        jobs.forEach { job ->
+            if (job.waitingAction) {
+                publishWaitingDownload(job)
+            } else {
+                startPersistentDownload(job, null)
+            }
+        }
+    }
+
+    private fun publishWaitingDownload(
+        job: PersistentDownloadJob
+    ) {
+        val videoId = job.result.videoId
+        _downloading.value = _downloading.value + videoId
+        _details.value = _details.value + (videoId to
+            com.aural.player.data.ActiveDownload(
+                key = videoId,
+                title = "${job.result.artist} - ${job.result.title}",
+                status = "Esperando acción: ${job.lastError}",
+                attempt = job.attempt,
+                waitingAction = true
+            ))
+    }
+
+    /** Reintento manual de un trabajo en espera: camino
+     *  fresco (candidatas invalidadas + extracción nueva). */
+    private fun retryWaitingDownload(videoId: String) {
+        loadPersistentDownloads()
+        val job = synchronized(persistentDownloadsLock) {
+            persistentDownloads[videoId]
+        } ?: return
+        if (!job.waitingAction) return
+        job.waitingAction = false
+        job.lastError = ""
+        savePersistentDownloads()
+        _downloading.value = _downloading.value - videoId
+        _details.value = _details.value - videoId
+        startPersistentDownload(job, null)
+    }
+
+    private fun startPersistentDownload(
+        job: PersistentDownloadJob,
+        onComplete: ((
+            fileName: String?, mediaId: Long,
+            tagsEmbedded: Boolean, effectiveAlbum: String?
+        ) -> Unit)?
+    ) {
+        downloadInternal(
+            job.result, job.albumName, null, job.trackNumber,
+            job.quality, startAttempt = job.attempt
+        ) { fileName, mediaId, tagsEmbedded, effectiveAlbum,
+            cancelled, waitingAction ->
+            when {
+                fileName != null && mediaId > 0L -> {
+                    removePersistentDownload(job.result.videoId)
+                    markDownloaded(job.result.videoId, fileName)
+                    if (onComplete == null) {
+                        synchronized(persistentDownloadsLock) {
+                            pendingCompletions +=
+                                PendingDownloadCompletion(
+                                    fileName, mediaId,
+                                    if (!effectiveAlbum
+                                            .isNullOrBlank()
+                                    ) {
+                                        job.result.copy(
+                                            album = effectiveAlbum
+                                        )
+                                    } else {
+                                        job.result
+                                    },
+                                    tagsEmbedded
+                                )
+                        }
+                        savePersistentDownloads()
+                    }
+                }
+                cancelled -> {
+                    // cancelDownload ya quitó el trabajo; si
+                    // la cancelación vino de otro camino, el
+                    // trabajo no resucita.
+                    removePersistentDownload(job.result.videoId)
+                }
+                waitingAction -> {
+                    job.waitingAction = true
+                    savePersistentDownloads()
+                    publishWaitingDownload(job)
+                }
+            }
+            onComplete?.invoke(
+                fileName, mediaId, tagsEmbedded, effectiveAlbum
+            )
+        }
+    }
+
+    /**
      * Descarga una canción. [qualityOverride] ("data_saver"/"quality")
      * vale solo para esta descarga; null = el ajuste general, que
      * nunca se modifica desde aquí.
@@ -5243,11 +5583,57 @@ private data class DownloadsSearchCacheEntry(
             tagsEmbedded: Boolean, effectiveAlbum: String?
         ) -> Unit
     ) {
-        downloadInternal(
-            result, albumName, albumCoverProvider, trackNumber,
-            qualityOverride
-        ) { fileName, mediaId, tagsEmbedded, effectiveAlbum, _ ->
-            onComplete(fileName, mediaId, tagsEmbedded, effectiveAlbum)
+        loadPersistentDownloads()
+        val existing = synchronized(persistentDownloadsLock) {
+            persistentDownloads[result.videoId]
+        }
+        if (existing != null && !existing.waitingAction &&
+            result.videoId in _downloading.value
+        ) {
+            // Ya se está descargando: no se duplica ni se
+            // pierde la intención; el trabajo persistente
+            // sigue hasta terminar.
+            return
+        }
+        val job = PersistentDownloadJob(
+            result = result,
+            albumName = albumName,
+            trackNumber = trackNumber,
+            quality = qualityOverride,
+            attempt = existing?.attempt ?: 0
+        )
+        synchronized(persistentDownloadsLock) {
+            persistentDownloads[result.videoId] = job
+        }
+        savePersistentDownloads()
+        if (albumCoverProvider == null) {
+            startPersistentDownload(job, onComplete)
+        } else {
+            // Con portada de álbum en memoria (colección
+            // individual): mismo supervisor, y el trabajo
+            // persistente cubre el reinicio sin portada.
+            downloadInternal(
+                result, albumName, albumCoverProvider,
+                trackNumber, qualityOverride,
+                startAttempt = job.attempt
+            ) { fileName, mediaId, tagsEmbedded,
+                effectiveAlbum, cancelled, waitingAction ->
+                when {
+                    fileName != null && mediaId > 0L ->
+                        removePersistentDownload(result.videoId)
+                    cancelled ->
+                        removePersistentDownload(result.videoId)
+                    waitingAction -> {
+                        job.waitingAction = true
+                        savePersistentDownloads()
+                        publishWaitingDownload(job)
+                    }
+                }
+                onComplete(
+                    fileName, mediaId, tagsEmbedded,
+                    effectiveAlbum
+                )
+            }
         }
     }
 
@@ -5259,8 +5645,24 @@ private data class DownloadsSearchCacheEntry(
         val phase: String,
         val httpCode: Int? = null,
         val bytesDownloaded: Long = 0L,
-        cause: Throwable? = null
+        cause: Throwable? = null,
+        /** Permanente: no se finge éxito ni se martilla;
+         *  queda esperando acción, reintento manual fresco. */
+        val permanent: Boolean = false,
+        val retryAfterMs: Long? = null
     ) : java.io.IOException(message, cause)
+
+    private fun hasDownloadNetwork(): Boolean = runCatching {
+        val cm = context.getSystemService(
+            android.content.Context.CONNECTIVITY_SERVICE
+        ) as? android.net.ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network)
+            ?: return false
+        caps.hasCapability(
+            android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
+        )
+    }.getOrDefault(true)
 
     private fun downloadInternal(
         result: YTResult,
@@ -5268,14 +5670,16 @@ private data class DownloadsSearchCacheEntry(
         albumCoverProvider: (suspend () -> Pair<ByteArray, String>?)? = null,
         trackNumber: Int = 0,
         qualityOverride: String? = null,
+        startAttempt: Int = 0,
+        deletePartialOnCancel: Boolean = true,
         onComplete: (
             fileName: String?, mediaId: Long,
             tagsEmbedded: Boolean, effectiveAlbum: String?,
-            cancelled: Boolean
+            cancelled: Boolean, waitingAction: Boolean
         ) -> Unit
     ) {
         if (_downloading.value.contains(result.videoId)) {
-            onComplete(null, -1L, false, null, false)
+            onComplete(null, -1L, false, null, false, false)
             return
         }
         var effectiveAlbum = albumName
@@ -5300,6 +5704,7 @@ private data class DownloadsSearchCacheEntry(
             var tagsEmbedded = false
             var errorMsg: String? = null
             var cancelled = false
+            var waitingAction = false
             var finalDetail: com.aural.player.data.ActiveDownload = initialDetail
             try {
                 val preferQuality = if (qualityOverride != null) {
@@ -5338,10 +5743,69 @@ private data class DownloadsSearchCacheEntry(
                     YouTubeStreamResolver.ResolvedStream
                 >()
                 var extractions = 0
-                var attempt = 0
+                var attempt = startAttempt
+                var roundCandidates = 0
+                var round = 0
                 var lastFailure: DownloadFailure? = null
                 var noM4a = false
-                while (attempt < 4 && savedMediaId <= 0L) {
+                var pausedRound = false
+                // Supervisor persistente: un fallo
+                // transitorio (resolución, 403/410, timeout,
+                // corte) nunca es terminal. Cada ronda rota
+                // candidatas M4A, invalida la URL fallida y
+                // extrae fresco; entre rondas, backoff
+                // creciente con jitter (tope 5 min, respeta
+                // Retry-After de 429), pausa sin red y pausa
+                // del usuario. Solo un fallo permanente deja
+                // el trabajo esperando acción.
+                while (savedMediaId <= 0L && !cancelled &&
+                    !waitingAction
+                ) {
+                    round++
+                    roundCandidates = 0
+                    extractions = 0
+                    noM4a = false
+                    pausedRound = false
+                    queue.clear()
+                    if (round > 1 && round % 3 == 1) {
+                        // Las URL rotan con el tiempo: tras
+                        // varias rondas se permite redescubrir
+                        // (las invalidadas siguen fuera de
+                        // caché hasta una extracción nueva).
+                        triedUrls.clear()
+                    }
+                    // Pausa del usuario / sin red: esperar sin
+                    // gastar datos hasta reanudar o cancelar.
+                    while (!cancelled &&
+                        (result.videoId in pausedDownloads ||
+                            !hasDownloadNetwork())
+                    ) {
+                        if (!_downloading.value
+                                .contains(result.videoId)
+                        ) {
+                            cancelled = true
+                            break
+                        }
+                        val status = if (result.videoId in
+                            pausedDownloads
+                        ) {
+                            "Pausada"
+                        } else {
+                            "Pausada sin conexión"
+                        }
+                        val waitingDetail = finalDetail.copy(
+                            status = status,
+                            attempt = attempt,
+                            paused = result.videoId in
+                                pausedDownloads,
+                            speedBytesPerSec = 0L
+                        )
+                        _details.value = _details.value +
+                            (result.videoId to waitingDetail)
+                        kotlinx.coroutines.delay(1_000L)
+                    }
+                    if (cancelled) break
+                while (roundCandidates < 4 && savedMediaId <= 0L) {
                     if (!_downloading.value.contains(result.videoId)) {
                         cancelled = true
                         break
@@ -5431,6 +5895,12 @@ private data class DownloadsSearchCacheEntry(
                     val candidate = queue.removeFirst()
                     if (!triedUrls.add(candidate.url)) continue
                     attempt++
+                    roundCandidates++
+                    synchronized(persistentDownloadsLock) {
+                        persistentDownloads[result.videoId]
+                            ?.attempt = attempt
+                    }
+                    savePersistentDownloads()
                     var lastPercent = -1
                     var lastNotificationMs = 0L
                     try {
@@ -5485,6 +5955,13 @@ private data class DownloadsSearchCacheEntry(
                             cancelled = true
                             break
                         }
+                        if (e.phase == "pausa") {
+                            // Pausa del usuario a mitad de
+                            // transferencia: parcial conservado,
+                            // el supervisor espera arriba.
+                            pausedRound = true
+                            break
+                        }
                         lastFailure = e
                         // URL rechazada/muerta: fuera de caché.
                         // Fallo de red con bytes ya bajados no
@@ -5520,13 +5997,113 @@ private data class DownloadsSearchCacheEntry(
                             )
                     }
                 }
+                    if (savedMediaId > 0L || cancelled) break
+                    if (pausedRound) continue
+                    // ¿Permanente? Sin M4A tras extracción
+                    // fresca, almacenamiento/permisos, o video
+                    // eliminado/privado: esperando acción, sin
+                    // martillar. Todo lo demás reintenta.
+                    val failureText = (
+                        (lastFailure?.message ?: "") + " " +
+                            (lastFailure?.cause?.message ?: "")
+                        ).lowercase()
+                    val permanentReason = when {
+                        noM4a && lastFailure == null ->
+                            "sin audio M4A disponible"
+                        lastFailure?.permanent == true ->
+                            lastFailure.message
+                        lastFailure?.phase == "guardar" &&
+                            ("no space" in failureText ||
+                                "permission" in failureText ||
+                                "permiso" in failureText) ->
+                            "almacenamiento o permisos"
+                        lastFailure?.phase == "extracción" &&
+                            ("private" in failureText ||
+                                "privado" in failureText ||
+                                "removed" in failureText ||
+                                "eliminado" in failureText ||
+                                "unavailable" in failureText ||
+                                "no disponible" in failureText ||
+                                "deleted" in failureText) ->
+                            "video no disponible"
+                        else -> null
+                    }
+                    if (permanentReason != null) {
+                        waitingAction = true
+                        synchronized(persistentDownloadsLock) {
+                            persistentDownloads[result.videoId]
+                                ?.lastError = permanentReason
+                        }
+                        errorMsg = "Descarga en espera: " +
+                            "$permanentReason. Reintenta cuando " +
+                            "quieras: se buscará un enlace nuevo"
+                        break
+                    }
+                    // Backoff creciente con jitter, tope
+                    // razonable; 429 manda con su Retry-After.
+                    val baseDelayMs = minOf(
+                        5_000L shl minOf(round - 1, 6),
+                        300_000L
+                    )
+                    val jitterMs = (baseDelayMs *
+                        (0.7 + Math.random() * 0.6)).toLong()
+                    var waitMs = maxOf(
+                        jitterMs,
+                        lastFailure?.retryAfterMs ?: 0L
+                    )
+                    if (lastFailure?.httpCode == 429 ||
+                        "429" in failureText
+                    ) {
+                        waitMs = maxOf(waitMs, 60_000L)
+                    }
+                    YouTubeStreamResolver.noteDownloadDiagnostic(
+                        "video ${result.videoId.take(6)}… · " +
+                            "ronda $round · intento $attempt · " +
+                            "reintento en ${waitMs / 1000} s · " +
+                            (lastFailure?.phase ?: "sin candidata") +
+                            (lastFailure?.httpCode?.let {
+                                " · HTTP $it"
+                            } ?: "")
+                    )
+                    var waitedMs = 0L
+                    while (waitedMs < waitMs && !cancelled) {
+                        if (!_downloading.value
+                                .contains(result.videoId)
+                        ) {
+                            cancelled = true
+                            break
+                        }
+                        if (result.videoId in pausedDownloads) {
+                            break
+                        }
+                        val remainingSec =
+                            ((waitMs - waitedMs) / 1000L)
+                                .coerceAtLeast(1L)
+                        val retryDetail = finalDetail.copy(
+                            status = "Reintentando · intento " +
+                                "$attempt · próximo en " +
+                                "${remainingSec} s",
+                            attempt = attempt,
+                            speedBytesPerSec = 0L
+                        )
+                        _details.value = _details.value +
+                            (result.videoId to retryDetail)
+                        DownloadNotifications.progress(
+                            context, notificationId,
+                            notificationTitle, retryDetail,
+                            "youtube", result.videoId
+                        )
+                        kotlinx.coroutines.delay(1_000L)
+                        waitedMs += 1_000L
+                    }
+                }
                 if (savedMediaId > 0L) {
                     tagsEmbedded = embedMetadata(
                         savedMediaId, result, effectiveAlbum,
                         albumCoverProvider?.invoke(), trackNumber,
                         rescuedCoverUrl
                     )
-                } else if (!cancelled) {
+                } else if (!cancelled && !waitingAction) {
                     errorMsg = when {
                         noM4a && lastFailure == null ->
                             "Sin audio M4A disponible para " +
@@ -5576,9 +6153,11 @@ private data class DownloadsSearchCacheEntry(
                     )
                 }
             }
-            if (cancelled) {
-                // Cancelación explícita: el parcial no queda
-                // ocupando caché. Un fallo sí lo conserva.
+            if (cancelled && deletePartialOnCancel) {
+                // Cancelación explícita individual: el
+                // parcial no queda ocupando caché. En una
+                // colección cancelada se conserva para
+                // reanudar donde iba; un fallo también.
                 deleteDownloadPartials(result.videoId)
             }
             withContext(Dispatchers.Main) {
@@ -5600,7 +6179,7 @@ private data class DownloadsSearchCacheEntry(
                 }
                 onComplete(
                     savedFileName, savedMediaId, tagsEmbedded,
-                    effectiveAlbum, cancelled
+                    effectiveAlbum, cancelled, waitingAction
                 )
             }
         }
@@ -5907,10 +6486,34 @@ private data class DownloadsSearchCacheEntry(
                     return
                 }
                 if (resp.code !in 200..299) {
+                    // 429: respetar Retry-After (segundos o
+                    // fecha HTTP) antes de volver a pedir.
+                    val retryAfterMs = if (resp.code == 429) {
+                        val header = resp.header("Retry-After")
+                        header?.toLongOrNull()?.let {
+                            it * 1_000L
+                        } ?: header?.let {
+                            runCatching {
+                                val date = java.time.ZonedDateTime
+                                    .parse(
+                                        it,
+                                        java.time.format
+                                            .DateTimeFormatter
+                                            .RFC_1123_DATE_TIME
+                                    )
+                                (date.toInstant().toEpochMilli() -
+                                    System.currentTimeMillis())
+                                    .coerceAtLeast(0L)
+                            }.getOrNull()
+                        }
+                    } else {
+                        null
+                    }
                     throw DownloadFailure(
                         "HTTP ${resp.code}", phase = "red",
                         httpCode = resp.code,
-                        bytesDownloaded = start
+                        bytesDownloaded = start,
+                        retryAfterMs = retryAfterMs
                     )
                 }
                 var append = start > 0L
@@ -5983,6 +6586,13 @@ private data class DownloadsSearchCacheEntry(
                                         throw DownloadFailure(
                                             "Descarga cancelada",
                                             phase = "cancelada",
+                                            bytesDownloaded = downloaded
+                                        )
+                                    }
+                                    if (videoId in pausedDownloads) {
+                                        throw DownloadFailure(
+                                            "Descarga pausada",
+                                            phase = "pausa",
                                             bytesDownloaded = downloaded
                                         )
                                     }

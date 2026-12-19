@@ -372,7 +372,15 @@ data class ActiveDownload(
     val title: String,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
-    val speedBytesPerSec: Long = 0L
+    val speedBytesPerSec: Long = 0L,
+    /** Estado visible sin spam: «Reintentando · intento 3 ·
+     *  próximo en 20 s», «Pausada», «Esperando acción: …». */
+    val status: String = "",
+    val attempt: Int = 0,
+    val paused: Boolean = false,
+    /** Esperando acción del usuario (fallo permanente):
+     *  el reintento manual siempre busca enlace fresco. */
+    val waitingAction: Boolean = false
 ) {
     val percent: Int
         get() = if (totalBytes > 0L) {

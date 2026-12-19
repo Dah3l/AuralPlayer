@@ -17,6 +17,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -129,7 +134,19 @@ private sealed class Screen {
     data class RadioStationDetail(val station: RadioStation) : Screen()
     data class PodcastDetail(val show: PodcastShow) : Screen()
     data object PodcastContinue : Screen()
-    data class MoodDetail(val songs: List<Song>) : Screen()
+    // Lista propia de «Tu mood» / «Porque escuchas»:
+    // desde Inicio solo viaja la portada preview; las
+    // canciones cargan al abrir, nunca antes.
+    data class MoodDetail(
+        val detailKey: String,
+        val title: String,
+        val seeds: List<String>,
+        val coverUri: String?
+    ) : Screen()
+    data class SimilarDetail(
+        val seeds: List<Pair<String, String>>,
+        val excludeNames: Set<String>
+    ) : Screen()
     // Perfil de artista afiliado por slug (Inicio o enlace).
     data class AffiliateArtist(val slug: String) : Screen()
 }
@@ -1490,8 +1507,16 @@ private fun AuralApp(viewModel: AuralViewModel,
                     onOpenArtist = { screen = Screen.Artist(it) },
                     onOpenPlaylist = { screen = Screen.Playlist(it) },
                     onOpenOnlineCollection = { screen = Screen.OnlineCollection(it) },
-                    onOpenMoodDetail = { songs ->
-                        screen = Screen.MoodDetail(songs)
+                    onOpenMoodDetail = { key, title, seeds,
+                        cover ->
+                        screen = Screen.MoodDetail(
+                            key, title, seeds, cover
+                        )
+                    },
+                    onOpenSimilarDetail = { seeds, exclude ->
+                        screen = Screen.SimilarDetail(
+                            seeds, exclude
+                        )
                     },
                     onOpenRadioStation = { screen = Screen.RadioStationDetail(it) },
                     onOpenPodcastShow = { screen = Screen.PodcastDetail(it) },
@@ -2153,22 +2178,215 @@ private fun AuralApp(viewModel: AuralViewModel,
                 }
 
                 is Screen.MoodDetail -> {
+                    val moodSongs by viewModel.moodDetailSongsUi
+                        .collectAsStateWithLifecycle()
+                    val moodLoading by viewModel
+                        .moodDetailLoading
+                        .collectAsStateWithLifecycle()
+                    LaunchedEffect(s.detailKey, s.seeds) {
+                        viewModel.loadMoodDetail(
+                            youTubeManager, s.detailKey, s.seeds
+                        )
+                    }
                     DetailScreen(
                         viewModel = viewModel,
-                        title = "Tu mood actual",
-                        subtitle = "${s.songs.size} canciones para ti",
-                        songs = s.songs,
-                        coverUri = s.songs.firstOrNull()?.albumArtUri,
-                        coverLargeUri = s.songs.firstOrNull()
+                        title = s.title,
+                        subtitle = if (moodSongs.isNotEmpty()) {
+                            "${moodSongs.size} canciones para ti"
+                        } else if (moodLoading) {
+                            "Cargando…"
+                        } else {
+                            "Sin canciones por ahora"
+                        },
+                        songs = moodSongs,
+                        coverUri = moodSongs.firstOrNull()
+                            ?.albumArtUri ?: s.coverUri,
+                        coverLargeUri = moodSongs.firstOrNull()
                             ?.albumArtLargeUri
-                            ?: s.songs.firstOrNull()?.albumArtUri,
-                        listState = detailListState("mood"),
+                            ?: moodSongs.firstOrNull()
+                                ?.albumArtUri
+                            ?: s.coverUri,
+                        listState = detailListState(
+                            "mood:${s.detailKey}"
+                        ),
                         onBack = { screen = Screen.Library },
-                        onSongMenu = {},
+                        // Menú normal de lista online:
+                        // favorita, descargar, compartir…
+                        onSongMenu = { song ->
+                            songMenuTarget = song
+                            songMenuPlaylistId = null
+                        },
+                        isLoading = moodLoading &&
+                            moodSongs.isEmpty(),
                         onPlaySongs = { list, index, shuffle ->
-                            viewModel.playOnlineSongs(list, index, shuffle)
+                            viewModel.playOnlineSongs(
+                                list, index, shuffle
+                            )
                         }
                     )
+                }
+
+                is Screen.SimilarDetail -> {
+                    val similar by viewModel.similarArtists
+                        .collectAsStateWithLifecycle()
+                    val similarLoading by viewModel
+                        .similarArtistsLoading
+                        .collectAsStateWithLifecycle()
+                    LaunchedEffect(s.seeds, s.excludeNames) {
+                        viewModel.loadSimilarArtists(
+                            youTubeManager, s.seeds,
+                            s.excludeNames
+                        )
+                    }
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(
+                                    horizontal = 8.dp,
+                                    vertical = 8.dp
+                                )
+                        ) {
+                            IconButton(onClick = {
+                                screen = Screen.Library
+                            }) {
+                                Icon(
+                                    Icons.Rounded.ArrowBack,
+                                    contentDescription = "Volver"
+                                )
+                            }
+                            Text(
+                                "Descubre artistas",
+                                style = MaterialTheme.typography
+                                    .titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        when {
+                            similarLoading &&
+                                similar.isEmpty() -> {
+                                Box(
+                                    Modifier.fillMaxSize(),
+                                    contentAlignment =
+                                        Alignment.Center
+                                ) {
+                                    AuralLoadingIndicator(
+                                        Modifier.size(40.dp)
+                                    )
+                                }
+                            }
+                            similar.isEmpty() -> {
+                                Box(
+                                    Modifier.fillMaxSize()
+                                        .padding(24.dp),
+                                    contentAlignment =
+                                        Alignment.Center
+                                ) {
+                                    Text(
+                                        "Sin artistas sugeridos " +
+                                            "por ahora. Vuelve " +
+                                            "a intentarlo con " +
+                                            "conexión.",
+                                        style = MaterialTheme
+                                            .typography.bodyMedium,
+                                        color = MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                    )
+                                }
+                            }
+                            else -> {
+                                LazyColumn(
+                                    Modifier.fillMaxSize(),
+                                    contentPadding =
+                                        PaddingValues(
+                                            bottom = 100.dp
+                                        )
+                                ) {
+                                    items(
+                                        similar,
+                                        key = {
+                                            it.artist.url
+                                        }
+                                    ) { item ->
+                                        Row(
+                                            verticalAlignment =
+                                                Alignment
+                                                    .CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    screen = Screen
+                                                        .OnlineCollection(
+                                                            item.artist
+                                                        )
+                                                }
+                                                .padding(
+                                                    horizontal =
+                                                        16.dp,
+                                                    vertical = 10.dp
+                                                )
+                                        ) {
+                                            coil.compose.AsyncImage(
+                                                model = item.artist
+                                                    .thumbnailUrl,
+                                                contentDescription =
+                                                    null,
+                                                contentScale =
+                                                    ContentScale
+                                                        .Crop,
+                                                modifier = Modifier
+                                                    .size(52.dp)
+                                                    .clip(
+                                                        CircleShape
+                                                    )
+                                            )
+                                            Spacer(
+                                                Modifier.width(12.dp)
+                                            )
+                                            Column(
+                                                Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    item.artist.title,
+                                                    style =
+                                                        MaterialTheme
+                                                            .typography
+                                                            .titleSmall,
+                                                    fontWeight =
+                                                        FontWeight
+                                                            .SemiBold,
+                                                    maxLines = 1,
+                                                    overflow =
+                                                        TextOverflow
+                                                            .Ellipsis
+                                                )
+                                                Text(
+                                                    "Porque sigues a " +
+                                                        item.seedName,
+                                                    style =
+                                                        MaterialTheme
+                                                            .typography
+                                                            .bodySmall,
+                                                    color =
+                                                        MaterialTheme
+                                                            .colorScheme
+                                                            .onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow =
+                                                        TextOverflow
+                                                            .Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 is Screen.OnlineCollection -> {

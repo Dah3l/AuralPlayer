@@ -80,7 +80,31 @@ fun DownloadsScreen(
 ) {
     // Trabajos de colección guardados: reaparecen como
     // interrumpidos al abrir la app.
-    LaunchedEffect(youTubeManager) { youTubeManager.refreshCollectionJobs() }
+    LaunchedEffect(youTubeManager) {
+        youTubeManager.refreshCollectionJobs()
+        // Descargas reanudadas al abrir la app y terminadas
+        // sin pantalla: entran en la biblioteca ahora.
+        youTubeManager.drainPendingDownloadCompletions()
+            .forEach { done ->
+                youTubeManager.markDownloaded(
+                    done.result.videoId, done.fileName
+                )
+                onDownloadComplete(
+                    done.fileName, done.mediaId, done.result,
+                    done.tagsEmbedded
+                )
+            }
+        // Colecciones que el proceso dejó en curso: se
+        // reanudan solas. Las canceladas por Dahel esperan
+        // su Reanudar manual.
+        youTubeManager.collectionDownloads.value.values
+            .filter { it.autoResume && it.interrupted }
+            .forEach { collection ->
+                viewModel?.resumeCollectionDownload(
+                    youTubeManager, collection.key
+                )
+            }
+    }
     var pendingDownload by remember { mutableStateOf<YTResult?>(null) }
     var showRepairConfirm by remember { mutableStateOf(false) }
     val repairProgress = viewModel?.downloadRepairProgress
@@ -598,6 +622,36 @@ fun DownloadsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = YouTubeRed
                             )
+                            if (isSong) {
+                                Row(
+                                    horizontalArrangement =
+                                        Arrangement.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (detail.waitingAction) {
+                                        TextButton(onClick = {
+                                            youTubeManager
+                                                .resumeDownload(
+                                                    detail.key
+                                                )
+                                        }) { Text("Reintentar") }
+                                    } else if (detail.paused) {
+                                        TextButton(onClick = {
+                                            youTubeManager
+                                                .resumeDownload(
+                                                    detail.key
+                                                )
+                                        }) { Text("Reanudar") }
+                                    } else {
+                                        TextButton(onClick = {
+                                            youTubeManager
+                                                .pauseDownload(
+                                                    detail.key
+                                                )
+                                        }) { Text("Pausar") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1146,13 +1200,14 @@ private fun downloadDetailLine(
     detail: com.aural.player.data.ActiveDownload
 ): String {
     val parts = mutableListOf<String>()
+    if (detail.status.isNotBlank()) parts += detail.status
     if (detail.totalBytes > 0L) {
         parts += "${formatBytes(detail.downloadedBytes)} de " +
             formatBytes(detail.totalBytes)
     } else if (detail.downloadedBytes > 0L) {
         parts += formatBytes(detail.downloadedBytes)
     }
-    parts += "${detail.percent}%"
+    if (detail.status.isBlank()) parts += "${detail.percent}%"
     if (detail.speedBytesPerSec > 0L) {
         parts += "${formatBytes(detail.speedBytesPerSec)}/s"
     }
