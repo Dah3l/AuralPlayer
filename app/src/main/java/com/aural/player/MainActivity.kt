@@ -2342,87 +2342,78 @@ private fun AuralApp(viewModel: AuralViewModel,
                         } else {
                             null
                         },
-                        contentBeforeSongs = if (isMood) {
+                        // Selector en la fila de acciones
+                        // de la cabecera, a la derecha de
+                        // Play + aleatorio (zona marcada
+                        // por Dahel): la lista empieza
+                        // tras las acciones, sin bloque
+                        // «¿Cómo te sientes?» debajo.
+                        // Porque no recibe selector.
+                        headerRowAction = if (isMood) {
                             {
-                                Column(
-                                    Modifier.padding(
-                                        top = 4.dp,
+                                MoodSelector(
+                                    selected = auralMood,
+                                    customMoods = customMoods,
+                                    selectOnCreate = true,
+                                    compact = true,
+                                    onSelect = { mood ->
+                                        viewModel
+                                            .setAuralMood(mood)
+                                    },
+                                    onCreate = { name,
+                                        description, icon,
+                                        select, onResult ->
+                                        viewModel
+                                            .createCustomMood(
+                                                name,
+                                                description,
+                                                icon, select,
+                                                onResult
+                                            )
+                                    },
+                                    onUpdate = { id, name,
+                                        description, icon,
+                                        onResult ->
+                                        viewModel
+                                            .updateCustomMood(
+                                                id, name,
+                                                description,
+                                                icon, onResult
+                                            )
+                                    },
+                                    onDelete = { custom ->
+                                        viewModel
+                                            .deleteCustomMood(
+                                                custom.id
+                                            )
+                                    }
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        contentBeforeSongs = if (
+                            isMood && !moodLoading &&
+                            moodSongs.isEmpty()
+                        ) {
+                            {
+                                Text(
+                                    "Sin canciones por " +
+                                        "ahora. Prueba otro " +
+                                        "mood o actualiza " +
+                                        "desde el menú ⋮.",
+                                    style = MaterialTheme
+                                        .typography.bodyMedium,
+                                    color = MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 16.dp,
                                         bottom = 8.dp
                                     )
-                                ) {
-                                    Text(
-                                        "¿Cómo te sientes?",
-                                        style = MaterialTheme
-                                            .typography
-                                            .titleMedium,
-                                        fontWeight =
-                                            FontWeight.Bold,
-                                        modifier = Modifier
-                                            .padding(
-                                                horizontal = 16.dp
-                                            )
-                                    )
-                                    MoodSelector(
-                                        selected = auralMood,
-                                        customMoods =
-                                            customMoods,
-                                        selectOnCreate = true,
-                                        onSelect = { mood ->
-                                            viewModel
-                                                .setAuralMood(mood)
-                                        },
-                                        onCreate = { name,
-                                            description, icon,
-                                            select, onResult ->
-                                            viewModel
-                                                .createCustomMood(
-                                                    name,
-                                                    description,
-                                                    icon, select,
-                                                    onResult
-                                                )
-                                        },
-                                        onUpdate = { id, name,
-                                            description, icon,
-                                            onResult ->
-                                            viewModel
-                                                .updateCustomMood(
-                                                    id, name,
-                                                    description,
-                                                    icon, onResult
-                                                )
-                                        },
-                                        onDelete = { custom ->
-                                            viewModel
-                                                .deleteCustomMood(
-                                                    custom.id
-                                                )
-                                        }
-                                    )
-                                    if (!moodLoading &&
-                                        moodSongs.isEmpty()
-                                    ) {
-                                        Spacer(
-                                            Modifier.height(24.dp)
-                                        )
-                                        Text(
-                                            "Sin canciones por " +
-                                                "ahora. Prueba otro " +
-                                                "mood o actualiza " +
-                                                "desde el menú ⋮.",
-                                            style = MaterialTheme
-                                                .typography
-                                                .bodyMedium,
-                                            color = MaterialTheme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                            modifier = Modifier
-                                                .padding(
-                                                    horizontal = 16.dp
-                                                )
-                                        )
-                                    }
-                                }
+                                )
                             }
                         } else {
                             null

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -256,7 +257,15 @@ fun MoodSelector(
         onResult: (SettingsStore.CustomMoodResult) -> Unit
     ) -> Unit,
     onDelete: (CustomAuralMood) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * true en la fila de acciones de la cabecera Tu
+     * mood (derecha de Play/aleatorio): sin ancho
+     * completo ni padding propio, ancho flexible con
+     * tope y nombre con elipsis si es largo. false en
+     * Perfil, como siempre.
+     */
+    compact: Boolean = false
 ) {
     var showModal by remember { mutableStateOf(false) }
     // editing = mood a editar; creating = crear uno.
@@ -268,9 +277,13 @@ fun MoodSelector(
         mutableStateOf<CustomAuralMood?>(null)
     }
     Box(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+        if (compact) {
+            modifier.widthIn(max = 240.dp)
+        } else {
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        }
     ) {
         TextButton(
             onClick = { showModal = true },
@@ -300,7 +313,11 @@ fun MoodSelector(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                // En la fila de acciones el nombre cede
+                // con elipsis antes de empujar Play o
+                // aleatorio; en Perfil no cambia nada.
+                modifier = Modifier.weight(1f, fill = false)
             )
             Icon(
                 Icons.Rounded.ArrowDropDown,

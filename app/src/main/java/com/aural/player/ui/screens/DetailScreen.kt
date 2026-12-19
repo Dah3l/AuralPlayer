@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -195,6 +196,14 @@ private fun DetailHeader(
     headerCornerBadge: (@Composable () -> Unit)? = null,
     /** Perfil de artista: Seguir/Compartir en la fila. */
     profileActions: (@Composable () -> Unit)? = null,
+    /**
+     * Acción ancha a la derecha de la fila Play +
+     * aleatorio del molde perfil («Tu mood»: su
+     * selector). Ocupa el hueco flexible alineada al
+     * final; el contenido cede con elipsis en
+     * pantallas pequeñas sin tapar Play/aleatorio.
+     */
+    headerRowAction: (@Composable RowScope.() -> Unit)? = null,
     /** «N canciones · duración» bajo la info fina, una sola vez. */
     countsLine: String? = null,
     /**
@@ -517,7 +526,21 @@ private fun DetailHeader(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                if (headerRowAction != null) {
+                    Box(
+                        Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically
+                        ) {
+                            headerRowAction()
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 if (profileActions != null) {
                     profileActions()
                 }
@@ -1114,6 +1137,12 @@ fun DetailScreen(
     /** Perfil de artista: Seguir/Compartir en la fila. */
     profileActions: (@Composable () -> Unit)? = null,
     /**
+     * Acción a la derecha de Play + aleatorio en el
+     * molde perfil («Tu mood»: selector de mood).
+     * Porque escuchas no lo pasa: sin selector.
+     */
+    headerRowAction: (@Composable RowScope.() -> Unit)? = null,
+    /**
      * «N canciones · duración» bajo la info fina (álbum y
      * playlist). En artista el conteo ya vive en su línea
      * de identidad: no se duplica.
@@ -1618,6 +1647,7 @@ fun DetailScreen(
                     headerArtwork = headerArtwork,
                     headerCornerBadge = headerCornerBadge,
                     profileActions = profileActions,
+                    headerRowAction = headerRowAction,
                     profileHeader = profileHeader,
                     hasSongs = visibleSongs.isNotEmpty(),
                     onImageHeightChanged = { imageHeightPx = it },
