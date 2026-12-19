@@ -4192,6 +4192,61 @@ private data class DownloadsSearchCacheEntry(
     }
 
 
+    /**
+     * Candidatos de metadata para un álbum local: SOLO al
+     * tocar «Buscar metadata en YouTube» (cero precarga).
+     * Misma búsqueda híbrida interactiva de Álbumes; el
+     * usuario elige, nada se autoaplica (homónimos). Año y
+     * tipo solo si la fuente los trae.
+     */
+    suspend fun searchMetadataAlbums(
+        query: String
+    ): List<OnlineCollectionResult> {
+        val clean = query.trim()
+        if (clean.isBlank()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            noteInteractiveIntent()
+            val service: StreamingService =
+                NewPipe.getService("YouTube")
+            withFeedOperation(
+                priority = NewPipeRequestPriority.INTERACTIVE,
+                label = "metadata/albumes",
+                generation = interactiveFeedGeneration,
+                deadlineMs = 18_000L
+            ) {
+                searchAlbumsHybrid(
+                    service, clean, allowWebAlbums = true
+                )
+            }.first.filter {
+                it.kind == OnlineCollectionKind.ALBUM
+            }.distinctBy { it.url }.take(12)
+        }
+    }
+
+    /** Igual para artista local: foto/verificado/
+     *  suscriptores/info solo si la fuente los expone. */
+    suspend fun searchMetadataArtists(
+        query: String
+    ): List<OnlineCollectionResult> {
+        val clean = query.trim()
+        if (clean.isBlank()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            noteInteractiveIntent()
+            val service: StreamingService =
+                NewPipe.getService("YouTube")
+            withFeedOperation(
+                priority = NewPipeRequestPriority.INTERACTIVE,
+                label = "metadata/artistas",
+                generation = interactiveFeedGeneration,
+                deadlineMs = 18_000L
+            ) {
+                searchArtistsHybrid(service, clean)
+            }.first.filter {
+                it.kind == OnlineCollectionKind.ARTIST
+            }.distinctBy { it.url }.take(8)
+        }
+    }
+
     // --- Descubrimiento: similares a tus seguidos ---
 
     // Los similares cambian lento: caché de 7 días por

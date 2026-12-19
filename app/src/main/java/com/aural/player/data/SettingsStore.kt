@@ -61,6 +61,8 @@ class SettingsStore(private val context: Context) {
         val KEY_FAVORITE_ORDER = stringPreferencesKey("favorite_order_json")
         val KEY_PLAYLIST_COVERS = stringPreferencesKey("playlist_covers_json")
         val KEY_ALBUM_COVERS = stringPreferencesKey("album_covers_json")
+        val KEY_LOCAL_ARTIST_META =
+            stringPreferencesKey("local_artist_meta_json")
         val KEY_PLAYLIST_COVER_URLS = stringPreferencesKey("playlist_cover_urls_json")
         val KEY_SHARE_WARNING_SEEN = booleanPreferencesKey("share_warning_seen")
         val KEY_PLAYLIST_PLAY_COUNTS = stringPreferencesKey("playlist_play_counts_json")
@@ -1574,6 +1576,143 @@ class SettingsStore(private val context: Context) {
             prefs[KEY_FOLLOWED_ARTISTS] = encodeStringSet(current)
             prefs[KEY_FOLLOWED_ARTIST_META] =
                 encodeFollowedArtistMeta(metas)
+        }
+    }
+
+    /** Metadata local por artista (nombre normalizado). */
+    val localArtistMeta: Flow<Map<String, LocalArtistMeta>> =
+        context.dataStore.data.map { prefs ->
+            decodeLocalArtistMeta(prefs[KEY_LOCAL_ARTIST_META])
+        }
+
+    /** Guarda foto/info de un artista local; vacío quita. */
+    suspend fun setLocalArtistMeta(
+        name: String, meta: LocalArtistMeta?
+    ) {
+        val key = normalizedArtistName(name)
+        if (key.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = decodeLocalArtistMeta(
+                prefs[KEY_LOCAL_ARTIST_META]
+            ).toMutableMap()
+            if (meta == null ||
+                (meta.photoUrl.isNullOrBlank() &&
+                    meta.info.isBlank() && !meta.verified &&
+                    meta.subscriberCount <= 0L)
+            ) {
+                current.remove(key)
+            } else {
+                current[key] = meta
+            }
+            prefs[KEY_LOCAL_ARTIST_META] =
+                encodeLocalArtistMeta(current)
+        }
+    }
+
+    /**
+     * El artista local cambió de nombre: su foto/info y su
+     * seguido (todas las caras del nombre viejo) migran al
+     * nombre nuevo en una sola edición, sin duplicar. La
+     * cara online/afiliada seguida conserva su clave y solo
+     * actualiza el nombre visible.
+     */
+    suspend fun renameLocalArtistState(
+        oldName: String, newName: String
+    ) {
+        val oldNorm = normalizedArtistName(oldName)
+        val newNorm = normalizedArtistName(newName)
+        if (oldNorm.isBlank() || newName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val locals = decodeLocalArtistMeta(
+                prefs[KEY_LOCAL_ARTIST_META]
+            ).toMutableMap()
+            locals.remove(oldNorm)?.let { meta ->
+                if (newNorm !in locals) locals[newNorm] = meta
+            }
+            prefs[KEY_LOCAL_ARTIST_META] =
+                encodeLocalArtistMeta(locals)
+            val followed = decodeStringSet(
+                prefs[KEY_FOLLOWED_ARTISTS]
+            ).toMutableSet()
+            val metas = decodeFollowedArtistMeta(
+                prefs[KEY_FOLLOWED_ARTIST_META]
+            ).toMutableMap()
+            val oldLocalKey = localArtistFollowKey(oldName)
+            val newLocalKey = localArtistFollowKey(newName)
+            val affected = followed.filter { key ->
+                key == oldLocalKey ||
+                    followedArtistNameOf(key, metas)?.let {
+                        normalizedArtistName(it) == oldNorm
+                    } == true
+            }
+            affected.forEach { key ->
+                val meta = metas.remove(key)
+                followed.remove(key)
+                val newKey = if (key == oldLocalKey) {
+                    newLocalKey
+                } else {
+                    key
+                }
+                if (followed.none { other ->
+                        followedArtistNameOf(other, metas)?.let {
+                            normalizedArtistName(it) == newNorm
+                        } == true
+                    }
+                ) {
+                    followed.add(newKey)
+                    if (meta != null) {
+                        metas[newKey] = meta.copy(
+                            key = newKey, name = newName
+                        )
+                    }
+                }
+            }
+            prefs[KEY_FOLLOWED_ARTISTS] =
+                encodeStringSet(followed)
+            prefs[KEY_FOLLOWED_ARTIST_META] =
+                encodeFollowedArtistMeta(metas)
+        }
+    }
+
+    private fun encodeLocalArtistMeta(
+        metas: Map<String, LocalArtistMeta>
+    ): String {
+        val root = JSONObject()
+        metas.entries.sortedBy { it.key }.forEach { (key, meta) ->
+            root.put(
+                key,
+                JSONObject()
+                    .put("photoUrl", meta.photoUrl ?: "")
+                    .put("info", meta.info)
+                    .put("verified", meta.verified)
+                    .put("subscriberCount", meta.subscriberCount)
+            )
+        }
+        return root.toString()
+    }
+
+    private fun decodeLocalArtistMeta(
+        json: String?
+    ): Map<String, LocalArtistMeta> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val root = JSONObject(json)
+            val result = mutableMapOf<String, LocalArtistMeta>()
+            root.keys().forEach { key ->
+                val obj = root.optJSONObject(key)
+                    ?: return@forEach
+                result[key] = LocalArtistMeta(
+                    photoUrl = obj.optString("photoUrl")
+                        .trim().ifBlank { null },
+                    info = obj.optString("info"),
+                    verified = obj.optBoolean("verified"),
+                    subscriberCount =
+                        obj.optLong("subscriberCount")
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 

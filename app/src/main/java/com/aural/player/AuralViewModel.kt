@@ -11,6 +11,7 @@ import com.aural.player.data.Artist
 import com.aural.player.data.ArtistsSort
 import com.aural.player.data.Folder
 import com.aural.player.data.FollowedArtistMeta
+import com.aural.player.data.LocalArtistMeta
 import com.aural.player.data.PlayHistoryStore
 import com.aural.player.data.Playlist
 import com.aural.player.data.PodcastClient
@@ -4361,6 +4362,335 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Cascada de tags: artista y metadata YouTube ----
+
+    /** Destino de tags por canción en una cascada. */
+    data class TagTarget(
+        val title: String,
+        val artist: String,
+        val album: String,
+        val year: Int = 0
+    )
+
+    private class PendingTagCascade(
+        var remaining: List<Pair<Song, TagTarget>>,
+        val total: Int,
+        var written: Int = 0,
+        var inAppOnly: Int = 0,
+        var notChanged: Int = 0,
+        val writtenPairs:
+            MutableList<Pair<Song, TagTarget>> =
+            mutableListOf(),
+        val changedIds: MutableList<Long> = mutableListOf(),
+        val onFinish: suspend (List<Long>) -> Unit
+    )
+
+    private var pendingTagCascade: PendingTagCascade? = null
+
+    private fun PendingTagCascade.outcome(
+        intent: PendingIntent? = null
+    ) = AlbumRenameOutcome(
+        written, inAppOnly, notChanged, total, intent
+    )
+
+    /**
+     * Misma maquinaria que renombrar álbum, destino por
+     * canción: serie, permiso único (Android 11+) o por
+     * archivo (10), overlay solo-en-Aural si el formato no
+     * se puede editar y aviso honesto al final.
+     */
+    suspend fun runTagCascade(
+        targets: List<Pair<Song, TagTarget>>,
+        notChanged: Int = 0,
+        onFinish: suspend (List<Long>) -> Unit = {},
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): AlbumRenameOutcome {
+        val local = targets.filter { !it.first.isOnline }
+        val state = PendingTagCascade(
+            remaining = local,
+            total = targets.size,
+            notChanged = notChanged +
+                (targets.size - local.size),
+            onFinish = onFinish
+        )
+        return runTagCascade(state, onProgress)
+    }
+
+    suspend fun confirmTagCascade(
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): AlbumRenameOutcome? {
+        val state = pendingTagCascade ?: return null
+        pendingTagCascade = null
+        return runTagCascade(state, onProgress)
+    }
+
+    suspend fun cancelTagCascade(): AlbumRenameOutcome? {
+        val state = pendingTagCascade ?: return null
+        pendingTagCascade = null
+        state.notChanged += state.remaining.size
+        state.remaining = emptyList()
+        finishTagCascade(state)
+        return state.outcome()
+    }
+
+    private suspend fun runTagCascade(
+        state: PendingTagCascade,
+        onProgress: (Int, Int) -> Unit
+    ): AlbumRenameOutcome {
+        val needsPermission =
+            mutableListOf<Pair<Pair<Song, TagTarget>, PendingIntent?>>()
+        var attempted = state.total - state.remaining.size -
+            state.notChanged.coerceAtMost(state.total)
+        if (attempted < 0) attempted = 0
+        for ((song, target) in state.remaining) {
+            val result = TagEditor.writeTags(
+                getApplication(), song.uri,
+                target.title, target.artist, target.album,
+                year = target.year
+            )
+            when (result) {
+                TagWriteResult.Success -> {
+                    settings.setCustomMetadata(song.id, "", "", "")
+                    refreshLibrarySong(
+                        song, song.id, target.title,
+                        target.artist, target.album, target.year
+                    )
+                    state.written++
+                    state.writtenPairs += song to target
+                    state.changedIds += song.id
+                }
+                is TagWriteResult.NeedsPermission ->
+                    needsPermission += (song to target) to
+                        result.recoverableIntent
+                TagWriteResult.Failed -> {
+                    settings.setCustomMetadata(
+                        song.id, target.title,
+                        target.artist, target.album
+                    )
+                    refreshLibrarySong(
+                        song, song.id, target.title,
+                        target.artist, target.album, target.year
+                    )
+                    state.inAppOnly++
+                    state.changedIds += song.id
+                }
+            }
+            attempted++
+            onProgress(
+                attempted.coerceAtMost(state.total), state.total
+            )
+        }
+        state.remaining = needsPermission.map { it.first }
+        if (needsPermission.isNotEmpty()) {
+            val intent =
+                if (Build.VERSION.SDK_INT >=
+                    Build.VERSION_CODES.R
+                ) {
+                    try {
+                        MediaStore.createWriteRequest(
+                            getApplication<Application>()
+                                .contentResolver,
+                            needsPermission.map {
+                                Uri.parse(it.first.first.uri)
+                            }
+                        )
+                    } catch (e: Exception) {
+                        null
+                    }
+                } else {
+                    needsPermission
+                        .firstNotNullOfOrNull { it.second }
+                }
+            if (intent != null) {
+                pendingTagCascade = state
+                return state.outcome(intent)
+            }
+            for ((song, target) in state.remaining) {
+                settings.setCustomMetadata(
+                    song.id, target.title,
+                    target.artist, target.album
+                )
+                refreshLibrarySong(
+                    song, song.id, target.title,
+                    target.artist, target.album, target.year
+                )
+                state.inAppOnly++
+                state.changedIds += song.id
+            }
+            state.remaining = emptyList()
+        }
+        finishTagCascade(state)
+        return state.outcome()
+    }
+
+    private suspend fun finishTagCascade(
+        state: PendingTagCascade
+    ) {
+        if (state.changedIds.isEmpty()) return
+        state.onFinish(state.changedIds.toList())
+        rescan {
+            for ((song, target) in state.writtenPairs) {
+                val scanned =
+                    _library.value.songs.find { it.id == song.id }
+                if (scanned == null ||
+                    scanned.title != target.title ||
+                    scanned.artist != target.artist ||
+                    scanned.album != target.album ||
+                    (target.year > 0 &&
+                        scanned.year != target.year)
+                ) {
+                    refreshLibrarySong(
+                        scanned ?: song, song.id, target.title,
+                        target.artist, target.album, target.year
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Renombra el artista local en todas sus canciones con
+     * ese tag exacto (una colaboración «A, B» no se pisa:
+     * queda sin cambiar y se cuenta). Foto/info y seguido
+     * migran al nombre nuevo sin duplicar; el historial
+     * conserva la escucha con el nombre nuevo.
+     */
+    suspend fun renameArtist(
+        songs: List<Song>,
+        oldName: String,
+        newName: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): AlbumRenameOutcome {
+        val clean = newName.trim()
+        val exact = songs.filter {
+            !it.isOnline &&
+                it.artist.equals(oldName, ignoreCase = true)
+        }
+        return runTagCascade(
+            targets = exact.map { song ->
+                song to TagTarget(
+                    song.title, clean, song.album, song.year
+                )
+            },
+            notChanged = songs.size - exact.size,
+            onFinish = { changedIds ->
+                playHistory.renameArtistInSnapshots(
+                    changedIds, clean
+                )
+                settings.renameLocalArtistState(oldName, clean)
+            },
+            onProgress = onProgress
+        )
+    }
+
+    /**
+     * Aplica metadata de álbum elegida en YouTube solo en
+     * los campos marcados. La foto es la propia del álbum
+     * (regla actual: no se incrusta en los archivos).
+     */
+    suspend fun applyAlbumMetadata(
+        songs: List<Song>,
+        albumTitle: String,
+        newAlbum: String?,
+        newArtist: String?,
+        newYear: Int?,
+        photoUrl: String?,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): AlbumRenameOutcome {
+        val oldKeys = songs.map { albumCoverKey(it) }.toSet()
+        if (!photoUrl.isNullOrBlank()) {
+            setAlbumCover(oldKeys, photoUrl)
+        }
+        if (newAlbum == null && newArtist == null &&
+            newYear == null
+        ) {
+            return AlbumRenameOutcome(0, 0, 0, songs.size)
+        }
+        return runTagCascade(
+            targets = songs.map { song ->
+                song to TagTarget(
+                    title = song.title,
+                    artist = newArtist ?: song.artist,
+                    album = newAlbum ?: song.album,
+                    year = newYear ?: song.year
+                )
+            },
+            onFinish = { changedIds ->
+                if (newAlbum != null) {
+                    playHistory.renameAlbumInSnapshots(
+                        changedIds, newAlbum
+                    )
+                }
+                if (newArtist != null) {
+                    playHistory.renameArtistInSnapshots(
+                        changedIds, newArtist
+                    )
+                }
+                if (newAlbum != null) {
+                    val newKeys = _library.value.songs
+                        .filter { it.id in changedIds }
+                        .map {
+                            albumCoverKey(it.albumId, newAlbum)
+                        }
+                        .toSet()
+                        .ifEmpty {
+                            oldKeys.map { key ->
+                                albumCoverKey(
+                                    key.substringBefore('\u0001')
+                                        .toLongOrNull() ?: 0L,
+                                    newAlbum
+                                )
+                            }.toSet()
+                        }
+                    settings.migrateAlbumCover(
+                        oldKeys, newKeys
+                    )
+                }
+            },
+            onProgress = onProgress
+        )
+    }
+
+    /** Metadata local de artistas (foto/info en el teléfono). */
+    val localArtistMeta:
+        StateFlow<Map<String, LocalArtistMeta>> =
+        settings.localArtistMeta.stateIn(
+            viewModelScope, SharingStarted.Eagerly, emptyMap()
+        )
+
+    /**
+     * Guarda foto/info de artista local: la foto se baja
+     * una vez (tamaño ahorro) y queda local/offline; si la
+     * descarga falla queda el enlace, como portadas.
+     */
+    fun setLocalArtistMeta(
+        name: String, meta: LocalArtistMeta?
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val photo = meta?.photoUrl
+            val stored = if (meta != null &&
+                !photo.isNullOrBlank() &&
+                (photo.startsWith("http://") ||
+                    photo.startsWith("https://"))
+            ) {
+                val app = getApplication<Application>()
+                val local = SongCoverStore.saveAlbumFromUrl(
+                    app,
+                    "artist:" +
+                        com.aural.player.data
+                            .normalizedArtistName(name),
+                    downloadCoverUrl(
+                        photo, DataSaverGate.active(app)
+                    )
+                )
+                meta.copy(photoUrl = local ?: photo)
+            } else {
+                meta
+            }
+            settings.setLocalArtistMeta(name, stored)
+        }
+    }
+
     /** Orden de favoritos elegido con drag (vacío = orden de biblioteca). */
     val favoriteOrder: StateFlow<List<Long>> = settings.favoriteOrder.stateIn(
         viewModelScope, SharingStarted.Eagerly, emptyList()
@@ -4605,7 +4935,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      * instante sin depender del re-escaneo de MediaStore. Si la canción
      * no está en la lista (MediaStore la está re-indexando), se repone.
      */
-    private fun refreshLibrarySong(base: Song?, songId: Long, title: String, artist: String, album: String) {
+    private fun refreshLibrarySong(base: Song?, songId: Long, title: String, artist: String, album: String, year: Int = 0) {
         // La edición manual manda: la canción sale de pendientes para
         // que una fusión posterior no reimponga la metadata de la descarga.
         pendingDownloadSongs.remove(songId)
@@ -4613,7 +4943,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             ?: _library.value.songs.find { it.id == songId }
             ?: playback.state.value.queue.find { it.id == songId }
             ?: return
-        val updated = song.copy(title = title, artist = artist, album = album)
+        val updated = song.copy(
+            title = title, artist = artist, album = album,
+            year = if (year > 0) year else song.year
+        )
         playback.refreshSongMetadata(updated)
         val songs = _library.value.songs
         _library.value = _library.value.copy(

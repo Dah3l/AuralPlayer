@@ -565,7 +565,8 @@ internal fun ArtistOptionsMenu(
     shareText: String,
     iconTint: Color,
     onStartParty: (() -> Unit)? = null,
-    onDownloadAll: (() -> Unit)? = null
+    onDownloadAll: (() -> Unit)? = null,
+    extraOptions: List<DetailMenuOption> = emptyList()
 ) {
     var showSheet by remember(meta.key) { mutableStateOf(false) }
     val followed by viewModel.followedArtists
@@ -708,6 +709,25 @@ internal fun ArtistOptionsMenu(
                             com.aural.player.shared.AuralIcons.People,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                extraOptions.forEach { option ->
+                    ArtistOptionRow(
+                        label = option.label,
+                        onClick = {
+                            showSheet = false
+                            option.onClick()
+                        }
+                    ) {
+                        Icon(
+                            option.icon,
+                            contentDescription = null,
+                            tint = if (option.destructive) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                         )
                     }
                 }

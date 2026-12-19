@@ -226,6 +226,19 @@ data class FollowedArtistMeta(
 }
 
 /**
+ * Metadata local de un artista de la biblioteca, guardada
+ * solo en el teléfono (foto/info buscadas en YouTube al
+ * tocar, nunca precargadas). Clave: nombre normalizado.
+ * Vacío = no consta, nunca inventado. Sobrevive offline.
+ */
+data class LocalArtistMeta(
+    val photoUrl: String? = null,
+    val info: String = "",
+    val verified: Boolean = false,
+    val subscriberCount: Long = 0L
+)
+
+/**
  * Bandera emoji desde el código ISO de país (CU -> 🇨🇺).
  * Código raro o vacío: sin bandera, nunca un invento.
  */

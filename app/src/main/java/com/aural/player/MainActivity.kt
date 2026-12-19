@@ -1632,7 +1632,21 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         screen = Screen.Album(newName)
                                     },
                                     iconTint = iconTint,
-                                    coverOptions = coverOptions
+                                    coverOptions = coverOptions,
+                                    searchMetadata =
+                                        youTubeManager?.let { manager ->
+                                            { query: String ->
+                                                manager
+                                                    .searchMetadataAlbums(
+                                                        query
+                                                    )
+                                            }
+                                        },
+                                    fetchYear = { candidate ->
+                                        youTubeManager
+                                            ?.fetchAlbumYear(candidate)
+                                            ?: candidate.year
+                                    }
                                 )
                             }
                         },
@@ -1734,15 +1748,28 @@ private fun AuralApp(viewModel: AuralViewModel,
                     // Seguir en pill, Play teal y menú ⋮ con
                     // opciones reales (Party si hay canciones,
                     // por la misma ruta que álbumes).
+                    val localArtistMetaMap by viewModel
+                        .localArtistMeta
+                        .collectAsStateWithLifecycle()
+                    val savedArtistMeta = localArtistMetaMap[
+                        com.aural.player.data
+                            .normalizedArtistName(s.name)
+                    ]
                     val localMeta = com.aural.player.data
                         .FollowedArtistMeta(
                             key = com.aural.player.data
                                 .localArtistFollowKey(s.name),
                             name = s.name,
                             kind = "local",
-                            photoUrl = songs.firstOrNull()
-                                ?.albumArtLargeUri
-                                ?: songs.firstOrNull()?.albumArtUri
+                            photoUrl = savedArtistMeta?.photoUrl
+                                ?: songs.firstOrNull()
+                                    ?.albumArtLargeUri
+                                ?: songs.firstOrNull()
+                                    ?.albumArtUri,
+                            verified =
+                                savedArtistMeta?.verified == true,
+                            subscriberCount = savedArtistMeta
+                                ?.subscriberCount ?: 0L
                         )
                     val localParty: (() -> Unit)? =
                         if (songs.isNotEmpty()) {
@@ -1765,9 +1792,12 @@ private fun AuralApp(viewModel: AuralViewModel,
                         subtitle = "Artista",
                         songs = songs,
                         coverUri = songs.firstOrNull()?.albumArtUri,
-                        coverLargeUri = songs.firstOrNull()
-                            ?.albumArtLargeUri
+                        coverLargeUri = savedArtistMeta?.photoUrl
+                            ?: songs.firstOrNull()
+                                ?.albumArtLargeUri
                             ?: songs.firstOrNull()?.albumArtUri,
+                        headerCoverOverride =
+                            savedArtistMeta?.photoUrl,
                         listState = detailListState("artist:${s.name}"),
                         onBack = { screen = Screen.Library },
                         onSongMenu = { song ->
@@ -1790,10 +1820,30 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 )
                         },
                         profileHeader = true,
+                        titleVerified =
+                            savedArtistMeta?.verified == true,
                         // «Más de» también en el artista
                         // local: búsqueda online, marcada
                         // con 🌐 como en su álbum.
                         contentAfterSongs = {
+                            if (!savedArtistMeta?.info
+                                    .isNullOrBlank()
+                            ) {
+                                androidx.compose.material3.Text(
+                                    text = savedArtistMeta!!.info,
+                                    style = androidx.compose
+                                        .material3.MaterialTheme
+                                        .typography.bodyMedium,
+                                    color = androidx.compose
+                                        .material3.MaterialTheme
+                                        .colorScheme.onSurfaceVariant,
+                                    modifier = androidx.compose.ui
+                                        .Modifier.padding(
+                                            horizontal = 20.dp,
+                                            vertical = 12.dp
+                                        )
+                                )
+                            }
                             MoreFromArtistSection(
                                 artist = s.name,
                                 sectionTitle =
@@ -1812,13 +1862,28 @@ private fun AuralApp(viewModel: AuralViewModel,
                         },
                         optionsMenu = { iconTint ->
                             com.aural.player.ui.screens
-                                .ArtistOptionsMenu(
+                                .LocalArtistDetailMenu(
                                     viewModel = viewModel,
                                     meta = localMeta,
+                                    songs = songs,
                                     shareText = "🎧 Escucha a " +
                                         "${s.name} en AuralPlayer",
                                     iconTint = iconTint,
-                                    onStartParty = localParty
+                                    onStartParty = localParty,
+                                    onRenamed = { newName ->
+                                        screen = Screen.Artist(
+                                            newName
+                                        )
+                                    },
+                                    searchMetadata =
+                                        youTubeManager?.let { manager ->
+                                            { query: String ->
+                                                manager
+                                                    .searchMetadataArtists(
+                                                        query
+                                                    )
+                                            }
+                                        }
                                 )
                         }
                     )

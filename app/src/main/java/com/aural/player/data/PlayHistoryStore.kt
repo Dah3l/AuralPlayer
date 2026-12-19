@@ -424,6 +424,40 @@ class PlayHistoryStore(private val context: Context) {
         }
     }
 
+    /** Igual que el álbum: la escucha sigue al artista
+     *  renombrado en los snapshots, sin tocar segundos. */
+    suspend fun renameArtistInSnapshots(
+        songIds: Collection<Long>, artist: String
+    ) {
+        if (songIds.isEmpty() || artist.isBlank()) return
+        try {
+            mutex.withLock {
+                val root = ensureV2(readRoot())
+                val keys = songIds.map { it.toString() }
+                fun patch(songs: JSONObject?) {
+                    if (songs == null) return
+                    for (key in keys) {
+                        songs.optJSONObject(key)
+                            ?.put("artist", artist)
+                    }
+                }
+                patch(root.optJSONObject("totals"))
+                root.optJSONObject("days")?.let { days ->
+                    val dayKeys = days.keys()
+                    while (dayKeys.hasNext()) {
+                        patch(
+                            days.optJSONObject(dayKeys.next())
+                                ?.optJSONObject("songs")
+                        )
+                    }
+                }
+                file().writeText(root.toString())
+            }
+        } catch (e: Exception) {
+            // El registro nunca debe romper un renombre
+        }
+    }
+
     private data class StatEntry(
         val id: Long, val title: String, val artist: String,
         val album: String,

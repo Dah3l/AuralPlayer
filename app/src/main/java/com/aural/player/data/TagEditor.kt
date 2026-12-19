@@ -75,7 +75,8 @@ object TagEditor {
         artist: String,
         album: String,
         coverArt: Pair<ByteArray, String>? = null,
-        trackNumber: Int = 0
+        trackNumber: Int = 0,
+        year: Int = 0
     ): TagWriteResult = withContext(Dispatchers.IO) {
         val uri = Uri.parse(songUri)
         val resolver = context.contentResolver
@@ -111,7 +112,7 @@ object TagEditor {
             if (!fragmented) {
                 // Escritura directa (MP3, FLAC y MP4 progresivos).
                 try {
-                    writeTagsWithJaudiotagger(work, title, artist, album, coverArt, trackNumber)
+                    writeTagsWithJaudiotagger(work, title, artist, album, coverArt, trackNumber, year)
                     edited = work
                 } catch (e: Exception) {
                     Log.w(TAG, "Escritura directa falló: ${e.message}")
@@ -127,7 +128,7 @@ object TagEditor {
                 val art = coverArt ?: readExistingArtwork(original)
                 if (remuxMp4(original, remuxed)) {
                     try {
-                        writeTagsWithJaudiotagger(remuxed, title, artist, album, art, trackNumber)
+                        writeTagsWithJaudiotagger(remuxed, title, artist, album, art, trackNumber, year)
                         edited = remuxed
                     } catch (e: Exception) {
                         Log.w(TAG, "Escritura tras remux falló: ${e.message}")
@@ -169,6 +170,9 @@ object TagEditor {
                     put(MediaStore.Audio.Media.TITLE, title)
                     put(MediaStore.Audio.Media.ARTIST, artist)
                     put(MediaStore.Audio.Media.ALBUM, album)
+                    if (year > 0) {
+                        put(MediaStore.Audio.Media.YEAR, year)
+                    }
                 }
                 resolver.update(uri, values, null, null)
             } catch (e: Exception) {
@@ -247,7 +251,8 @@ object TagEditor {
         artist: String,
         album: String,
         coverArt: Pair<ByteArray, String>?,
-        trackNumber: Int = 0
+        trackNumber: Int = 0,
+        year: Int = 0
     ) {
         val audioFile = AudioFileIO.read(file)
         val tag = audioFile.tagOrCreateAndSetDefault
@@ -255,6 +260,7 @@ object TagEditor {
         tag.setField(FieldKey.ARTIST, artist)
         tag.setField(FieldKey.ALBUM, album)
         if (trackNumber > 0) tag.setField(FieldKey.TRACK, trackNumber.toString())
+        if (year > 0) tag.setField(FieldKey.YEAR, year.toString())
         if (coverArt != null) {
             val artwork = AndroidArtwork()
             artwork.binaryData = coverArt.first
