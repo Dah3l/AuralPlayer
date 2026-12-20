@@ -156,6 +156,19 @@
   .pro-table td.no { color: var(--mut); }
   .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
   .reveal.visible { opacity: 1; transform: none; }
+  /* Elementos que entran con el scroll (una vez por visita). */
+  .rv { opacity: 0; transform: translateY(34px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
+  .rv.visible { opacity: 1; transform: none; }
+  .fx-list li.rv { transform: translateY(18px); transition-duration: .7s; }
+  .fx-list li.rv.visible { transform: none; }
+  .fx-list li.rv:nth-child(2n) { transition-delay: .08s; }
+  .stats-card.rv:nth-child(2) { transition-delay: .12s; }
+  /* Odómetro: cada dígito es una columna que gira hasta su cifra. */
+  .odo { display: inline-flex; align-items: flex-start; line-height: 1; font-variant-numeric: tabular-nums; vertical-align: baseline; }
+  .odo-col { display: inline-block; position: relative; height: 1.2em; width: .64em; overflow: hidden; }
+  .odo-strip { display: flex; flex-direction: column; will-change: transform; }
+  .odo-strip > span { display: block; height: 1.2em; line-height: 1.2em; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .rv, .fx-list li.rv { opacity: 1; transform: none; transition: none; } }
   .sec-ico { width: 44px; height: 44px; border-radius: 12px; background: rgba(46,211,183,.12); display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; }
   .sec-ico svg { width: 24px; height: 24px; stroke: var(--teal); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .reveal.visible .sec-ico--note svg { animation: jelly 1s ease both; }
@@ -326,7 +339,7 @@
   .stats-block { max-width: 980px; margin: 44px auto 0; text-align: center; }
   .stats-count { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 4px 0 8px; }
   .stats-kicker { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--mut); font-weight: 700; }
-  .stats-num { font-size: clamp(72px, 13vw, 128px); font-weight: 800; line-height: 1; letter-spacing: -.045em; color: var(--teal); font-variant-numeric: tabular-nums; text-shadow: 0 0 70px rgba(46,211,183,.28); }
+  .stats-num { font-size: clamp(72px, 13vw, 128px); font-weight: 800; line-height: 1; letter-spacing: -.045em; color: var(--teal); font-variant-numeric: tabular-nums; }
   .stats-label { font-size: 18px; font-weight: 600; color: var(--txt); }
   .stats-block h3 { font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; margin: 56px 0 22px; text-align: center; }
   .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; text-align: left; }
@@ -508,7 +521,7 @@
     <div class="artistas-grid" id="artistasGrid"></div>
   </section>
 
-  <section id="funciones" class="reveal fx"><div class="fx-head"><p class="fx-kicker">Funciones</p><h2>Hecha para vivir la música.</h2><p class="fx-sub">Todo lo que necesitas, nada de lo que sobra.</p></div><div class="fx-row"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l2-5 3 10 3-8 2 3h5"/></svg></span><p class="fx-n">01</p><h3>Tu mood actual</h3><p>El Inicio aprende de tu escucha y te arma listas a tu medida, con tus artistas favoritos y lo último que sonó.</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/01-inicio.webp" alt="Pantalla de inicio de AuralPlayer con Para ti y tarjetas de playlists" loading="lazy" decoding="async" width="640" height="1343"></div><div class="fx-phone"><img src="capturas/06-tu-mood.webp" alt="Pantalla Tu mood con la lista automática" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="fx-row rev"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></span><p class="fx-n">02</p><h3>Radio Aural y Aural Party</h3><p>Las emisoras CUBA e INTERNACIONAL en directo y salas Party para escuchar la misma canción al mismo segundo con tu gente, online o en la misma WiFi con tus canciones. Sin VPN también entras.</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/02-radio.webp" alt="Radio Aural en vivo, emisora Internacional" loading="lazy" decoding="async" width="640" height="1343"></div><div class="fx-phone"><img src="capturas/03-party.webp" alt="Sala Aural Party con la cola colaborativa" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="fx-row"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></span><p class="fx-n">03</p><h3>Letras palabra por palabra</h3><p>La letra se ilumina al ritmo de la voz, también en versos de una sola palabra, y cada letra que se encuentra queda guardada en tu teléfono: cambias entre las guardadas sin conexión y la fuente que elijas es la que ves. Con traducción bajo cada verso y Aural Shorts de hasta un minuto, con el tamaño de la letra a tu manera y vista previa.</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/04-letras.webp" alt="Letra sincronizada resaltando la palabra que suena" loading="lazy" decoding="async" width="640" height="1343"></div><div class="fx-phone"><img src="capturas/05-significado.webp" alt="Pantalla de significado de la canción" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="fx-row rev fx-themes"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="9.5" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="16" cy="9.5" r="1.2"/><circle cx="9" cy="15" r="1.2"/></svg></span><p class="fx-n">04</p><h3>19 temas</h3><p>Del Bosque a Sakura, y el nuevo Doomsday: cambia el color de toda la app con un toque. Hay uno para cada ánimo.</p><div class="theme-dots"><button style="--c:#2ED3B7" data-c="#2ED3B7" data-n="Bosque" class="on" aria-label="Bosque"></button><button style="--c:#FF4D8D" data-c="#FF4D8D" data-n="Sakura" aria-label="Sakura"></button><button style="--c:#4DA6FF" data-c="#4DA6FF" data-n="Océano" aria-label="Océano"></button><button style="--c:#FF8C42" data-c="#FF8C42" data-n="Atardecer" aria-label="Atardecer"></button><button style="--c:#9D7BFF" data-c="#9D7BFF" data-n="Medianoche" aria-label="Medianoche"></button><button style="--c:#00F0FF" data-c="#00F0FF" data-n="Neón" aria-label="Neón"></button><button style="--c:#E63946" data-c="#E63946" data-n="Navidad" aria-label="Navidad"></button><button style="--c:#7F011F" data-c="#7F011F" data-n="Vino" aria-label="Vino"></button></div><p class="theme-name">Tema: <b id="themeName">Bosque</b> · toca un color y prueba</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/10-temas.webp" alt="Selector de los 18 temas de color de la app" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="fx-row"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8.5 12h7"/></svg></span><p class="fx-n">05</p><h3>Dynamic Aural</h3><p>Tu música flota en una isla siempre a la vista: pausa, cambia y marca favoritas sin abrir la app.</p></div><div class="fx-stage"><div class="fx-isla"><img src="isla.png" alt="Dynamic Aural flotando sobre otra app" loading="lazy" decoding="async" width="583" height="318"></div></div></div><div class="fx-more"><p class="fx-kicker">Y además</p><ul class="fx-list"><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><b>Música en línea</b><span>Busca canciones, artistas y álbumes y escúchalos al momento, mezclados con tu biblioteca en la misma cola.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 13v2M15 4l-8 5"/><circle cx="15" cy="14.5" r="2.5"/></svg></span><b>Emisoras</b><span>Radios en vivo de Cuba y del mundo, con lo que está sonando ahora en cada una.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><b>Podcasts</b><span>Sigue tus programas, recibe los episodios nuevos y retoma cada episodio donde ibas.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span><b>Ahorro de datos</b><span>Pensada para conexiones flojas: un interruptor recorta el gasto al escuchar en línea y las búsquedas se guardan en el teléfono.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/></svg></span><b>El color de tu música</b><span>El reproductor se tiñe con los colores reales de cada portada, canción a canción.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></svg></span><b>Descargas</b><span>Descarga canciones, álbumes y playlists completos y episodios: las oficiales primero, con su álbum y su portada en alta, el tamaño antes de bajar, la calidad elegible por descarga y descargas que se reanudan sin repetir lo ya bajado.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><b>Aural link</b><span>Comparte cualquier canción con un solo enlace: quien lo abre la tiene lista para descargar.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></span><b>Actualizaciones ligeras</b><span>Aural se actualiza dentro de la app bajando solo lo que cambió: un parche chico en vez de la APK completa. Y si la dejas para luego, queda guardada en tu teléfono para instalarla sin volver a descargar.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg></span><b>Comparte tus playlists</b><span>Envía una playlist completa en un solo archivo, con su foto y sus canciones en línea: quien la abre la suma a su Aural.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z"/></svg></span><b>Tu racha</b><span>Escucha cada día y mantén viva tu racha, con tu semana y tus récords en el Inicio.</span></li><li><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V8M17 16v-6"/></svg></span><b>Estadísticas y Tendencias</b><span>Tu escucha por periodo, solo de tus canciones: más escuchadas, artistas y álbumes, tu hora pico y tarjetas de tu Top 5 para compartir. Y «Tendencias en AuralPlayer» en el Inicio, con lo que más suena en Aural, sin cuentas ni datos personales.</span></li></ul></div></section>
+  <section id="funciones" class="reveal fx"><div class="fx-head"><p class="fx-kicker">Funciones</p><h2>Hecha para vivir la música.</h2><p class="fx-sub">Todo lo que necesitas, nada de lo que sobra.</p></div><div class="rv fx-row"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l2-5 3 10 3-8 2 3h5"/></svg></span><p class="fx-n">01</p><h3>Tu mood actual</h3><p>El Inicio aprende de tu escucha y te arma listas a tu medida, con tus artistas favoritos y lo último que sonó.</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/01-inicio.webp" alt="Pantalla de inicio de AuralPlayer con Para ti y tarjetas de playlists" loading="lazy" decoding="async" width="640" height="1343"></div><div class="fx-phone"><img src="capturas/06-tu-mood.webp" alt="Pantalla Tu mood con la lista automática" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="rv fx-row rev"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></span><p class="fx-n">02</p><h3>Radio Aural y Aural Party</h3><p>Las emisoras CUBA e INTERNACIONAL en directo y salas Party para escuchar la misma canción al mismo segundo con tu gente, online o en la misma WiFi con tus canciones. Sin VPN también entras.</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/02-radio.webp" alt="Radio Aural en vivo, emisora Internacional" loading="lazy" decoding="async" width="640" height="1343"></div><div class="fx-phone"><img src="capturas/03-party.webp" alt="Sala Aural Party con la cola colaborativa" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="rv fx-row"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></span><p class="fx-n">03</p><h3>Letras palabra por palabra</h3><p>La letra se ilumina al ritmo de la voz, también en versos de una sola palabra, y cada letra que se encuentra queda guardada en tu teléfono: cambias entre las guardadas sin conexión y la fuente que elijas es la que ves. Con traducción bajo cada verso y Aural Shorts de hasta un minuto, con el tamaño de la letra a tu manera y vista previa.</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/04-letras.webp" alt="Letra sincronizada resaltando la palabra que suena" loading="lazy" decoding="async" width="640" height="1343"></div><div class="fx-phone"><img src="capturas/05-significado.webp" alt="Pantalla de significado de la canción" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="rv fx-row rev fx-themes"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="9.5" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="16" cy="9.5" r="1.2"/><circle cx="9" cy="15" r="1.2"/></svg></span><p class="fx-n">04</p><h3>19 temas</h3><p>Del Bosque a Sakura, y el nuevo Doomsday: cambia el color de toda la app con un toque. Hay uno para cada ánimo.</p><div class="theme-dots"><button style="--c:#2ED3B7" data-c="#2ED3B7" data-n="Bosque" class="on" aria-label="Bosque"></button><button style="--c:#FF4D8D" data-c="#FF4D8D" data-n="Sakura" aria-label="Sakura"></button><button style="--c:#4DA6FF" data-c="#4DA6FF" data-n="Océano" aria-label="Océano"></button><button style="--c:#FF8C42" data-c="#FF8C42" data-n="Atardecer" aria-label="Atardecer"></button><button style="--c:#9D7BFF" data-c="#9D7BFF" data-n="Medianoche" aria-label="Medianoche"></button><button style="--c:#00F0FF" data-c="#00F0FF" data-n="Neón" aria-label="Neón"></button><button style="--c:#E63946" data-c="#E63946" data-n="Navidad" aria-label="Navidad"></button><button style="--c:#7F011F" data-c="#7F011F" data-n="Vino" aria-label="Vino"></button></div><p class="theme-name">Tema: <b id="themeName">Bosque</b> · toca un color y prueba</p></div><div class="fx-stage"><div class="fx-phone"><img src="capturas/10-temas.webp" alt="Selector de los 18 temas de color de la app" loading="lazy" decoding="async" width="640" height="1343"></div></div></div><div class="rv fx-row"><div class="fx-copy"><span class="fx-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8.5 12h7"/></svg></span><p class="fx-n">05</p><h3>Dynamic Aural</h3><p>Tu música flota en una isla siempre a la vista: pausa, cambia y marca favoritas sin abrir la app.</p></div><div class="fx-stage"><div class="fx-isla"><img src="isla.png" alt="Dynamic Aural flotando sobre otra app" loading="lazy" decoding="async" width="583" height="318"></div></div></div><div class="fx-more"><p class="fx-kicker">Y además</p><ul class="fx-list"><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><b>Música en línea</b><span>Busca canciones, artistas y álbumes y escúchalos al momento, mezclados con tu biblioteca en la misma cola.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 13v2M15 4l-8 5"/><circle cx="15" cy="14.5" r="2.5"/></svg></span><b>Emisoras</b><span>Radios en vivo de Cuba y del mundo, con lo que está sonando ahora en cada una.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><b>Podcasts</b><span>Sigue tus programas, recibe los episodios nuevos y retoma cada episodio donde ibas.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span><b>Ahorro de datos</b><span>Pensada para conexiones flojas: un interruptor recorta el gasto al escuchar en línea y las búsquedas se guardan en el teléfono.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/></svg></span><b>El color de tu música</b><span>El reproductor se tiñe con los colores reales de cada portada, canción a canción.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></svg></span><b>Descargas</b><span>Descarga canciones, álbumes y playlists completos y episodios: las oficiales primero, con su álbum y su portada en alta, el tamaño antes de bajar, la calidad elegible por descarga y descargas que se reanudan sin repetir lo ya bajado.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><b>Aural link</b><span>Comparte cualquier canción con un solo enlace: quien lo abre la tiene lista para descargar.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></span><b>Actualizaciones ligeras</b><span>Aural se actualiza dentro de la app bajando solo lo que cambió: un parche chico en vez de la APK completa. Y si la dejas para luego, queda guardada en tu teléfono para instalarla sin volver a descargar.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/></svg></span><b>Comparte tus playlists</b><span>Envía una playlist completa en un solo archivo, con su foto y sus canciones en línea: quien la abre la suma a su Aural.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z"/></svg></span><b>Tu racha</b><span>Escucha cada día y mantén viva tu racha, con tu semana y tus récords en el Inicio.</span></li><li class="rv"><span class="fx-li-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V8M17 16v-6"/></svg></span><b>Estadísticas y Tendencias</b><span>Tu escucha por periodo, solo de tus canciones: más escuchadas, artistas y álbumes, tu hora pico y tarjetas de tu Top 5 para compartir. Y «Tendencias en AuralPlayer» en el Inicio, con lo que más suena en Aural, sin cuentas ni datos personales.</span></li></ul></div></section>
 
   
 
@@ -640,11 +653,41 @@ document.addEventListener('DOMContentLoaded', function () {
     }, 1700);
   })();
   var els = document.querySelectorAll('.reveal');
-  if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('visible'); }); return; }
+  if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('visible'); }); document.querySelectorAll('.rv').forEach(function (e) { e.classList.add('visible'); }); return; }
   var io = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('visible'); io.unobserve(en.target); } });
   }, { threshold: 0.1 });
   els.forEach(function (e) { io.observe(e); });
+  var rvIo = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('visible'); rvIo.unobserve(en.target); } });
+  }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.rv').forEach(function (e) { rvIo.observe(e); });
+  window.auralRv = function (e) { e.classList.add('rv'); rvIo.observe(e); };
+  // Odómetro: cada dígito gira desde 0 hasta su cifra; con reducir movimiento aparece directo.
+  window.auralOdometer = function (node, total) {
+    var str = String(total);
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.classList.add('odo');
+    node.setAttribute('aria-label', str);
+    node.textContent = '';
+    str.split('').forEach(function (ch, i) {
+      var target = parseInt(ch, 10) || 0;
+      var col = document.createElement('span');
+      col.className = 'odo-col';
+      col.setAttribute('aria-hidden', 'true');
+      var strip = document.createElement('span');
+      strip.className = 'odo-strip';
+      for (var d = 0; d < 10; d++) { var c = document.createElement('span'); c.textContent = String(d); strip.appendChild(c); }
+      col.appendChild(strip);
+      node.appendChild(col);
+      if (reduce) { strip.style.transform = 'translateY(-' + (target * 1.2) + 'em)'; return; }
+      strip.style.transform = 'translateY(0em)';
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        strip.style.transition = 'transform ' + (1500 + i * 220) + 'ms cubic-bezier(.16,1,.3,1) ' + (i * 70) + 'ms';
+        strip.style.transform = 'translateY(-' + (target * 1.2) + 'em)';
+      }); });
+    });
+  };
   // Scrollspy: ilumina en el header la sección que se está viendo.
   var navLinks = document.querySelectorAll('nav a[href^="#"]');
   var spy = new IntersectionObserver(function (entries) {
@@ -797,15 +840,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var github = 220, apklis = 318;
   function render() {
     var total = github + apklis;
-    var from = 0, start = null;
-    function step(ts) {
-      if (!start) start = ts;
-      var p = Math.min((ts - start) / 900, 1);
-      el.textContent = Math.round(from + (total - from) * p);
-      if (p < 1) requestAnimationFrame(step);
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = total; return; }
-    requestAnimationFrame(step);
+    if (window.auralOdometer) window.auralOdometer(el, total); else el.textContent = total;
   }
   var done = 0;
   function fin() { if (++done === 2) render(); }
@@ -1052,19 +1087,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return n;
   }
   function votesLabel(n) { return n === 1 ? '1 voto' : n + ' votos'; }
-  // Mismo conteo que el de descargas: sube de 0 al valor en 900 ms,
-  // y con «reducir movimiento» aparece el número directo.
-  function animateCount(node, total) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = String(total); return; }
-    var start = null;
-    function step(ts) {
-      if (!start) start = ts;
-      var p = Math.min((ts - start) / 900, 1);
-      node.textContent = String(Math.round(total * p));
-      if (p < 1) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
-  }
   function fillList(listEl, items, isSong) {
     var shown = items.slice(0, 10);
     var max = 0;
@@ -1108,7 +1130,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var num = el('b', 'stats-num', '0');
         count.appendChild(num);
         count.appendChild(el('span', 'stats-label', 'escuchando esta semana'));
-        animateCount(num, activos);
+        if (window.auralOdometer) window.auralOdometer(num, activos); else num.textContent = String(activos);
       } else {
         count.textContent = '';
         count.appendChild(el('span', 'stats-label', 'La comunidad está creciendo 🎧'));
@@ -1126,6 +1148,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
       block.hidden = false;
+      document.querySelectorAll('#statsRankings .stats-card').forEach(function (c) { if (window.auralRv) window.auralRv(c); });
       var sec = document.getElementById('tendencias');
       if (sec) sec.hidden = false;
       return true;
