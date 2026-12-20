@@ -381,7 +381,7 @@
   body{background:radial-gradient(900px 520px at 85% -5%,rgba(46,211,183,.16),transparent 60%),var(--bg);overflow-x:hidden}
   .wrap{max-width:1180px}
   header{background:rgba(12,20,19,.9)}
-  .scroll-hero{height:390vh;position:relative;scroll-margin-top:70px}
+  .scroll-hero{height:460vh;position:relative;scroll-margin-top:70px}
   .hero-sticky{position:sticky;top:0;height:100vh;height:100svh;display:grid;grid-template-columns:1.08fr .92fr;align-items:center;gap:44px;padding:86px 0 34px}
   .hero-copy{position:relative;min-height:560px}
   .phase{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;opacity:0;pointer-events:none;will-change:opacity,transform}
@@ -393,9 +393,12 @@
   .hero-progress{position:absolute;left:0;bottom:6px;width:180px;height:3px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
   .hero-progress i{display:block;height:100%;background:var(--teal);transform-origin:0 50%;transform:scaleX(0)}
   .scroll-hint{position:absolute;left:0;bottom:22px;color:var(--mut);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-  .hero-phone-wrap{display:flex;justify-content:center}
-  .shot-frame{position:relative;width:min(340px,80vw);aspect-ratio:640/1328;max-height:calc(100svh - 120px);background:#0a100f;border:1px solid #2b3f3b;border-radius:44px;padding:10px;box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 6px #060a09,0 0 70px rgba(46,211,183,.14);overflow:hidden}
-  .shot-frame::after{content:"";position:absolute;top:18px;left:50%;transform:translateX(-50%);width:96px;height:22px;background:#060a09;border-radius:99px;z-index:5;pointer-events:none}
+  .hero-phone-wrap{display:flex;justify-content:center;min-height:0}
+  /* Componente mockup unico para TODAS las capturas (hero y editorial):
+     mismo marco, radio, sombra, isla y proporcion; solo cambia --mock-w. */
+  .mockup{--mock-w:min(340px,80vw);position:relative;width:var(--mock-w);aspect-ratio:640/1328;flex:none;background:#0a100f;border:1px solid #2b3f3b;border-radius:44px;padding:10px;box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 6px #060a09,0 0 70px rgba(46,211,183,.14);overflow:hidden}
+  .mockup::after{content:"";position:absolute;top:18px;left:50%;transform:translateX(-50%);width:96px;height:22px;background:#060a09;border-radius:99px;z-index:5;pointer-events:none}
+  .hero-phone-wrap .mockup{--mock-w:min(340px,80vw,calc((100svh - 150px)*0.482))}
   .scene{position:absolute;inset:10px;border-radius:36px;overflow:hidden;opacity:0;will-change:opacity,transform;background:#101716}
   .scene img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
   .scene-live{display:flex;align-items:flex-start}
@@ -403,6 +406,27 @@
   .scene-live .phone:hover{transform:none}
   .scene-live .phone .notch{display:none}
   .scene-live .phone .cover{height:min(300px,34svh)}
+  /* Vida tipo Nusa dentro del mockup: demo de interfaz, sin datos falsos */
+  .demo{position:absolute;z-index:6;pointer-events:none}
+  .demo-island{top:18px;left:50%;transform:translateX(-50%);height:22px;min-width:96px;padding:0 12px;border-radius:99px;background:#060a09;display:flex;align-items:center;justify-content:center;gap:7px;animation:island-breathe 4.6s ease-in-out infinite}
+  .demo-island i{width:3px;border-radius:2px;background:var(--teal);animation:eq-bounce 1s ease-in-out infinite alternate}
+  .demo-island i:nth-child(1){height:7px}.demo-island i:nth-child(2){height:12px;animation-delay:.18s}.demo-island i:nth-child(3){height:9px;animation-delay:.36s}
+  @keyframes island-breathe{0%,100%{min-width:96px}50%{min-width:132px}}
+  @keyframes eq-bounce{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
+  .demo-search{top:14.6%;left:5.5%;right:15%;height:5.4%;border-radius:16px;background:#232d33;display:flex;align-items:center;padding:0 14px;color:#e8f4f1;font-size:calc(var(--mock-w)*0.043);font-weight:600;letter-spacing:.01em;white-space:nowrap;overflow:hidden}
+  .demo-search .caret{width:2px;height:1.05em;background:var(--teal);margin-left:2px;flex:none;animation:caret-blink 1s steps(1) infinite}
+  @keyframes caret-blink{0%,55%{opacity:1}56%,100%{opacity:0}}
+  .demo-lyric{top:43.2%;left:17%;width:66%;height:3px;border-radius:99px;background:linear-gradient(90deg,var(--teal),rgba(46,211,183,.15));transform-origin:0 50%;animation:lyric-sweep 3.4s ease-in-out infinite}
+  @keyframes lyric-sweep{0%{transform:scaleX(0);opacity:0}18%{opacity:1}72%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+  .demo-eq{right:7%;bottom:6.5%;display:flex;align-items:flex-end;gap:4px;height:26px;padding:7px 11px;border-radius:99px;background:rgba(6,10,9,.82);border:1px solid rgba(46,211,183,.35)}
+  .demo-eq i{width:3.5px;border-radius:2px;background:var(--teal);animation:eq-bounce .9s ease-in-out infinite alternate}
+  .demo-eq i:nth-child(1){height:9px}.demo-eq i:nth-child(2){height:16px;animation-delay:.15s}.demo-eq i:nth-child(3){height:12px;animation-delay:.3s}.demo-eq i:nth-child(4){height:18px;animation-delay:.45s}
+  /* Texto de fase con revelado escalonado tipo Nusa */
+  .phase>*{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
+  .phase.on>*{opacity:1;transform:none}
+  .phase.on>*:nth-child(2){transition-delay:.07s}.phase.on>*:nth-child(3){transition-delay:.14s}
+  .phase.on>*:nth-child(4){transition-delay:.21s}.phase.on>*:nth-child(5){transition-delay:.28s}
+  .phase.on>*:nth-child(6){transition-delay:.35s}
   .ed{padding:110px 0 10px}
   .ed-head{max-width:760px;margin-bottom:30px}
   .ed-head .kicker,.ed-copy .kicker{color:var(--teal);font-weight:800;letter-spacing:.18em;text-transform:uppercase;font-size:13px;margin-bottom:12px}
@@ -416,11 +440,10 @@
   .ed-copy p b{color:var(--txt)}
   .ed-visual{display:flex;justify-content:center;position:relative}
   .ed-visual::before{content:"";position:absolute;inset:12% 8%;background:radial-gradient(closest-side,rgba(46,211,183,.20),transparent);pointer-events:none}
-  .ed-visual .shot-frame{width:min(320px,78vw);max-height:none}
-  .ed-visual .shot-frame::after{display:none}
-  .ed-duo{display:flex;gap:18px;justify-content:center}
-  .ed-duo .shot-frame{width:min(235px,42vw)}
-  .ed-duo .shot-frame:last-child{transform:translateY(34px)}
+  .ed-visual .mockup{--mock-w:min(300px,74vw)}
+    .ed-duo{display:flex;gap:18px;justify-content:center}
+  .ed-duo .mockup{--mock-w:min(225px,40vw)}
+  .ed-duo .mockup:last-child{transform:translateY(34px)}
   .more{padding:70px 0 20px}
   .more h3{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin-bottom:8px}
   .more .sub2{color:var(--mut);margin-bottom:26px}
@@ -432,27 +455,46 @@
   .closing p{color:var(--mut);font-size:18px;margin:16px auto 28px;max-width:560px}
   .closing .btns{justify-content:center}
   section h2{font-size:clamp(30px,4.4vw,44px);letter-spacing:-.02em}
-  @media(max-width:900px){
-    .hero-sticky{grid-template-columns:1fr;gap:8px;padding:76px 0 18px;align-content:center}
-    .hero-copy{min-height:300px;text-align:left}
+  @media(max-width:760px){
+    .scroll-hero{height:440vh}
+    .hero-sticky{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:12px;padding:86px 0 24px;align-content:start;overflow:hidden}
+    .hero-copy{min-height:0;height:min(34svh,300px);text-align:left}
     .phase{justify-content:flex-start}
-    .phase h1,.phase h2{font-size:clamp(36px,10vw,52px)}
-    .phase p{font-size:16px;margin-bottom:16px}
-    .phase .hero-logo{width:52px;height:52px;margin-bottom:12px}
-    .shot-frame{width:min(255px,68vw);max-height:52svh}
-    .scene-live .phone .cover{height:150px}
+    .phase .kicker{font-size:11.5px;margin-bottom:8px}
+    .phase h1,.phase h2{font-size:clamp(31px,9.4vw,42px);line-height:1.04;margin-bottom:10px}
+    .phase p{font-size:15px;line-height:1.45;margin-bottom:14px;max-width:100%}
+    .phase .hero-logo{display:none}
+    .phase .btns{gap:9px}
+    .phase .btn{padding:11px 16px;font-size:14.5px}
+    .phase .chips,.phase .proof,.phase .btn.ghost{display:none}
+    .hero-phone-wrap{align-items:flex-start}
+    .hero-phone-wrap .mockup{--mock-w:min(62vw,248px,calc((100svh - 312px)*0.482))}
+    .scene-live .phone{padding:40px 14px 16px}
+    .scene-live .phone .cover{height:128px}
+    .scene-live .phone .radio-meta{display:none}
     .scroll-hint{display:none}
-    .hero-progress{bottom:-4px}
-    .ed-block{grid-template-columns:1fr;gap:30px;padding:58px 0}
+    .hero-progress{left:50%;transform:translateX(-50%);bottom:-14px;width:150px}
+    .ed{padding-top:64px}
+    .ed-block{grid-template-columns:1fr;gap:28px;padding:52px 0}
     .ed-block.flip .ed-copy{order:1}.ed-block.flip .ed-visual{order:2}
+    .ed-copy h3{font-size:clamp(30px,8.6vw,40px)}
+    .ed-copy p{font-size:16.5px;max-width:100%}
+    .ed-visual .mockup{--mock-w:min(292px,72vw)}
+    .ed-duo{gap:12px}
+    .ed-duo .mockup{--mock-w:min(196px,42vw)}
+    .ed-duo .mockup:last-child{transform:translateY(20px)}
     .more-row{grid-template-columns:1fr;gap:4px}
-    .ed{padding-top:70px}
+  }
+  @media(max-width:900px) and (min-width:761px){
+    .ed-block{gap:34px}
+    .ed-visual .mockup{--mock-w:min(272px,38vw)}
+    .ed-duo .mockup{--mock-w:min(200px,24vw)}
   }
   @media(prefers-reduced-motion:reduce){
     .scroll-hero{height:auto}.hero-sticky{position:static;height:auto;display:block;padding:110px 0 30px}
     .hero-copy{min-height:0}.phase{position:static;opacity:1!important;transform:none!important;pointer-events:auto;margin-bottom:44px}
     .hero-phone-wrap{margin-top:10px}.scene{opacity:0!important}.scene:first-child{opacity:1!important;transform:none!important}
-    .hero-progress,.scroll-hint{display:none}
+    .hero-progress,.scroll-hint,.demo{display:none}.phase>*{opacity:1;transform:none;transition:none}
   }
 </style>
 </head>
@@ -482,8 +524,8 @@
         <div class="phase"><p class="kicker">Tu mood</p><h2>¿Cómo te sientes?<br><span>Aural arma la lista.</span></h2><p>Desde lo que escuchaste hace poco: Feliz, Chill, Enfocado, Entrenamiento o el mood que inventes tú. Tu gusto manda, la lista obedece.</p><div class="btns"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis</a><a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub</a></div><div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div><p class="proof"><span class="star">★ 5.0</span> en Apklis · <b >538</b> descargas · v1.7.0</p></div>
         <p class="scroll-hint">Desliza ↓</p><div class="hero-progress" aria-hidden="true"><i id="heroScrollBar"></i></div>
       </div>
-      <div class="hero-phone-wrap"><div class="shot-frame" aria-label="AuralPlayer por dentro">
-        <div class="scene"><img data-cap="inicio" src="" alt="Inicio de AuralPlayer con Para ti, Tu mood y Sesión DJ" width="640" height="1328" fetchpriority="high"></div>
+      <div class="hero-phone-wrap"><div class="mockup" aria-label="AuralPlayer por dentro">
+        <div class="scene"><img data-cap="inicio" src="" alt="Inicio de AuralPlayer con Para ti, Tu mood y Sesión DJ" width="640" height="1328" fetchpriority="high"><div class="demo demo-search" aria-hidden="true"><span id="demoType"></span><span class="caret"></span></div></div>
         <div class="scene scene-live"><div class="phone" aria-label="Radio Aural en vivo">
         <div class="notch"></div>
         <div class="station-row">
@@ -507,9 +549,9 @@
           <button type="button" class="dot" data-station="1" aria-label="Emisora INTERNACIONAL"></button>
         </div>
       </div></div>
-        <div class="scene"><img data-cap="party" src="" alt="Sala de Aural Party con cola compartida" width="640" height="1328" loading="lazy" decoding="async"></div>
-        <div class="scene"><img data-cap="letras" src="" alt="Letra sincronizada palabra por palabra en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div>
-        <div class="scene"><img data-cap="mood" src="" alt="Tu mood Automático en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div>
+        <div class="scene"><img data-cap="party" src="" alt="Sala de Aural Party con cola compartida" width="640" height="1328" loading="lazy" decoding="async"><div class="demo demo-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+        <div class="scene"><img data-cap="letras" src="" alt="Letra sincronizada palabra por palabra en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"><div class="demo demo-lyric" aria-hidden="true"></div></div>
+        <div class="scene"><img data-cap="mood" src="" alt="Tu mood Automático en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"><div class="demo demo-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div><div class="demo demo-island" aria-hidden="true"><i></i><i></i><i></i></div>
       </div></div>
     </div>
   </div>
@@ -549,13 +591,13 @@
 
   <section id="funciones" class="ed">
     <div class="ed-head reveal"><p class="kicker">Funciones</p><h2>Hecha para vivir la música.</h2><p>Todo lo que necesitas, nada de lo que sobra. Sin anuncios, sin cuentas y sin pedirte permiso para sonar.</p></div>
-    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Radio Aural en vivo</p><h3>Dos emisoras.<br><span>Un solo directo.</span></h3><p>CUBA e INTERNACIONAL en piloto automático o con DJ, <b>la misma canción al mismo segundo</b> para todo el que entre, con chat y cola a la vista. Y emisoras de Cuba y del mundo, con lo que suena ahora en cada una.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="radio" src="" alt="Emisora INTERNACIONAL de Radio Aural en directo" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
-    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Aural Party</p><h3>La fiesta no espera<br><span>por nadie.</span></h3><p>Salas online o locales en la misma WiFi: código, QR, cola colaborativa o solo del anfitrión, chat y sincronía de verdad. <b>Sin VPN también entras.</b> Tus canciones guardadas suenan en la sala local sin subir a ningún servidor.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="party" src="" alt="Sala colaborativa de Aural Party" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
-    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Letras y Significado</p><h3>Canta. Entiende.<br><span>Repite.</span></h3><p>La letra se ilumina <b>palabra por palabra</b>, con traducción bajo cada verso, tamaño a tu manera y Aural Shorts de hasta un minuto. ¿Y qué quiso decir? El <b>Significado</b> se lee dentro de Aural, citando su fuente.</p></div><div class="ed-visual"><div class="ed-duo"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="letras" src="" alt="Letra sincronizada en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="significado" src="" alt="Significado de la canción dentro de AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></div></article>
-    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Tu mood</p><h3>Tu ánimo pone<br><span>la playlist.</span></h3><p>Aural mira lo que escuchaste hace poco y arma la lista según cómo te sientes. Automático, Feliz, Chill, Enfocado, Entrenamiento… o <b>crea tus propios moods</b> con nombre, descripción e icono.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="selector" src="" alt="Selector ¿Cómo te sientes? de Tu mood" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
-    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Ahorro de datos</p><h3>Conexión floja.<br><span>Música firme.</span></h3><p>Pensada para datos que duelen: streaming ligero <b>M4A 48 u OPUS ~50</b>, descargas en 48 Kbps si quieres, y descargas que se reanudan y reintentan hasta bajar, sin repetir lo ya bajado. Rapidez sí, pero el ahorro manda.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="datos" src="" alt="Ajustes de Datos y descargas con ahorro activado" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
-    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Artistas afiliados</p><h3>Voces de aquí,<br><span>con casa en Aural.</span></h3><p>Artistas cubanos con perfil propio dentro de la app: su canción destacada, sus redes y su historia, a un toque desde el Inicio. Síguelos y entérate cuando traigan algo nuevo.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="afiliado" src="" alt="Perfil de artista afiliado Raudens y El Yoyo en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
-    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Temas</p><h3>18 temas.<br><span>Un solo toque.</span></h3><p>Del Aural Classic al Sakura, y el reproductor se tiñe con los colores reales de cada portada. La app cambia contigo, canción a canción.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="temas" src="" alt="Selector de temas de AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Radio Aural en vivo</p><h3>Dos emisoras.<br><span>Un solo directo.</span></h3><p>CUBA e INTERNACIONAL en piloto automático o con DJ, <b>la misma canción al mismo segundo</b> para todo el que entre, con chat y cola a la vista. Y emisoras de Cuba y del mundo, con lo que suena ahora en cada una.</p></div><div class="ed-visual"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="radio" src="" alt="Emisora INTERNACIONAL de Radio Aural en directo" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Aural Party</p><h3>La fiesta no espera<br><span>por nadie.</span></h3><p>Salas online o locales en la misma WiFi: código, QR, cola colaborativa o solo del anfitrión, chat y sincronía de verdad. <b>Sin VPN también entras.</b> Tus canciones guardadas suenan en la sala local sin subir a ningún servidor.</p></div><div class="ed-visual"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="party" src="" alt="Sala colaborativa de Aural Party" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Letras y Significado</p><h3>Canta. Entiende.<br><span>Repite.</span></h3><p>La letra se ilumina <b>palabra por palabra</b>, con traducción bajo cada verso, tamaño a tu manera y Aural Shorts de hasta un minuto. ¿Y qué quiso decir? El <b>Significado</b> se lee dentro de Aural, citando su fuente.</p></div><div class="ed-visual"><div class="ed-duo"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="letras" src="" alt="Letra sincronizada en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="significado" src="" alt="Significado de la canción dentro de AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></div></article>
+    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Tu mood</p><h3>Tu ánimo pone<br><span>la playlist.</span></h3><p>Aural mira lo que escuchaste hace poco y arma la lista según cómo te sientes. Automático, Feliz, Chill, Enfocado, Entrenamiento… o <b>crea tus propios moods</b> con nombre, descripción e icono.</p></div><div class="ed-visual"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="selector" src="" alt="Selector ¿Cómo te sientes? de Tu mood" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Ahorro de datos</p><h3>Conexión floja.<br><span>Música firme.</span></h3><p>Pensada para datos que duelen: streaming ligero <b>M4A 48 u OPUS ~50</b>, descargas en 48 Kbps si quieres, y descargas que se reanudan y reintentan hasta bajar, sin repetir lo ya bajado. Rapidez sí, pero el ahorro manda.</p></div><div class="ed-visual"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="datos" src="" alt="Ajustes de Datos y descargas con ahorro activado" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Artistas afiliados</p><h3>Voces de aquí,<br><span>con casa en Aural.</span></h3><p>Artistas cubanos con perfil propio dentro de la app: su canción destacada, sus redes y su historia, a un toque desde el Inicio. Síguelos y entérate cuando traigan algo nuevo.</p></div><div class="ed-visual"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="afiliado" src="" alt="Perfil de artista afiliado Raudens y El Yoyo en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Temas</p><h3>18 temas.<br><span>Un solo toque.</span></h3><p>Del Aural Classic al Sakura, y el reproductor se tiñe con los colores reales de cada portada. La app cambia contigo, canción a canción.</p></div><div class="ed-visual"><div class="mockup"><div class="scene" style="opacity:1"><img data-cap="temas" src="" alt="Selector de temas de AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
     <div class="more reveal">
       <h3>Y además, sin hacer ruido</h3><p class="sub2">Lo demás que ya trae tu Aural:</p>
       <div class="more-row"><b>Música en línea y biblioteca</b><p>Busca canciones, artistas y álbumes y escúchalos al momento, mezclados con tus archivos en la misma cola. Descarga canciones, álbumes y playlists completos, con su portada en alta.</p></div>
@@ -1428,28 +1470,40 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <script>
-// Hero scroll-driven tipo Apple/Nusa: fases y escenas atadas al progreso.
+// Hero scroll-driven tipo Apple/Nusa: meseta de permanencia por fase y
+// crossfade solo en el ultimo 28% de cada tramo, para apreciar la captura.
 (function(){
   var hero=document.querySelector('.scroll-hero'); if(!hero) return;
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  var phases=hero.querySelectorAll('.phase'), scenes=hero.querySelectorAll('.scene'), bar=document.getElementById('heroScrollBar');
+  var phases=hero.querySelectorAll('.phase'), scenes=hero.querySelectorAll('.hero-phone-wrap .scene'), bar=document.getElementById('heroScrollBar');
   var n=phases.length, ticking=false;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    phases.forEach(function(ph){ph.classList.add('on');});
+    return;
+  }
   function clamp(v){return Math.max(0,Math.min(1,v));}
+  function smooth(u){return u*u*(3-2*u);}
   function render(){
     ticking=false;
     var r=hero.getBoundingClientRect(), total=hero.offsetHeight-window.innerHeight;
     var p=total>0?clamp(-r.top/total):0, f=p*(n-1);
+    var seg=Math.min(n-2,Math.floor(f)), frac=f-seg;
+    var u=frac<0.72?0:smooth((frac-0.72)/0.28);
+    if(f>=n-1){seg=n-2;u=1;}
+    window.__heroPhase=(u>0.5?seg+1:seg);
     for(var i=0;i<n;i++){
-      var d=Math.abs(f-i), o=clamp(1-d*1.6);
+      var o=0, ty=26, sc=1.03;
+      if(i===seg){o=1-u;ty=-26*u;sc=1-0.03*u;}
+      else if(i===seg+1){o=u;ty=26*(1-u);sc=1.03-0.03*u;}
       phases[i].style.opacity=o;
-      phases[i].style.transform='translateY('+((f-i)*-34)+'px)';
+      phases[i].style.transform='translateY('+ty+'px)';
       phases[i].style.pointerEvents=o>0.6?'auto':'none';
       phases[i].setAttribute('aria-hidden',o>0.6?'false':'true');
+      phases[i].classList.toggle('on',o>0.55);
       if(scenes[i]){
         scenes[i].style.opacity=o;
-        scenes[i].style.transform='scale('+(1.04-d*0.04)+') translateY('+((f-i)*-18)+'px)';
+        scenes[i].style.transform='scale('+sc+') translateY('+(ty*0.55)+'px)';
         scenes[i].style.pointerEvents=o>0.6?'auto':'none';
-        scenes[i].style.zIndex=String(10-Math.round(d*2));
+        scenes[i].style.zIndex=String(i===seg+1?12:11);
       }
     }
     if(bar) bar.style.transform='scaleX('+p+')';
@@ -1458,6 +1512,26 @@ document.addEventListener('DOMContentLoaded', function () {
   window.addEventListener('scroll',onScroll,{passive:true});
   window.addEventListener('resize',onScroll);
   render();
+})();
+// Tipeo dinamico tipo Nusa en el buscador de la escena Inicio (demo visual).
+(function(){
+  var el=document.getElementById('demoType'); if(!el) return;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var words=['Dua Lipa','Radio Aural','Tu mood','Letras en vivo'], wi=0, ci=0, del=false, timer=null, visible=false;
+  var hero=document.querySelector('.scroll-hero');
+  function step(){
+    if(!visible || window.__heroPhase!==0){ timer=setTimeout(step,600); return; }
+    var w=words[wi];
+    if(!del){ ci++; if(ci>=w.length){ del=true; el.textContent=w; timer=setTimeout(step,1500); return; } }
+    else { ci--; if(ci<=0){ del=false; wi=(wi+1)%words.length; } }
+    el.textContent=w.slice(0,Math.max(0,ci));
+    timer=setTimeout(step,del?42:88);
+  }
+  if('IntersectionObserver' in window && hero){
+    new IntersectionObserver(function(es){ visible=es[0].isIntersecting; },{threshold:0.05}).observe(hero);
+  } else visible=true;
+  document.addEventListener('visibilitychange',function(){ if(document.hidden){clearTimeout(timer);timer=null;} else if(!timer) step(); });
+  step();
 })();
 </script>
 <script src="capturas.js"></script>
