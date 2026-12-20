@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://auralplayer.onrender.com/sitemap.xml
+Sitemap: https://auralplayer.dpdns.org/sitemap.xml
