@@ -375,6 +375,85 @@
   .artista-profile-link { margin-left: auto; font-weight: 800; font-size: 15px; white-space: nowrap; }
   .artista-profile-link:hover { text-decoration: underline; text-underline-offset: 3px; }
   .artista-featured .f-label, .artista-featured .f-title { display: block; }
+
+  /* ===== Rediseño Apple/Nusa 2026-12-20: hero scroll + editorial ===== */
+  :root{--bg:#0c1413;--card:#15201e;--line:#243633;--mut:#a7b8b4}
+  body{background:radial-gradient(900px 520px at 85% -5%,rgba(46,211,183,.16),transparent 60%),var(--bg);overflow-x:hidden}
+  .wrap{max-width:1180px}
+  header{background:rgba(12,20,19,.9)}
+  .scroll-hero{height:390vh;position:relative;scroll-margin-top:70px}
+  .hero-sticky{position:sticky;top:0;height:100vh;height:100svh;display:grid;grid-template-columns:1.08fr .92fr;align-items:center;gap:44px;padding:86px 0 34px}
+  .hero-copy{position:relative;min-height:560px}
+  .phase{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;opacity:0;pointer-events:none;will-change:opacity,transform}
+  .phase .kicker{color:var(--teal);font-weight:800;letter-spacing:.18em;text-transform:uppercase;font-size:13px;margin-bottom:14px}
+  .phase h1,.phase h2{font-size:clamp(44px,6.4vw,76px);line-height:1.02;letter-spacing:-.03em;text-align:left;margin-bottom:18px}
+  .phase h1 span,.phase h2 span{color:var(--teal)}
+  .phase p{color:var(--mut);font-size:clamp(17px,2vw,20px);max-width:520px;margin-bottom:26px}
+  .phase .hero-logo{width:74px;height:74px;border-radius:16px;margin-bottom:20px}
+  .hero-progress{position:absolute;left:0;bottom:6px;width:180px;height:3px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
+  .hero-progress i{display:block;height:100%;background:var(--teal);transform-origin:0 50%;transform:scaleX(0)}
+  .scroll-hint{position:absolute;left:0;bottom:22px;color:var(--mut);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  .hero-phone-wrap{display:flex;justify-content:center}
+  .shot-frame{position:relative;width:min(340px,80vw);aspect-ratio:640/1328;max-height:calc(100svh - 120px);background:#0a100f;border:1px solid #2b3f3b;border-radius:44px;padding:10px;box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 6px #060a09,0 0 70px rgba(46,211,183,.14);overflow:hidden}
+  .shot-frame::after{content:"";position:absolute;top:18px;left:50%;transform:translateX(-50%);width:96px;height:22px;background:#060a09;border-radius:99px;z-index:5;pointer-events:none}
+  .scene{position:absolute;inset:10px;border-radius:36px;overflow:hidden;opacity:0;will-change:opacity,transform;background:#101716}
+  .scene img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+  .scene-live{display:flex;align-items:flex-start}
+  .scene-live .phone{width:100%;margin:0;border:0;box-shadow:none;border-radius:36px;padding:44px 18px 22px;background:linear-gradient(180deg,#12211e,#0c1413)}
+  .scene-live .phone:hover{transform:none}
+  .scene-live .phone .notch{display:none}
+  .scene-live .phone .cover{height:min(300px,34svh)}
+  .ed{padding:110px 0 10px}
+  .ed-head{max-width:760px;margin-bottom:30px}
+  .ed-head .kicker,.ed-copy .kicker{color:var(--teal);font-weight:800;letter-spacing:.18em;text-transform:uppercase;font-size:13px;margin-bottom:12px}
+  .ed-head h2{font-size:clamp(38px,5.4vw,62px);line-height:1.04;letter-spacing:-.03em;text-align:left}
+  .ed-head p{color:var(--mut);font-size:18px;margin-top:14px;max-width:620px}
+  .ed-block{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;padding:84px 0}
+  .ed-block.flip .ed-copy{order:2}.ed-block.flip .ed-visual{order:1}
+  .ed-copy h3{font-size:clamp(34px,4.6vw,54px);line-height:1.05;letter-spacing:-.025em;margin-bottom:16px}
+  .ed-copy h3 span{color:var(--teal)}
+  .ed-copy p{color:var(--mut);font-size:18px;max-width:500px}
+  .ed-copy p b{color:var(--txt)}
+  .ed-visual{display:flex;justify-content:center;position:relative}
+  .ed-visual::before{content:"";position:absolute;inset:12% 8%;background:radial-gradient(closest-side,rgba(46,211,183,.20),transparent);pointer-events:none}
+  .ed-visual .shot-frame{width:min(320px,78vw);max-height:none}
+  .ed-visual .shot-frame::after{display:none}
+  .ed-duo{display:flex;gap:18px;justify-content:center}
+  .ed-duo .shot-frame{width:min(235px,42vw)}
+  .ed-duo .shot-frame:last-child{transform:translateY(34px)}
+  .more{padding:70px 0 20px}
+  .more h3{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin-bottom:8px}
+  .more .sub2{color:var(--mut);margin-bottom:26px}
+  .more-row{display:grid;grid-template-columns:280px 1fr;gap:28px;padding:20px 0;border-top:1px solid var(--line)}
+  .more-row b{font-size:18px}.more-row p{color:var(--mut)}
+  .closing{text-align:center;padding:110px 0 90px}
+  .closing h2{font-size:clamp(40px,6vw,68px);letter-spacing:-.03em;line-height:1.05}
+  .closing h2 span{color:var(--teal)}
+  .closing p{color:var(--mut);font-size:18px;margin:16px auto 28px;max-width:560px}
+  .closing .btns{justify-content:center}
+  section h2{font-size:clamp(30px,4.4vw,44px);letter-spacing:-.02em}
+  @media(max-width:900px){
+    .hero-sticky{grid-template-columns:1fr;gap:8px;padding:76px 0 18px;align-content:center}
+    .hero-copy{min-height:300px;text-align:left}
+    .phase{justify-content:flex-start}
+    .phase h1,.phase h2{font-size:clamp(36px,10vw,52px)}
+    .phase p{font-size:16px;margin-bottom:16px}
+    .phase .hero-logo{width:52px;height:52px;margin-bottom:12px}
+    .shot-frame{width:min(255px,68vw);max-height:52svh}
+    .scene-live .phone .cover{height:150px}
+    .scroll-hint{display:none}
+    .hero-progress{bottom:-4px}
+    .ed-block{grid-template-columns:1fr;gap:30px;padding:58px 0}
+    .ed-block.flip .ed-copy{order:1}.ed-block.flip .ed-visual{order:2}
+    .more-row{grid-template-columns:1fr;gap:4px}
+    .ed{padding-top:70px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .scroll-hero{height:auto}.hero-sticky{position:static;height:auto;display:block;padding:110px 0 30px}
+    .hero-copy{min-height:0}.phase{position:static;opacity:1!important;transform:none!important;pointer-events:auto;margin-bottom:44px}
+    .hero-phone-wrap{margin-top:10px}.scene{opacity:0!important}.scene:first-child{opacity:1!important;transform:none!important}
+    .hero-progress,.scroll-hint{display:none}
+  }
 </style>
 </head>
 <body>
@@ -384,7 +463,7 @@
 <header>
   <div class="wrap head-in">
     <a class="brand" href="/"><img src="favicon.svg" alt=""> AuralPlayer</a>
-    <nav id="mainNav"><a href="#inicio">Radio en vivo</a><a href="#funciones">Funciones</a><a href="#se-ve">Cómo se ve</a><a href="#faq">FAQ</a><a href="#contacto">Contacto</a><a href="novedades.html">Novedades</a></nav>
+    <nav id="mainNav"><a href="#inicio">Inicio</a><a href="#funciones">Funciones</a><a href="#artistas">Artistas</a><a href="#faq">FAQ</a><a href="#contacto">Contacto</a><a href="novedades.html">Novedades</a></nav>
     <button class="menu-btn" id="menuBtn" aria-label="Abrir menú" aria-expanded="false">☰</button>
     <a class="btn primary head-cta" href="#inicio">Descargar</a>
   </div>
@@ -392,21 +471,20 @@
 <div class="wrap">
 <main>
 
-  <div class="hero" id="inicio">
-    <div>
-      <img class="hero-logo" id="heroLogo" src="favicon.svg" alt="">
-      <h1><span id="heroWordmark">Aural<span>Player</span></span></h1>
-      <p class="tagline">El sonido, sin ruido.</p>
-      <p class="sub">Tu biblioteca, música en línea, emisoras y podcasts. Gratis, sin anuncios y sin cuentas.</p>
-      <p class="eyebrow">Para Android</p>
-      <div class="btns">
-        <a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis<span class="btn-arrow"><span class="btn-arrow-slide"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.64645 11.3536C3.45118 11.1583 3.45118 10.8417 3.64645 10.6465L10.2929 4L6 4C5.72386 4 5.5 3.77614 5.5 3.5C5.5 3.22386 5.72386 3 6 3L11.5 3C11.6326 3 11.7598 3.05268 11.8536 3.14645C11.9473 3.24022 12 3.36739 12 3.5L12 9.00001C12 9.27615 11.7761 9.50001 11.5 9.50001C11.2239 9.50001 11 9.27615 11 9.00001V4.70711L4.35355 11.3536C4.15829 11.5488 3.84171 11.5488 3.64645 11.3536Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg><svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.64645 11.3536C3.45118 11.1583 3.45118 10.8417 3.64645 10.6465L10.2929 4L6 4C5.72386 4 5.5 3.77614 5.5 3.5C5.5 3.22386 5.72386 3 6 3L11.5 3C11.6326 3 11.7598 3.05268 11.8536 3.14645C11.9473 3.24022 12 3.36739 12 3.5L12 9.00001C12 9.27615 11.7761 9.50001 11.5 9.50001C11.2239 9.50001 11 9.27615 11 9.00001V4.70711L4.35355 11.3536C4.15829 11.5488 3.84171 11.5488 3.64645 11.3536Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg></span></span></a>
-        <a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub<span class="btn-arrow"><span class="btn-arrow-slide"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.64645 11.3536C3.45118 11.1583 3.45118 10.8417 3.64645 10.6465L10.2929 4L6 4C5.72386 4 5.5 3.77614 5.5 3.5C5.5 3.22386 5.72386 3 6 3L11.5 3C11.6326 3 11.7598 3.05268 11.8536 3.14645C11.9473 3.24022 12 3.36739 12 3.5L12 9.00001C12 9.27615 11.7761 9.50001 11.5 9.50001C11.2239 9.50001 11 9.27615 11 9.00001V4.70711L4.35355 11.3536C4.15829 11.5488 3.84171 11.5488 3.64645 11.3536Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg><svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.64645 11.3536C3.45118 11.1583 3.45118 10.8417 3.64645 10.6465L10.2929 4L6 4C5.72386 4 5.5 3.77614 5.5 3.5C5.5 3.22386 5.72386 3 6 3L11.5 3C11.6326 3 11.7598 3.05268 11.8536 3.14645C11.9473 3.24022 12 3.36739 12 3.5L12 9.00001C12 9.27615 11.7761 9.50001 11.5 9.50001C11.2239 9.50001 11 9.27615 11 9.00001V4.70711L4.35355 11.3536C4.15829 11.5488 3.84171 11.5488 3.64645 11.3536Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg></span></span></a>
+
+  <div class="scroll-hero" id="inicio">
+    <div class="hero-sticky">
+      <div class="hero-copy">
+        <div class="phase"><img class="hero-logo" id="heroLogo" src="favicon.svg" alt=""><p class="kicker">Para Android · v1.7.0</p><h1><span id="heroWordmark">Aural<span>Player</span></span></h1><p><b style="color:var(--txt)">El sonido, sin ruido.</b> Tu biblioteca, música en línea, emisoras y podcasts. Gratis, sin anuncios y sin cuentas. Baja y mírala por dentro.</p><div class="btns"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis</a><a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub</a></div><div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div><p class="proof"><span class="star">★ 5.0</span> en Apklis · <b id="dlCount">538</b> descargas · v1.7.0</p></div>
+        <div class="phase"><p class="kicker">Radio Aural</p><h2>En directo.<br><span>Para todos a la vez.</span></h2><p>CUBA e INTERNACIONAL suenan en tiempo real, con la misma canción al mismo segundo para quien entre. Esto que ves en el teléfono está pasando ahora mismo.</p></div>
+        <div class="phase"><p class="kicker">Aural Party</p><h2>Tu gente.<br><span>La misma canción.</span></h2><p>Crea una sala, comparte el código y escuchen sincronizados, online o en la misma WiFi con tus canciones guardadas. Cola compartida y chat, sin cuentas.</p></div>
+        <div class="phase"><p class="kicker">Letras y Significado</p><h2>La letra se ilumina.<br><span>Y se entiende.</span></h2><p>Palabra por palabra al ritmo de la voz, con traducción y el significado de la canción dentro de Aural, citando su fuente. Sin salir de la música.</p></div>
+        <div class="phase"><p class="kicker">Tu mood</p><h2>¿Cómo te sientes?<br><span>Aural arma la lista.</span></h2><p>Desde lo que escuchaste hace poco: Feliz, Chill, Enfocado, Entrenamiento o el mood que inventes tú. Tu gusto manda, la lista obedece.</p><div class="btns"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis</a><a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub</a></div><div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div><p class="proof"><span class="star">★ 5.0</span> en Apklis · <b >538</b> descargas · v1.7.0</p></div>
+        <p class="scroll-hint">Desliza ↓</p><div class="hero-progress" aria-hidden="true"><i id="heroScrollBar"></i></div>
       </div>
-      <div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div>
-      <p class="proof"><span class="star">★ 5.0</span> en Apklis · <span class="dl-ico"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></span> <b id="dlCount">538</b> descargas · v1.7.0 · Actualizada el 19 de diciembre de 2026</p>
-    </div>
-    <div class="phone" aria-label="Radio Aural en vivo">
+      <div class="hero-phone-wrap"><div class="shot-frame" aria-label="AuralPlayer por dentro">
+        <div class="scene"><img data-cap="inicio" src="" alt="Inicio de AuralPlayer con Para ti, Tu mood y Sesión DJ" width="640" height="1328" fetchpriority="high"></div>
+        <div class="scene scene-live"><div class="phone" aria-label="Radio Aural en vivo">
         <div class="notch"></div>
         <div class="station-row">
           <span class="live-dot" aria-hidden="true"></span>
@@ -428,9 +506,13 @@
           <button type="button" class="dot on" data-station="0" aria-label="Emisora CUBA"></button>
           <button type="button" class="dot" data-station="1" aria-label="Emisora INTERNACIONAL"></button>
         </div>
-      </div>
+      </div></div>
+        <div class="scene"><img data-cap="party" src="" alt="Sala de Aural Party con cola compartida" width="640" height="1328" loading="lazy" decoding="async"></div>
+        <div class="scene"><img data-cap="letras" src="" alt="Letra sincronizada palabra por palabra en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div>
+        <div class="scene"><img data-cap="mood" src="" alt="Tu mood Automático en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div>
+      </div></div>
     </div>
-
+  </div>
 
   <section id="tendencias" hidden>
     <div class="sec-ico sec-ico--note"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></div>
@@ -464,50 +546,27 @@
     <div class="artistas-grid" id="artistasGrid"></div>
   </section>
 
-  <section id="funciones" class="reveal">
-    <div class="sec-ico sec-ico--note"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
-    <h2>Hecha para vivir la música</h2>
-    <p class="sec-sub">Todo lo que necesitas, nada de lo que sobra.</p>
-    <div class="grid">
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div><h3>Música en línea</h3><p>Busca canciones, artistas y álbumes y escúchalos al momento, mezclados con tu biblioteca en la misma cola.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></div><h3>Emisoras</h3><p>Radios en vivo de Cuba y del mundo, con lo que está sonando ahora en cada una.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S13.9 16 14.5 19"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.6c2.4.2 4 1.6 4.5 4.4"/></svg></div><h3>Radio Aural y Aural Party</h3><p>Las emisoras CUBA e INTERNACIONAL en directo y salas Party para escuchar la misma canción al mismo segundo con tu gente, online o en la misma WiFi con tus canciones. Sin VPN también entras.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v4"/></svg></div><h3>Podcasts</h3><p>Sigue tus programas, recibe los episodios nuevos y retoma cada episodio donde ibas.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg></div><h3>Tu mood actual</h3><p>El Inicio aprende de tu escucha y te arma listas a tu medida, con tus artistas favoritos y lo último que sonó.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Ahorro de datos</h3><p>Pensada para conexiones flojas: un interruptor recorta el gasto al escuchar en línea y las búsquedas se guardan en el teléfono.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="4"/><circle cx="8" cy="12" r="1.6" fill="#2ED3B7" stroke="none"/><path d="M12.5 10.5v3l2.5-1.5z" fill="#2ED3B7" stroke="none"/></svg></div><h3>Dynamic Aural</h3><p>Tu música flota en una isla siempre a la vista: pausa, cambia y marca favoritas sin abrir la app.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3.2"/><circle cx="16" cy="9" r="3.2"/><circle cx="12" cy="16" r="3.2"/></svg></div><h3>El color de tu música</h3><p>El reproductor se tiñe con los colores reales de cada portada, canción a canción.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v4"/><path d="M8 23h8"/></svg></div><h3>Letras palabra por palabra</h3><p>La letra se ilumina al ritmo de la voz, también en versos de una sola palabra, y cada letra que se encuentra queda guardada en tu teléfono: cambias entre las guardadas sin conexión y la fuente que elijas es la que ves. Con traducción bajo cada verso y Aural Shorts de hasta un minuto, con el tamaño de la letra a tu manera y vista previa.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.4" fill="#2ED3B7" stroke="none"/><circle cx="12" cy="12" r="2.4" fill="#FF4D8D" stroke="none"/><circle cx="18" cy="12" r="2.4" fill="#4DA6FF" stroke="none"/></svg></div><h3>19 temas</h3><p>Del Bosque a Sakura, y el nuevo Doomsday: cambia el color de toda la app con un toque. Hay uno para cada ánimo.</p><div class="theme-dots"><button style="--c:#2ED3B7" data-c="#2ED3B7" data-n="Bosque" class="on" aria-label="Bosque"></button><button style="--c:#FF4D8D" data-c="#FF4D8D" data-n="Sakura" aria-label="Sakura"></button><button style="--c:#4DA6FF" data-c="#4DA6FF" data-n="Océano" aria-label="Océano"></button><button style="--c:#FF8C42" data-c="#FF8C42" data-n="Atardecer" aria-label="Atardecer"></button><button style="--c:#9D7BFF" data-c="#9D7BFF" data-n="Medianoche" aria-label="Medianoche"></button><button style="--c:#00F0FF" data-c="#00F0FF" data-n="Neón" aria-label="Neón"></button><button style="--c:#E63946" data-c="#E63946" data-n="Navidad" aria-label="Navidad"></button><button style="--c:#7F011F" data-c="#7F011F" data-n="Vino" aria-label="Vino"></button></div><p class="theme-name">Tema: <b id="themeName">Bosque</b> · toca un color y prueba</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></div><h3>Descargas</h3><p>Descarga canciones, álbumes y playlists completos y episodios: las oficiales primero, con su álbum y su portada en alta, el tamaño antes de bajar, la calidad elegible por descarga y descargas que se reanudan sin repetir lo ya bajado.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div><h3>Aural link</h3><p>Comparte cualquier canción con un solo enlace: quien lo abre la tiene lista para descargar.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></div><h3>Actualizaciones ligeras</h3><p>Aural se actualiza dentro de la app bajando solo lo que cambió: un parche chico en vez de la APK completa. Y si la dejas para luego, queda guardada en tu teléfono para instalarla sin volver a descargar.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4"/><path d="M15.4 6.5l-6.8 4"/></svg></div><h3>Comparte tus playlists</h3><p>Envía una playlist completa en un solo archivo, con su foto y sus canciones en línea: quien la abre la suma a su Aural.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-1.8-5-3.5-6.8C14 7 13 5.5 13 3c-3 2-4.5 4.5-4.5 7 0 1 .2 2 .6 2.8C8.4 12 8 10.8 8 9.5 6.2 11 5 13.2 5 15.5 5 19.2 7.6 22 12 22z"/></svg></div><h3>Tu racha</h3><p>Escucha cada día y mantén viva tu racha, con tu semana y tus récords en el Inicio.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></div><h3>Estadísticas y Tendencias</h3><p>Tu escucha por periodo, solo de tus canciones: más escuchadas, artistas y álbumes, tu hora pico y tarjetas de tu Top 5 para compartir. Y «Tendencias en AuralPlayer» en el Inicio, con lo que más suena en Aural, sin cuentas ni datos personales.</p></div>
-    </div>
-  </section>
 
-  <section id="se-ve" class="reveal">
-    <h2>Cómo se ve</h2>
-    <p class="sec-sub">Un vistazo a lo que hace diferente a AuralPlayer.</p>
-    <div class="shots">
-      <div class="shot">
-        <img src="isla.png" alt="Dynamic Aural flotando sobre otra app" style="object-position: top" loading="lazy" decoding="async" width="583" height="318">
-        <h3>La isla siempre contigo</h3><p>Dynamic Aural flota sobre todo, con tus controles a un toque.</p>
-      </div>
-      <div class="shot">
-        <div class="mini"><div class="dots"><i style="background:#2ED3B7"></i><i style="background:#FF4D8D"></i><i style="background:#4DA6FF"></i><i style="background:#FF8C42"></i></div><p style="color:var(--mut);font-size:13px">19 temas para elegir</p></div>
-        <h3>19 temas</h3><p>Bosque, Sakura, Medianoche, Doomsday y más. La app cambia contigo.</p>
-      </div>
-      <div class="shot">
-        <img src="letras.png" alt="Letras en pantalla mientras suena la canción" style="object-position: center" loading="lazy" decoding="async" width="1220" height="694">
-        <h3>Letras en pantalla</h3><p>La letra te acompaña mientras suena la canción.</p>
-      </div>
+  <section id="funciones" class="ed">
+    <div class="ed-head reveal"><p class="kicker">Funciones</p><h2>Hecha para vivir la música.</h2><p>Todo lo que necesitas, nada de lo que sobra. Sin anuncios, sin cuentas y sin pedirte permiso para sonar.</p></div>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Radio Aural en vivo</p><h3>Dos emisoras.<br><span>Un solo directo.</span></h3><p>CUBA e INTERNACIONAL en piloto automático o con DJ, <b>la misma canción al mismo segundo</b> para todo el que entre, con chat y cola a la vista. Y emisoras de Cuba y del mundo, con lo que suena ahora en cada una.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="radio" src="" alt="Emisora INTERNACIONAL de Radio Aural en directo" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Aural Party</p><h3>La fiesta no espera<br><span>por nadie.</span></h3><p>Salas online o locales en la misma WiFi: código, QR, cola colaborativa o solo del anfitrión, chat y sincronía de verdad. <b>Sin VPN también entras.</b> Tus canciones guardadas suenan en la sala local sin subir a ningún servidor.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="party" src="" alt="Sala colaborativa de Aural Party" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Letras y Significado</p><h3>Canta. Entiende.<br><span>Repite.</span></h3><p>La letra se ilumina <b>palabra por palabra</b>, con traducción bajo cada verso, tamaño a tu manera y Aural Shorts de hasta un minuto. ¿Y qué quiso decir? El <b>Significado</b> se lee dentro de Aural, citando su fuente.</p></div><div class="ed-visual"><div class="ed-duo"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="letras" src="" alt="Letra sincronizada en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="significado" src="" alt="Significado de la canción dentro de AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></div></article>
+    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Tu mood</p><h3>Tu ánimo pone<br><span>la playlist.</span></h3><p>Aural mira lo que escuchaste hace poco y arma la lista según cómo te sientes. Automático, Feliz, Chill, Enfocado, Entrenamiento… o <b>crea tus propios moods</b> con nombre, descripción e icono.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="selector" src="" alt="Selector ¿Cómo te sientes? de Tu mood" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Ahorro de datos</p><h3>Conexión floja.<br><span>Música firme.</span></h3><p>Pensada para datos que duelen: streaming ligero <b>M4A 48 u OPUS ~50</b>, descargas en 48 Kbps si quieres, y descargas que se reanudan y reintentan hasta bajar, sin repetir lo ya bajado. Rapidez sí, pero el ahorro manda.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="datos" src="" alt="Ajustes de Datos y descargas con ahorro activado" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block flip reveal"><div class="ed-copy"><p class="kicker">Artistas afiliados</p><h3>Voces de aquí,<br><span>con casa en Aural.</span></h3><p>Artistas cubanos con perfil propio dentro de la app: su canción destacada, sus redes y su historia, a un toque desde el Inicio. Síguelos y entérate cuando traigan algo nuevo.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="afiliado" src="" alt="Perfil de artista afiliado Raudens y El Yoyo en AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <article class="ed-block reveal"><div class="ed-copy"><p class="kicker">Temas</p><h3>18 temas.<br><span>Un solo toque.</span></h3><p>Del Aural Classic al Sakura, y el reproductor se tiñe con los colores reales de cada portada. La app cambia contigo, canción a canción.</p></div><div class="ed-visual"><div class="shot-frame"><div class="scene" style="opacity:1"><img data-cap="temas" src="" alt="Selector de temas de AuralPlayer" width="640" height="1328" loading="lazy" decoding="async"></div></div></div></article>
+    <div class="more reveal">
+      <h3>Y además, sin hacer ruido</h3><p class="sub2">Lo demás que ya trae tu Aural:</p>
+      <div class="more-row"><b>Música en línea y biblioteca</b><p>Busca canciones, artistas y álbumes y escúchalos al momento, mezclados con tus archivos en la misma cola. Descarga canciones, álbumes y playlists completos, con su portada en alta.</p></div>
+      <div class="more-row"><b>Podcasts</b><p>Sigue tus programas, recibe los episodios nuevos y retoma cada episodio donde ibas.</p></div>
+      <div class="more-row"><b>Dynamic Aural</b><p>Tu música flota en una isla siempre a la vista: pausa, cambia y marca favoritas sin abrir la app.</p></div>
+      <div class="more-row"><b>Aural link y playlists</b><p>Comparte cualquier canción con un solo enlace, o una playlist completa en un archivo con su foto.</p></div>
+      <div class="more-row"><b>Actualizaciones ligeras</b><p>Aural se actualiza dentro de la app bajando solo lo que cambió: un parche chico en vez de la APK completa.</p></div>
+      <div class="more-row"><b>Tu racha y estadísticas</b><p>Escucha cada día y mantén viva tu racha. Tu escucha por periodo, tu hora pico y Tendencias con lo que más suena en Aural, sin cuentas ni datos personales.</p></div>
     </div>
+    <div class="closing reveal"><p class="kicker" style="color:var(--teal);font-weight:800;letter-spacing:.18em;text-transform:uppercase;font-size:13px">Gratis · Sin anuncios · Sin cuentas</p><h2>El sonido,<br><span>sin ruido.</span></h2><p>Descarga AuralPlayer y pon tu música a sonar como se merece. Hecha en Cuba, para todo el mundo.</p><div class="btns"><a class="btn primary" href="https://test.apklis.cu/applications/com.aural.player">Descargar en Apklis</a><a class="btn ghost" href="https://github.com/Dah3l/AuralPlayer/releases/latest">Descargar en GitHub</a></div><div class="chips"><span class="chip">Gratis</span><span class="chip">Sin anuncios</span><span class="chip">Sin cuentas</span></div><p class="proof"><span class="star">★ 5.0</span> en Apklis · <b class="dlCount">538</b> descargas · v1.7.0</p></div>
   </section>
-
-  
 
   <section class="reveal">
     <div class="sec-ico sec-ico--star"><svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
@@ -522,15 +581,6 @@
         <div class="stars">★★★★★</div>
         <p>Gratuita, Descarga música, y encima sin ADS, joyita🙌🏻</p>
       </div>
-      <div class="card review">
-        <div class="review-head">
-          <span class="avatar">DA</span>
-          <span class="who"><b>Daniel Acosta Vega</b><span>1 nov 2026</span></span>
-        </div>
-        <div class="stars">★★★★★</div>
-        <p>Durísimaaa, y permite descargas de YouTube, osea ¿puede mejorar?</p>
-      </div>
-    </div>
   </section>
 
   <section class="reveal" id="faq">
@@ -541,7 +591,7 @@
       <details><summary>¿Qué permisos pide AuralPlayer?</summary><p>Solo los necesarios: acceso a tu música para leer tu biblioteca, notificaciones para los controles de reproducción, y la superposición de pantalla solo si activas Dynamic Aural. Nada más.</p></details>
       <details><summary>¿De dónde salen las canciones?</summary><p>De tu teléfono y de internet: AuralPlayer lee los archivos de audio que ya tienes y además busca música en línea para escucharla al momento o descargarla.</p></details>
       <details><summary>¿Funciona sin conexión?</summary><p>Sí. Tu biblioteca y tus descargas suenan sin internet, y las letras que ya se bajaron se quedan en tu teléfono para verlas sin conexión. Solo necesitas conexión para la música en línea, las emisoras, los podcasts y las descargas nuevas.</p></details>
-      <details><summary>¿Es seguro instalar el APK fuera de la tienda?</summary><p>Sí. El APK oficial sale de nuestro GitHub o de Apklis, la tienda cubana. Android te pedirá permiso para instalar desde el navegador: es el aviso normal para apps fuera de Google Play. Además el código es abierto: cualquiera puede revisarlo en GitHub.</p></details>
+      <details><summary>¿Es seguro instalar el APK fuera de la tienda?</summary><p>Sí. El APK oficial sale de nuestro GitHub o de Apklis, la tienda cubana. Android te pedirá permiso para instalar desde el navegador: es el aviso normal al instalar fuera de la tienda. Además el código es abierto: cualquiera puede revisarlo en GitHub.</p></details>
       <details><summary>¿La música en línea es gratis?</summary><p>Sí. Todo AuralPlayer es gratis, sin anuncios y sin cuentas: la música en línea, las emisoras y los podcasts vienen incluidos. Solo necesitas conexión para escuchar en línea; tu biblioteca y tus descargas suenan sin conexión.</p></details>
       
       
@@ -1375,6 +1425,44 @@ document.addEventListener('DOMContentLoaded', function () {
     })
     .catch(function () { /* sin sección: la portada queda como estaba */ });
 })();
+</script>
+
+<script>
+// Hero scroll-driven tipo Apple/Nusa: fases y escenas atadas al progreso.
+(function(){
+  var hero=document.querySelector('.scroll-hero'); if(!hero) return;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var phases=hero.querySelectorAll('.phase'), scenes=hero.querySelectorAll('.scene'), bar=document.getElementById('heroScrollBar');
+  var n=phases.length, ticking=false;
+  function clamp(v){return Math.max(0,Math.min(1,v));}
+  function render(){
+    ticking=false;
+    var r=hero.getBoundingClientRect(), total=hero.offsetHeight-window.innerHeight;
+    var p=total>0?clamp(-r.top/total):0, f=p*(n-1);
+    for(var i=0;i<n;i++){
+      var d=Math.abs(f-i), o=clamp(1-d*1.6);
+      phases[i].style.opacity=o;
+      phases[i].style.transform='translateY('+((f-i)*-34)+'px)';
+      phases[i].style.pointerEvents=o>0.6?'auto':'none';
+      phases[i].setAttribute('aria-hidden',o>0.6?'false':'true');
+      if(scenes[i]){
+        scenes[i].style.opacity=o;
+        scenes[i].style.transform='scale('+(1.04-d*0.04)+') translateY('+((f-i)*-18)+'px)';
+        scenes[i].style.pointerEvents=o>0.6?'auto':'none';
+        scenes[i].style.zIndex=String(10-Math.round(d*2));
+      }
+    }
+    if(bar) bar.style.transform='scaleX('+p+')';
+  }
+  function onScroll(){ if(!ticking){ticking=true;requestAnimationFrame(render);} }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll);
+  render();
+})();
+</script>
+<script src="capturas.js"></script>
+<script>
+(function(){var caps=window.CAPTURAS||{};document.querySelectorAll('img[data-cap]').forEach(function(im){var u=caps[im.getAttribute('data-cap')];if(u)im.src=u;});})();
 </script>
 </body>
 </html>
