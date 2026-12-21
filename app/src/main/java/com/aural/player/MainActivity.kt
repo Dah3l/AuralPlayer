@@ -1094,6 +1094,8 @@ private fun AuralApp(viewModel: AuralViewModel,
             is AuralViewModel.MissingSongPrompt.Online -> {
                 val generalQuality by viewModel.downloadQuality
                     .collectAsStateWithLifecycle()
+                val askQuality by viewModel.askDownloadQuality
+                    .collectAsStateWithLifecycle()
                 var quality by remember(prompt.song.id, generalQuality) {
                     mutableStateOf(generalQuality)
                 }
@@ -1106,15 +1108,17 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 "«${prompt.song.title}» no está en tu " +
                                     "dispositivo. ¿La descargas desde YouTube?"
                             )
-                            Spacer(Modifier.height(8.dp))
-                            com.aural.player.ui.screens
-                                .DownloadQualitySelector(
-                                    selectedQuality = quality,
-                                    onQualityChange = { quality = it },
-                                    totalDurationSec =
-                                        (prompt.song.durationMs / 1000L)
-                                            .takeIf { it > 0 } ?: 210L
-                                )
+                            if (askQuality) {
+                                Spacer(Modifier.height(8.dp))
+                                com.aural.player.ui.screens
+                                    .DownloadQualitySelector(
+                                        selectedQuality = quality,
+                                        onQualityChange = { quality = it },
+                                        totalDurationSec =
+                                            (prompt.song.durationMs / 1000L)
+                                                .takeIf { it > 0 } ?: 210L
+                                    )
+                            }
                         }
                     },
                     confirmButton = {
@@ -1178,6 +1182,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                 }
                 val generalQuality by viewModel.downloadQuality
                     .collectAsStateWithLifecycle()
+                val askQuality by viewModel.askDownloadQuality
+                    .collectAsStateWithLifecycle()
                 var quality by remember(
                     freshEntry.candidateVideoId, generalQuality
                 ) { mutableStateOf(generalQuality) }
@@ -1198,7 +1204,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         "dispositivo. Buscando en YouTube…"
                                 }
                             )
-                            if (freshEntry.candidateVideoId != null) {
+                            if (freshEntry.candidateVideoId != null &&
+                                askQuality
+                            ) {
                                 Spacer(Modifier.height(8.dp))
                                 com.aural.player.ui.screens
                                     .DownloadQualitySelector(

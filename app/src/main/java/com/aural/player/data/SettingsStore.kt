@@ -98,6 +98,14 @@ class SettingsStore(private val context: Context) {
         // Calidad de descarga de YouTube: "data_saver" (48 Kbps) o
         // "quality" (128 Kbps). Ahorro por defecto.
         val KEY_DOWNLOAD_QUALITY = stringPreferencesKey("download_quality")
+        // Preguntar siempre la calidad antes de descargar una
+        // canción suelta. Encendido por defecto: es el
+        // comportamiento actual y el que Dahel aprobó; al
+        // apagarlo, la descarga individual usa la calidad
+        // general guardada sin menú y las de varias canciones
+        // siguen preguntando como siempre.
+        val KEY_ASK_DOWNLOAD_QUALITY =
+            booleanPreferencesKey("ask_download_quality")
         // Streaming (1.3.0): calidad, solo Wi-Fi, aviso de datos ya
         // mostrado y registro persistente de canciones online.
         val KEY_STREAMING_QUALITY = stringPreferencesKey("streaming_quality")
@@ -1407,6 +1415,21 @@ class SettingsStore(private val context: Context) {
         if (quality != "quality" && quality != "data_saver") return
         context.dataStore.edit { prefs ->
             prefs[KEY_DOWNLOAD_QUALITY] = quality
+        }
+    }
+
+    /** Preguntar siempre la calidad antes de descargar una
+     *  canción suelta. Encendido por defecto (comportamiento
+     *  actual); apagado, la individual usa la calidad general
+     *  sin menú y las descargas de varias siguen preguntando. */
+    val askDownloadQuality: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[KEY_ASK_DOWNLOAD_QUALITY] ?: true
+        }
+
+    suspend fun setAskDownloadQuality(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ASK_DOWNLOAD_QUALITY] = enabled
         }
     }
 
@@ -3537,7 +3560,8 @@ class SettingsStore(private val context: Context) {
         "lyric_approx_glow_enabled" to
             KEY_LYRIC_APPROX_GLOW_ENABLED,
         "profile_asked" to KEY_PROFILE_ASKED,
-        "hide_folder_dialog_dismissed" to KEY_HIDE_FOLDER_DIALOG_DISMISSED
+        "hide_folder_dialog_dismissed" to KEY_HIDE_FOLDER_DIALOG_DISMISSED,
+        "ask_download_quality" to KEY_ASK_DOWNLOAD_QUALITY
     )
 
     /**

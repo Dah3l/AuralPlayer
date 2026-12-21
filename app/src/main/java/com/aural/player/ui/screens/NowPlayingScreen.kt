@@ -2721,16 +2721,12 @@ private fun NowPlayingMenu(
     if (showDownloadQuality && song != null && youTubeManager != null) {
         val generalQuality by viewModel.downloadQuality
             .collectAsStateWithLifecycle()
-        DownloadQualityDialog(
-            title = song.title,
-            durationSec = (song.durationMs / 1000L).coerceAtLeast(0L),
-            initialQuality = generalQuality,
-            metered = viewModel.isMeteredConnection(),
-            onDismiss = { showDownloadQuality = false },
-            onConfirm = { quality ->
+        val askQuality by viewModel.askDownloadQuality
+            .collectAsStateWithLifecycle()
+        val startDownload: (String) -> Unit = { quality ->
                 showDownloadQuality = false
                 val result = com.aural.player.youtube.YTResult(
-                    videoId = song.onlineVideoId ?: return@DownloadQualityDialog,
+                    videoId = song.onlineVideoId ?: return@startDownload,
                     title = song.title,
                     artist = song.artist,
                     durationSec = (song.durationMs / 1000L).coerceAtLeast(0L),
@@ -2771,8 +2767,23 @@ private fun NowPlayingMenu(
                         ).show()
                     }
                 }
+        }
+        if (askQuality) {
+            DownloadQualityDialog(
+                title = song.title,
+                durationSec = (song.durationMs / 1000L)
+                    .coerceAtLeast(0L),
+                initialQuality = generalQuality,
+                metered = viewModel.isMeteredConnection(),
+                onDismiss = { showDownloadQuality = false },
+                onConfirm = startDownload
+            )
+        } else {
+            // Interruptor apagado: calidad general, sin menú.
+            androidx.compose.runtime.LaunchedEffect(song.id) {
+                startDownload(generalQuality)
             }
-        )
+        }
     }
     DropdownMenu(
         expanded = expanded,

@@ -6097,6 +6097,19 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setDownloadQuality(quality) }
     }
 
+    /** Preguntar siempre la calidad antes de descargar una
+     *  canción suelta (encendido por defecto). */
+    val askDownloadQuality: StateFlow<Boolean> =
+        settings.askDownloadQuality.stateIn(
+            viewModelScope, SharingStarted.Eagerly, true
+        )
+
+    fun setAskDownloadQuality(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setAskDownloadQuality(enabled)
+        }
+    }
+
     /** Calidad de streaming ("data_saver" o "quality"). */
     val streamingQuality: StateFlow<String> = settings.streamingQuality.stateIn(
         viewModelScope, SharingStarted.Eagerly, "data_saver"

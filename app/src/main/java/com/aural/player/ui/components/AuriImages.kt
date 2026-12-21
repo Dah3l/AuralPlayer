@@ -5,7 +5,10 @@
 // con esfera ámbar y auriculares con centros ámbar. Cada
 // pose es una imagen WebP con alfa recortada de las hojas
 // generadas (ver AuriPoseData.kt), una pose propia por
-// momento, sin reutilizar. Cero red y cero datos.
+// momento, sin reutilizar, en par claro/oscuro: la versión
+// que se pinta sale de la luminancia del fondo del tema,
+// para que el contorno no salte en ningún tema. Cero red
+// y cero datos.
 package com.aural.player.ui.components
 
 import android.graphics.Bitmap
@@ -14,23 +17,24 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.provider.Settings
 import android.util.Base64
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -99,34 +103,40 @@ fun auriSeasonalGreeting(
     else -> null
 }
 
-private val auriDecodeCache = mutableMapOf<AuriPose, Bitmap?>()
+private val auriDecodeCache =
+    mutableMapOf<Pair<AuriPose, Boolean>, Bitmap?>()
 
-/** Bitmap decodificado de una pose, cacheado por pose. */
-private fun auriDecoded(pose: AuriPose): Bitmap? =
+/** Bitmap decodificado de una pose en su versión clara u
+ *  oscura, cacheado por pose y versión. */
+private fun auriDecoded(pose: AuriPose, dark: Boolean): Bitmap? =
     synchronized(auriDecodeCache) {
-        if (pose in auriDecodeCache) {
-            auriDecodeCache[pose]
+        val key = pose to dark
+        if (key in auriDecodeCache) {
+            auriDecodeCache[key]
         } else {
             val bitmap = try {
                 val bytes = Base64.decode(
-                    auriPoseBase64(pose),
+                    auriPoseBase64(pose, dark),
                     Base64.DEFAULT
                 )
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             } catch (e: Exception) {
                 null
             }
-            auriDecodeCache[pose] = bitmap
+            auriDecodeCache[key] = bitmap
             bitmap
         }
     }
 
 /**
- * Aurelio en pantalla, con flotación suave a tasa de
- * pantalla. La lectura del valor animado va dentro de
- * graphicsLayer para recomponer solo esta imagen, nunca
- * la pantalla. Si el sistema tiene las animaciones
- * apagadas, se queda quieto.
+ * Aurelio en pantalla, fijo (sin flotación: Dahel pidió
+ * quitar el bounce constante el 2026-12-21) y con una
+ * sombra suave pequeña bajo él para que no se vea plano.
+ * La versión clara u oscura de la pose sale de la
+ * luminancia del fondo del tema actual: Sakura y temas
+ * claros pintan el recorte de fondo blanco, los oscuros
+ * el de fondo negro. El parámetro [float] se conserva
+ * solo por compatibilidad con las llamadas existentes.
  */
 @Composable
 fun AuriImage(
@@ -135,37 +145,9 @@ fun AuriImage(
     contentDescription: String? = "Aurelio",
     float: Boolean = true
 ) {
-    val context = LocalContext.current
-    val animationsOn = remember(context) {
-        try {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) > 0f
-        } catch (e: Exception) {
-            true
-        }
-    }
-    val density = LocalDensity.current
-    val floatPx = with(density) { 3.dp.toPx() }
-    val transition = rememberInfiniteTransition(
-        label = "auri_float"
-    )
-    val offsetY by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (float && animationsOn) {
-            -floatPx
-        } else {
-            0f
-        },
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "auri_float_y"
-    )
-    val bitmap = remember(pose) { auriDecoded(pose) }
+    val dark = MaterialTheme.colorScheme.background
+        .luminance() < 0.5f
+    val bitmap = remember(pose, dark) { auriDecoded(pose, dark) }
     val described = if (contentDescription != null) {
         modifier.semantics {
             this.contentDescription = contentDescription
@@ -174,14 +156,43 @@ fun AuriImage(
         modifier
     }
     if (bitmap != null) {
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = described.graphicsLayer {
-                translationY = offsetY
+        BoxWithConstraints(modifier = described) {
+            // Sombra elíptica difuminada bajo los pies,
+            // proporcional al tamaño para no romper los
+            // vacíos adaptativos ni las poses pequeñas.
+            val shadowHeight = (maxHeight * 0.05f)
+                .coerceIn(3.dp, 10.dp)
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(0.58f)
+                    .height(shadowHeight)
+            ) {
+                val baseAlpha = if (dark) 0.42f else 0.26f
+                for (i in 3 downTo 1) {
+                    val f = i / 3f
+                    drawOval(
+                        color = Color.Black.copy(
+                            alpha = baseAlpha * (1f - f * 0.55f)
+                        ),
+                        topLeft = Offset(
+                            size.width * (1f - f) / 2f,
+                            size.height * (1f - f) / 2f
+                        ),
+                        size = Size(
+                            size.width * f,
+                            size.height * f
+                        )
+                    )
+                }
             }
-        )
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
@@ -199,7 +210,7 @@ fun auriBitmap(pose: AuriPose): Bitmap? =
         if (pose in auriBitmapCache) {
             auriBitmapCache[pose]
         } else {
-            val source = auriDecoded(pose)
+            val source = auriDecoded(pose, dark = true)
             val bitmap = if (source == null) {
                 null
             } else {

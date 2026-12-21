@@ -972,13 +972,9 @@ fun DownloadsScreen(
     pendingDownload?.let { result ->
         val generalQuality = viewModel?.downloadQuality
             ?.collectAsStateWithLifecycle()?.value ?: "data_saver"
-        DownloadQualityDialog(
-            title = result.title,
-            durationSec = result.durationSec,
-            initialQuality = generalQuality,
-            metered = viewModel?.isMeteredConnection() == true,
-            onDismiss = { pendingDownload = null },
-            onConfirm = { quality ->
+        val askQuality = viewModel?.askDownloadQuality
+            ?.collectAsStateWithLifecycle()?.value ?: true
+        val startDownload: (String) -> Unit = { quality ->
                 pendingDownload = null
                 youTubeManager.download(
                     result, qualityOverride = quality
@@ -997,8 +993,23 @@ fun DownloadsScreen(
                         fileName, mediaId, effectiveResult, tagsEmbedded
                     )
                 }
+        }
+        if (askQuality) {
+            DownloadQualityDialog(
+                title = result.title,
+                durationSec = result.durationSec,
+                initialQuality = generalQuality,
+                metered = viewModel?.isMeteredConnection() == true,
+                onDismiss = { pendingDownload = null },
+                onConfirm = startDownload
+            )
+        } else {
+            // Interruptor apagado: la descarga individual usa
+            // la calidad general guardada, sin menú.
+            androidx.compose.runtime.LaunchedEffect(result.videoId) {
+                startDownload(generalQuality)
             }
-        )
+        }
     }
 }
 

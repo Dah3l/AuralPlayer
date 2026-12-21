@@ -1345,6 +1345,7 @@ private fun DataSectionContent(
     viewModel: AuralViewModel
 ) {
     val downloadQuality by viewModel.downloadQuality.collectAsStateWithLifecycle()
+    val askDownloadQuality by viewModel.askDownloadQuality.collectAsStateWithLifecycle()
     val streamingQuality by viewModel.streamingQuality.collectAsStateWithLifecycle()
     val streamingFormat by viewModel.streamingFormat.collectAsStateWithLifecycle()
     val streamingWifiOnly by viewModel.streamingWifiOnly.collectAsStateWithLifecycle()
@@ -1395,6 +1396,29 @@ private fun DataSectionContent(
             )
         }
     }
+    SettingsRow(
+        icon = LucideIcons.Download,
+        title = "Preguntar siempre la calidad antes de descargar",
+        subtitle = if (askDownloadQuality) {
+            "Cada descarga elige su calidad al momento"
+        } else {
+            "La canción suelta usa la calidad general; " +
+                "varias canciones siguen preguntando"
+        },
+        trailing = {
+            Switch(
+                checked = askDownloadQuality,
+                onCheckedChange = {
+                    viewModel.setAskDownloadQuality(
+                        !askDownloadQuality
+                    )
+                }
+            )
+        },
+        onClick = {
+            viewModel.setAskDownloadQuality(!askDownloadQuality)
+        }
+    )
     SettingsRow(
         icon = LucideIcons.Gauge,
         title = "Calidad de streaming",
@@ -2729,7 +2753,6 @@ private fun ProfileHeader(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            Row(verticalAlignment = Alignment.Bottom) {
             ProfileAvatar(
                 name = name,
                 photo = photo,
@@ -2738,12 +2761,6 @@ private fun ProfileHeader(
                     MaterialTheme.typography.displayMedium,
                 iconSize = 52.dp
             )
-            // Aurelio junto a tu foto, saludando.
-            AuriImage(
-                pose = AuriPose.BASE,
-                modifier = Modifier.size(64.dp)
-            )
-            }
             // Lapicito fuera, en Ajustes: indica que el
             // perfil se puede editar al tocar la cabecera.
             Box(
@@ -3137,6 +3154,7 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(LucideIcons.SlidersHorizontal, "Mezcla DJ", "Sonido y reproducción", SettingsSection.SOUND, "dj tempo bajos beatmatch"),
     SettingsSearchEntry(LucideIcons.BatteryMedium, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
     SettingsSearchEntry(LucideIcons.Download, "Calidad de descarga", "Datos y descargas", SettingsSection.DATA, "descargar kbps calidad"),
+    SettingsSearchEntry(LucideIcons.Download, "Preguntar siempre la calidad antes de descargar", "Datos y descargas", SettingsSection.DATA, "preguntar siempre calidad descargar menu individual"),
     SettingsSearchEntry(LucideIcons.Gauge, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
     SettingsSearchEntry(LucideIcons.AudioLines, "Formato de streaming", "Datos y descargas", SettingsSection.DATA, "opus m4a formato streaming"),
     SettingsSearchEntry(LucideIcons.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion newpipe tiempos"),
