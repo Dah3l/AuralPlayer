@@ -130,7 +130,7 @@ import com.aural.player.ui.components.AuralSlidingPills
 import androidx.compose.foundation.horizontalScroll
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
-import com.aural.player.ui.components.AuriSpeechBubble
+import com.aural.player.ui.components.AuriEmptyContent
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -252,39 +252,25 @@ internal const val ONLINE_EMPTY_TEXT =
     "Sin resultados. En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos."
 
 /**
- * Estado vacío online con Auri protagonista: pose propia
- * por estado (sin conexión / sin resultados), grande y con
- * su globo. El globo terráqueo viejo ya no existe en
- * ninguna pestaña.
+ * Estado vacío online con Auri protagonista y tamaño
+ * adaptativo: pose propia por estado (sin conexión /
+ * sin resultados), completo sin scroll aunque la
+ * pestaña tenga header fijo o la fuente sea grande.
+ * El globo terráqueo viejo ya no existe en ninguna
+ * pestaña.
  */
 @Composable
 internal fun OnlineEmptyState(
     title: String = "Sin resultados",
-    note: String = "En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos.",
+    note: String = "En algunas regiones el catálogo se limita; con VPN suele salir más.",
     auriPose: AuriPose = AuriPose.NO_RESULTS
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        AuriImage(
-            pose = auriPose,
-            modifier = Modifier.size(148.dp)
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(10.dp))
-        AuriSpeechBubble(note)
-    }
+    AuriEmptyContent(
+        pose = auriPose,
+        title = title,
+        bubble = note,
+        modifier = Modifier.fillMaxSize()
+    )
 }
 
 /**
@@ -318,13 +304,17 @@ internal fun OnlineVpnNoticeBanner(viewModel: AuralViewModel) {
     }
 }
 
-/** Aviso de estado online (sin conexión / error) sobre la pestaña activa. */
+/**
+ * Aviso de error online sobre la pestaña activa. Sin
+ * conexión ya no lleva cartel arriba: Auri con su globo
+ * en el vacío lo comunica y el texto sobraba.
+ */
 @Composable
 internal fun OnlineSearchNotice(hasInternet: Boolean, onlineError: String?) {
-    val text = when {
-        !hasInternet -> "Sin conexión: resultados en línea no disponibles"
-        onlineError != null -> "No se pudieron cargar resultados en línea"
-        else -> null
+    val text = if (hasInternet && onlineError != null) {
+        "No se pudieron cargar resultados en línea"
+    } else {
+        null
     }
     if (text != null) {
         Text(
@@ -3693,32 +3683,24 @@ internal fun PlaylistsTab(
 
 // --------------------------- Emisoras y Podcasts ---------------------------
 
-/** Estado guía de una colección vacía: texto + botón a buscar. */
+/** Estado guía de una colección vacía: Auri adaptativo
+ *  + globo + botón a buscar, completo sin scroll. */
 @Composable
 internal fun CollectionGuideEmptyState(
     text: String,
     onSearch: () -> Unit,
     auriPose: AuriPose = AuriPose.BASE
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        AuriImage(
-            pose = auriPose,
-            modifier = Modifier.size(148.dp)
-        )
-        Spacer(Modifier.height(14.dp))
-        AuriSpeechBubble(text)
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onSearch) {
-            Text("Buscar")
+    AuriEmptyContent(
+        pose = auriPose,
+        bubble = text,
+        modifier = Modifier.fillMaxSize(),
+        button = {
+            Button(onClick = onSearch) {
+                Text("Buscar")
+            }
         }
-    }
+    )
 }
 
 /** Fila del molde Playlists: miniatura cuadrada, nombre,

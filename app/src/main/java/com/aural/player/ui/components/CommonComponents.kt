@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,11 +46,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.getValue
@@ -1023,37 +1027,130 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     auriPose: AuriPose? = null
 ) {
+    if (auriPose != null) {
+        AuriEmptyContent(
+            pose = auriPose,
+            bubble = message,
+            modifier = modifier
+        )
+        return
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = if (auriPose != null) 300.dp else 220.dp)
+            .heightIn(min = 220.dp)
             .padding(vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style
+                .TextAlign.Center,
             modifier = Modifier.padding(horizontal = 32.dp)
-        ) {
-            if (auriPose != null) {
-                AuriImage(
-                    pose = auriPose,
-                    modifier = Modifier.size(148.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-                AuriSpeechBubble(message)
+        )
+    }
+}
+
+/**
+ * Vacío con Auri protagonista SIN scroll: el tamaño de
+ * Auri se calcula desde el alto real disponible (ya
+ * descontado el header de la pestaña, porque las
+ * constraints son las del hueco que le dejan), la fuente
+ * del teléfono y el ancho. Se reserva primero lo que
+ * ocupan título, globo (tope 4 líneas) y botón; Auri
+ * crece hasta 148 dp si sobra sitio y encoge solo lo
+ * necesario para que todo quepa completo de una vez,
+ * también con fuente grande. Solo si ni con Auri al
+ * mínimo (64 dp) cupiera —fuente máxima en pantalla muy
+ * pequeña— se permite scroll, con Auri completo primero.
+ */
+@Composable
+fun AuriEmptyContent(
+    pose: AuriPose,
+    bubble: String,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    button: (@Composable () -> Unit)? = null
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale
+        val bounded = constraints.hasBoundedHeight
+        // Sin alto acotado (item de lista): se estima el
+        // hueco útil de la pantalla tras header, pills y
+        // miniplayer, para no pasarse del viewport.
+        val available = if (bounded) {
+            maxHeight
+        } else {
+            (LocalConfiguration.current.screenHeightDp - 340)
+                .coerceAtLeast(280).dp
+        }
+        val widthDp = maxWidth.value
+        fun estLines(text: String, charDp: Float): Int {
+            val perLine = ((widthDp - 96f) /
+                (charDp * fontScale)).coerceAtLeast(10f)
+            return ceil(text.length / perLine).toInt()
+                .coerceAtLeast(1)
+        }
+        val titleH = if (title == null) 0f else
+            estLines(title, 12f).coerceAtMost(2) *
+                30f * fontScale + 10f
+        val bubbleH = estLines(bubble, 7.5f)
+            .coerceAtMost(4) * 22f * fontScale + 24f
+        val buttonH = if (button == null) 0f else
+            52f + 16f
+        // Padding vertical 12+12 y hueco tras Auri 12.
+        val reserved = 36f + titleH + bubbleH + buttonH
+        val auriSize = (available.value - reserved)
+            .coerceIn(64f, 148f)
+            .coerceAtMost(widthDp * 0.5f).dp
+        val needsScroll = bounded &&
+            reserved + 64f > available.value
+        Column(
+            modifier = (if (bounded) {
+                Modifier.height(maxHeight)
             } else {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style
-                        .TextAlign.Center
+                Modifier
+            }).fillMaxWidth()
+                .then(
+                    if (needsScroll) {
+                        Modifier.verticalScroll(
+                            rememberScrollState()
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
+                .padding(horizontal = 32.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            AuriImage(
+                pose = pose,
+                modifier = Modifier.size(auriSize)
+            )
+            Spacer(Modifier.height(12.dp))
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style
+                        .TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            AuriSpeechBubble(bubble)
+            if (button != null) {
+                Spacer(Modifier.height(16.dp))
+                button()
             }
         }
     }
 }
-
 
 /**
  * Globo de texto de Auri: su frase en una burbuja de la
@@ -1076,7 +1173,9 @@ fun AuriSpeechBubble(text: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = androidx.compose.ui.text.style
-                .TextAlign.Center
+                .TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

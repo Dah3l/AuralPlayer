@@ -76,7 +76,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import com.aural.player.ui.components.rememberCoverUri
 import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.saveCroppedCover
-import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.AuriEmptyContent
 import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.SongRow
@@ -1358,92 +1358,85 @@ fun DetailScreen(
                 )
             }
 
-            // Placeholder premium para listas vacías. Cargando,
-            // el logo-ecualizador va en el centro de la
-            // pantalla, no arriba pegado a la barra.
-            Column(
-                modifier = if (isLoading) {
-                    Modifier
+            // Vacío de lista con Auri adaptativo al hueco
+            // bajo la barra superior: completo sin scroll,
+            // también con la fuente grande. Cargando, el
+            // indicador va centrado como siempre.
+            if (isLoading) {
+                Column(
+                    modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 32.dp)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp, horizontal = 32.dp)
-                },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (isLoading) {
-                    Arrangement.Center
-                } else {
-                    Arrangement.Top
-                }
-            ) {
-                if (isLoading) {
-                    AuralLoadingIndicator(color = MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = 32.dp),
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    AuralLoadingIndicator(
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Spacer(Modifier.height(24.dp))
                     Text(
                         "Cargando…",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography
+                            .headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
-                } else {
-                Box(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AuriImage(
-                        pose = when {
-                            removableFromPlaylistId == FAVORITES_ID ->
-                                AuriPose.EMPTY_FAVORITES
-                            isDownloadsPlaylist ->
-                                AuriPose.EMPTY_DOWNLOADS
-                            editablePlaylist ->
-                                AuriPose.EMPTY_PLAYLIST
-                            else -> AuriPose.EMPTY_LIBRARY
-                        },
-                        modifier = Modifier.size(148.dp)
-                    )
                 }
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    "Todo tranquilo por aquí...",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (showPeriodFilter && songs.isNotEmpty())
-                        "No hay canciones agregadas en este periodo. Prueba con otro."
-                    else "Esta lista está esperando su primera canción. ¿Le damos vida?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                }
-                if (removableFromPlaylistId != null && removableFromPlaylistId != FAVORITES_ID) {
-                    Spacer(Modifier.height(24.dp))
-                    Button(
-                        onClick = {
-                            if (isDownloadsPlaylist) onGoToDownloadsTab?.invoke()
-                            else showPicker = true
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.height(52.dp)
+            } else {
+                AuriEmptyContent(
+                    pose = when {
+                        removableFromPlaylistId == FAVORITES_ID ->
+                            AuriPose.EMPTY_FAVORITES
+                        isDownloadsPlaylist ->
+                            AuriPose.EMPTY_DOWNLOADS
+                        editablePlaylist ->
+                            AuriPose.EMPTY_PLAYLIST
+                        else -> AuriPose.EMPTY_LIBRARY
+                    },
+                    title = "Todo tranquilo por aquí...",
+                    bubble = if (showPeriodFilter &&
+                        songs.isNotEmpty()
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Agregar canciones", fontWeight = FontWeight.SemiBold)
+                        "No hay canciones agregadas en " +
+                            "este periodo. Prueba con otro."
+                    } else {
+                        "Esta lista está esperando su " +
+                            "primera canción. ¿Le damos vida?"
+                    },
+                    modifier = Modifier.weight(1f),
+                    button = if (removableFromPlaylistId != null &&
+                        removableFromPlaylistId != FAVORITES_ID
+                    ) {
+                        {
+                            Button(
+                                onClick = {
+                                    if (isDownloadsPlaylist) {
+                                        onGoToDownloadsTab
+                                            ?.invoke()
+                                    } else {
+                                        showPicker = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 52.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Agregar canciones",
+                                    fontWeight =
+                                        FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    } else {
+                        null
                     }
-                }
+                )
             }
             // El picker vive a nivel de DetailScreen (v1.0.8) para que sirva
             // también desde el botón de la cabecera.
@@ -1740,58 +1733,33 @@ fun DetailScreen(
                 unavailableEntries.isEmpty()
             ) {
                 item(key = "detail_empty") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 32.dp, vertical = 40.dp
-                            ),
-                        horizontalAlignment =
-                            Alignment.CenterHorizontally
-                    ) {
-                        AuriImage(
-                            pose = when {
-                                removableFromPlaylistId == FAVORITES_ID ->
-                                    AuriPose.EMPTY_FAVORITES
-                                isDownloadsPlaylist ->
-                                    AuriPose.EMPTY_DOWNLOADS
-                                editablePlaylist ->
-                                    AuriPose.EMPTY_PLAYLIST
-                                else -> AuriPose.EMPTY_LIBRARY
-                            },
-                            modifier = Modifier.size(148.dp)
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "Todo tranquilo por aquí...",
-                            style = MaterialTheme.typography
-                                .headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = when {
-                                showPeriodFilter &&
-                                    songs.isNotEmpty() ->
-                                    "No hay canciones agregadas " +
-                                        "en este periodo. " +
-                                        "Prueba con otro."
-                                editablePlaylist ->
-                                    "Esta playlist está esperando " +
-                                        "su primera canción. " +
-                                        "¿Le damos vida?"
-                                else ->
-                                    "Sin canciones por aquí " +
-                                        "todavía."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                    }
+                    AuriEmptyContent(
+                        pose = when {
+                            removableFromPlaylistId == FAVORITES_ID ->
+                                AuriPose.EMPTY_FAVORITES
+                            isDownloadsPlaylist ->
+                                AuriPose.EMPTY_DOWNLOADS
+                            editablePlaylist ->
+                                AuriPose.EMPTY_PLAYLIST
+                            else -> AuriPose.EMPTY_LIBRARY
+                        },
+                        title = "Todo tranquilo por aquí...",
+                        bubble = when {
+                            showPeriodFilter &&
+                                songs.isNotEmpty() ->
+                                "No hay canciones agregadas " +
+                                    "en este periodo. " +
+                                    "Prueba con otro."
+                            editablePlaylist ->
+                                "Esta playlist está esperando " +
+                                    "su primera canción. " +
+                                    "¿Le damos vida?"
+                            else ->
+                                "Sin canciones por aquí " +
+                                    "todavía."
+                        }
+                    )
                 }
-            }
             if (unavailableEntries.isEmpty()) {
             itemsIndexed(listSongs, key = { index, _ -> listKeys[index] }) { index, song ->
                 if (reorderable) {

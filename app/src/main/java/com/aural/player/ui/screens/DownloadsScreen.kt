@@ -5,8 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -46,7 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
-import com.aural.player.ui.components.AuriSpeechBubble
+import com.aural.player.ui.components.AuriEmptyContent
 import com.aural.player.shared.AuralLoadingIndicator
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
@@ -830,18 +828,18 @@ fun DownloadsScreen(
                         DownloadsEmptyState(
                             auriPose = AuriPose.EMPTY_DOWNLOADS,
                             title = "Descarga tu música de YouTube",
-                            subtitle = "Escribe arriba lo que buscas y descarga " +
-                                "con el botón de cada resultado; también " +
-                                "puedes descargar desde el menú ⋮ de " +
-                                "cualquier canción en línea.",
+                            subtitle = "Escribe arriba lo que buscas y " +
+                                "descarga con el botón de cada " +
+                                "resultado 🎧",
                             modifier = Modifier.fillParentMaxHeight()
                         )
                     } else {
                         DownloadsEmptyState(
                             auriPose = AuriPose.NO_RESULTS,
                             title = "Sin resultados",
-                            subtitle = ONLINE_EMPTY_TEXT
-                                .removePrefix("Sin resultados. "),
+                            subtitle = "En algunas regiones el " +
+                                "catálogo se limita; con VPN " +
+                                "suele salir más.",
                             modifier = Modifier.fillParentMaxHeight()
                         )
                     }
@@ -1114,7 +1112,12 @@ private fun DownloadSkeletonCard() {
     }
 }
 
-/** Estado vacío con presencia: icono, título y guía centrados. */
+/**
+ * Estado vacío con Auri protagonista y tamaño
+ * adaptativo al hueco real bajo el header fijo de
+ * Descargas: completo sin scroll, también con la
+ * fuente del teléfono grande.
+ */
 @Composable
 private fun DownloadsEmptyState(
     auriPose: AuriPose = AuriPose.EMPTY_DOWNLOADS,
@@ -1124,41 +1127,30 @@ private fun DownloadsEmptyState(
     onButton: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        AuriImage(
-            pose = auriPose,
-            modifier = Modifier.size(148.dp)
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Spacer(Modifier.height(10.dp))
-        AuriSpeechBubble(subtitle)
-        if (buttonLabel != null && onButton != null) {
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onButton,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = YouTubeRed
-                ),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(buttonLabel, fontWeight = FontWeight.SemiBold)
+    AuriEmptyContent(
+        pose = auriPose,
+        title = title,
+        bubble = subtitle,
+        modifier = modifier,
+        button = if (buttonLabel != null && onButton != null) {
+            {
+                Button(
+                    onClick = onButton,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = YouTubeRed
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        buttonLabel,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
+        } else {
+            null
         }
-    }
+    )
 }
 
 /** Portada incrustada en los metadatos del archivo, si la hay. */
