@@ -177,7 +177,7 @@ fun OnboardingScreen(
                     )
                 )
             )
-            val center = Offset(size.width / 2f, size.height * 0.42f)
+            val center = Offset(size.width / 2f, size.height * 0.46f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -218,6 +218,11 @@ fun OnboardingScreen(
             330.dp
         )
 
+        // Bloque centrado verticalmente (Aurelio + globo +
+        // puntos + botón) para que no quede pegado arriba
+        // con vacío abajo; si la fuente grande o una
+        // pantalla pequeña no lo dejan caber, el scroll de
+        // seguridad entra sin recortar nada.
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -225,22 +230,9 @@ fun OnboardingScreen(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onFinish) {
-                    Text(
-                        "Saltar",
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
 
             AnimatedContent(
                 targetState = index,
@@ -364,6 +356,22 @@ fun OnboardingScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
+        }
+
+        // «Saltar» discreto arriba, fuera del bloque
+        // centrado para no descentrarlo.
+        TextButton(
+            onClick = onFinish,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(end = 12.dp, top = 4.dp)
+        ) {
+            Text(
+                "Saltar",
+                color = MaterialTheme.colorScheme
+                    .onSurfaceVariant
+            )
         }
     }
 }

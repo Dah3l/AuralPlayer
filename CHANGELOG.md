@@ -4,6 +4,8 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- **Aurelio centrado y en alta calidad**: su presentación ahora queda centrada en la pantalla, sin vacío de más abajo, y sus poses se re-exportaron a la resolución completa de las hojas originales con mejor calidad, para que en grande se vea nítido y no de calidad media. Los pares claro/oscuro siguen igual: sin contorno blanco en temas oscuros ni franja oscura en Sakura.
+
 - **Aurelio se presenta como debe ser**: la presentación de la app ahora es suya y solo suya. Aurelio en grande, en un escenario con resplandor teal y ámbar, te cuenta en cinco diálogos quién es y en qué puede ayudarte —saludando, en su mesa de DJ, nocturno con su taza, con su vela por si se va la luz y celebrando tu racha—, cada uno con su pose. Se avanza tocando la pantalla, con su botón de Saltar por si tienes prisa. Si ya usabas Aural y aún no lo conocías, se te presenta una sola vez al abrir; si ya lo conociste, no se repite. En Navidad y Año Nuevo cierra con su pose de temporada.
 
 - **Enlaces compartidos con la casa nueva**: todo lo que compartes desde Aural ahora lleva el dominio público auralplayer.dpdns.org —la canción con su Aural Link, la invitación a tu sala Aural Party y el perfil de un artista afiliado—, listo para pegar en WhatsApp. Los enlaces viejos siguen abriendo igual, y por dentro nada cambia: Radio y Party siguen por su camino de siempre. De paso, la página que ve quien recibe una canción sin tener la app dejó de dar error y ahora abre como debe.
