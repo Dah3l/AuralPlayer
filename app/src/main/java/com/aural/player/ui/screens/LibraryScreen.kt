@@ -98,6 +98,7 @@ import com.aural.player.ui.components.BirthdayModal
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
+import com.aural.player.ui.components.auriSeasonalGreeting
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -3157,6 +3158,11 @@ fun LibraryScreen(
                     newsPending = false
                     viewModel.setLastNewsVersion(newsVersion)
                     viewModel.markFeatureSeen(FeatureKeys.AURI)
+                    // Si saludó de temporada en novedades,
+                    // la racha no repite el saludo.
+                    auriSeasonalGreeting()?.let {
+                        viewModel.markFeatureSeen(it.key)
+                    }
                 }
             )
         }
@@ -4309,10 +4315,26 @@ private fun StreakSection(
                 )
             }
         }
+        // Saludo de temporada (Navidad/Año Nuevo): una
+        // sola vez por temporada en la racha, si no salió
+        // ya en novedades. Fuera de fecha, nada.
+        val seasonal = remember { auriSeasonalGreeting() }
+        var seasonalShown by remember(seasonal?.key) {
+            mutableStateOf(
+                seasonal != null && seasonal.key !in seenFeatures
+            )
+        }
+        LaunchedEffect(seasonal, seasonalShown) {
+            if (seasonal != null && seasonalShown) {
+                onMarkFeatureSeen(seasonal.key)
+            }
+        }
         val auriAccent: Pair<AuriPose, String>? = when {
             milestone != null && milestoneShown ->
                 AuriPose.BALL to
                     "¡$milestone días! Esto ya es costumbre de la buena 🎉"
+            seasonal != null && seasonalShown ->
+                seasonal.pose to seasonal.text
             streak.current == 0 ->
                 AuriPose.SAD_CALENDAR to
                     "Cuando quieras, arrancamos. Sin prisa 🌙"

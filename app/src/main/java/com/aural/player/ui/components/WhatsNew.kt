@@ -145,9 +145,12 @@ fun NewsModal(
                     .padding(24.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                // En temporada (Navidad/Año Nuevo) Aurelio
+                // se presenta con su pose de la fecha.
+                val seasonal = remember { auriSeasonalGreeting() }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AuriImage(
-                        pose = AuriPose.BASE,
+                        pose = seasonal?.pose ?: AuriPose.BASE,
                         modifier = Modifier.size(104.dp)
                     )
                     Spacer(Modifier.width(12.dp))
@@ -167,10 +170,12 @@ fun NewsModal(
                         )
                         Text(
                             text = "Soy Aurelio, pero dime Auri 🤖 " +
-                                "Vivo en Aural sin hacer " +
-                                "ruido: aparezco poco, " +
-                                "pero cuando aparezco es " +
-                                "por algo.",
+                                (seasonal?.text ?: (
+                                    "Vivo en Aural sin hacer " +
+                                        "ruido: aparezco poco, " +
+                                        "pero cuando aparezco es " +
+                                        "por algo."
+                                    )),
                             style = MaterialTheme.typography
                                 .bodyMedium,
                             color = MaterialTheme.colorScheme

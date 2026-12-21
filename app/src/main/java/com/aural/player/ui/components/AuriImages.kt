@@ -52,7 +52,51 @@ enum class AuriPose {
     NO_RESULTS,      // lupa, encogiéndose de hombros
     DJ,              // en su mesa de mezclas
     BALL,            // balón azulgrana, sin escudo
-    NIGHT            // nocturno con taza y luna
+    NIGHT,           // nocturno con taza y luna
+    CHRISTMAS,       // gorro y guirnalda: 20-26 dic
+    NEW_YEAR         // reloj y confeti: 27 dic-2 ene
+}
+
+/** Saludo de temporada de Aurelio, una vez por temporada. */
+data class AuriSeasonalGreeting(
+    val pose: AuriPose,
+    /** Clave seenFeatures con el año de la temporada. */
+    val key: String,
+    val text: String
+)
+
+/**
+ * Navidad del 20 al 26 de diciembre y Año Nuevo del 27 de
+ * diciembre al 2 de enero, por fecha local del teléfono.
+ * Fuera de esas ventanas no hay saludo: Aurelio no vive en
+ * la interfaz. La clave lleva el año para que salude una
+ * sola vez cada temporada, sin acosar.
+ */
+fun auriSeasonalGreeting(
+    today: java.time.LocalDate = java.time.LocalDate.now()
+): AuriSeasonalGreeting? = when {
+    today.monthValue == 12 && today.dayOfMonth in 20..26 ->
+        AuriSeasonalGreeting(
+            pose = AuriPose.CHRISTMAS,
+            key = "auri_navidad_${today.year}",
+            text = "¡Feliz Navidad! 🎄 Hoy la música suena " +
+                "a casa. Sin prisa, a disfrutar."
+        )
+    today.monthValue == 12 && today.dayOfMonth >= 27 ->
+        AuriSeasonalGreeting(
+            pose = AuriPose.NEW_YEAR,
+            key = "auri_anonuevo_${today.year + 1}",
+            text = "¡Feliz Año Nuevo! 🎉 Que el que viene " +
+                "traiga buena música y cero ruido."
+        )
+    today.monthValue == 1 && today.dayOfMonth <= 2 ->
+        AuriSeasonalGreeting(
+            pose = AuriPose.NEW_YEAR,
+            key = "auri_anonuevo_${today.year}",
+            text = "¡Feliz Año Nuevo! 🎉 Que este año " +
+                "traiga buena música y cero ruido."
+        )
+    else -> null
 }
 
 private val auriDecodeCache = mutableMapOf<AuriPose, Bitmap?>()
