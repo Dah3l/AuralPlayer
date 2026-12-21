@@ -500,8 +500,8 @@ private fun AuralSlidingPillsImpl(
                         FontWeight.Normal
                     },
                     color = color,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
         }
@@ -1026,7 +1026,8 @@ fun EmptyState(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (auriPose != null) 260.dp else 220.dp),
+            .heightIn(min = if (auriPose != null) 300.dp else 220.dp)
+            .padding(vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1036,18 +1037,47 @@ fun EmptyState(
             if (auriPose != null) {
                 AuriImage(
                     pose = auriPose,
-                    modifier = Modifier.size(104.dp)
+                    modifier = Modifier.size(148.dp)
                 )
                 Spacer(Modifier.height(12.dp))
+                AuriSpeechBubble(message)
+            } else {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style
+                        .TextAlign.Center
+                )
             }
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style
-                    .TextAlign.Center
-            )
         }
+    }
+}
+
+
+/**
+ * Globo de texto de Auri: su frase en una burbuja de la
+ * casa, que crece con la fuente del teléfono sin cortar
+ * nada. Lo usan los estados vacíos donde Auri es
+ * protagonista.
+ */
+@Composable
+fun AuriSpeechBubble(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = androidx.compose.ui.text.style
+                .TextAlign.Center
+        )
     }
 }
 

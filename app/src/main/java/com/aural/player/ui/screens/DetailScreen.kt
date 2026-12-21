@@ -1402,8 +1402,16 @@ fun DetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     AuriImage(
-                        pose = AuriPose.BASE,
-                        modifier = Modifier.size(96.dp)
+                        pose = when {
+                            removableFromPlaylistId == FAVORITES_ID ->
+                                AuriPose.EMPTY_FAVORITES
+                            isDownloadsPlaylist ->
+                                AuriPose.EMPTY_DOWNLOADS
+                            editablePlaylist ->
+                                AuriPose.EMPTY_PLAYLIST
+                            else -> AuriPose.EMPTY_LIBRARY
+                        },
+                        modifier = Modifier.size(148.dp)
                     )
                 }
                 Spacer(Modifier.height(24.dp))
@@ -1742,8 +1750,16 @@ fun DetailScreen(
                             Alignment.CenterHorizontally
                     ) {
                         AuriImage(
-                            pose = AuriPose.BASE,
-                            modifier = Modifier.size(104.dp)
+                            pose = when {
+                                removableFromPlaylistId == FAVORITES_ID ->
+                                    AuriPose.EMPTY_FAVORITES
+                                isDownloadsPlaylist ->
+                                    AuriPose.EMPTY_DOWNLOADS
+                                editablePlaylist ->
+                                    AuriPose.EMPTY_PLAYLIST
+                                else -> AuriPose.EMPTY_LIBRARY
+                            },
+                            modifier = Modifier.size(148.dp)
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(

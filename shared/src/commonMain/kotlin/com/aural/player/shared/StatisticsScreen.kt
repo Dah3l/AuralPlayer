@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -232,7 +234,7 @@ fun StatisticsScreen(
         // responde al toque y el contenido llega diferido.
         JamSlidingPills(
             labels = listOf(
-                "7 días", "30 días", "Todo el tiempo"
+                "7 días", "30 días", "Total"
             ),
             selectedIndex = when (shownPeriod) {
                 StatsPeriod.WEEK -> 0
@@ -306,22 +308,53 @@ fun StatisticsScreen(
             ) {
                 item { TotalTimeCard(stats, period, odometerDone) }
                 item {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CountCard(
-                            Modifier.weight(1f), stats.distinctSongs,
-                            "Canciones", odometerDone
-                        ) { goToList(StatsListKind.SONGS) }
-                        CountCard(
-                            Modifier.weight(1f), stats.distinctArtists,
-                            "Artistas", odometerDone
-                        ) { goToList(StatsListKind.ARTISTS) }
-                        CountCard(
-                            Modifier.weight(1f), stats.distinctAlbums,
-                            "Álbumes", odometerDone
-                        ) { goToList(StatsListKind.ALBUMS) }
+                    // Con fuente grande las tres tarjetas se
+                    // apilan: en fila el número y la etiqueta
+                    // se parten a mitad de palabra.
+                    if (LocalDensity.current.fontScale > 1.3f) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement =
+                                Arrangement.spacedBy(12.dp)
+                        ) {
+                            CountCard(
+                                Modifier.fillMaxWidth(),
+                                stats.distinctSongs,
+                                "Canciones", odometerDone
+                            ) { goToList(StatsListKind.SONGS) }
+                            CountCard(
+                                Modifier.fillMaxWidth(),
+                                stats.distinctArtists,
+                                "Artistas", odometerDone
+                            ) { goToList(StatsListKind.ARTISTS) }
+                            CountCard(
+                                Modifier.fillMaxWidth(),
+                                stats.distinctAlbums,
+                                "Álbumes", odometerDone
+                            ) { goToList(StatsListKind.ALBUMS) }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp)
+                        ) {
+                            CountCard(
+                                Modifier.weight(1f),
+                                stats.distinctSongs,
+                                "Canciones", odometerDone
+                            ) { goToList(StatsListKind.SONGS) }
+                            CountCard(
+                                Modifier.weight(1f),
+                                stats.distinctArtists,
+                                "Artistas", odometerDone
+                            ) { goToList(StatsListKind.ARTISTS) }
+                            CountCard(
+                                Modifier.weight(1f),
+                                stats.distinctAlbums,
+                                "Álbumes", odometerDone
+                            ) { goToList(StatsListKind.ALBUMS) }
+                        }
                     }
                 }
                 if (period == StatsPeriod.ALL ||
@@ -512,7 +545,8 @@ private fun CountCard(
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -666,10 +700,15 @@ private fun ActivityChart(
             // las etiquetas. Una celda igual por barra, la misma
             // que dibuja el Canvas, así no se cortan ni se solapan
             // en ningún año; el año queda en el detalle al tocar.
+            val bigFontMonths = LocalDensity.current.fontScale > 1.3f
             Row(Modifier.fillMaxWidth()) {
-                data.forEach { entry ->
+                data.forEachIndexed { index, entry ->
                     Text(
-                        formatMonthKeyShort(entry.dateKey),
+                        if (bigFontMonths && index % 2 == 1) {
+                            ""
+                        } else {
+                            formatMonthKeyShort(entry.dateKey)
+                        },
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
@@ -787,7 +826,7 @@ private fun StatList(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = scheme.primary,
-                        modifier = Modifier.width(28.dp)
+                        modifier = Modifier.widthIn(min = 28.dp)
                     )
                 }
                 cover(row.topSongId)
@@ -936,7 +975,7 @@ private fun TrendsCard(summary: AnonymousStatsSummary) {
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = scheme.primary,
-                        modifier = Modifier.width(28.dp)
+                        modifier = Modifier.widthIn(min = 28.dp)
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -980,7 +1019,7 @@ private fun TrendsCard(summary: AnonymousStatsSummary) {
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = scheme.primary,
-                        modifier = Modifier.width(28.dp)
+                        modifier = Modifier.widthIn(min = 28.dp)
                     )
                     Text(
                         artist.name,

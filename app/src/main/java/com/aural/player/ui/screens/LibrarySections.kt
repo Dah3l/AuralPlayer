@@ -130,6 +130,7 @@ import com.aural.player.ui.components.AuralSlidingPills
 import androidx.compose.foundation.horizontalScroll
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
+import com.aural.player.ui.components.AuriSpeechBubble
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -251,80 +252,38 @@ internal const val ONLINE_EMPTY_TEXT =
     "Sin resultados. En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos."
 
 /**
- * Estado vacío online con presencia: globo terráqueo vectorial
- * dibujado en Canvas (sin emojis ni imágenes), título corto y
- * la referencia regional en tono secundario. El mismo en las
- * cuatro pestañas Online.
+ * Estado vacío online con Auri protagonista: pose propia
+ * por estado (sin conexión / sin resultados), grande y con
+ * su globo. El globo terráqueo viejo ya no existe en
+ * ninguna pestaña.
  */
 @Composable
 internal fun OnlineEmptyState(
     title: String = "Sin resultados",
     note: String = "En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos.",
-    auriPose: AuriPose? = null
+    auriPose: AuriPose = AuriPose.NO_RESULTS
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 40.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (auriPose != null) {
-            AuriImage(
-                pose = auriPose,
-                modifier = Modifier.size(104.dp)
-            )
-        } else Canvas(Modifier.size(76.dp)) {
-            val stroke = Stroke(width = 3f)
-            val radius = size.minDimension / 2f - 4f
-            val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(primary, radius = radius, center = center, style = stroke)
-            drawLine(
-                primary,
-                Offset(center.x - radius, center.y),
-                Offset(center.x + radius, center.y),
-                strokeWidth = 3f
-            )
-            drawOval(
-                primary,
-                topLeft = Offset(center.x - radius * 0.45f, center.y - radius),
-                size = androidx.compose.ui.geometry.Size(radius * 0.9f, radius * 2f),
-                style = stroke
-            )
-            drawArc(
-                primary,
-                startAngle = 20f,
-                sweepAngle = 140f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius * 0.55f),
-                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 1.1f),
-                style = stroke
-            )
-            drawArc(
-                primary,
-                startAngle = 200f,
-                sweepAngle = 140f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius * 0.55f),
-                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 1.1f),
-                style = stroke
-            )
-        }
-        Spacer(Modifier.height(20.dp))
+        AuriImage(
+            pose = auriPose,
+            modifier = Modifier.size(148.dp)
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = note,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        Spacer(Modifier.height(10.dp))
+        AuriSpeechBubble(note)
     }
 }
 
@@ -1457,8 +1416,8 @@ internal fun OnlineArtistsTab(
         if (!hasInternet) {
             OnlineEmptyState(
                 title = "Sin conexión",
-                note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
-                auriPose = AuriPose.CANDLE
+                note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+                auriPose = AuriPose.OFFLINE
             )
         } else {
             OnlineEmptyState()
@@ -1516,8 +1475,8 @@ internal fun OnlineAlbumsTab(
         if (!hasInternet) {
             OnlineEmptyState(
                 title = "Sin conexión",
-                note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
-                auriPose = AuriPose.CANDLE
+                note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+                auriPose = AuriPose.OFFLINE
             )
         } else {
             OnlineEmptyState()
@@ -1570,8 +1529,8 @@ internal fun OnlinePlaylistsTab(
         if (!hasInternet) {
             OnlineEmptyState(
                 title = "Sin conexión",
-                note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
-                auriPose = AuriPose.CANDLE
+                note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+                auriPose = AuriPose.OFFLINE
             )
         } else {
             OnlineEmptyState()
@@ -2671,7 +2630,7 @@ internal fun SongsTab(
     onLoadMore: () -> Unit = {}
 ) {
     if (songs.isEmpty()) {
-        EmptyState(emptyText)
+        EmptyState(emptyText, auriPose = AuriPose.NO_RESULTS)
         return
     }
     val scope = rememberCoroutineScope()
@@ -2791,7 +2750,7 @@ internal fun ArtistsTab(
     bottomInset: Dp = 100.dp
 ) {
     if (artists.isEmpty()) {
-        EmptyState("Sin resultados"); return
+        EmptyState("Busqué por todos lados y nada. Prueba con otro nombre 🔎", auriPose = AuriPose.NO_RESULTS); return
     }
     val scope = rememberCoroutineScope()
     // Una sola lista sin repetidos para la rejilla Y las
@@ -2859,7 +2818,7 @@ internal fun AlbumsTab(
     bottomInset: Dp = 100.dp
 ) {
     if (albums.isEmpty()) {
-        EmptyState("Sin resultados"); return
+        EmptyState("Busqué por todos lados y nada. Prueba con otro nombre 🔎", auriPose = AuriPose.NO_RESULTS); return
     }
     val scope = rememberCoroutineScope()
     // Una sola lista sin repetidos para la rejilla Y las
@@ -2931,7 +2890,7 @@ internal fun FoldersTab(
         androidx.compose.foundation.lazy.rememberLazyListState()
 ) {
     if (folders.isEmpty()) {
-        EmptyState("Sin carpetas"); return
+        EmptyState("Sin carpetas por aquí. Tu música vive en otro rincón 📁", auriPose = AuriPose.EMPTY_LIBRARY); return
     }
     var selectionMode by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
@@ -3664,7 +3623,7 @@ internal fun PlaylistsTab(
             item {
                 EmptyState(
                     "Aún no has creado playlists. La primera siempre es la buena 😎",
-                    auriPose = AuriPose.BASE
+                    auriPose = AuriPose.EMPTY_PLAYLIST
                 )
             }
         } else {
@@ -3736,25 +3695,25 @@ internal fun PlaylistsTab(
 
 /** Estado guía de una colección vacía: texto + botón a buscar. */
 @Composable
-internal fun CollectionGuideEmptyState(text: String, onSearch: () -> Unit) {
+internal fun CollectionGuideEmptyState(
+    text: String,
+    onSearch: () -> Unit,
+    auriPose: AuriPose = AuriPose.BASE
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 40.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         AuriImage(
-            pose = AuriPose.BASE,
-            modifier = Modifier.size(92.dp)
+            pose = auriPose,
+            modifier = Modifier.size(148.dp)
         )
         Spacer(Modifier.height(14.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        AuriSpeechBubble(text)
         Spacer(Modifier.height(16.dp))
         Button(onClick = onSearch) {
             Text("Buscar")
@@ -3858,8 +3817,9 @@ internal fun RadioTab(
             item(key = "radio_empty") {
                 Box(Modifier.fillParentMaxHeight(0.55f)) {
                     CollectionGuideEmptyState(
-                        text = "Aquí van tus emisoras. Busca una y agrégala desde su resultado",
-                        onSearch = onSearch
+                        text = "Aquí van tus emisoras. Busca una y agrégala, yo pongo la antena 📻",
+                        onSearch = onSearch,
+                        auriPose = AuriPose.EMPTY_RADIO
                     )
                 }
             }
@@ -3901,8 +3861,9 @@ internal fun PodcastsTab(
 ) {
     if (shows.isEmpty()) {
         CollectionGuideEmptyState(
-            text = "Aquí van tus podcasts. Busca uno y agrégalo desde su ficha",
-            onSearch = onSearch
+            text = "Aquí van tus podcasts. Busca uno y agrégalo, yo guardo el punto 🎙️",
+            onSearch = onSearch,
+            auriPose = AuriPose.EMPTY_PODCAST
         )
         return
     }
@@ -3988,8 +3949,8 @@ internal fun RadioSearchTab(
                 Box(Modifier.fillParentMaxHeight(0.55f)) {
                     OnlineEmptyState(
                         title = "Sin conexión",
-                        note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
-                        auriPose = AuriPose.CANDLE
+                        note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+                        auriPose = AuriPose.OFFLINE
                     )
                 }
             }
@@ -4057,8 +4018,8 @@ internal fun PodcastSearchTab(
     if (!hasInternet) {
         OnlineEmptyState(
             title = "Sin conexión",
-            note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
-            auriPose = AuriPose.CANDLE
+            note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+            auriPose = AuriPose.OFFLINE
         )
     } else if ((searching || pending) && shows.isEmpty()) {
         OnlineSkeletonList()

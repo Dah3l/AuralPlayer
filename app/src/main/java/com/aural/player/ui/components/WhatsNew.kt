@@ -145,7 +145,7 @@ fun NewsModal(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AuriImage(
                         pose = AuriPose.BASE,
-                        modifier = Modifier.size(72.dp)
+                        modifier = Modifier.size(104.dp)
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

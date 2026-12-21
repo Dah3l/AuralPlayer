@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -314,7 +317,15 @@ fun AlarmDialog(
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             title = { Text("Hora del despertador") },
-            text = { TimePicker(state = timeState) },
+            text = {
+                // El dial M3 es fijo y con fuente grande los
+                // números se solapan: entrada de texto.
+                if (LocalDensity.current.fontScale > 1.3f) {
+                    TimeInput(state = timeState)
+                } else {
+                    TimePicker(state = timeState)
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -365,7 +376,7 @@ fun AlarmDialog(
                     if (shownFolders.isEmpty()) {
                         Text("No hay carpetas con canciones.")
                     } else {
-                        LazyColumn(modifier = Modifier.height(420.dp)) {
+                        LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                             items(shownFolders, key = { it.path }) { folder ->
                                 Row(
                                     Modifier
@@ -411,7 +422,7 @@ fun AlarmDialog(
                     if (shownSongs.isEmpty()) {
                         Text("No hay canciones en la biblioteca.")
                     } else {
-                        LazyColumn(modifier = Modifier.height(420.dp)) {
+                        LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                             items(shownSongs, key = { it.id }) { song ->
                                 Row(
                                     Modifier
@@ -457,7 +468,7 @@ fun AlarmDialog(
                     if (shownPlaylists.isEmpty()) {
                         Text("No tienes playlists todavía.")
                     } else {
-                        LazyColumn(modifier = Modifier.height(420.dp)) {
+                        LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                             items(shownPlaylists, key = { it.id }) { pl: Playlist ->
                                 // Las vacías no se pueden elegir: sonarían en silencio.
                                 val plEmpty = pl.songIds.isEmpty()

@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -42,6 +44,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.AuriPose
+import com.aural.player.ui.components.AuriSpeechBubble
 import com.aural.player.shared.AuralLoadingIndicator
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
@@ -352,7 +357,7 @@ fun DownloadsScreen(
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(56.dp)
+                    .heightIn(min = 56.dp)
                     .onFocusChanged {
                         if (it.isFocused && !searchFocused) {
                             youTubeManager
@@ -478,7 +483,7 @@ fun DownloadsScreen(
                 collectionDownloads.isEmpty()) {
                 item {
                     DownloadsEmptyState(
-                        icon = Icons.Default.Download,
+                        auriPose = AuriPose.EMPTY_DOWNLOADS,
                         title = "No hay descargas en curso",
                         subtitle = "Cuando descargues una canción o un " +
                             "episodio, su progreso aparecerá aquí.",
@@ -687,7 +692,7 @@ fun DownloadsScreen(
                 if (completedDownloads.isEmpty() && !isSearching) {
                     item {
                         DownloadsEmptyState(
-                            icon = Icons.Default.Download,
+                            auriPose = AuriPose.EMPTY_DOWNLOADS,
                             title = "Todavía no hay descargas completadas",
                             subtitle = "Cuando descargues una canción o un " +
                                 "episodio de podcast, aparecerá aquí.",
@@ -823,7 +828,7 @@ fun DownloadsScreen(
                 item {
                     if (!hasSearched) {
                         DownloadsEmptyState(
-                            icon = Icons.Default.Search,
+                            auriPose = AuriPose.EMPTY_DOWNLOADS,
                             title = "Descarga tu música de YouTube",
                             subtitle = "Escribe arriba lo que buscas y descarga " +
                                 "con el botón de cada resultado; también " +
@@ -833,7 +838,7 @@ fun DownloadsScreen(
                         )
                     } else {
                         DownloadsEmptyState(
-                            icon = Icons.Default.Search,
+                            auriPose = AuriPose.NO_RESULTS,
                             title = "Sin resultados",
                             subtitle = ONLINE_EMPTY_TEXT
                                 .removePrefix("Sin resultados. "),
@@ -1112,7 +1117,7 @@ private fun DownloadSkeletonCard() {
 /** Estado vacío con presencia: icono, título y guía centrados. */
 @Composable
 private fun DownloadsEmptyState(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    auriPose: AuriPose = AuriPose.EMPTY_DOWNLOADS,
     title: String,
     subtitle: String,
     buttonLabel: String? = null,
@@ -1122,25 +1127,16 @@ private fun DownloadsEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            Modifier
-                .size(76.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
-            )
-        }
-        Spacer(Modifier.height(20.dp))
+        AuriImage(
+            pose = auriPose,
+            modifier = Modifier.size(148.dp)
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -1148,12 +1144,8 @@ private fun DownloadsEmptyState(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        Spacer(Modifier.height(10.dp))
+        AuriSpeechBubble(subtitle)
         if (buttonLabel != null && onButton != null) {
             Spacer(Modifier.height(20.dp))
             Button(

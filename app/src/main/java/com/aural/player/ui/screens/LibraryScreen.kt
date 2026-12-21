@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1395,7 +1396,7 @@ fun LibraryScreen(
 
             library.songs.isEmpty() && !onlineActive -> EmptyState(
                 "Todavía no hay música por aquí. Busca algo y empezamos 🎧",
-                auriPose = AuriPose.BASE
+                auriPose = AuriPose.EMPTY_LIBRARY
             )
 
             else -> {
@@ -1657,8 +1658,8 @@ fun LibraryScreen(
                                     if (!viewModel.hasInternet()) {
                                         OnlineEmptyState(
                                             title = "Sin conexión",
-                                            note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
-                                            auriPose = AuriPose.CANDLE
+                                            note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+                                            auriPose = AuriPose.OFFLINE
                                         )
                                     } else {
                                         OnlineEmptyState()
@@ -2013,7 +2014,7 @@ fun LibraryScreen(
                                 }
                             }
                             if (library.query.isNotBlank() && visiblePlaylists.isEmpty()) {
-                                EmptyState("Sin resultados para tu búsqueda")
+                                EmptyState("Busqué por todos lados y nada. Prueba con otro nombre 🔎", auriPose = AuriPose.NO_RESULTS)
                             } else {
                             val downloadsPl = playlists.firstOrNull { it.name == "Descargas" }
                             val dailySongs = viewModel.dailyPlaylistSongs()
@@ -3807,11 +3808,19 @@ private fun TrendsPagerSection(
         // Pager horizontal dentro de la tarjeta: el gesto de
         // lado cambia de página y el vertical sigue siendo
         // el scroll del Inicio.
+        // Alto desde la fuente real: con fuente grande la
+        // fila crece y la quinta no desaparece por abajo.
+        val trendsDensity = LocalDensity.current
+        val trendRowH = with(trendsDensity) {
+            (24.sp + 20.sp).toDp()
+        }.coerceAtLeast(56.dp)
+        val trendHeadH = with(trendsDensity) { 20.sp.toDp() }
+            .coerceAtLeast(24.dp)
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .height((rows * 56).dp)
+                .height(trendHeadH + trendRowH * rows)
         ) { page ->
             Column(Modifier.fillMaxWidth()) {
                 Text(
@@ -3930,7 +3939,7 @@ private fun TrendRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(horizontal = 4.dp)
@@ -3967,7 +3976,7 @@ private fun TrendRow(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

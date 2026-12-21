@@ -9,6 +9,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -89,7 +91,7 @@ private val pages = listOf(
         Icons.Default.Wifi,
         "Música en línea",
         "Busca canciones, artistas y álbumes y escúchalos al momento, sin descargar nada. Tu biblioteca y el mundo en línea, en la misma app.",
-        AuriPose.CANDLE,
+        AuriPose.OFFLINE,
         "Con conexión, el catálogo entero. Sin conexión, tu música guardada sigue sonando. Aquí no se para 🕯️"
     ),
     OnboardingPage(
@@ -146,7 +148,9 @@ fun OnboardingScreen(
             val page = pages[index]
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
             ) {
                 Box(
                     modifier = Modifier
@@ -214,7 +218,7 @@ fun OnboardingScreen(
             ) {
                 AuriImage(
                     pose = page.auriPose,
-                    modifier = Modifier.size(84.dp)
+                    modifier = Modifier.size(112.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Box(
@@ -292,7 +296,7 @@ fun OnboardingScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .heightIn(min = 56.dp)
             ) {
                 Text("Siguiente", fontWeight = FontWeight.SemiBold)
             }
@@ -308,7 +312,7 @@ fun OnboardingScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .heightIn(min = 56.dp)
             ) {
                 Text("Empezar", fontWeight = FontWeight.Bold)
             }

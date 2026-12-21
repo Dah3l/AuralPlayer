@@ -2157,7 +2157,7 @@ private fun LazyListScope.jamLobbyItems(
             )
             Spacer(Modifier.height(16.dp))
             JamSlidingPills(
-                labels = listOf("Nueva sala", "Tengo un código"),
+                labels = listOf("Crear sala", "Unirme"),
                 selectedIndex = if (lobbyJoin) 1 else 0,
                 onSelect = { onLobbyJoinChange(it == 1) },
                 equalWeight = true,
@@ -2261,7 +2261,7 @@ private fun LazyListScope.jamLobbyItems(
                         .heightIn(min = 52.dp)
                 ) {
                     Text(
-                        "Entrar a la sala",
+                        "Unirme",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -2288,7 +2288,7 @@ private fun LazyListScope.jamLobbyItems(
                 )
                 Spacer(Modifier.height(16.dp))
                 JamSlidingPills(
-                    labels = listOf("Crear aquí", "Unirme"),
+                    labels = listOf("Crear sala", "Unirme"),
                     selectedIndex = if (localJoin) 1 else 0,
                     onSelect = { onLocalJoinChange(it == 1) },
                     equalWeight = true,
@@ -2355,7 +2355,7 @@ private fun LazyListScope.jamLobbyItems(
                             .heightIn(min = 52.dp)
                     ) {
                         Text(
-                            "Crear Aural Party local",
+                            "Crear sala",
                             style = MaterialTheme.typography
                                 .labelLarge,
                             fontWeight = FontWeight.Bold
@@ -2616,7 +2616,7 @@ private fun LocalJamNearbyJoin(
                 .heightIn(min = 52.dp)
         ) {
             Text(
-                "Entrar a «${selected.roomName}»",
+                "Unirme a «${selected.roomName}»",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -2660,7 +2660,7 @@ private fun LocalJamNearbyJoin(
                 .heightIn(min = 52.dp)
         ) {
             Text(
-                "Entrar con la invitación",
+                "Unirme con la invitación",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -5983,8 +5983,8 @@ internal fun JamSlidingPills(
                     FontWeight.Normal
                 },
                 color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     }
