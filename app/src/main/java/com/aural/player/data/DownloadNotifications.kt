@@ -88,7 +88,7 @@ object DownloadNotifications {
     }
 
     private fun openDownloadsIntent(context: Context, id: Int): PendingIntent {
-        val intent = Intent(context, com.aural.player.AuralAuralMainActivity::class.java)
+        val intent = Intent(context, com.aural.player.AuralMainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -109,7 +109,7 @@ object DownloadNotifications {
         kind: String,
         key: String
     ): PendingIntent {
-        val intent = Intent(context, com.aural.player.AuralAuralMainActivity::class.java)
+        val intent = Intent(context, com.aural.player.AuralMainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
