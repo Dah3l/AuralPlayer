@@ -2778,6 +2778,9 @@ internal fun ArtistsTab(
                         ?: artist.representativeSong.albumArtUri,
                     title = artist.name,
                     subtitle = "${artist.songs.size} ${if (artist.songs.size == 1) "canción" else "canciones"}",
+                    sharedCoverKey = "artist:" +
+                        com.aural.player.data
+                            .normalizedArtistName(artist.name),
                     onClick = { onOpen(artist.name) }
                 )
             }
@@ -2850,6 +2853,9 @@ internal fun AlbumsTab(
                     },
                     title = album.title,
                     subtitle = album.artist,
+                    sharedCoverKey = "album:" +
+                        (album.songs.firstOrNull()?.albumId
+                            ?.toString() ?: album.title),
                     onClick = {
                         val albumId = album.songs.firstOrNull()?.albumId
                         if (onOpenAlbum != null && albumId != null) {
@@ -3324,7 +3330,7 @@ internal fun PlaylistsTab(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CoverArt(uri = null, size = 48.dp)
+                CoverArt(uri = null, size = 48.dp, sharedCoverKey = "playlist:" + com.aural.player.ui.screens.FAVORITES_ID)
                 Spacer(Modifier.height(0.dp))
                 Column(
                     Modifier
@@ -3410,7 +3416,7 @@ internal fun PlaylistsTab(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CoverArt(uri = recentCoverUri, size = 48.dp)
+                CoverArt(uri = recentCoverUri, size = 48.dp, sharedCoverKey = "playlist:" + com.aural.player.ui.screens.RECENTLY_ADDED_ID)
                 Spacer(Modifier.height(0.dp))
                 Column(
                     Modifier
@@ -3453,7 +3459,7 @@ internal fun PlaylistsTab(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CoverArt(uri = dailyCoverUri, size = 48.dp)
+                CoverArt(uri = dailyCoverUri, size = 48.dp, sharedCoverKey = "playlist:" + com.aural.player.ui.screens.DAILY_PLAYLIST_ID)
                 Spacer(Modifier.height(0.dp))
                 Column(
                     Modifier
@@ -3652,7 +3658,7 @@ internal fun PlaylistsTab(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CoverArt(uri = playlistCovers[pl.id] ?: firstSongCover(pl), size = 48.dp)
+                    CoverArt(uri = playlistCovers[pl.id] ?: firstSongCover(pl), size = 48.dp, sharedCoverKey = "playlist:" + pl.id)
                     Column(
                         Modifier
                             .weight(1f)

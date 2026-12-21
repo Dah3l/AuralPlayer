@@ -13,6 +13,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.runtime.CompositionLocalProvider
+import com.aural.player.ui.components.LocalNavAnimatedVisibilityScope
+import com.aural.player.ui.components.LocalSharedTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -69,7 +74,6 @@ import androidx.compose.ui.text.AnnotatedString
 import android.app.Application
 import com.aural.player.data.AuralMoodOption
 import com.aural.player.data.Song
-import com.aural.player.ui.components.HoldToConfirmButton
 import com.aural.player.ui.components.MiniPlayer
 import com.aural.player.ui.components.UndoBar
 import com.aural.player.ui.components.MoodArtwork
@@ -1489,6 +1493,8 @@ private fun AuralApp(viewModel: AuralViewModel,
             // de versión de emisora actualiza sin deslizar.
             // Fondo opaco en cada destino para que la entrante
             // no deje ver elementos de la saliente mezclados.
+            @OptIn(ExperimentalSharedTransitionApi::class)
+            SharedTransitionLayout {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
@@ -1498,6 +1504,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                 contentKey = { it::class },
                 label = "navegacion"
             ) { s ->
+                CompositionLocalProvider(
+                    LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                    LocalNavAnimatedVisibilityScope provides this@AnimatedContent
+                ) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -1625,6 +1635,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                         subtitle = songs.firstOrNull()?.artist ?: "",
                         songs = songs,
                         coverUri = songs.firstOrNull()?.albumArtUri,
+                        sharedCoverKey = "album:" +
+                            (s.albumId?.toString() ?: s.title),
                         listState = detailListState("album:${s.title}"),
                         onBack = { screen = Screen.Library },
                         onSongMenu = { song ->
@@ -1806,6 +1818,9 @@ private fun AuralApp(viewModel: AuralViewModel,
                         subtitle = "Artista",
                         songs = songs,
                         coverUri = songs.firstOrNull()?.albumArtUri,
+                        sharedCoverKey = "artist:" +
+                            com.aural.player.data
+                                .normalizedArtistName(s.name),
                         coverLargeUri = savedArtistMeta?.photoUrl
                             ?: songs.firstOrNull()
                                 ?.albumArtLargeUri
@@ -2081,6 +2096,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                         else "Playlist",
                         songs = songs,
                         coverUri = songs.firstOrNull()?.albumArtUri,
+                        sharedCoverKey = "playlist:" + s.id,
                         listState = detailListState("playlist:${s.id}"),
                         onBack = { screen = Screen.Library },
                         onSongMenu = { song ->
@@ -2230,32 +2246,17 @@ private fun AuralApp(viewModel: AuralViewModel,
                         )
                     }
                     if (showPlaylistDelete && playlist != null) {
-                        AlertDialog(
-                            onDismissRequest = {
+                        com.aural.player.ui.components.HoldDeleteDialog(
+                            title = "Eliminar playlist",
+                            body = "¿Eliminar \"${playlist.name}\"?",
+                            confirmLabel = "Eliminar",
+                            onDismiss = {
                                 showPlaylistDelete = false
                             },
-                            title = { Text("Eliminar playlist") },
-                            text = {
-                                Text(
-                                    "¿Eliminar \"${playlist.name}\"? " +
-                                        "Mantén pulsado Eliminar " +
-                                        "para confirmar."
-                                )
-                            },
-                            confirmButton = {
-                                HoldToConfirmButton(
-                                    label = "Eliminar",
-                                    onConfirm = {
-                                        viewModel.deletePlaylist(s.id)
-                                        showPlaylistDelete = false
-                                        screen = Screen.Library
-                                    }
-                                )
-                            },
-                            dismissButton = {
-                                TextButton(onClick = {
-                                    showPlaylistDelete = false
-                                }) { Text("Cancelar") }
+                            onConfirm = {
+                                viewModel.deletePlaylist(s.id)
+                                showPlaylistDelete = false
+                                screen = Screen.Library
                             }
                         )
                     }
@@ -3190,33 +3191,18 @@ private fun AuralApp(viewModel: AuralViewModel,
                         )
                     }
                     if (showSavedDelete && savedPlaylist != null) {
-                        AlertDialog(
-                            onDismissRequest = { showSavedDelete = false },
-                            title = { Text("Eliminar playlist") },
-                            text = {
-                                Text(
-                                    "¿Eliminar \"${savedPlaylist.title}\"? " +
-                                        "Mantén pulsado Eliminar " +
-                                        "para confirmar."
-                                )
-                            },
-                            confirmButton = {
-                                HoldToConfirmButton(
-                                    label = "Eliminar",
-                                    onConfirm = {
-                                        viewModel
-                                            .removeSavedOnlinePlaylist(
-                                                s.collection.url
-                                            )
-                                        showSavedDelete = false
-                                        screen = Screen.Library
-                                    }
-                                )
-                            },
-                            dismissButton = {
-                                TextButton(onClick = {
-                                    showSavedDelete = false
-                                }) { Text("Cancelar") }
+                        com.aural.player.ui.components.HoldDeleteDialog(
+                            title = "Eliminar playlist",
+                            body = "¿Eliminar \"${savedPlaylist.title}\"?",
+                            confirmLabel = "Eliminar",
+                            onDismiss = { showSavedDelete = false },
+                            onConfirm = {
+                                viewModel
+                                    .removeSavedOnlinePlaylist(
+                                        s.collection.url
+                                    )
+                                showSavedDelete = false
+                                screen = Screen.Library
                             }
                         )
                     }
@@ -3595,6 +3581,8 @@ private fun AuralApp(viewModel: AuralViewModel,
                 }
             }
                 }
+                }
+            }
             }
 
             // Mini-reproductor flotante sobre la lista: sin barra debajo,

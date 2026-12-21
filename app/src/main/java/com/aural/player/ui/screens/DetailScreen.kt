@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
 import com.aural.player.data.Song
 import coil.compose.AsyncImage
+import com.aural.player.ui.components.sharedCover
 import coil.request.ImageRequest
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
@@ -159,6 +160,7 @@ private fun DetailHeader(
     coverUri: String?,
     coverLargeUri: String? = null,
     coverEntityKey: String? = null,
+    sharedCoverKey: String? = null,
     title: String,
     subtitle: String,
     onPlay: () -> Unit,
@@ -244,6 +246,7 @@ private fun DetailHeader(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .sharedCover(sharedCoverKey)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .onSizeChanged { onImageHeightChanged(it.height) }
         ) {
@@ -1081,6 +1084,7 @@ fun DetailScreen(
     subtitle: String,
     songs: List<Song>,
     coverUri: String?,
+    sharedCoverKey: String? = null,
     coverLargeUri: String? = null,
     coverEntityKey: String? = null,
     onBack: () -> Unit,
@@ -1587,6 +1591,7 @@ fun DetailScreen(
         ) {
             item {
                 DetailHeader(
+                    sharedCoverKey = sharedCoverKey,
                     coverUri = headerCoverUri,
                     coverLargeUri = headerCoverLargeUri,
                     coverEntityKey = headerCoverEntityKey,

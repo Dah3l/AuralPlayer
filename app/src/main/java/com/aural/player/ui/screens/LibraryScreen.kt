@@ -95,7 +95,6 @@ import com.aural.player.data.greetingDisplayName
 import com.aural.player.data.isBirthdayToday
 import com.aural.player.data.todayDateKey
 import com.aural.player.ui.components.BirthdayModal
-import com.aural.player.ui.components.HoldToConfirmButton
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
@@ -2777,75 +2776,44 @@ fun LibraryScreen(
     }
 
     savedDeleteTarget?.let { saved ->
-        AlertDialog(
-            onDismissRequest = { savedDeleteTarget = null },
-            title = { Text("Eliminar playlist") },
-            text = {
-                Text(
-                    "¿Eliminar \"${saved.title}\"? " +
-                        "Mantén pulsado Eliminar para confirmar."
-                )
-            },
-            confirmButton = {
-                HoldToConfirmButton(
-                    label = "Eliminar",
-                    onConfirm = {
-                        viewModel.removeSavedOnlinePlaylist(saved.url)
-                        savedDeleteTarget = null
-                    }
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { savedDeleteTarget = null }) {
-                    Text("Cancelar")
-                }
+        com.aural.player.ui.components.HoldDeleteDialog(
+            title = "Eliminar playlist",
+            body = "¿Eliminar \"${saved.title}\"?",
+            confirmLabel = "Eliminar",
+            onDismiss = { savedDeleteTarget = null },
+            onConfirm = {
+                viewModel.removeSavedOnlinePlaylist(saved.url)
+                savedDeleteTarget = null
             }
         )
     }
 
     deleteTarget?.let { pl ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Eliminar playlist") },
-            text = {
-                Text(
-                    "¿Eliminar \"${pl.name}\"? " +
-                        "Mantén pulsado Eliminar para confirmar."
-                )
-            },
-            confirmButton = {
-                HoldToConfirmButton(
-                    label = "Eliminar",
-                    onConfirm = {
-                        viewModel.deletePlaylist(pl.id)
-                        deleteTarget = null
-                    }
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
+        com.aural.player.ui.components.HoldDeleteDialog(
+            title = "Eliminar playlist",
+            body = "¿Eliminar \"${pl.name}\"?",
+            confirmLabel = "Eliminar",
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                viewModel.deletePlaylist(pl.id)
+                deleteTarget = null
             }
         )
     }
 
     // v1.0.9: confirmación antes de borrar los archivos seleccionados.
     if (showDeleteSongsConfirm) {
-        AlertDialog(
-            onDismissRequest = {
+        com.aural.player.ui.components.HoldDeleteDialog(
+            title = "Eliminar canciones",
+            body = "¿Eliminar ${pendingDeleteIds.size} " +
+                "${if (pendingDeleteIds.size == 1) "canción" else "canciones"}? " +
+                "Se borrarán los archivos del dispositivo.",
+            confirmLabel = "Eliminar",
+            onDismiss = {
                 showDeleteSongsConfirm = false
                 pendingDeleteIds = emptyList()
             },
-            title = { Text("Eliminar canciones") },
-            text = {
-                Text(
-                    "¿Eliminar ${pendingDeleteIds.size} " +
-                        "${if (pendingDeleteIds.size == 1) "canción" else "canciones"}? " +
-                        "Se borrarán los archivos del dispositivo. " +
-                        "Mantén pulsado Eliminar para confirmar."
-                )
-            },
-            confirmButton = {
-                HoldToConfirmButton(label = "Eliminar", onConfirm = {
+            onConfirm = {
                     showDeleteSongsConfirm = false
                     val ids = pendingDeleteIds
                     val request = viewModel.buildDeleteRequest(ids)
@@ -2865,13 +2833,6 @@ fun LibraryScreen(
                         selectionMode = false
                         selectedIds.clear()
                     }
-                })
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showDeleteSongsConfirm = false
-                    pendingDeleteIds = emptyList()
-                }) { Text("Cancelar") }
             }
         )
     }

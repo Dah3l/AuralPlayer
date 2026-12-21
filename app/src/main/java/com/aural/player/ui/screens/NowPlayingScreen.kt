@@ -65,7 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aural.player.ui.components.AuralFixedSheet
 import com.aural.player.ui.components.AuralMenuDivider
-import com.aural.player.ui.components.HoldToConfirmButton
 import com.aural.player.ui.components.LiquidHeart
 import com.aural.player.ui.components.UndoBar
 import com.aural.player.ui.components.cascadeIn
@@ -3160,14 +3159,15 @@ private fun NowPlayingMenu(
 
     // v1.0.9: confirmación antes de borrar el archivo de la canción.
     if (showDeleteConfirm && song != null) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false; pendingDeleteId = null },
-            title = { Text("Eliminar canción") },
-            text = {
-                Text("¿Eliminar \"${effectiveSong?.title ?: song.title}\"? Se borrará el archivo del dispositivo. Mantén pulsado Eliminar para confirmar.")
+        com.aural.player.ui.components.HoldDeleteDialog(
+            title = "Eliminar canción",
+            body = "¿Eliminar \"${effectiveSong?.title ?: song.title}\"? " +
+                "Se borrará el archivo del dispositivo.",
+            confirmLabel = "Eliminar",
+            onDismiss = {
+                showDeleteConfirm = false; pendingDeleteId = null
             },
-            confirmButton = {
-                HoldToConfirmButton(label = "Eliminar", onConfirm = {
+            onConfirm = {
                     showDeleteConfirm = false
                     val id = pendingDeleteId
                     if (id != null) {
@@ -3177,15 +3177,10 @@ private fun NowPlayingMenu(
                                 androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build()
                             )
                         } else {
-                            // API <30: el borrado directo ya se hizo en el ViewModel.
                             android.widget.Toast.makeText(context, "Canción eliminada", android.widget.Toast.LENGTH_SHORT).show()
                             pendingDeleteId = null
                         }
                     }
-                })
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showDeleteConfirm = false; pendingDeleteId = null }) { Text("Cancelar") }
             }
         )
     }

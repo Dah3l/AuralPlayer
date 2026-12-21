@@ -822,7 +822,8 @@ fun CoverArt(
     showPlaceholderBackground: Boolean = true,
     largeUri: String? = null,
     entityKey: String? = null,
-    preferLarge: Boolean = false
+    preferLarge: Boolean = false,
+    sharedCoverKey: String? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -838,6 +839,7 @@ fun CoverArt(
     Box(
         modifier = modifier
             .size(size)
+            .sharedCover(sharedCoverKey)
             .clip(RoundedCornerShape(cornerRadius))
             .then(
                 // Placeholder suave: degradado vertical sin borde duro (el
@@ -1186,7 +1188,8 @@ fun MediaGridCard(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sharedCoverKey: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1217,6 +1220,7 @@ fun MediaGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .sharedCover(sharedCoverKey)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center

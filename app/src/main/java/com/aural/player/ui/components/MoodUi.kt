@@ -470,38 +470,20 @@ fun MoodSelector(
         }
     }
     deleting?.let { custom ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = {
-                Text("¿Borrar «${custom.name}»?")
+        HoldDeleteDialog(
+            title = "¿Borrar «${custom.name}»?",
+            body = if (selected.key == custom.key) {
+                "Es tu mood actual: al borrarlo, " +
+                    "Tu mood vuelve a Automático."
+            } else {
+                "Se borra de este teléfono. " +
+                    "Podrás crear otro cuando quieras."
             },
-            text = {
-                Text(
-                    if (selected.key == custom.key) {
-                        "Es tu mood actual: al borrarlo, " +
-                            "Tu mood vuelve a Automático."
-                    } else {
-                        "Se borra de este teléfono. " +
-                            "Podrás crear otro cuando " +
-                            "quieras."
-                    }
-                )
-            },
-            confirmButton = {
-                HoldToConfirmButton(
-                    label = "Borrar",
-                    onConfirm = {
-                        deleting = null
-                        onDelete(custom)
-                    }
-                )
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { deleting = null }
-                ) {
-                    Text("Cancelar")
-                }
+            confirmLabel = "Borrar",
+            onDismiss = { deleting = null },
+            onConfirm = {
+                deleting = null
+                onDelete(custom)
             }
         )
     }

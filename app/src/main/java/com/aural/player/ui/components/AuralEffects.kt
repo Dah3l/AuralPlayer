@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,10 +71,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -224,12 +233,11 @@ internal fun LiquidHeart(
  * vía), y el diálogo que lo contiene sigue trayendo su
  * Cancelar.
  *
- * Inconfundible a propósito (corrección de Dahel): pill
- * de aviso encima, etiqueta que dice «Mantén pulsado
- * para …», pulso inicial del relleno al aparecer y el
- * rojo llenando el botón COMPLETO de izquierda a
- * derecha (antes el Canvas vivía dentro del padding y
- * solo se veía un cuadrito).
+ * La acción se resalta dentro del texto del diálogo
+ * (HoldDeleteDialog), sin pill encima (corrección de
+ * Dahel). Etiqueta «Mantén pulsado para …», pulso
+ * inicial del relleno al aparecer y el rojo llenando el
+ * botón COMPLETO de izquierda a derecha.
  */
 @Composable
 internal fun HoldToConfirmButton(
@@ -263,40 +271,11 @@ internal fun HoldToConfirmButton(
             )
         }
     }
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.End
-    ) {
-        // Pill de aviso: imposible no verla.
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(error.copy(alpha = 0.16f))
-                .border(
-                    1.dp, error.copy(alpha = 0.55f),
-                    RoundedCornerShape(999.dp)
-                )
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Punto que late con el pulso del botón.
-            Canvas(Modifier.size(8.dp)) {
-                val a = 0.45f + (pulse.value / 0.22f)
-                    .coerceIn(0f, 1f) * 0.55f
-                drawCircle(color = error.copy(alpha = a))
-            }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "Mantén pulsado",
-                color = error,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.height(8.dp))
+    Column(modifier = modifier) {
         Box(
             Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .border(
                     1.5.dp, error.copy(alpha = 0.8f),
@@ -383,6 +362,79 @@ internal fun HoldToConfirmButton(
                     horizontal = 18.dp, vertical = 10.dp
                 )
             )
+        }
+    }
+}
+
+/**
+ * Diálogo destructivo con mantener para confirmar.
+ * Corrección de Dahel (captura 2026-12-21): la acción se
+ * resalta DENTRO del texto («Mantén pulsado Eliminar» en
+ * negrita y color de error), sin pill encima; tamaño
+ * mínimo con crecimiento automático según contenido y
+ * fuente (nada fijo que recorte ni sobre); botones a
+ * ancho completo y separados, Cancelar sin pegarse.
+ */
+@Composable
+internal fun HoldDeleteDialog(
+    title: String,
+    body: String,
+    confirmLabel: String = "Eliminar",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val error = MaterialTheme.colorScheme.error
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(min = 280.dp, max = 420.dp)
+                .heightIn(min = 200.dp)
+        ) {
+            Column(
+                Modifier
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = buildAnnotatedString {
+                        append(body)
+                        append(" ")
+                        withStyle(
+                            SpanStyle(
+                                color = error,
+                                fontWeight = FontWeight.Bold
+                            )
+                        ) {
+                            append(
+                                "Mantén pulsado " + confirmLabel
+                            )
+                        }
+                        append(" para confirmar.")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(24.dp))
+                HoldToConfirmButton(
+                    label = confirmLabel,
+                    onConfirm = onConfirm,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Cancelar") }
+            }
         }
     }
 }

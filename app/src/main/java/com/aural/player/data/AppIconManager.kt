@@ -94,8 +94,14 @@ object AppIconManager {
     private const val TAG = "AppIconManager"
     private val lock = Any()
 
+    // OJO: la clase del alias vive en el namespace
+    // (com.aural.player), no en el applicationId: en debug
+    // el paquete lleva sufijo .debug y construir la clase
+    // con context.packageName apuntaba a una clase
+    // inexistente (com.aural.player.debug.MainActivity),
+    // el cambio fallaba y el botón no hacía nada.
     private fun component(context: Context, icon: AuralAppIcon) =
-        ComponentName(context.packageName, context.packageName + icon.alias)
+        ComponentName(context.packageName, "com.aural.player" + icon.alias)
 
     /** Habilitado de verdad: estado explícito o, si es el
      *  estado por defecto, el que el manifiesto trae activo
@@ -187,9 +193,20 @@ object AppIconManager {
      * icono en el launcher. La música del servicio sigue
      * sonando; solo se recrea la pantalla.
      */
-    fun applyAndReopen(context: Context, icon: AuralAppIcon) {
+    /** true si el alias quedó aplicado (o ya lo estaba). */
+    fun apply(context: Context, icon: AuralAppIcon): Boolean =
         synchronized(lock) {
-            if (!enforceSingle(context, icon)) return
+            enforceSingle(context, icon) ||
+                current(context) == icon
+        }
+
+    fun applyAndReopen(context: Context, icon: AuralAppIcon): Boolean {
+        synchronized(lock) {
+            if (!enforceSingle(context, icon) &&
+                current(context) != icon
+            ) {
+                return false
+            }
             try {
                 val intent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_LAUNCHER)
@@ -198,8 +215,10 @@ object AppIconManager {
                         Intent.FLAG_ACTIVITY_CLEAR_TASK
                 }
                 context.startActivity(intent)
+                return true
             } catch (e: Exception) {
                 Log.w(TAG, "No se pudo reabrir tras cambiar icono", e)
+                return false
             }
         }
     }

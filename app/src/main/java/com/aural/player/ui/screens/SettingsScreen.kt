@@ -1772,9 +1772,16 @@ private fun AppIconColorRow() {
     val savedId by store.appIcon.collectAsStateWithLifecycle(
         initialValue = "classic"
     )
-    val current = AuralAppIcon.fromId(savedId)
+    // El activo de verdad es el alias habilitado, no lo
+    // guardado: si un cambio anterior falló, la rejilla no
+    // debe marcar como actual un icono que no se aplicó.
+    var applied by remember {
+        mutableStateOf(AppIconManager.current(context))
+    }
+    val current = applied
     var expanded by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<AuralAppIcon?>(null) }
+    var iconError by remember { mutableStateOf<String?>(null) }
     SettingsRow(
         icon = LucideIcons.Palette,
         title = "Color del icono",
@@ -1876,6 +1883,14 @@ private fun AppIconColorRow() {
                 }
                 Spacer(Modifier.height(10.dp))
             }
+            iconError?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 text = "Al cambiarlo, Aural se cierra y reabre " +
                     "sola para refrescar el icono. Si suena " +
@@ -1901,9 +1916,30 @@ private fun AppIconColorRow() {
             confirmButton = {
                 TextButton(onClick = {
                     pending = null
+                    iconError = null
                     scope.launch {
-                        store.setAppIcon(icon.id)
-                        AppIconManager.applyAndReopen(context, icon)
+                        // Aplicar primero; guardar solo si el
+                        // alias quedó puesto. Si falla, aviso
+                        // visible, nunca silencio.
+                        if (AppIconManager.apply(context, icon)) {
+                            store.setAppIcon(icon.id)
+                            applied = icon
+                            if (!AppIconManager
+                                    .applyAndReopen(context, icon)
+                            ) {
+                                iconError =
+                                    "El icono cambió, pero no " +
+                                        "pude reabrir Aural sola. " +
+                                        "Ciérrala y ábrela para " +
+                                        "verlo."
+                            }
+                        } else {
+                            iconError =
+                                "No se pudo cambiar el icono " +
+                                    "en este teléfono. Prueba " +
+                                    "de nuevo o reinicia el " +
+                                    "launcher."
+                        }
                     }
                 }) { Text("Cambiar y reabrir") }
             },
