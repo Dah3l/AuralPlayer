@@ -4473,19 +4473,33 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
      *  como la portada de canción). El archivo lleva sufijo único,
      *  así la URI cambia y ninguna caché sirve la foto vieja. */
     fun setAlbumCover(keys: Collection<String>, coverUrl: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            saveAlbumCover(keys, coverUrl)
+        }
+    }
+
+    /**
+     * Guarda la foto del álbum esperando a que quede escrita:
+     * aplicar metadata con renombre lo necesita, porque la
+     * migración de clave vieja a nueva corre al terminar la
+     * cascada y, si la foto aún se estaba descargando, la
+     * migración no encontraba nada y la foto quedaba bajo la
+     * clave vieja: el detalle la veía y Biblioteca no.
+     */
+    private suspend fun saveAlbumCover(
+        keys: Collection<String>, coverUrl: String
+    ) {
         val first = keys.firstOrNull() ?: return
         if (coverUrl.isBlank()) {
-            viewModelScope.launch { settings.setAlbumCover(keys, "") }
+            settings.setAlbumCover(keys, "")
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            val app = getApplication<Application>()
-            val local = SongCoverStore.saveAlbumFromUrl(
-                app, first,
-                downloadCoverUrl(coverUrl, DataSaverGate.active(app))
-            )
-            settings.setAlbumCover(keys, local ?: coverUrl)
-        }
+        val app = getApplication<Application>()
+        val local = SongCoverStore.saveAlbumFromUrl(
+            app, first,
+            downloadCoverUrl(coverUrl, DataSaverGate.active(app))
+        )
+        settings.setAlbumCover(keys, local ?: coverUrl)
     }
 
     /** Foto del álbum elegida en la galería: se copia a la carpeta local. */
@@ -4962,7 +4976,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     ): AlbumRenameOutcome {
         val oldKeys = songs.map { albumCoverKey(it) }.toSet()
         if (!photoUrl.isNullOrBlank()) {
-            setAlbumCover(oldKeys, photoUrl)
+            saveAlbumCover(oldKeys, photoUrl)
         }
         if (newAlbum == null && newArtist == null &&
             newYear == null

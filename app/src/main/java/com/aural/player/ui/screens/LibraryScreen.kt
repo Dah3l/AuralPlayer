@@ -320,6 +320,8 @@ fun LibraryScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val customCovers by viewModel.customCovers.collectAsStateWithLifecycle()
     val albumCovers by viewModel.albumCovers.collectAsStateWithLifecycle()
+    val localArtistMeta by viewModel.localArtistMeta
+        .collectAsStateWithLifecycle()
     val customMetadata by viewModel.customMetadata.collectAsStateWithLifecycle()
     val songs by viewModel.filteredSongsFlow.collectAsStateWithLifecycle()
     // Orden de Canciones (1.5.2): solo la lista local de
@@ -1824,6 +1826,7 @@ fun LibraryScreen(
                             Box(Modifier.weight(1f)) {
                                 ArtistsTab(
                                     artists = sortedArtists,
+                                    localArtistMeta = localArtistMeta,
                                     onOpen = { name -> onOpenArtist(name) },
                                     gridState = artistsGridState,
                                     showAlphabetBar =

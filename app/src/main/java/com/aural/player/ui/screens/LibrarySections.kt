@@ -2733,6 +2733,11 @@ internal fun ArtistsTab(
     onOpen: (String) -> Unit,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     customCovers: Map<Long, String> = emptyMap(),
+    // Foto de artista buscada como metadata (YouTube): la
+    // miniatura de Biblioteca la lee igual que el perfil,
+    // si no el detalle cambiaba y la rejilla no.
+    localArtistMeta: Map<String,
+        com.aural.player.data.LocalArtistMeta> = emptyMap(),
     // Orden de Artistas (1.5.2): la barra A-Z solo con el
     // criterio por nombre, en el sentido visible. Por
     // defecto, lo de siempre.
@@ -2763,7 +2768,14 @@ internal fun ArtistsTab(
         ) {
             items(uniqueArtists, key = { it.name }) { artist ->
                 MediaGridCard(
-                    coverUri = artist.representativeSong.albumArtUri,
+                    coverUri = localArtistMeta[
+                        com.aural.player.data
+                            .normalizedArtistName(artist.name)
+                    ]?.photoUrl?.takeIf { it.isNotBlank() }
+                        ?: customCovers[
+                            artist.representativeSong.id
+                        ]
+                        ?: artist.representativeSong.albumArtUri,
                     title = artist.name,
                     subtitle = "${artist.songs.size} ${if (artist.songs.size == 1) "canción" else "canciones"}",
                     onClick = { onOpen(artist.name) }
@@ -2829,10 +2841,12 @@ internal fun AlbumsTab(
             items(uniqueAlbums, key = { it.id }) { album ->
                 MediaGridCard(
                     // La foto del álbum manda; sin ella, lo de siempre.
-                    coverUri = album.songs.firstOrNull()?.let {
+                    coverUri = album.songs.firstNotNullOfOrNull {
                         albumCovers[
                             com.aural.player.data.albumCoverKey(it)
-                        ] ?: customCovers[it.id] ?: it.albumArtUri
+                        ]
+                    } ?: album.songs.firstOrNull()?.let {
+                        customCovers[it.id] ?: it.albumArtUri
                     },
                     title = album.title,
                     subtitle = album.artist,
