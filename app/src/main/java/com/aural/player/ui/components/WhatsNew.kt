@@ -69,8 +69,8 @@ object FeatureKeys {
     // Globo de primera vez de Aural Party (1.6.0): una
     // sola vez junto a su icono del inicio.
     const val AURAL_PARTY = "aural_party"
-    // Presentación de Auri, la mascota (próxima versión):
-    // una sola vez, en el modal de novedades.
+    // Presentación icónica de Aurelio (es el onboarding):
+    // una sola vez; novedades no la duplican.
     const val AURI = "auri"
     // Primera vez en Emisoras: globo de Aurelio una
     // sola vez al entrar a Radio.
@@ -145,8 +145,10 @@ fun NewsModal(
                     .padding(24.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                // En temporada (Navidad/Año Nuevo) Aurelio
-                // se presenta con su pose de la fecha.
+                // Aurelio acompaña la cabecera (en temporada
+                // con su pose de la fecha), pero no se
+                // presenta aquí: su presentación icónica es
+                // el onboarding y no se duplica.
                 val seasonal = remember { auriSeasonalGreeting() }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AuriImage(
@@ -163,19 +165,6 @@ fun NewsModal(
                         )
                         Text(
                             text = "Versión $versionName",
-                            style = MaterialTheme.typography
-                                .bodyMedium,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                        Text(
-                            text = "Soy Aurelio, pero dime Auri 🤖 " +
-                                (seasonal?.text ?: (
-                                    "Vivo en Aural sin hacer " +
-                                        "ruido: aparezco poco, " +
-                                        "pero cuando aparezco es " +
-                                        "por algo."
-                                    )),
                             style = MaterialTheme.typography
                                 .bodyMedium,
                             color = MaterialTheme.colorScheme

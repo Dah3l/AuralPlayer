@@ -128,6 +128,13 @@ private fun auriDecoded(pose: AuriPose, dark: Boolean): Bitmap? =
         }
     }
 
+/** Precarga una pose en caché para que su primera
+ *  aparición (p. ej. el fundido de la presentación)
+ *  nunca espere a decodificar. */
+fun auriPreload(pose: AuriPose, dark: Boolean) {
+    auriDecoded(pose, dark)
+}
+
 /**
  * Aurelio en pantalla, fijo (sin flotación: Dahel pidió
  * quitar el bounce constante el 2026-12-21) y con una

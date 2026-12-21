@@ -245,27 +245,76 @@ class AuralMainActivity : ComponentActivity() {
                 // Antes lo montaban Letras y Now Playing con
                 // banderas y podía salir doble o ninguno.
                 LyricVideoDoneEffect(enabled = true)
-                // En debug el onboarding sale siempre al abrir,
-                // para probar a Auri como asistente; en release
-                // solo la primera vez, como siempre.
+                // La presentación icónica de Aurelio ES el
+                // onboarding. En debug sale siempre al abrir,
+                // para probarla; en release, una vez a
+                // usuarios nuevos y una vez a quien ya pasó
+                // el onboarding anterior pero aún no vio a
+                // Aurelio presentarse (FeatureKeys.AURI).
+                // Novedades no la duplican.
+                val onboardingSeen = remember {
+                    OnboardingPrefs.isSeen(this@AuralMainActivity)
+                }
+                // null = DataStore aún no cargó: no decidir
+                // a ciegas (seenFeatures arranca vacío y
+                // enseñaría la presentación a todo el mundo).
+                val seenFeatures by settingsStore.seenFeatures
+                    .collectAsState(initial = null)
                 var showOnboarding by remember {
-                    mutableStateOf(
-                        com.aural.player.BuildConfig.DEBUG ||
-                            !OnboardingPrefs.isSeen(this@AuralMainActivity)
+                    mutableStateOf<Boolean?>(
+                        if (com.aural.player.BuildConfig.DEBUG ||
+                            !onboardingSeen
+                        ) {
+                            true
+                        } else {
+                            null
+                        }
                     )
                 }
-                if (showOnboarding) {
+                LaunchedEffect(seenFeatures) {
+                    if (showOnboarding == null &&
+                        seenFeatures != null
+                    ) {
+                        showOnboarding =
+                            com.aural.player.ui.components
+                                .FeatureKeys.AURI !in
+                                seenFeatures.orEmpty()
+                    }
+                }
+                if (showOnboarding == null) {
+                    // Un instante de fondo del tema mientras
+                    // DataStore dice si Aurelio ya se
+                    // presentó; nunca un destello de la app
+                    // ni de la presentación por error.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                MaterialTheme.colorScheme
+                                    .background
+                            )
+                    )
+                } else if (showOnboarding == true) {
                     OnboardingScreen(
                         onFinish = {
                             if (!com.aural.player.BuildConfig.DEBUG) {
                                 OnboardingPrefs.markSeen(this@AuralMainActivity)
-                                // Aurelio ya se presentó en el
-                                // onboarding: novedades no lo
-                                // repite a usuarios nuevos.
+                                // Aurelio ya se presentó:
+                                // no se repite ni en
+                                // novedades ni al reabrir.
                                 viewModel.markFeatureSeen(
                                     com.aural.player.ui.components
                                         .FeatureKeys.AURI
                                 )
+                                // Si la última pose fue la de
+                                // temporada, la racha no
+                                // repite ese saludo.
+                                com.aural.player.ui.components
+                                    .auriSeasonalGreeting()
+                                    ?.let {
+                                        viewModel
+                                            .markFeatureSeen(it.key)
+                                    }
                             }
                             showOnboarding = false
                         }

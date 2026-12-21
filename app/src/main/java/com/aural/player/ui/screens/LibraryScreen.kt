@@ -385,12 +385,12 @@ fun LibraryScreen(
         } catch (e: Exception) {
             null
         }
-        // Novedades al cambiar de versión, y también si
-        // Aurelio aún no se ha presentado: quien ya pasó
-        // el onboarding lo conoce aquí, una sola vez.
+        // Novedades solo al cambiar de versión. La
+        // presentación de Aurelio es el onboarding
+        // (MainActivity la muestra una vez a quien aún
+        // no la vio) y aquí no se duplica.
         if (current != null &&
-            (viewModel.lastNewsVersion.value != current ||
-                FeatureKeys.AURI !in viewModel.seenFeatures.value)
+            viewModel.lastNewsVersion.value != current
         ) {
             newsVersion = current
             newsPending = true
@@ -3157,12 +3157,6 @@ fun LibraryScreen(
                 onDismiss = {
                     newsPending = false
                     viewModel.setLastNewsVersion(newsVersion)
-                    viewModel.markFeatureSeen(FeatureKeys.AURI)
-                    // Si saludó de temporada en novedades,
-                    // la racha no repite el saludo.
-                    auriSeasonalGreeting()?.let {
-                        viewModel.markFeatureSeen(it.key)
-                    }
                 }
             )
         }
