@@ -1650,7 +1650,19 @@ fun LibraryScreen(
                                 ) {
                                     OnlineSkeletonList()
                                 } else if (songsUi.isEmpty()) {
-                                    OnlineEmptyState()
+                                    // Sin conexión no es «sin
+                                    // resultados»: Auri con su
+                                    // vela, como en emisoras y
+                                    // podcasts online.
+                                    if (!viewModel.hasInternet()) {
+                                        OnlineEmptyState(
+                                            title = "Sin conexión",
+                                            note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
+                                            auriPose = AuriPose.CANDLE
+                                        )
+                                    } else {
+                                        OnlineEmptyState()
+                                    }
                                 } else {
                                     SongsTab(
                                         songs = songsUi,
@@ -1786,6 +1798,7 @@ fun LibraryScreen(
                                 } else {
                                     OnlineArtistsTab(
                                         artists = artistsUi,
+                                        hasInternet = viewModel.hasInternet(),
                                         onOpen = onOpenOnlineCollection,
                                         listState = onlineArtistsListState,
                                         bottomInset = alphabetBottomInset,
@@ -1868,6 +1881,7 @@ fun LibraryScreen(
                                 } else {
                                     OnlineAlbumsTab(
                                         albums = albumsUi,
+                                        hasInternet = viewModel.hasInternet(),
                                         onOpen = onOpenOnlineCollection,
                                         listState = onlineAlbumsListState,
                                         bottomInset = alphabetBottomInset,
@@ -1957,6 +1971,7 @@ fun LibraryScreen(
                                 } else {
                                     OnlinePlaylistsTab(
                                         playlists = playlistsUi,
+                                        hasInternet = viewModel.hasInternet(),
                                         onOpen = onOpenOnlineCollection,
                                         onPlay = playOnlineCollection,
                                         listState = playlistsListState,

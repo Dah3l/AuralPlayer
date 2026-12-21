@@ -76,6 +76,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import com.aural.player.ui.components.rememberCoverUri
 import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.saveCroppedCover
+import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.SongRow
 import com.aural.player.ui.components.formatDuration
@@ -1399,11 +1401,9 @@ fun DetailScreen(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(56.dp)
+                    AuriImage(
+                        pose = AuriPose.BASE,
+                        modifier = Modifier.size(96.dp)
                     )
                 }
                 Spacer(Modifier.height(24.dp))
@@ -1741,6 +1741,11 @@ fun DetailScreen(
                         horizontalAlignment =
                             Alignment.CenterHorizontally
                     ) {
+                        AuriImage(
+                            pose = AuriPose.BASE,
+                            modifier = Modifier.size(104.dp)
+                        )
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             "Todo tranquilo por aquí...",
                             style = MaterialTheme.typography

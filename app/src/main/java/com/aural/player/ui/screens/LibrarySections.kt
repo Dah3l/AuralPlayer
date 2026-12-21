@@ -1448,10 +1448,22 @@ internal fun OnlineArtistsTab(
     // 8 dp sin él. Online no lleva selector de orden.
     bottomInset: Dp = 100.dp,
     pageState: com.aural.player.youtube.OnlinePageState? = null,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    hasInternet: Boolean = true
 ) {
     if (artists.isEmpty()) {
-        OnlineEmptyState(); return
+        // Sin conexión no es «sin resultados»: Auri con su
+        // vela, igual que en emisoras y podcasts online.
+        if (!hasInternet) {
+            OnlineEmptyState(
+                title = "Sin conexión",
+                note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
+                auriPose = AuriPose.CANDLE
+            )
+        } else {
+            OnlineEmptyState()
+        }
+        return
     }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
@@ -1495,10 +1507,22 @@ internal fun OnlineAlbumsTab(
     // 8 dp sin él. Online no lleva selector de orden.
     bottomInset: Dp = 100.dp,
     pageState: com.aural.player.youtube.OnlinePageState? = null,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    hasInternet: Boolean = true
 ) {
     if (albums.isEmpty()) {
-        OnlineEmptyState(); return
+        // Sin conexión no es «sin resultados»: Auri con su
+        // vela, igual que en emisoras y podcasts online.
+        if (!hasInternet) {
+            OnlineEmptyState(
+                title = "Sin conexión",
+                note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
+                auriPose = AuriPose.CANDLE
+            )
+        } else {
+            OnlineEmptyState()
+        }
+        return
     }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
@@ -1537,10 +1561,22 @@ internal fun OnlinePlaylistsTab(
     savedUrls: Set<String> = emptySet(),
     onToggleSaved: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
     pageState: com.aural.player.youtube.OnlinePageState? = null,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    hasInternet: Boolean = true
 ) {
     if (playlists.isEmpty()) {
-        OnlineEmptyState(); return
+        // Sin conexión no es «sin resultados»: Auri con su
+        // vela, igual que en emisoras y podcasts online.
+        if (!hasInternet) {
+            OnlineEmptyState(
+                title = "Sin conexión",
+                note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
+                auriPose = AuriPose.CANDLE
+            )
+        } else {
+            OnlineEmptyState()
+        }
+        return
     }
     LazyColumn(
         state = listState,
