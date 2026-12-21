@@ -5,6 +5,8 @@
 // cierra la superficie sin querer.
 package com.aural.player.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,19 @@ import androidx.compose.ui.unit.dp
  * El contenido recibe [ColumnScope]: cabecera fija, lista
  * con `weight(1f)` y scroll propio. El botón Cerrar va
  * fuera de la lista, así nunca tapa el último elemento.
+ *
+ * [adaptiveHeight] (menús y listas cortas): el alto crece
+ * con el contenido hasta el techo ([heightFraction] o
+ * [maxHeightFraction] como máximo, no como fijo), sin
+ * hueco muerto en menús cortitos; el contenido debe usar
+ * `weight(1f, fill = false)` en su zona con scroll para
+ * que en menús largos el scroll viva dentro y el techo
+ * generoso actual se conserve como tope.
+ *
+ * [overlay] se dibuja encima del contenido, dentro de la
+ * ventana de la hoja: ahí vive la barra «Deshacer» de la
+ * cola, porque la hoja modal es otra ventana y la barra
+ * de la ventana principal queda detrás de su velo.
  * [showCloseButton] se apaga solo en subflujos que ya
  * traen su Cancelar/Guardar explícito (formulario de
  * mood); fuera y atrás siguen pasando por
@@ -62,6 +77,8 @@ internal fun AuralFixedSheet(
     showCloseButton: Boolean = true,
     closeLabel: String = "Cerrar",
     onCloseRequest: (() -> Unit)? = null,
+    adaptiveHeight: Boolean = false,
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val screenHeightDp =
@@ -72,7 +89,16 @@ internal fun AuralFixedSheet(
         (screenHeightDp * screenCap).dp
     )
     val lowerBound = minOf(minHeight, upperBound)
-    val sheetModifier = if (heightFraction != null) {
+    val sheetModifier = if (adaptiveHeight) {
+        val cap = minOf(
+            upperBound,
+            (screenHeightDp * (heightFraction
+                ?: maxHeightFraction)).dp
+        )
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = cap)
+    } else if (heightFraction != null) {
         val target = (screenHeightDp * heightFraction).dp
             .coerceIn(lowerBound, upperBound)
         Modifier
@@ -99,8 +125,10 @@ internal fun AuralFixedSheet(
         containerColor = containerColor,
         dragHandle = null
     ) {
+        Box(sheetModifier) {
         Column(
-            sheetModifier
+            Modifier
+                .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(top = 20.dp, bottom = 16.dp)
         ) {
@@ -136,6 +164,8 @@ internal fun AuralFixedSheet(
                     )
                 }
             }
+        }
+        overlay()
         }
     }
 }

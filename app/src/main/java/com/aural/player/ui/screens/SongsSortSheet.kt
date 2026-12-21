@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aural.player.ui.components.AuralFixedSheet
+import com.aural.player.ui.components.AuralMenuDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -148,14 +149,18 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
         onDismissRequest = onDismiss,
         heightFraction = 0.74f,
         minHeight = 460.dp,
+        adaptiveHeight = true,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(
-                start = 24.dp, end = 24.dp, bottom = 14.dp
+                start = 24.dp, end = 24.dp, bottom = 2.dp
             )
+        )
+        AuralMenuDivider(
+            Modifier.padding(horizontal = 16.dp)
         )
         // Las filas van en un área con scroll y peso flexible
         // (no alto fijo de hoja): en pantalla baja la hoja
@@ -166,7 +171,7 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
         // contenido, no de pantalla, y el scroll lo sostiene.
         Column(
             Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

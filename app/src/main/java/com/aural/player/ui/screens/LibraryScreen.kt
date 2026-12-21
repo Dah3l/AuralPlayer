@@ -113,6 +113,7 @@ import com.aural.player.data.greetingDisplayName
 import com.aural.player.data.isBirthdayToday
 import com.aural.player.data.todayDateKey
 import com.aural.player.ui.components.BirthdayModal
+import com.aural.player.ui.components.HoldToConfirmButton
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
@@ -2803,12 +2804,20 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { savedDeleteTarget = null },
             title = { Text("Eliminar playlist") },
-            text = { Text("¿Eliminar \"${saved.title}\"?") },
+            text = {
+                Text(
+                    "¿Eliminar \"${saved.title}\"? " +
+                        "Mantén pulsado Eliminar para confirmar."
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeSavedOnlinePlaylist(saved.url)
-                    savedDeleteTarget = null
-                }) { Text("Eliminar") }
+                HoldToConfirmButton(
+                    label = "Eliminar",
+                    onConfirm = {
+                        viewModel.removeSavedOnlinePlaylist(saved.url)
+                        savedDeleteTarget = null
+                    }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { savedDeleteTarget = null }) {
@@ -2822,12 +2831,20 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Eliminar playlist") },
-            text = { Text("¿Eliminar \"${pl.name}\"?") },
+            text = {
+                Text(
+                    "¿Eliminar \"${pl.name}\"? " +
+                        "Mantén pulsado Eliminar para confirmar."
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deletePlaylist(pl.id)
-                    deleteTarget = null
-                }) { Text("Eliminar") }
+                HoldToConfirmButton(
+                    label = "Eliminar",
+                    onConfirm = {
+                        viewModel.deletePlaylist(pl.id)
+                        deleteTarget = null
+                    }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
@@ -2847,11 +2864,12 @@ fun LibraryScreen(
                 Text(
                     "¿Eliminar ${pendingDeleteIds.size} " +
                         "${if (pendingDeleteIds.size == 1) "canción" else "canciones"}? " +
-                        "Se borrarán los archivos del dispositivo."
+                        "Se borrarán los archivos del dispositivo. " +
+                        "Mantén pulsado Eliminar para confirmar."
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                HoldToConfirmButton(label = "Eliminar", onConfirm = {
                     showDeleteSongsConfirm = false
                     val ids = pendingDeleteIds
                     val request = viewModel.buildDeleteRequest(ids)
@@ -2871,7 +2889,7 @@ fun LibraryScreen(
                         selectionMode = false
                         selectedIds.clear()
                     }
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                })
             },
             dismissButton = {
                 TextButton(onClick = {

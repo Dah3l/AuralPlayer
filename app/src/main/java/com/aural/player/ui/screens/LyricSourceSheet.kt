@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.aural.player.ui.components.AuralFixedSheet
+import com.aural.player.ui.components.AuralMenuDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -176,6 +177,7 @@ internal fun LyricSourceSheet(
         onDismissRequest = onDismiss,
         heightFraction = 0.76f,
         minHeight = 460.dp,
+        adaptiveHeight = true,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Text(
@@ -206,9 +208,10 @@ internal fun LyricSourceSheet(
                 )
             )
         }
+        AuralMenuDivider()
         Column(
             Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
         ) {
         LyricSourceRow(

@@ -83,6 +83,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.aural.player.ui.components.AuralFixedSheet
+import com.aural.player.ui.components.AuralMenuDivider
+import com.aural.player.ui.components.HoldToConfirmButton
+import com.aural.player.ui.components.LiquidHeart
+import com.aural.player.ui.components.UndoBar
+import com.aural.player.ui.components.cascadeIn
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -2358,18 +2363,45 @@ fun NowPlayingScreen(
             onDismissRequest = { showQueue = false },
             heightFraction = 0.68f,
             minHeight = 380.dp,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface,
+            // Cola corta sin hueco muerto; cola larga con
+            // scroll dentro hasta el mismo techo de antes.
+            adaptiveHeight = true,
+            overlay = {
+                // La hoja es otra ventana: la barra Deshacer
+                // de la ventana principal queda detrás de su
+                // velo, así que aquí se dibuja dentro.
+                val queueUndo by viewModel.undoNotice
+                    .collectAsStateWithLifecycle()
+                val notice = queueUndo
+                if (notice != null) {
+                    UndoBar(
+                        noticeId = notice.id,
+                        text = notice.text,
+                        shownAtMs = notice.shownAtMs,
+                        durationMs = notice.durationMs,
+                        onUndo = { viewModel.performUndo() },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                horizontal = 16.dp,
+                                vertical = 84.dp
+                            )
+                    )
+                }
+            }
         ) {
                 Text(
                     "Cola de reproducción",
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 24.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(start = 24.dp, bottom = 2.dp)
                 )
+                AuralMenuDivider()
                 LazyColumn(
                     state = queueListState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .weight(1f, fill = false)
                 ) {
                 itemsIndexed(
                     queueDisplayIndices,
@@ -3174,10 +3206,10 @@ private fun NowPlayingMenu(
             onDismissRequest = { showDeleteConfirm = false; pendingDeleteId = null },
             title = { Text("Eliminar canción") },
             text = {
-                Text("¿Eliminar \"${effectiveSong?.title ?: song.title}\"? Se borrará el archivo del dispositivo.")
+                Text("¿Eliminar \"${effectiveSong?.title ?: song.title}\"? Se borrará el archivo del dispositivo. Mantén pulsado Eliminar para confirmar.")
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                HoldToConfirmButton(label = "Eliminar", onConfirm = {
                     showDeleteConfirm = false
                     val id = pendingDeleteId
                     if (id != null) {
@@ -3192,7 +3224,7 @@ private fun NowPlayingMenu(
                             pendingDeleteId = null
                         }
                     }
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                })
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { showDeleteConfirm = false; pendingDeleteId = null }) { Text("Cancelar") }
@@ -3600,9 +3632,13 @@ private fun formatFileSize(bytes: Long): String {
 
 @Composable
 /** Tarjeta de la casa (patrón de Ajustes) para los sub-menús del Now Playing. */
-private fun NowPlayingCard(content: @Composable () -> Unit) {
+private fun NowPlayingCard(
+    cascadeIndex: Int = -1,
+    content: @Composable () -> Unit
+) {
     Column(
         Modifier
+            .cascadeIn(cascadeIndex)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -3639,12 +3675,13 @@ internal fun ShareSheet(
     AuralFixedSheet(
         onDismissRequest = onDismiss,
         heightFraction = 0.72f,
-        minHeight = 420.dp
+        minHeight = 420.dp,
+        adaptiveHeight = true
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .weight(1f, fill = false)
                 .padding(horizontal = 20.dp)
         ) {
             // Cabecera: portada + título + artista de la canción
@@ -3668,10 +3705,12 @@ internal fun ShareSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            AuralMenuDivider(
+                Modifier.padding(top = 6.dp, bottom = 2.dp)
+            )
             Column(
                 Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
             // Cada acción de compartir en su propia tarjeta (la de
@@ -3680,7 +3719,7 @@ internal fun ShareSheet(
             // en online/Jam/radio quedan link, Card,
             // «escuchando ahora» y Aural Short.
             if (showFile) {
-                NowPlayingCard {
+                NowPlayingCard(cascadeIndex = 0) {
                     ShareRow(
                         icon = Icons.Rounded.Audiotrack,
                         title = "Compartir archivo",
@@ -3690,7 +3729,7 @@ internal fun ShareSheet(
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            NowPlayingCard {
+            NowPlayingCard(cascadeIndex = 1) {
                 ShareRow(
                     icon = Icons.Rounded.Link,
                     title = "Compartir Aural link",
@@ -3699,7 +3738,7 @@ internal fun ShareSheet(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            NowPlayingCard {
+            NowPlayingCard(cascadeIndex = 2) {
                 ShareRow(
                     icon = Icons.Rounded.Image,
                     title = "Compartir Aural Card",
@@ -3729,7 +3768,7 @@ internal fun ShareSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            NowPlayingCard {
+            NowPlayingCard(cascadeIndex = 3) {
                 ShareRow(
                     icon = Icons.Rounded.MusicNote,
                     title = "Compartir escuchando ahora",
@@ -3756,7 +3795,7 @@ internal fun ShareSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            NowPlayingCard {
+            NowPlayingCard(cascadeIndex = 4) {
                 ShareRow(
                     icon = Icons.Rounded.Movie,
                     title = "Compartir Aural Short",
@@ -4519,18 +4558,30 @@ private fun ShareFavoriteButtons(
                 animationSpec = tween(450),
                 label = "estrellaCap"
             )
-            Icon(
-                imageVector = when {
-                    fav && isDoomsday -> Icons.Rounded.Star
-                    fav -> Icons.Rounded.Favorite
-                    else -> Icons.Rounded.FavoriteBorder
-                },
-                contentDescription = "Favorito",
-                tint = if (fav) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
-                    .graphicsLayer { rotationZ = starSpin }
-            )
+            if (isDoomsday) {
+                Icon(
+                    imageVector = if (fav) {
+                        Icons.Rounded.Star
+                    } else {
+                        Icons.Rounded.FavoriteBorder
+                    },
+                    contentDescription = "Favorito",
+                    tint = if (fav) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(30.dp)
+                        .graphicsLayer { rotationZ = starSpin }
+                )
+            } else {
+                // Corazón líquido: se llena con ola al
+                // marcar y se vacía al quitar.
+                LiquidHeart(
+                    isFavorite = fav,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
         }
     }
 }

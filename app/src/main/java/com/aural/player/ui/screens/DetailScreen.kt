@@ -57,6 +57,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.aural.player.ui.components.AuralFixedSheet
+import com.aural.player.ui.components.AuralMenuDivider
+import com.aural.player.ui.components.cascadeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -838,7 +840,7 @@ fun DetailOptionsMenu(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                AuralMenuDivider()
                 Column(
                     Modifier
                         .weight(1f, fill = false)
@@ -846,7 +848,7 @@ fun DetailOptionsMenu(
                             rememberScrollState()
                         )
                 ) {
-                options.forEach { option ->
+                options.forEachIndexed { optionIndex, option ->
                     val rowColor = if (option.destructive) {
                         MaterialTheme.colorScheme.error
                     } else {
@@ -854,6 +856,7 @@ fun DetailOptionsMenu(
                     }
                     Row(
                         modifier = Modifier
+                            .cascadeIn(optionIndex)
                             .fillMaxWidth()
                             .clickable {
                                 showSheet = false

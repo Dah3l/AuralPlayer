@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.MorphDownloadButton
 import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.AuriEmptyContent
 import com.aural.player.shared.AuralLoadingIndicator
@@ -917,67 +918,19 @@ fun DownloadsScreen(
                             )
                         }
 
-                        // Botón descarga / progreso / éxito
-                        val justDownloaded = downloadedOk[result.videoId]
-                        if (justDownloaded != null) {
-                            // v1.0.7: solo el check de descarga exitosa.
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.width(64.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = "Descargada",
-                                    tint = Color(0xFF4CAF50),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        } else if (isDl) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.width(64.dp)
-                            ) {
-                                LinearProgressIndicator(
-                                    progress = { pct },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = YouTubeRed
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "${(pct * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                IconButton(
-                                    onClick = { youTubeManager.cancelDownload(result.videoId) },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Cancelar",
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            val dlInteraction = remember { MutableInteractionSource() }
-                            val dlPressed by dlInteraction.collectIsPressedAsState()
-                            val dlScale by animateFloatAsState(
-                                if (dlPressed) 0.9f else 1f,
-                                label = "dl_scale"
-                            )
-                            IconButton(
-                                onClick = { pendingDownload = result },
-                                interactionSource = dlInteraction,
-                                modifier = Modifier.scale(dlScale)
-                            ) {
-                                Icon(
-                                    Icons.Default.Download,
-                                    contentDescription = "Descargar",
-                                    tint = YouTubeRed,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
+                        // Botón descarga que se vuelve
+                        // progreso y al terminar check.
+                        MorphDownloadButton(
+                            downloading = isDl,
+                            progress = pct,
+                            done = downloadedOk[result.videoId] != null,
+                            onDownload = { pendingDownload = result },
+                            onCancel = {
+                                youTubeManager
+                                    .cancelDownload(result.videoId)
+                            },
+                            color = YouTubeRed
+                        )
                     }
                 }
             }

@@ -209,7 +209,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     data class UndoNotice(
         val id: Long,
         val text: String,
-        val undo: () -> Unit
+        val undo: () -> Unit,
+        // Para el anillo de cuenta atrás de la barra.
+        val shownAtMs: Long = System.currentTimeMillis(),
+        val durationMs: Long = 6_000L
     )
 
     private val _undoNotice = MutableStateFlow<UndoNotice?>(null)
@@ -218,9 +221,10 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showUndoNotice(text: String, undo: () -> Unit) {
         val id = ++undoNoticeSeq
-        _undoNotice.value = UndoNotice(id, text, undo)
+        val notice = UndoNotice(id, text, undo)
+        _undoNotice.value = notice
         viewModelScope.launch {
-            kotlinx.coroutines.delay(6_000L)
+            kotlinx.coroutines.delay(notice.durationMs)
             if (_undoNotice.value?.id == id) {
                 _undoNotice.value = null
             }

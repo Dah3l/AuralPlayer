@@ -107,6 +107,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aural.player.AuralViewModel
 import com.aural.player.ui.components.AuralFixedSheet
+import com.aural.player.ui.components.AuralMenuDivider
+import com.aural.player.ui.components.LiquidHeart
+import com.aural.player.ui.components.cascadeIn
 import com.aural.player.data.Playlist
 import com.aural.player.data.PodcastContinueItem
 import com.aural.player.data.PodcastDownload
@@ -1640,22 +1643,29 @@ private fun OnlineMenuRow(
     label: String,
     onClick: () -> Unit,
     tint: Color? = null,
-    bold: Boolean = false
+    bold: Boolean = false,
+    cascadeIndex: Int = -1,
+    leading: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
+            .cascadeIn(cascadeIndex)
             .fillMaxWidth()
             .clickable { onClick() }
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = tint
-                ?: MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
+        if (leading != null) {
+            leading()
+        } else {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = tint
+                    ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
         Spacer(Modifier.width(16.dp))
         Text(
             label,
@@ -1998,10 +2008,11 @@ internal fun SongActionsSheet(
         },
         heightFraction = 0.76f,
         minHeight = 440.dp,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        adaptiveHeight = true
     ) {
         AnimatedContent(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = false),
             targetState = showPlaylists,
             transitionSpec = {
                 // Lateral como pidió Dahel: la saliente se va
@@ -2034,7 +2045,7 @@ internal fun SongActionsSheet(
             label = "menu-cancion-paginas"
         ) { playlistsPage ->
             if (!playlistsPage) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxWidth()) {
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography
@@ -2046,9 +2057,10 @@ internal fun SongActionsSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    AuralMenuDivider()
                     Column(
                         Modifier
-                            .weight(1f)
+                            .weight(1f, fill = false)
                             .verticalScroll(
                                 rememberScrollState()
                             )
@@ -2064,6 +2076,13 @@ internal fun SongActionsSheet(
                                 "Quitar de Favoritas"
                             } else {
                                 "Agregar a Favoritas"
+                            },
+                            cascadeIndex = 0,
+                            leading = {
+                                LiquidHeart(
+                                    isFavorite = isFavorite,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             },
                             onClick = {
                                 // Quitar de Favoritas lleva
@@ -2085,6 +2104,7 @@ internal fun SongActionsSheet(
                         !caps.inSession
                     ) {
                         OnlineMenuRow(
+                            cascadeIndex = 1,
                             icon = AuralIcons.SkipNext,
                             label = "Reproducir siguiente",
                             onClick = {
@@ -2100,6 +2120,7 @@ internal fun SongActionsSheet(
                             }
                         )
                         OnlineMenuRow(
+                            cascadeIndex = 2,
                             icon = AuralIcons.QueueMusic,
                             label = "Añadir a la cola",
                             onClick = {
@@ -2124,6 +2145,7 @@ internal fun SongActionsSheet(
                         // descargada por vínculo inverso) y
                         // el destino los decide requestJam.
                         OnlineMenuRow(
+                            cascadeIndex = 3,
                             icon = AuralIcons.People,
                             label = if (
                                 caps.canChooseJamDestination
@@ -2151,6 +2173,7 @@ internal fun SongActionsSheet(
                         youTubeManager != null
                     ) {
                         OnlineMenuRow(
+                            cascadeIndex = 4,
                             icon = AuralIcons.Download,
                             label = "Descargar",
                             onClick = {
@@ -2162,6 +2185,7 @@ internal fun SongActionsSheet(
                         caps.removeFromPlaylistId == null
                     ) {
                         OnlineMenuRow(
+                            cascadeIndex = 5,
                             icon = AuralIcons.PlaylistAdd,
                             label = "Guardar en playlist",
                             onClick = { showPlaylists = true }
@@ -2169,6 +2193,7 @@ internal fun SongActionsSheet(
                     }
                     if (caps.removeFromPlaylistId != null) {
                         OnlineMenuRow(
+                            cascadeIndex = 6,
                             icon = AuralIcons.Trash,
                             label = "Eliminar de la lista",
                             tint = MaterialTheme.colorScheme.error,
@@ -2191,6 +2216,7 @@ internal fun SongActionsSheet(
                         )
                     }
                     OnlineMenuRow(
+                        cascadeIndex = 7,
                         icon = AuralIcons.Share,
                         label = "Compartir",
                         onClick = { showShareSheet = true }
@@ -2198,7 +2224,7 @@ internal fun SongActionsSheet(
                     }
                 }
             } else {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.padding(
                             start = 8.dp, end = 24.dp
@@ -2224,6 +2250,7 @@ internal fun SongActionsSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    AuralMenuDivider()
                     OnlineMenuRow(
                         icon = AuralIcons.Plus,
                         label = "Crear nueva lista",
@@ -2242,7 +2269,8 @@ internal fun SongActionsSheet(
                         )
                     } else {
                         LazyColumn(
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f, fill = false)
                         ) {
                             items(
                                 playlists,

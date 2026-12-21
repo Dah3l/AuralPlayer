@@ -55,6 +55,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.verticalScroll
 import com.aural.player.ui.components.AuralFixedSheet
+import com.aural.player.ui.components.AuralMenuDivider
+import com.aural.player.ui.components.cascadeIn
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -532,10 +534,12 @@ internal fun ArtistFollowPill(
 private fun ArtistOptionRow(
     label: String,
     onClick: () -> Unit,
+    cascadeIndex: Int = -1,
     icon: @Composable () -> Unit
 ) {
     Row(
         modifier = Modifier
+            .cascadeIn(cascadeIndex)
             .fillMaxWidth()
             .clickable { onClick() }
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -655,7 +659,7 @@ internal fun ArtistOptionsMenu(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                AuralMenuDivider()
                 Column(
                     Modifier
                         .weight(1f, fill = false)
@@ -665,6 +669,7 @@ internal fun ArtistOptionsMenu(
                 ) {
                 ArtistOptionRow(
                     label = "Compartir",
+                    cascadeIndex = 0,
                     onClick = {
                         showSheet = false
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -690,6 +695,7 @@ internal fun ArtistOptionsMenu(
                     } else {
                         "Seguir"
                     },
+                    cascadeIndex = 1,
                     onClick = {
                         showSheet = false
                         viewModel.setArtistFollowed(
@@ -717,6 +723,7 @@ internal fun ArtistOptionsMenu(
                 if (onStartParty != null) {
                     ArtistOptionRow(
                         label = "Empezar Aural Party",
+                        cascadeIndex = 2,
                         onClick = {
                             showSheet = false
                             onStartParty()
@@ -732,6 +739,7 @@ internal fun ArtistOptionsMenu(
                 extraOptions.forEach { option ->
                     ArtistOptionRow(
                         label = option.label,
+                        cascadeIndex = 3,
                         onClick = {
                             showSheet = false
                             option.onClick()
@@ -751,6 +759,7 @@ internal fun ArtistOptionsMenu(
                 if (onDownloadAll != null) {
                     ArtistOptionRow(
                         label = "Descargar todo",
+                        cascadeIndex = 4,
                         onClick = {
                             showSheet = false
                             onDownloadAll()

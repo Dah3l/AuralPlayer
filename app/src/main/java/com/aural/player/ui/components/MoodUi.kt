@@ -342,12 +342,13 @@ fun MoodSelector(
             },
             heightFraction = 0.72f,
             minHeight = 440.dp,
+            adaptiveHeight = true,
             showCloseButton = !creating && editing == null
         ) {
             val editingMood = editing
             if (creating || editingMood != null) {
                 CustomMoodForm(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = false),
                     initial = editingMood,
                     customMoods = customMoods,
                     selectOnCreate = selectOnCreate,
@@ -392,7 +393,7 @@ fun MoodSelector(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .padding(horizontal = 20.dp)
                 ) {
                     Text(
@@ -411,11 +412,11 @@ fun MoodSelector(
                         color = MaterialTheme.colorScheme
                             .onSurfaceVariant
                     )
-                    Spacer(Modifier.height(16.dp))
+                    AuralMenuDivider()
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .weight(1f, fill = false)
                             .verticalScroll(
                                 rememberScrollState()
                             ),
@@ -492,14 +493,13 @@ fun MoodSelector(
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
+                HoldToConfirmButton(
+                    label = "Borrar",
+                    onConfirm = {
                         deleting = null
                         onDelete(custom)
                     }
-                ) {
-                    Text("Borrar")
-                }
+                )
             },
             dismissButton = {
                 TextButton(

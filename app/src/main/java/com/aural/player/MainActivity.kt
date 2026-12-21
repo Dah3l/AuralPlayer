@@ -74,7 +74,9 @@ import androidx.compose.ui.text.AnnotatedString
 import android.app.Application
 import com.aural.player.data.AuralMoodOption
 import com.aural.player.data.Song
+import com.aural.player.ui.components.HoldToConfirmButton
 import com.aural.player.ui.components.MiniPlayer
+import com.aural.player.ui.components.UndoBar
 import com.aural.player.ui.components.MoodArtwork
 import com.aural.player.ui.components.MoodSelector
 import com.aural.player.ui.components.navBackSpec
@@ -2238,15 +2240,20 @@ private fun AuralApp(viewModel: AuralViewModel,
                             title = { Text("Eliminar playlist") },
                             text = {
                                 Text(
-                                    "¿Eliminar \"${playlist.name}\"?"
+                                    "¿Eliminar \"${playlist.name}\"? " +
+                                        "Mantén pulsado Eliminar " +
+                                        "para confirmar."
                                 )
                             },
                             confirmButton = {
-                                TextButton(onClick = {
-                                    viewModel.deletePlaylist(s.id)
-                                    showPlaylistDelete = false
-                                    screen = Screen.Library
-                                }) { Text("Eliminar") }
+                                HoldToConfirmButton(
+                                    label = "Eliminar",
+                                    onConfirm = {
+                                        viewModel.deletePlaylist(s.id)
+                                        showPlaylistDelete = false
+                                        screen = Screen.Library
+                                    }
+                                )
                             },
                             dismissButton = {
                                 TextButton(onClick = {
@@ -3190,16 +3197,24 @@ private fun AuralApp(viewModel: AuralViewModel,
                             onDismissRequest = { showSavedDelete = false },
                             title = { Text("Eliminar playlist") },
                             text = {
-                                Text("¿Eliminar \"${savedPlaylist.title}\"?")
+                                Text(
+                                    "¿Eliminar \"${savedPlaylist.title}\"? " +
+                                        "Mantén pulsado Eliminar " +
+                                        "para confirmar."
+                                )
                             },
                             confirmButton = {
-                                TextButton(onClick = {
-                                    viewModel.removeSavedOnlinePlaylist(
-                                        s.collection.url
-                                    )
-                                    showSavedDelete = false
-                                    screen = Screen.Library
-                                }) { Text("Eliminar") }
+                                HoldToConfirmButton(
+                                    label = "Eliminar",
+                                    onConfirm = {
+                                        viewModel
+                                            .removeSavedOnlinePlaylist(
+                                                s.collection.url
+                                            )
+                                        showSavedDelete = false
+                                        screen = Screen.Library
+                                    }
+                                )
                             },
                             dismissButton = {
                                 TextButton(onClick = {
@@ -3914,41 +3929,13 @@ private fun AuralApp(viewModel: AuralViewModel,
         ) {
             val notice = undoNotice
             if (notice != null) {
-                Row(
-                    Modifier
-                        .clip(
-                            androidx.compose.foundation.shape
-                                .RoundedCornerShape(999.dp)
-                        )
-                        .background(
-                            MaterialTheme.colorScheme
-                                .inverseSurface
-                        )
-                        .padding(
-                            start = 20.dp, end = 8.dp,
-                            top = 6.dp, bottom = 6.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        notice.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme
-                            .inverseOnSurface,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(
-                        onClick = { viewModel.performUndo() }
-                    ) {
-                        Text(
-                            "Deshacer",
-                            color = MaterialTheme.colorScheme
-                                .inversePrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                UndoBar(
+                    noticeId = notice.id,
+                    text = notice.text,
+                    shownAtMs = notice.shownAtMs,
+                    durationMs = notice.durationMs,
+                    onUndo = { viewModel.performUndo() }
+                )
             }
         }
     }
