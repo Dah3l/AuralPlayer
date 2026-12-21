@@ -1760,6 +1760,7 @@ fun DetailScreen(
                         }
                     )
                 }
+            }
             if (unavailableEntries.isEmpty()) {
             itemsIndexed(listSongs, key = { index, _ -> listKeys[index] }) { index, song ->
                 if (reorderable) {
