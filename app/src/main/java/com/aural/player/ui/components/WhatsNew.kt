@@ -72,6 +72,9 @@ object FeatureKeys {
     // Presentación de Auri, la mascota (próxima versión):
     // una sola vez, en el modal de novedades.
     const val AURI = "auri"
+    // Primera vez en Emisoras: globo de Aurelio una
+    // sola vez al entrar a Radio.
+    const val AURI_RADIO = "auri_radio"
     // Hitos de racha celebrados por Auri: una clave por
     // hito (7, 30, 100), cada celebración una sola vez.
     fun auriStreakMilestone(days: Int): String =
@@ -163,10 +166,11 @@ fun NewsModal(
                                 .onSurfaceVariant
                         )
                         Text(
-                            text = "Conoce a Auri, la mascota " +
-                                "de Aural. Aparece poco, " +
-                                "pero cuando aparece es " +
-                                "por algo 🤖",
+                            text = "Soy Aurelio, pero dime Auri 🤖 " +
+                                "Vivo en Aural sin hacer " +
+                                "ruido: aparezco poco, " +
+                                "pero cuando aparezco es " +
+                                "por algo.",
                             style = MaterialTheme.typography
                                 .bodyMedium,
                             color = MaterialTheme.colorScheme

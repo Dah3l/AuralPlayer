@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -212,7 +213,10 @@ fun BirthdayModal(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = "🎂", fontSize = 48.sp)
+                AuriImage(
+                    pose = AuriPose.CELEBRATING,
+                    modifier = Modifier.size(120.dp)
+                )
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = "¡Feliz cumpleaños, $displayName!",

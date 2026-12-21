@@ -2269,7 +2269,7 @@ private fun LibrarySectionContent(
         icon = LucideIcons.Bell,
         leading = {
             AuriImage(
-                pose = AuriPose.BASE,
+                pose = AuriPose.NIGHT,
                 modifier = Modifier.size(40.dp),
                 float = false
             )
@@ -2729,6 +2729,7 @@ private fun ProfileHeader(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
+            Row(verticalAlignment = Alignment.Bottom) {
             ProfileAvatar(
                 name = name,
                 photo = photo,
@@ -2737,6 +2738,12 @@ private fun ProfileHeader(
                     MaterialTheme.typography.displayMedium,
                 iconSize = 52.dp
             )
+            // Aurelio junto a tu foto, saludando.
+            AuriImage(
+                pose = AuriPose.BASE,
+                modifier = Modifier.size(64.dp)
+            )
+            }
             // Lapicito fuera, en Ajustes: indica que el
             // perfil se puede editar al tocar la cabecera.
             Box(

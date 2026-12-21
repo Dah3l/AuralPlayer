@@ -48,20 +48,20 @@ private val pages = listOf(
         "Tu música, sin ruido",
         "Un reproductor minimalista y elegante para tu biblioteca. Tus canciones, artistas y álbumes, siempre a mano.",
         AuriPose.BASE,
-        "¡Hola! Soy Auri 🤖 Vivo aquí, pero sin hacer ruido. Te enseño la casa en un minuto."
+        "¡Hola! Soy Aurelio, pero dime Auri 🤖 Vivo aquí, sin hacer ruido. Te enseño la casa en un minuto."
     ),
     OnboardingPage(
         LucideIcons.Download,
         "Descarga de YouTube",
         "Busca cualquier canción en YouTube y descarga el audio directo a tu biblioteca. Rápido y sin complicaciones.",
-        AuriPose.CELEBRATING,
+        AuriPose.EMPTY_DOWNLOADS,
         "¿Una canción que te gusta? La guardas y queda tuya, sin conexión y sin drama 🎧"
     ),
     OnboardingPage(
         LucideIcons.HeartFilled,
         "Tus playlists",
         "Favoritas, Descargas y todas las que crees. Organiza tu música como quieras.",
-        AuriPose.BASE,
+        AuriPose.EMPTY_PLAYLIST,
         "Favoritas, Descargas y las tuyas. Ordena como quieras: aquí manda tu gusto 😎"
     ),
     OnboardingPage(
@@ -75,7 +75,7 @@ private val pages = listOf(
         LucideIcons.Mic,
         "¿Qué está sonando?",
         "Toca el micrófono y descubre qué canción suena a tu alrededor. Rápido y preciso.",
-        AuriPose.BASE,
+        AuriPose.NO_RESULTS,
         "¿Suena algo y no sabes qué es? Toca el micrófono y lo cazamos 🎤"
     ),
     OnboardingPage(
@@ -89,14 +89,14 @@ private val pages = listOf(
         LucideIcons.Radio,
         "Emisoras",
         "Radios en vivo de Cuba y del mundo, con lo que está sonando ahora mismo.",
-        AuriPose.CELEBRATING,
+        AuriPose.EMPTY_RADIO,
         "Radio de Cuba y del mundo, en vivo. A veces la mejor playlist es la que no armaste tú 📻"
     ),
     OnboardingPage(
         LucideIcons.Headphones,
         "Podcasts",
         "Sigue tus programas, entérate de los episodios nuevos y retoma donde ibas.",
-        AuriPose.BASE,
+        AuriPose.EMPTY_PODCAST,
         "Tus programas, episodios nuevos y retomas donde ibas. Yo te guardo el punto 🎙️"
     ),
     OnboardingPage(
@@ -110,7 +110,7 @@ private val pages = listOf(
         LucideIcons.SlidersHorizontal,
         "Ecualizador",
         "Ajusta el sonido a tu gusto con el ecualizador de 5 bandas y refuerzo de graves.",
-        AuriPose.BASE,
+        AuriPose.DJ,
         "Cinco bandas y refuerzo de graves. Afina el sonido… y a darle play. ¡Nos vemos adentro! 🎧"
     )
 )

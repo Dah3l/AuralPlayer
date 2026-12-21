@@ -3808,7 +3808,9 @@ internal fun RadioTab(
     onSearch: () -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onOpenDetail: (RadioStation) -> Unit = onPlay,
-    headerContent: @Composable () -> Unit = {}
+    headerContent: @Composable () -> Unit = {},
+    auriRadioSeen: Boolean = true,
+    onAuriRadioSeen: () -> Unit = {}
 ) {
     LazyColumn(
         state = listState,
@@ -3816,6 +3818,39 @@ internal fun RadioTab(
         contentPadding = PaddingValues(bottom = 100.dp)
     ) {
         item(key = "aural_stations") { headerContent() }
+        if (!auriRadioSeen) {
+            item(key = "auri_radio_hint") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer
+                                .copy(alpha = 0.55f)
+                        )
+                        .clickable { onAuriRadioSeen() }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AuriImage(
+                        pose = AuriPose.EMPTY_RADIO,
+                        modifier = Modifier.size(56.dp),
+                        float = false
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Soy Aurelio 📻 Radio de Cuba y del " +
+                            "mundo, en vivo. Toca una emisora " +
+                            "y a escuchar.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onPrimaryContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
         if (stations.isEmpty()) {
             item(key = "radio_empty") {
                 Box(Modifier.fillParentMaxHeight(0.55f)) {

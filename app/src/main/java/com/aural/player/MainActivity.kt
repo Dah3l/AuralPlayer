@@ -259,6 +259,13 @@ class AuralMainActivity : ComponentActivity() {
                         onFinish = {
                             if (!com.aural.player.BuildConfig.DEBUG) {
                                 OnboardingPrefs.markSeen(this@AuralMainActivity)
+                                // Aurelio ya se presentó en el
+                                // onboarding: novedades no lo
+                                // repite a usuarios nuevos.
+                                viewModel.markFeatureSeen(
+                                    com.aural.player.ui.components
+                                        .FeatureKeys.AURI
+                                )
                             }
                             showOnboarding = false
                         }

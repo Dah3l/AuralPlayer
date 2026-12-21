@@ -384,7 +384,13 @@ fun LibraryScreen(
         } catch (e: Exception) {
             null
         }
-        if (current != null && viewModel.lastNewsVersion.value != current) {
+        // Novedades al cambiar de versión, y también si
+        // Aurelio aún no se ha presentado: quien ya pasó
+        // el onboarding lo conoce aquí, una sola vez.
+        if (current != null &&
+            (viewModel.lastNewsVersion.value != current ||
+                FeatureKeys.AURI !in viewModel.seenFeatures.value)
+        ) {
             newsVersion = current
             newsPending = true
         }
@@ -2170,6 +2176,13 @@ fun LibraryScreen(
                             searchFocusRequester.requestFocus()
                         },
                         listState = radioListState,
+                        auriRadioSeen = FeatureKeys.AURI_RADIO in
+                            seenFeatures,
+                        onAuriRadioSeen = {
+                            viewModel.markFeatureSeen(
+                                FeatureKeys.AURI_RADIO
+                            )
+                        },
                         onOpenDetail = onOpenRadioStation,
                         headerContent = {
                             AuralStationsHeader(
@@ -3143,6 +3156,7 @@ fun LibraryScreen(
                 onDismiss = {
                     newsPending = false
                     viewModel.setLastNewsVersion(newsVersion)
+                    viewModel.markFeatureSeen(FeatureKeys.AURI)
                 }
             )
         }
@@ -3504,10 +3518,7 @@ private fun HomeTab(
         // tendencias se comporta como siempre, con tus
         // artistas favoritos y sin dejar hueco.
         val trends = trendsSummary
-        if (trends != null &&
-            (trends.topArtists.isNotEmpty() ||
-                trends.topSongs.isNotEmpty())
-        ) {
+        if (trends != null) {
             item(key = "artists") {
                 TrendsPagerSection(
                     summary = trends,
@@ -3716,7 +3727,44 @@ private fun TrendsPagerSection(
         if (summary.topArtists.isNotEmpty()) add("Artistas")
         if (summary.topSongs.isNotEmpty()) add("Canciones")
     }
-    if (pages.isEmpty()) return
+    if (pages.isEmpty()) {
+        // Tendencias aún sin datos: Aurelio lo cuenta sin
+        // culpa en vez de esconder el bloque en silencio.
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp)
+                )
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AuriImage(
+                pose = AuriPose.NIGHT,
+                modifier = Modifier.size(64.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Tendencias en AuralPlayer",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "Aún estamos calentando motores. " +
+                        "Escucha algo y esto se llena solo 🌙",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     val rows = maxOf(
@@ -4013,7 +4061,14 @@ private fun PartyHintBubble(onDismiss: () -> Unit) {
                     .clickable { onDismiss() }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                AuriImage(
+                    pose = AuriPose.DJ,
+                    modifier = Modifier.size(52.dp),
+                    float = false
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
                         "Nuevo: Aural Party",
                         style = MaterialTheme.typography.titleSmall,
@@ -4024,10 +4079,11 @@ private fun PartyHintBubble(onDismiss: () -> Unit) {
                     Text(
                         "Escucha en sala con tu gente, online " +
                             "o en la misma WiFi, todos " +
-                            "sincronizados.",
+                            "sincronizados. Yo pongo la mesa 🎧",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
+                }
                 }
             }
         }
@@ -4255,7 +4311,7 @@ private fun StreakSection(
         }
         val auriAccent: Pair<AuriPose, String>? = when {
             milestone != null && milestoneShown ->
-                AuriPose.CELEBRATING to
+                AuriPose.BALL to
                     "¡$milestone días! Esto ya es costumbre de la buena 🎉"
             streak.current == 0 ->
                 AuriPose.SAD_CALENDAR to
@@ -4270,7 +4326,7 @@ private fun StreakSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AuriImage(
                     pose = auriAccent.first,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(72.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(

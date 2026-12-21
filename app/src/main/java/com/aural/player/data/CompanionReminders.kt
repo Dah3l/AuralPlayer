@@ -228,7 +228,7 @@ class ReminderWorker(
                 "birthday" -> AuriPose.CELEBRATING
                 "streak" -> AuriPose.SAD_CALENDAR
                 "gone" -> AuriPose.CANDLE
-                else -> AuriPose.BASE
+                else -> AuriPose.NIGHT
             }
         )
         settings.setLastReminder(todayKey, System.currentTimeMillis())
