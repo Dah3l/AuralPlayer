@@ -85,7 +85,7 @@ data class AffiliateArtist(
 
 /** Enlace web compartido del perfil afiliado. */
 fun affiliateShareUrl(slug: String): String =
-    "https://auralplayer.onrender.com/artista/$slug"
+    "https://auralplayer.dpdns.org/artista/$slug"
 
 /** Clave local de «seguir» para un afiliado. */
 fun affiliateFollowKey(slug: String): String = "afiliado:$slug"

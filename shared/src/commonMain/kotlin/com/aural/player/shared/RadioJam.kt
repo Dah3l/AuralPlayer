@@ -116,16 +116,21 @@ fun radioJamConfigured(): Boolean =
             RADIO_JAM_WS_FALLBACK_URL.startsWith("wss://"))
 
 /**
- * Origen https del enlace de invitación /join/<código>: la
- * web de Render, como el Aural Link, que en Cuba abre sin
- * VPN. El puente sirve la página de aterrizaje de la sala y
- * el botón «Ir a Aural» abre Party con el código ya puesto.
- * Los enlaces viejos de Cloudflare siguen funcionando: el
- * servidor directo mantiene su /join y la app lo lee igual.
- * Las tarjetas piden /rooms por [RadioJamPath], web primero.
+ * Origen https público del enlace de invitación
+ * /join/<código>: el dominio de la web de Aural, como el
+ * Aural Link, que en Cuba abre sin VPN. El mismo puente
+ * sirve la página de aterrizaje de la sala y el botón
+ * «Ir a Aural» abre Party con el código ya puesto. Los
+ * enlaces anteriores de Render y los viejos de Cloudflare
+ * siguen funcionando: la app los lee igual. Esto es solo
+ * el enlace que se comparte; el WS, /rooms y /salud
+ * siguen por el puente de Render de siempre.
  */
+const val RADIO_JAM_SHARE_HTTP_BASE: String =
+    "https://auralplayer.dpdns.org"
+
 fun radioJamHttpBase(): String? =
-    if (radioJamConfigured()) RADIO_JAM_WEB_HTTP_BASE else null
+    if (radioJamConfigured()) RADIO_JAM_SHARE_HTTP_BASE else null
 
 /**
  * Una canción del protocolo: en internet el id es el

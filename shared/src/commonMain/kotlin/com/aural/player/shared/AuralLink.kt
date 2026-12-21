@@ -3,8 +3,8 @@
 package com.aural.player.shared
 
 object AuralLink {
-    /** Página de aterrizaje (Render): la abre quien no tiene la app. */
-    const val WEB_BASE = "https://auralplayer.onrender.com/l/"
+    /** Página de aterrizaje (dominio público): la abre quien no tiene la app. */
+    const val WEB_BASE = "https://auralplayer.dpdns.org/l/"
 
     /** Enlace web para compartir: lleva título y artista en la propia URL. */
     fun buildWebLink(title: String, artist: String): String {

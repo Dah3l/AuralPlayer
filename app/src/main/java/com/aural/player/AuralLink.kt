@@ -5,8 +5,8 @@ import android.net.Uri
 import com.aural.player.data.Song
 
 object AuralLink {
-    /** Página de aterrizaje (Render): la abre quien no tiene la app. */
-    const val WEB_BASE = "https://auralplayer.onrender.com/l/"
+    /** Página de aterrizaje (dominio público): la abre quien no tiene la app. */
+    const val WEB_BASE = "https://auralplayer.dpdns.org/l/"
     const val SCHEME = "aural"
     const val HOST = "song"
 
@@ -66,8 +66,8 @@ object AuralLink {
 
     /**
      * Texto para invitar a una sala Party: código + enlace.
-     * Con el servidor configurado va el enlace web de Render
-     * /join/<código> (como el Aural Link, abre sin VPN): con
+     * Con el servidor configurado va el enlace web del dominio
+     * público /join/<código> (como el Aural Link, abre sin VPN): con
      * la app instalada entra directo a Party con el código
      * puesto, y sin app cae en la página de la sala con el
      * botón «Ir a Aural». Sin servidor, el enlace directo
@@ -87,8 +87,8 @@ object AuralLink {
     /** Lee un enlace Party entrante y devuelve el código, o null. */
     fun parseJamCode(uri: Uri?): String? {
         if (uri == null) return null
-        // https://auralplayer.onrender.com/join/<código> (enlace
-        // nuevo, por Render) y el viejo de Cloudflare
+        // https://auralplayer.dpdns.org/join/<código> (enlace
+        // actual), el anterior de Render y el viejo de Cloudflare
         // https://aural-radio-server.feisbucfalzo.workers.dev
         // /join/<código>: los dos entran igual.
         if (uri.scheme == "https" && (
@@ -120,7 +120,8 @@ object AuralLink {
 
     /**
      * Lee un enlace de artista afiliado
-     * https://auralplayer.onrender.com/artista/<slug> y
+     * https://auralplayer.dpdns.org/artista/<slug> (y el
+     * anterior de Render) y
      * devuelve el slug, o null si no es ese enlace. No
      * toca el de Party ni el de canción.
      */

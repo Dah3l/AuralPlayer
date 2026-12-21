@@ -177,6 +177,9 @@ function serveStatic(req, res, pathname) {
     '/activar': '/activar.html',
     '/novedades': '/novedades.html',
     '/privacidad': '/privacidad.html',
+    // Aural Link compartido: /l/ y /l sirven docs/l/index.html
+    // (sin esto la carpeta daba 404 a quien no tiene la app).
+    '/l': '/l/index.html',
   };
   const aliasKey = rel.length > 1 && rel.endsWith('/')
     ? rel.slice(0, -1) : rel;
