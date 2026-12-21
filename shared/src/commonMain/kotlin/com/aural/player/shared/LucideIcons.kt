@@ -217,6 +217,58 @@ object LucideIcons {
             }
         }.build()
 
+    val BatteryMedium: ImageVector =
+        ImageVector.Builder("BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10f, 14f)
+                lineTo(10f, 10f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22f, 14f)
+                lineTo(22f, 10f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6f, 14f)
+                lineTo(6f, 10f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 6f)
+                lineTo(16f, 6f)
+                arcTo(2f, 2f, 0f, false, true, 18f, 8f)
+                lineTo(18f, 16f)
+                arcTo(2f, 2f, 0f, false, true, 16f, 18f)
+                lineTo(4f, 18f)
+                arcTo(2f, 2f, 0f, false, true, 2f, 16f)
+                lineTo(2f, 8f)
+                arcTo(2f, 2f, 0f, false, true, 4f, 6f)
+                close()
+            }
+        }.build()
+
     val Bell: ImageVector =
         ImageVector.Builder("Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
@@ -966,6 +1018,43 @@ object LucideIcons {
             }
         }.build()
 
+    val Globe: ImageVector =
+        ImageVector.Builder("Globe", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2f, 12f)
+                arcTo(10f, 10f, 0f, false, true, 22f, 12f)
+                arcTo(10f, 10f, 0f, false, true, 2f, 12f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 2f)
+                arcTo(14.5f, 14.5f, 0f, false, false, 12f, 22f)
+                arcTo(14.5f, 14.5f, 0f, false, false, 12f, 2f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2f, 12f)
+                lineTo(22f, 12f)
+            }
+        }.build()
+
     val GripHorizontal: ImageVector =
         ImageVector.Builder("GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
@@ -1337,6 +1426,35 @@ object LucideIcons {
             ) {
                 moveTo(14f, 18f)
                 lineTo(20f, 18f)
+            }
+        }.build()
+
+    val Leaf: ImageVector =
+        ImageVector.Builder("Leaf", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11f, 20f)
+                arcTo(10f, 10f, 0f, false, false, 21f, 10f)
+                arcTo(25.9f, 25.9f, 0f, false, false, 19.96f, 2.719f)
+                arcTo(1f, 1f, 0f, false, false, 18.205f, 2.394f)
+                curveTo(15.833f, 5.5f, 13f, 5.5f, 9.8f, 6.1f)
+                arcTo(7f, 7f, 0f, false, false, 11f, 20f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2f, 21f)
+                arcTo(5f, 5f, 0f, false, true, 4.911f, 16.456f)
+                curveTo(7.613f, 15.212f, 8.351f, 15.24f, 11f, 13f)
             }
         }.build()
 
@@ -2647,6 +2765,45 @@ object LucideIcons {
             ) {
                 moveTo(9f, 20f)
                 lineTo(15f, 20f)
+            }
+        }.build()
+
+    val Upload: ImageVector =
+        ImageVector.Builder("Upload", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3f)
+                lineTo(12f, 15f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17f, 8f)
+                lineTo(12f, 3f)
+                lineTo(7f, 8f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 15f)
+                lineTo(21f, 19f)
+                arcTo(2f, 2f, 0f, false, true, 19f, 21f)
+                lineTo(5f, 21f)
+                arcTo(2f, 2f, 0f, false, true, 3f, 19f)
+                lineTo(3f, 15f)
             }
         }.build()
 

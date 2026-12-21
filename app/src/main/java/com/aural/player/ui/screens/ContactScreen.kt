@@ -50,7 +50,7 @@ const val DEV_EMAIL = "auralplayeroficial@gmail.com"
 const val AURAL_INSTAGRAM_URL = "https://instagram.com/auralplayer"
 
 /** Página web oficial de Aural. */
-const val AURAL_WEBSITE_URL = "https://auralplayer.onrender.com"
+const val AURAL_WEBSITE_URL = "https://auralplayer.dpdns.org"
 
 @Composable
 fun ContactScreen(onBack: () -> Unit) {
@@ -138,9 +138,9 @@ fun ContactScreen(onBack: () -> Unit) {
                         }
                     )
                     ContactRow(
-                        icon = LucideIcons.Languages,
+                        icon = LucideIcons.Globe,
                         title = "Página web",
-                        subtitle = "auralplayer.onrender.com",
+                        subtitle = "auralplayer.dpdns.org",
                         onClick = {
                             context.startActivity(
                                 Intent(

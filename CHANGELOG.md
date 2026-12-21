@@ -4,6 +4,8 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- **Iconos que dicen lo que son y web con dominio nuevo**: en Contacto, «Página web» ya no lleva el icono de traducción sino un globo, y apunta a la casa nueva de Aural, auralplayer.dpdns.org. En Sonido y reproducción, el fundido visual de la portada lleva icono de imagen y el ahorro de batería su batería; de paso, calidad de streaming, streaming solo con Wi-Fi, ahorro de datos e importar respaldo estrenan iconos que se entienden de un vistazo. Y los enlaces compartidos de canción, sala Party y artista afiliado ya abren la app también desde el dominio nuevo, sin perder los de siempre.
+
 - **La foto de metadata también en Biblioteca**: cuando buscas la foto de un artista o la portada de un álbum en YouTube y la aplicas, la miniatura de Biblioteca ahora se actualiza al momento igual que el perfil, sin reiniciar la app. Antes el detalle cambiaba y la rejilla se quedaba con la foto vieja.
 
 - **Iconos nuevos con personalidad Aural**: los iconos genéricos de Material se van y entra el set Lucide, outline sencillo de trazo redondeado en menús, ajustes y toda la app, como en las apps que se sienten finas. El transporte principal sigue sólido propio —play, pausa y saltos se leen de un vistazo— y Favorita o Guardada activas se marcan rellenas con el color de tu tema. De paso la app pierde una dependencia entera.

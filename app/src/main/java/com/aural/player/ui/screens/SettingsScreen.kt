@@ -1248,7 +1248,7 @@ private fun SoundSectionContent(
                 onClick = onToggleSkipFade
             )
             SettingsRow(
-                icon = LucideIcons.Music,
+                icon = LucideIcons.Image,
                 title = "Fundido visual de la portada",
                 subtitle = "La portada cambia con el mismo fundido",
                 trailing = {
@@ -1312,7 +1312,7 @@ private fun SoundSectionContent(
         }
     }
     SettingsRow(
-        icon = LucideIcons.ListMusic,
+        icon = LucideIcons.BatteryMedium,
         title = "Ahorro de batería en reproducción",
         subtitle = "Experimental: decodificación en el chip de audio",
         trailing = {
@@ -1391,7 +1391,7 @@ private fun DataSectionContent(
         }
     }
     SettingsRow(
-        icon = AuralIcons.Play,
+        icon = LucideIcons.Gauge,
         title = "Calidad de streaming",
         subtitle = when {
             streamingQuality == "quality" && opusSelected && opusSupported ->
@@ -1574,7 +1574,7 @@ private fun DataSectionContent(
         }
     }
     SettingsRow(
-        icon = AuralIcons.Play,
+        icon = LucideIcons.Wifi,
         title = "Streaming solo con Wi-Fi",
         subtitle = "No reproduce en línea con datos móviles",
         trailing = {
@@ -1586,7 +1586,7 @@ private fun DataSectionContent(
         onClick = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
     )
     SettingsRow(
-        icon = AuralIcons.Play,
+        icon = LucideIcons.Leaf,
         title = "Ahorro de datos",
         subtitle = "Gasta menos datos al reproducir en línea",
         trailing = {
@@ -2048,7 +2048,7 @@ private fun LibrarySectionContent(
         onClick = onExport
     )
     SettingsRow(
-        icon = LucideIcons.History,
+        icon = LucideIcons.Upload,
         title = "Importar respaldo",
         subtitle = "Restaura tus datos desde un archivo guardado",
         trailing = {
@@ -2926,15 +2926,15 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(LucideIcons.AudioLines, "Ecualizador", "Sonido y reproducción", SettingsSection.SOUND, "eq bajos agudos normalizar volumen"),
     SettingsSearchEntry(LucideIcons.Music, "Fundido entre canciones", "Sonido y reproducción", SettingsSection.SOUND, "crossfade fundido"),
     SettingsSearchEntry(LucideIcons.Music, "Fundido al saltar de canción", "Sonido y reproducción", SettingsSection.SOUND, "crossfade saltar"),
-    SettingsSearchEntry(LucideIcons.Music, "Fundido visual de la portada", "Sonido y reproducción", SettingsSection.SOUND, "portada visual"),
+    SettingsSearchEntry(LucideIcons.Image, "Fundido visual de la portada", "Sonido y reproducción", SettingsSection.SOUND, "portada visual"),
     SettingsSearchEntry(LucideIcons.SlidersHorizontal, "Mezcla DJ", "Sonido y reproducción", SettingsSection.SOUND, "dj tempo bajos beatmatch"),
-    SettingsSearchEntry(LucideIcons.Zap, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
+    SettingsSearchEntry(LucideIcons.BatteryMedium, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
     SettingsSearchEntry(LucideIcons.Download, "Calidad de descarga", "Datos y descargas", SettingsSection.DATA, "descargar kbps calidad"),
-    SettingsSearchEntry(LucideIcons.CloudDownload, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
+    SettingsSearchEntry(LucideIcons.Gauge, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
     SettingsSearchEntry(LucideIcons.AudioLines, "Formato de streaming", "Datos y descargas", SettingsSection.DATA, "opus m4a formato streaming"),
     SettingsSearchEntry(LucideIcons.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion newpipe tiempos"),
-    SettingsSearchEntry(LucideIcons.CloudDownload, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
-    SettingsSearchEntry(LucideIcons.CloudDownload, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
+    SettingsSearchEntry(LucideIcons.Leaf, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
+    SettingsSearchEntry(LucideIcons.Wifi, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
     SettingsSearchEntry(LucideIcons.Mic, "Destello en la letra", "Letras", SettingsSection.LYRICS, "letra palabra destello karaoke"),
     SettingsSearchEntry(LucideIcons.Mic, "Destello aproximado", "Letras", SettingsSection.LYRICS, "aproximado letra"),
     SettingsSearchEntry(LucideIcons.Type, "Tamaño de la letra", "Letras", SettingsSection.LYRICS, "fuente tamano letra"),
@@ -2951,7 +2951,7 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(LucideIcons.Folder, "Carpetas de música", "Biblioteca y datos", SettingsSection.LIBRARY, "carpetas incluidas"),
     SettingsSearchEntry(LucideIcons.Folder, "Carpetas ocultas", "Biblioteca y datos", SettingsSection.LIBRARY, "ocultas carpetas"),
     SettingsSearchEntry(LucideIcons.HardDriveDownload, "Exportar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup exportar"),
-    SettingsSearchEntry(LucideIcons.History, "Importar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup importar restaurar"),
+    SettingsSearchEntry(LucideIcons.Upload, "Importar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup importar restaurar"),
     SettingsSearchEntry(LucideIcons.Bell, "Recordatorios de Auri", "Biblioteca y datos", SettingsSection.LIBRARY, "notificaciones racha"),
     SettingsSearchEntry(LucideIcons.AlarmClock, "Despertador", "Biblioteca y datos", SettingsSection.LIBRARY, "alarma despertador"),
     SettingsSearchEntry(LucideIcons.Lock, "Estadísticas anónimas", "Privacidad", SettingsSection.PRIVACY, "privacidad estadisticas anonimas tendencias"),

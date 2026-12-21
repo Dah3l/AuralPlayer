@@ -93,6 +93,7 @@ object AuralLink {
         // /join/<código>: los dos entran igual.
         if (uri.scheme == "https" && (
                 uri.host == "auralplayer.onrender.com" ||
+                    uri.host == "auralplayer.dpdns.org" ||
                     uri.host ==
                     "aural-radio-server.feisbucfalzo.workers.dev"
                 ) &&
@@ -126,7 +127,8 @@ object AuralLink {
     fun parseAffiliateSlug(uri: Uri?): String? {
         if (uri == null) return null
         if (uri.scheme != "https" ||
-            uri.host != "auralplayer.onrender.com" ||
+            (uri.host != "auralplayer.onrender.com" &&
+                uri.host != "auralplayer.dpdns.org") ||
             !(uri.path ?: "").startsWith("/artista/")
         ) {
             return null
@@ -150,6 +152,7 @@ object AuralLink {
         val isDeep = uri.scheme == SCHEME && uri.host == HOST
         val isWeb = uri.scheme == "https" && (
             (uri.host == "auralplayer.onrender.com" && (uri.path ?: "").startsWith("/l")) ||
+            (uri.host == "auralplayer.dpdns.org" && (uri.path ?: "").startsWith("/l")) ||
             (uri.host == "dah3l.github.io" && (uri.path ?: "").startsWith("/AuralPlayer/l"))
         )
         if (!isDeep && !isWeb) return null

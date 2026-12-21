@@ -69,7 +69,7 @@ const val DEV_EMAIL = "auralplayeroficial@gmail.com"
 const val AURAL_INSTAGRAM_URL = "https://instagram.com/auralplayer"
 
 /** Página web oficial de Aural. */
-const val AURAL_WEBSITE_URL = "https://auralplayer.onrender.com"
+const val AURAL_WEBSITE_URL = "https://auralplayer.dpdns.org"
 
 /** Releases de GitHub (versión Windows). */
 const val AURAL_GITHUB_RELEASES_URL = "https://github.com/Dah3l/AuralPlayer/releases"
@@ -332,7 +332,7 @@ fun ContactScreen(
             )
             ContactRow(
                 title = "Página web",
-                subtitle = "auralplayer.onrender.com",
+                subtitle = "auralplayer.dpdns.org",
                 onClick = { onOpenUrl(AURAL_WEBSITE_URL) }
             )
         }
