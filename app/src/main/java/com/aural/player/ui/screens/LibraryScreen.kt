@@ -113,6 +113,8 @@ import com.aural.player.data.isBirthdayToday
 import com.aural.player.data.todayDateKey
 import com.aural.player.ui.components.BirthdayModal
 import com.aural.player.ui.components.CoverArt
+import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -1391,7 +1393,10 @@ fun LibraryScreen(
                 onOpenSettings = onOpenAppSettings
             )
 
-            library.songs.isEmpty() && !onlineActive -> EmptyState("No se encontraron canciones en el dispositivo")
+            library.songs.isEmpty() && !onlineActive -> EmptyState(
+                "Todavía no hay música por aquí. Busca algo y empezamos 🎧",
+                auriPose = AuriPose.BASE
+            )
 
             else -> {
                 // Pager: el swipe mueve la pill página por página; el tap en la pill mueve el pager
@@ -3284,6 +3289,14 @@ private fun HomeTab(
     }
     val weekPeeking by remember { derivedStateOf { peeking("week_stats") } }
     val streakPeeking by remember { derivedStateOf { peeking("streak") } }
+    var auriSeenFeatures by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    LaunchedEffect(viewModel) {
+        viewModel?.seenFeatures?.collect {
+            auriSeenFeatures = it
+        }
+    }
     // El odómetro anima una sola vez por entrada a Inicio: al hacerse
     // visible la tarjeta queda "enganchado" y no se repite al salir y
     // volver en el scroll; solo se reinicia al salir de la pestaña.
@@ -3576,6 +3589,10 @@ private fun HomeTab(
             StreakSection(
                 streak = streak,
                 visible = streakPeeking || streakOdometerLatched,
+                seenFeatures = auriSeenFeatures,
+                onMarkFeatureSeen = { key ->
+                    viewModel?.markFeatureSeen(key)
+                },
                 onListenNow = onShuffleAll,
                 modifier = Modifier.padding(
                     start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp
@@ -4143,6 +4160,8 @@ private fun OdometerNumber(
 private fun StreakSection(
     streak: com.aural.player.AuralViewModel.StreakUiState,
     visible: Boolean,
+    seenFeatures: Set<String>,
+    onMarkFeatureSeen: (String) -> Unit,
     onListenNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -4233,6 +4252,55 @@ private fun StreakSection(
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+        }
+        // Auri solo en los momentos de la racha: brasa,
+        // hoy ya cuenta e hitos 7/30/100 una sola vez.
+        // En riesgo no aparece: nada de culpa.
+        val milestone = streak.current.takeIf {
+            it in listOf(7, 30, 100)
+        }
+        var milestoneShown by remember(streak.current) {
+            mutableStateOf(
+                milestone != null &&
+                    FeatureKeys.auriStreakMilestone(milestone) !in
+                    seenFeatures
+            )
+        }
+        LaunchedEffect(milestone, milestoneShown) {
+            if (milestone != null && milestoneShown) {
+                onMarkFeatureSeen(
+                    FeatureKeys.auriStreakMilestone(milestone)
+                )
+            }
+        }
+        val auriAccent: Pair<AuriPose, String>? = when {
+            milestone != null && milestoneShown ->
+                AuriPose.CELEBRATING to
+                    "¡$milestone días! Esto ya es costumbre de la buena 🎉"
+            streak.current == 0 ->
+                AuriPose.SAD_CALENDAR to
+                    "Cuando quieras, arrancamos. Sin prisa 🌙"
+            streak.listenedToday ->
+                AuriPose.CELEBRATING to
+                    "Hoy ya sonó. Auri aprueba 😎"
+            else -> null
+        }
+        if (auriAccent != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AuriImage(
+                    pose = auriAccent.first,
+                    modifier = Modifier.size(46.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = auriAccent.second,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
         Spacer(Modifier.height(14.dp))

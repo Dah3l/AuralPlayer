@@ -242,13 +242,21 @@ class MainActivity : ComponentActivity() {
                 // Antes lo montaban Letras y Now Playing con
                 // banderas y podía salir doble o ninguno.
                 LyricVideoDoneEffect(enabled = true)
+                // En debug el onboarding sale siempre al abrir,
+                // para probar a Auri como asistente; en release
+                // solo la primera vez, como siempre.
                 var showOnboarding by remember {
-                    mutableStateOf(!OnboardingPrefs.isSeen(this@MainActivity))
+                    mutableStateOf(
+                        com.aural.player.BuildConfig.DEBUG ||
+                            !OnboardingPrefs.isSeen(this@MainActivity)
+                    )
                 }
                 if (showOnboarding) {
                     OnboardingScreen(
                         onFinish = {
-                            OnboardingPrefs.markSeen(this@MainActivity)
+                            if (!com.aural.player.BuildConfig.DEBUG) {
+                                OnboardingPrefs.markSeen(this@MainActivity)
+                            }
                             showOnboarding = false
                         }
                     )

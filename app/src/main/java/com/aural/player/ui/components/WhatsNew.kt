@@ -69,6 +69,13 @@ object FeatureKeys {
     // Globo de primera vez de Aural Party (1.6.0): una
     // sola vez junto a su icono del inicio.
     const val AURAL_PARTY = "aural_party"
+    // Presentación de Auri, la mascota (próxima versión):
+    // una sola vez, en el modal de novedades.
+    const val AURI = "auri"
+    // Hitos de racha celebrados por Auri: una clave por
+    // hito (7, 30, 100), cada celebración una sola vez.
+    fun auriStreakMilestone(days: Int): String =
+        "auri_streak_$days"
 }
 
 /** Puntito del color del tema con un pulso suave. Nunca se congela. */
@@ -135,16 +142,38 @@ fun NewsModal(
                     .padding(24.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                Text(
-                    text = "Novedades",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Versión $versionName",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AuriImage(
+                        pose = AuriPose.BASE,
+                        modifier = Modifier.size(72.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Novedades",
+                            style = MaterialTheme.typography
+                                .headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Versión $versionName",
+                            style = MaterialTheme.typography
+                                .bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                        Text(
+                            text = "Conoce a Auri, la mascota " +
+                                "de Aural. Aparece poco, " +
+                                "pero cuando aparece es " +
+                                "por algo 🤖",
+                            style = MaterialTheme.typography
+                                .bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 when {
                     novedades == null -> {

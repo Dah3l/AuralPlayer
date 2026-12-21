@@ -142,6 +142,8 @@ import com.aural.player.shared.ANONYMOUS_STATS_PRIVACY_TEXT
 import com.aural.player.shared.ANONYMOUS_STATS_TITLE
 import com.aural.player.playback.EqualizerManager
 import com.aural.player.ui.components.AlarmDialog
+import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.navBackSpec
 import com.aural.player.ui.components.navForwardSpec
 import com.aural.player.ui.components.navOverlayEnter
@@ -2102,8 +2104,15 @@ private fun LibrarySectionContent(
     )
     SettingsRow(
         icon = Icons.Rounded.Notifications,
-        title = "Recordatorios",
-        subtitle = "Racha, cumpleaños y tu semana; máximo 1 al día",
+        leading = {
+            AuriImage(
+                pose = AuriPose.BASE,
+                modifier = Modifier.size(40.dp),
+                float = false
+            )
+        },
+        title = "Recordatorios de Auri",
+        subtitle = "Racha, cumpleaños y tu semana; máximo 2 al día",
         trailing = {
             Switch(
                 checked = remindersEnabled,
@@ -2980,7 +2989,7 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(Icons.Rounded.Folder, "Carpetas ocultas", "Biblioteca y datos", SettingsSection.LIBRARY, "ocultas carpetas"),
     SettingsSearchEntry(Icons.Rounded.Backup, "Exportar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup exportar"),
     SettingsSearchEntry(Icons.Rounded.Restore, "Importar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup importar restaurar"),
-    SettingsSearchEntry(Icons.Rounded.Notifications, "Recordatorios", "Biblioteca y datos", SettingsSection.LIBRARY, "notificaciones racha"),
+    SettingsSearchEntry(Icons.Rounded.Notifications, "Recordatorios de Auri", "Biblioteca y datos", SettingsSection.LIBRARY, "notificaciones racha"),
     SettingsSearchEntry(Icons.Rounded.Alarm, "Despertador", "Biblioteca y datos", SettingsSection.LIBRARY, "alarma despertador"),
     SettingsSearchEntry(Icons.Rounded.Lock, "Estadísticas anónimas", "Privacidad", SettingsSection.PRIVACY, "privacidad estadisticas anonimas tendencias"),
     SettingsSearchEntry(Icons.Rounded.Download, "Buscar actualizaciones", "Acerca de Aural", SettingsSection.ABOUT, "actualizar version"),
@@ -2997,7 +3006,8 @@ private fun SettingsRow(
     title: String,
     subtitle: String? = null,
     trailing: @Composable (() -> Unit)? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    leading: @Composable (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -3018,10 +3028,14 @@ private fun SettingsRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            icon, contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
-        )
+        if (leading != null) {
+            leading()
+        } else {
+            Icon(
+                icon, contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(

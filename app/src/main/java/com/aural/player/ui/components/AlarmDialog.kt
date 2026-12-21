@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -106,11 +107,34 @@ fun AlarmDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Despertador") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AuriImage(
+                    pose = AuriPose.SLEEPING,
+                    modifier = Modifier.size(52.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Despertador")
+            }
+        },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState())
             ) {
+                Text(
+                    text = if (enabled) {
+                        "Te despierto a las " +
+                            "%d:%02d".format(hour, minute) +
+                            ". Descansa, yo vigilo 🌙"
+                    } else {
+                        "Sin despertador por ahora. " +
+                            "A dormir sin apuro 🌙"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme
+                        .onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically

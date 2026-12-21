@@ -128,6 +128,8 @@ import com.aural.player.ui.components.BirthdayModal
 import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.AuralSlidingPills
 import androidx.compose.foundation.horizontalScroll
+import com.aural.player.ui.components.AuriImage
+import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -257,7 +259,8 @@ internal const val ONLINE_EMPTY_TEXT =
 @Composable
 internal fun OnlineEmptyState(
     title: String = "Sin resultados",
-    note: String = "En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos."
+    note: String = "En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos.",
+    auriPose: AuriPose? = null
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Column(
@@ -267,7 +270,12 @@ internal fun OnlineEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Canvas(Modifier.size(76.dp)) {
+        if (auriPose != null) {
+            AuriImage(
+                pose = auriPose,
+                modifier = Modifier.size(104.dp)
+            )
+        } else Canvas(Modifier.size(76.dp)) {
             val stroke = Stroke(width = 3f)
             val radius = size.minDimension / 2f - 4f
             val center = Offset(size.width / 2f, size.height / 2f)
@@ -3617,7 +3625,12 @@ internal fun PlaylistsTab(
             }
         }
         if (playlists.isEmpty()) {
-            item { EmptyState("Todavía no has creado playlists") }
+            item {
+                EmptyState(
+                    "Aún no has creado playlists. La primera siempre es la buena 😎",
+                    auriPose = AuriPose.BASE
+                )
+            }
         } else {
             items(playlists.filter { it.name != "Descargas" }.distinctBy { it.id }, key = { it.id }) { pl ->
                 val rowInteraction = remember { MutableInteractionSource() }
@@ -3695,6 +3708,11 @@ internal fun CollectionGuideEmptyState(text: String, onSearch: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        AuriImage(
+            pose = AuriPose.BASE,
+            modifier = Modifier.size(92.dp)
+        )
+        Spacer(Modifier.height(14.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
@@ -3934,7 +3952,8 @@ internal fun RadioSearchTab(
                 Box(Modifier.fillParentMaxHeight(0.55f)) {
                     OnlineEmptyState(
                         title = "Sin conexión",
-                        note = "Sin conexión: resultados en línea no disponibles"
+                        note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
+                        auriPose = AuriPose.CANDLE
                     )
                 }
             }
@@ -4002,7 +4021,8 @@ internal fun PodcastSearchTab(
     if (!hasInternet) {
         OnlineEmptyState(
             title = "Sin conexión",
-            note = "Sin conexión: resultados en línea no disponibles"
+            note = "Sin conexión por ahora. Tu música guardada sigue sonando 🕯️",
+            auriPose = AuriPose.CANDLE
         )
     } else if ((searching || pending) && shows.isEmpty()) {
         OnlineSkeletonList()

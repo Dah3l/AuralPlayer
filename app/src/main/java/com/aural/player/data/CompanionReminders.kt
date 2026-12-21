@@ -1,4 +1,4 @@
-// Recordatorios con personalidad: racha, cumpleaños,
+// Recordatorios de Auri, la mascota: racha, cumpleaños,
 // desaparecido y resumen del domingo. Todo local, en
 // momentos estratégicos (09:00, dom. 18:00, 20:00), máximo
 // dos al día de casos distintos y sin silencio automático:
@@ -19,6 +19,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.aural.player.MainActivity
+import com.aural.player.ui.components.AuriPose
+import com.aural.player.ui.components.auriBitmap
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -71,7 +73,7 @@ object CompanionReminders {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
 
-    internal fun send(context: Context, text: String) {
+    internal fun send(context: Context, text: String, pose: AuriPose) {
         val manager = context.getSystemService(
             Context.NOTIFICATION_SERVICE
         ) as NotificationManager
@@ -81,7 +83,7 @@ object CompanionReminders {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Recordatorios de Aural",
+                    "Recordatorios de Auri",
                     NotificationManager.IMPORTANCE_DEFAULT
                 )
             )
@@ -98,15 +100,15 @@ object CompanionReminders {
             PendingIntent.FLAG_UPDATE_CURRENT or
                 PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(context.applicationInfo.icon)
-            .setContentTitle("Aural")
+            .setContentTitle("Auri")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(pending)
             .setAutoCancel(true)
-            .build()
-        manager.notify(NOTIFICATION_ID, notification)
+        auriBitmap(pose)?.let { builder.setLargeIcon(it) }
+        manager.notify(NOTIFICATION_ID, builder.build())
     }
 
     internal fun hasPermission(context: Context): Boolean =
@@ -219,7 +221,16 @@ class ReminderWorker(
             weekSongs = week?.distinctSongs ?: 0,
             favorite = week?.topSongs?.firstOrNull()?.title.orEmpty()
         )
-        CompanionReminders.send(context, text)
+        CompanionReminders.send(
+            context,
+            text,
+            when (caseKey) {
+                "birthday" -> AuriPose.CELEBRATING
+                "streak" -> AuriPose.SAD_CALENDAR
+                "gone" -> AuriPose.CANDLE
+                else -> AuriPose.BASE
+            }
+        )
         settings.setLastReminder(todayKey, System.currentTimeMillis())
         settings.setReminderCaseDate(caseKey, todayKey)
         settings.setReminderVariant(caseKey, index)
@@ -252,32 +263,28 @@ class ReminderWorker(
     private fun variantsFor(caseKey: String): List<String> =
         when (caseKey) {
             "birthday" -> listOf(
-                "¡Feliz cumpleaños, {nombre}! 🎂 Hoy la playlist la eliges tú",
-                "Hoy se celebra, {nombre} 🎉 Que suene tu canción favorita",
-                "Feliz cumpleaños 🎂 Aural te guarda el primer play del día",
+                "¡Feliz cumpleaños, {nombre}! 🎂 Hoy la primera canción la eliges tú",
+                "Hoy se celebra, {nombre} 🎉 Que suene tu favorita, yo pongo las notas",
+                "Feliz cumpleaños 🎂 Te guardé el primer play del día",
                 "{nombre}, hoy manda tu gusto: pon la que quieras 🎧"
             )
             "streak" -> listOf(
-                "{nombre}, tu racha de {n} días está mirando el reloj 🔥 Una canción y sigue viva",
-                "Hoy no has sonado nada… tu racha de {n} días corre peligro 😏",
-                "{n} días seguidos no se tiran así: dale play y salva tu racha 🔥",
-                "Tu racha está a una canción de sobrevivir, {nombre} 🎧",
-                "El silencio quiere romper tu racha de {n} días. No lo dejes 😎",
-                "{nombre}, quedan horas para que tu racha se apague… una canción basta 🔥"
+                "Tu racha de {n} días sigue ahí, {nombre}. Una canción y la cerramos bonito 🎧",
+                "{n} días sonando… hoy todavía hay tiempo para una más, sin prisa 🌙",
+                "Aquí estoy con el calendario, {nombre}: tu racha de {n} días espera una canción 🎶",
+                "Una canción cortica y tu racha de {n} días queda completa. Tú decides 😎"
             )
             "gone" -> listOf(
-                "Tus canciones te extrañan por aquí, {nombre} 🎶",
-                "{nombre}, el silencio ya duró bastante… ¿le damos play? 😏",
-                "Tu Sesión DJ lleva días esperando por ti 🎧",
-                "Hace días que Aural no suena, {nombre}. Tu biblioteca pregunta por ti 👀",
-                "¿Te desapareciste o estás guardando fuerzas para un temazo? 😎",
-                "{nombre}, tu Top 10 se está enfriando… vuelve y caliéntalo 🔥"
+                "Aquí sigo, {nombre} 🕯️ Cuando quieras, suena algo",
+                "Tu biblioteca está tranquila, {nombre}. Sin apuro: aquí te espero 🎧",
+                "Hace días que no suena nada por aquí… tu Sesión DJ sigue lista cuando vuelvas 🎶",
+                "{nombre}, guardé tu sitio. Pon un tema y seguimos donde íbamos 😏"
             )
             else -> listOf(
-                "Esta semana escuchaste {x} canciones, {nombre}. Tu favorita: {favorita} 🎧",
-                "Tu semana en Aural: {x} canciones y {favorita} reinando 👑",
-                "{nombre}, cerraste la semana con {x} canciones. La que más sonó: {favorita} 🔥",
-                "Resumen rápido: {x} canciones esta semana. Tu número uno: {favorita} 🎶"
+                "Tu semana sonó a {favorita}, {nombre}. {x} canciones, nada mal 🎧",
+                "Resumen de domingo: {x} canciones y {favorita} reinando 👑",
+                "{nombre}, cerraste la semana con {x} canciones. La que más sonó: {favorita} 🎶",
+                "Esta semana fueron {x} canciones. Tu número uno: {favorita}. Buen oído 😎"
             )
         }
 }

@@ -1012,20 +1012,42 @@ fun SongRow(
     }
 }
 
-/** Estado vacío minimalista con mensaje centrado. */
+/**
+ * Estado vacío minimalista con mensaje centrado. Con
+ * [auriPose], Auri acompaña el vacío; sin pose (defecto)
+ * queda el texto solo, para no llenar la app de mascota.
+ */
 @Composable
-fun EmptyState(message: String, modifier: Modifier = Modifier) {
+fun EmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+    auriPose: AuriPose? = null
+) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(220.dp),
+            .height(if (auriPose != null) 260.dp else 220.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 32.dp)
+        ) {
+            if (auriPose != null) {
+                AuriImage(
+                    pose = auriPose,
+                    modifier = Modifier.size(104.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style
+                    .TextAlign.Center
+            )
+        }
     }
 }
 

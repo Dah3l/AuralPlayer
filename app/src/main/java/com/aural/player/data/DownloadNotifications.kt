@@ -11,6 +11,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.aural.player.ui.components.AuriPose
+import com.aural.player.ui.components.auriBitmap
 
 object DownloadNotifications {
 
@@ -142,9 +144,9 @@ object DownloadNotifications {
         val detailLines = detail?.let { orderedDetailText(it) }
         val expandedText = listOfNotNull(title, detailLines)
             .joinToString("\n")
-        val notification = baseBuilder(context)
+        val builder = baseBuilder(context)
             .setContentTitle("Descarga completada")
-            .setContentText(title)
+            .setContentText("$title · Listo, ya es tuya sin conexión 🎧")
             .setStyle(
                 Notification.BigTextStyle().bigText(expandedText)
             )
@@ -154,8 +156,10 @@ object DownloadNotifications {
             .setProgress(0, 0, false)
             .setAutoCancel(true)
             .setContentIntent(openDownloadsIntent(context, id))
-            .build()
-        notify(context, id, notification)
+        auriBitmap(AuriPose.CELEBRATING)?.let {
+            builder.setLargeIcon(it)
+        }
+        notify(context, id, builder.build())
     }
 
     /** Particularidades en orden fijo, una por línea. */
@@ -185,14 +189,25 @@ object DownloadNotifications {
     }
 
     fun error(context: Context, id: Int, title: String) {
-        val notification = baseBuilder(context)
+        val builder = baseBuilder(context)
             .setContentTitle("No se pudo descargar")
-            .setContentText(title)
+            .setContentText(
+                "$title · No se pudo esta vez. " +
+                    "Lo reintentamos cuando haya conexión"
+            )
+            .setStyle(
+                Notification.BigTextStyle().bigText(
+                    "$title\nNo se pudo esta vez. " +
+                        "Lo reintentamos cuando haya conexión"
+                )
+            )
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setAutoCancel(true)
             .setContentIntent(openDownloadsIntent(context, id))
-            .build()
-        notify(context, id, notification)
+        auriBitmap(AuriPose.SAD_CALENDAR)?.let {
+            builder.setLargeIcon(it)
+        }
+        notify(context, id, builder.build())
     }
 
     fun cancel(context: Context, id: Int) {
