@@ -3812,7 +3812,7 @@ private fun TrendsPagerSection(
         // fila crece y la quinta no desaparece por abajo.
         val trendsDensity = LocalDensity.current
         val trendRowH = with(trendsDensity) {
-            (24.sp + 20.sp).toDp()
+            44.sp.toDp()
         }.coerceAtLeast(56.dp)
         val trendHeadH = with(trendsDensity) { 20.sp.toDp() }
             .coerceAtLeast(24.dp)
