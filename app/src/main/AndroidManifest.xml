@@ -57,14 +57,10 @@
 
         <!-- Actividad principal (única pantalla de la app) -->
         <activity
-            android:name=".MainActivity"
+            android:name=".AuralMainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- v1.0.9: Aural link — abre la app en Descargas buscando la canción -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -197,8 +193,126 @@
             </intent-filter>
         </activity>
 
+        <!-- Color del icono por temas clásicos: un alias por
+             variante, solo uno habilitado (el clásico, que se
+             llama .MainActivity para no romper los accesos
+             directos ya fijados). La actividad real,
+             .AuralMainActivity, queda siempre habilitada y
+             conserva los deep links. Ver AppIconManager. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityOceano"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_oceano"
+            android:roundIcon="@mipmap/ic_launcher_oceano"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAtardecer"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_atardecer"
+            android:roundIcon="@mipmap/ic_launcher_atardecer"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityClaro"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_claro"
+            android:roundIcon="@mipmap/ic_launcher_claro"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityNeon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_neon"
+            android:roundIcon="@mipmap/ic_launcher_neon"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityPerla"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_perla"
+            android:roundIcon="@mipmap/ic_launcher_perla"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityRosa"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_rosa"
+            android:roundIcon="@mipmap/ic_launcher_rosa"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityMedianoche"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_medianoche"
+            android:roundIcon="@mipmap/ic_launcher_medianoche"
+            android:label="@string/app_name"
+            android:targetActivity=".AuralMainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Al actualizar la app, arranca el proceso para la autocuración
-             del icono único (ver AuralApp.ensureMainActivityEnabled) -->
+             del alias del icono (ver AuralApp) -->
         <receiver
             android:name=".PackageReplacedReceiver"
             android:exported="true">

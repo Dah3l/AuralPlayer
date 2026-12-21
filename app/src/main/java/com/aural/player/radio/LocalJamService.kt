@@ -16,7 +16,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
-import com.aural.player.MainActivity
+import com.aural.player.AuralMainActivity
 import com.aural.player.R
 
 class LocalJamService : Service() {
@@ -75,7 +75,7 @@ class LocalJamService : Service() {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java).apply {
+            Intent(this, AuralMainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
             },

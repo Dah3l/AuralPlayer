@@ -88,14 +88,14 @@ object DownloadNotifications {
     }
 
     private fun openDownloadsIntent(context: Context, id: Int): PendingIntent {
-        val intent = Intent(context, com.aural.player.MainActivity::class.java)
+        val intent = Intent(context, com.aural.player.AuralAuralMainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
             .putExtra(
-                com.aural.player.MainActivity.EXTRA_OPEN_YOUTUBE_TAB, true
+                com.aural.player.AuralMainActivity.EXTRA_OPEN_YOUTUBE_TAB, true
             )
         return PendingIntent.getActivity(
             context, id, intent,
@@ -109,17 +109,17 @@ object DownloadNotifications {
         kind: String,
         key: String
     ): PendingIntent {
-        val intent = Intent(context, com.aural.player.MainActivity::class.java)
+        val intent = Intent(context, com.aural.player.AuralAuralMainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
             .putExtra(
-                com.aural.player.MainActivity.EXTRA_CANCEL_DOWNLOAD_KIND, kind
+                com.aural.player.AuralMainActivity.EXTRA_CANCEL_DOWNLOAD_KIND, kind
             )
             .putExtra(
-                com.aural.player.MainActivity.EXTRA_CANCEL_DOWNLOAD_KEY, key
+                com.aural.player.AuralMainActivity.EXTRA_CANCEL_DOWNLOAD_KEY, key
             )
         return PendingIntent.getActivity(
             context, id + 500_000, intent,

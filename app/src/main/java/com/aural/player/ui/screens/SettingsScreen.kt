@@ -123,6 +123,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aural.player.shared.LucideIcons
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.aural.player.data.AppIconManager
+import com.aural.player.data.AuralAppIcon
+import com.aural.player.data.SettingsStore
 import com.aural.player.shared.AuralIcons
 
 /** Las 7 secciones de Ajustes, cada una con su pantalla propia. */
@@ -1753,6 +1758,164 @@ private fun LyricsSectionContent(
     Spacer(Modifier.height(24.dp))
 }
 
+/**
+ * Color del icono de la app: rejilla 4×2 con la muestra
+ * real de cada tema clásico. Al elegir, aviso de que la
+ * app se cierra y reabre sola (proceso tipo LastWave +
+ * reapertura nuestra); la música sigue sonando.
+ */
+@Composable
+private fun AppIconColorRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { SettingsStore(context) }
+    val savedId by store.appIcon.collectAsStateWithLifecycle(
+        initialValue = "classic"
+    )
+    val current = AuralAppIcon.fromId(savedId)
+    var expanded by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<AuralAppIcon?>(null) }
+    SettingsRow(
+        icon = LucideIcons.Palette,
+        title = "Color del icono",
+        subtitle = current.label,
+        trailing = { DropdownChevron(expanded = expanded) },
+        onClick = { expanded = !expanded }
+    )
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            AuralAppIcon.entries.chunked(4).forEach { rowIcons ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    rowIcons.forEach { icon ->
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    if (icon != current) pending = icon
+                                }
+                                .padding(6.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(icon.background)
+                                    .border(
+                                        width = if (icon == current) {
+                                            2.dp
+                                        } else {
+                                            1.dp
+                                        },
+                                        color = if (icon == current) {
+                                            MaterialTheme.colorScheme
+                                                .primary
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .outlineVariant
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(
+                                        icon.foregroundRes
+                                    ),
+                                    contentDescription = icon.label,
+                                    modifier = Modifier.size(56.dp)
+                                )
+                                if (icon == current) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(3.dp)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                MaterialTheme
+                                                    .colorScheme.primary
+                                            ),
+                                        contentAlignment =
+                                            Alignment.Center
+                                    ) {
+                                        Icon(
+                                            LucideIcons.Check, null,
+                                            tint = MaterialTheme
+                                                .colorScheme.onPrimary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = icon.label,
+                                style = MaterialTheme.typography
+                                    .labelSmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(72.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Text(
+                text = "Al cambiarlo, Aural se cierra y reabre " +
+                    "sola para refrescar el icono. Si suena " +
+                    "música, sigue sonando.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+    pending?.let { icon ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Cambiar el icono a ${icon.label}") },
+            text = {
+                Text(
+                    "Aural se cerrará y reabrirá sola en unos " +
+                        "segundos para refrescar el icono. Si " +
+                        "suena música, sigue sonando; volverás " +
+                        "a la pantalla principal."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    scope.launch {
+                        store.setAppIcon(icon.id)
+                        AppIconManager.applyAndReopen(context, icon)
+                    }
+                }) { Text("Cambiar y reabrir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+}
+
 /** 4. Apariencia. Tema abre la pantalla de Temas reciclada como
  *  interna (atrás → Apariencia). Dynamic Aural con el mismo patrón
  *  de fila + desplegable animado 200–300 ms que el resto de Ajustes:
@@ -1806,6 +1969,7 @@ private fun AppearanceSectionContent(
         },
         onClick = onOpenThemes
     )
+    AppIconColorRow()
     SettingsRow(
         icon = LucideIcons.Smartphone,
         title = "Dynamic Aural",
@@ -2942,6 +3106,7 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(LucideIcons.Languages, "Traducción automática", "Letras", SettingsSection.LYRICS, "traducir traduccion"),
     SettingsSearchEntry(LucideIcons.Clapperboard, "Resolución de Aural Shorts", "Letras", SettingsSection.LYRICS, "short video resolucion"),
     SettingsSearchEntry(LucideIcons.Palette, "Tema", "Apariencia", SettingsSection.APPEARANCE, "tema color sakura doomsday"),
+    SettingsSearchEntry(LucideIcons.Palette, "Color del icono", "Apariencia", SettingsSection.APPEARANCE, "icono launcher color tema clasico sakura"),
     SettingsSearchEntry(LucideIcons.Smartphone, "Dynamic Aural", "Apariencia", SettingsSection.APPEARANCE, "isla pildora dynamic island"),
     SettingsSearchEntry(LucideIcons.Zap, "Aural Light", "Apariencia", SettingsSection.APPEARANCE, "luz borde pildora"),
     SettingsSearchEntry(LucideIcons.ArrowUpDown, "Orden de pestañas", "Apariencia", SettingsSection.APPEARANCE, "pestanas biblioteca orden"),

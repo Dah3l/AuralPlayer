@@ -57,6 +57,7 @@ class SettingsStore(private val context: Context) {
         val KEY_FAVORITES = stringPreferencesKey("favorites_json")
         val KEY_LRC_MAP = stringPreferencesKey("lrc_map_json")
         val KEY_THEME = stringPreferencesKey("app_theme")
+        val KEY_APP_ICON = stringPreferencesKey("app_icon")
         val KEY_CUSTOM_COVERS = stringPreferencesKey("custom_covers_json")
         val KEY_FAVORITE_ORDER = stringPreferencesKey("favorite_order_json")
         val KEY_PLAYLIST_COVERS = stringPreferencesKey("playlist_covers_json")
@@ -355,6 +356,17 @@ class SettingsStore(private val context: Context) {
     suspend fun setAppTheme(themeName: String) {
         context.dataStore.edit { prefs ->
             prefs[KEY_THEME] = themeName
+        }
+    }
+
+    /** Color del icono de la app (id de AuralAppIcon). */
+    val appIcon: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_APP_ICON] ?: "classic"
+    }
+
+    suspend fun setAppIcon(iconId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_APP_ICON] = iconId
         }
     }
 

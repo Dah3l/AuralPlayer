@@ -157,7 +157,7 @@ private sealed class Screen {
     data class AffiliateArtist(val slug: String) : Screen()
 }
 
-class MainActivity : ComponentActivity() {
+class AuralMainActivity : ComponentActivity() {
 
     private val viewModel: AuralViewModel by viewModels()
     private lateinit var youTubeManager: com.aural.player.youtube.YouTubeManager
@@ -220,14 +220,14 @@ class MainActivity : ComponentActivity() {
         // Auto-aplicado de los temas de temporada (una vez por arranque,
         // antes de pintar): Halloween (27-oct..1-nov) y Navidad (5-dic..26-dic).
         lifecycleScope.launch {
-            val store = SettingsStore(this@MainActivity)
+            val store = SettingsStore(this@AuralMainActivity)
             val year = LocalDate.now().year
             store.runSeasonalAutoTheme(isHalloweenWindow(), year)
             store.runChristmasAutoTheme(isChristmasWindow(), year)
         }
 
         setContent {
-            val settingsStore = SettingsStore(this@MainActivity)
+            val settingsStore = SettingsStore(this@AuralMainActivity)
             val themeName by settingsStore.appTheme.collectAsState(initial = "BOSQUE")
             val appTheme = try {
                 AppTheme.valueOf(themeName)
@@ -247,14 +247,14 @@ class MainActivity : ComponentActivity() {
                 var showOnboarding by remember {
                     mutableStateOf(
                         com.aural.player.BuildConfig.DEBUG ||
-                            !OnboardingPrefs.isSeen(this@MainActivity)
+                            !OnboardingPrefs.isSeen(this@AuralMainActivity)
                     )
                 }
                 if (showOnboarding) {
                     OnboardingScreen(
                         onFinish = {
                             if (!com.aural.player.BuildConfig.DEBUG) {
-                                OnboardingPrefs.markSeen(this@MainActivity)
+                                OnboardingPrefs.markSeen(this@AuralMainActivity)
                             }
                             showOnboarding = false
                         }

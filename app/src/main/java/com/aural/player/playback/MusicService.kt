@@ -60,7 +60,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.aural.player.AuralApp
-import com.aural.player.MainActivity
+import com.aural.player.AuralMainActivity
 import com.aural.player.R
 import com.aural.player.data.MusicRepository
 import com.aural.player.ui.island.IslandOverlayContent

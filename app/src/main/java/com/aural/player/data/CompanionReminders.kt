@@ -18,7 +18,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.aural.player.MainActivity
+import com.aural.player.AuralMainActivity
 import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.auriBitmap
 import java.text.SimpleDateFormat
@@ -88,7 +88,7 @@ object CompanionReminders {
                 )
             )
         }
-        val intent = Intent(context, MainActivity::class.java)
+        val intent = Intent(context, AuralMainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP

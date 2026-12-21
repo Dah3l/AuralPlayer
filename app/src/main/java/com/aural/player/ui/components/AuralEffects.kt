@@ -223,6 +223,13 @@ internal fun LiquidHeart(
  * forma deliberada (quien no puede mantener tiene esa
  * vía), y el diálogo que lo contiene sigue trayendo su
  * Cancelar.
+ *
+ * Inconfundible a propósito (corrección de Dahel): pill
+ * de aviso encima, etiqueta que dice «Mantén pulsado
+ * para …», pulso inicial del relleno al aparecer y el
+ * rojo llenando el botón COMPLETO de izquierda a
+ * derecha (antes el Canvas vivía dentro del padding y
+ * solo se veía un cuadrito).
  */
 @Composable
 internal fun HoldToConfirmButton(
@@ -233,86 +240,150 @@ internal fun HoldToConfirmButton(
 ) {
     val animationsOn = auralAnimationsOn()
     val fill = remember { Animatable(0f) }
+    val pulse = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var confirmed by remember { mutableStateOf(false) }
+    var touched by remember { mutableStateOf(false) }
     val error = MaterialTheme.colorScheme.error
     val onError = MaterialTheme.colorScheme.onError
-    Box(
-        modifier
-            .clip(RoundedCornerShape(999.dp))
-            .border(1.dp, error.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-            .semantics {
-                role = Role.Button
-                contentDescription =
-                    "$label. Mantén pulsado para confirmar"
-                onLongClick(label = "Confirmar $label") {
-                    if (!confirmed) {
-                        confirmed = true
-                        onConfirm()
+    // Pulso inicial: dos amagos de relleno al aparecer el
+    // diálogo, para que se entienda el gesto sin leer.
+    // Se corta en cuanto el dedo toca el botón.
+    LaunchedEffect(Unit) {
+        if (!animationsOn) return@LaunchedEffect
+        repeat(2) {
+            if (touched || confirmed) return@LaunchedEffect
+            pulse.animateTo(
+                0.22f,
+                tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+            pulse.animateTo(
+                0f,
+                tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End
+    ) {
+        // Pill de aviso: imposible no verla.
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(error.copy(alpha = 0.16f))
+                .border(
+                    1.dp, error.copy(alpha = 0.55f),
+                    RoundedCornerShape(999.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Punto que late con el pulso del botón.
+            Canvas(Modifier.size(8.dp)) {
+                val a = 0.45f + (pulse.value / 0.22f)
+                    .coerceIn(0f, 1f) * 0.55f
+                drawCircle(color = error.copy(alpha = a))
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Mantén pulsado",
+                color = error,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .border(
+                    1.5.dp, error.copy(alpha = 0.8f),
+                    RoundedCornerShape(999.dp)
+                )
+                .semantics {
+                    role = Role.Button
+                    contentDescription =
+                        "$label. Mantén pulsado para confirmar"
+                    onLongClick(label = "Confirmar $label") {
+                        if (!confirmed) {
+                            confirmed = true
+                            onConfirm()
+                        }
+                        true
                     }
-                    true
+                }
+                .pointerInput(holdMillis, animationsOn) {
+                    detectTapGestures(
+                        onPress = {
+                            if (confirmed) return@detectTapGestures
+                            touched = true
+                            scope.launch { pulse.snapTo(0f) }
+                            val job = scope.launch {
+                                if (animationsOn) {
+                                    fill.animateTo(
+                                        1f,
+                                        tween(
+                                            durationMillis = holdMillis,
+                                            easing = LinearEasing
+                                        )
+                                    )
+                                } else {
+                                    fill.snapTo(1f)
+                                }
+                                if (!confirmed) {
+                                    confirmed = true
+                                    onConfirm()
+                                }
+                            }
+                            tryAwaitRelease()
+                            job.cancel()
+                            if (!confirmed) {
+                                scope.launch {
+                                    fill.animateTo(
+                                        0f,
+                                        tween(
+                                            durationMillis = 240,
+                                            easing = FastOutSlowInEasing
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            // Relleno del botón COMPLETO: el Canvas cubre
+            // todo el Box (el padding va en el texto, no
+            // en el contenedor) y se lee en dibujo.
+            Canvas(Modifier.matchParentSize()) {
+                val f = maxOf(fill.value, pulse.value)
+                    .coerceIn(0f, 1f)
+                if (f > 0f) {
+                    drawRect(
+                        color = error,
+                        size = Size(size.width * f, size.height)
+                    )
                 }
             }
-            .pointerInput(holdMillis, animationsOn) {
-                detectTapGestures(
-                    onPress = {
-                        if (confirmed) return@detectTapGestures
-                        val job = scope.launch {
-                            if (animationsOn) {
-                                fill.animateTo(
-                                    1f,
-                                    tween(
-                                        durationMillis = holdMillis,
-                                        easing = LinearEasing
-                                    )
-                                )
-                            } else {
-                                fill.snapTo(1f)
-                            }
-                            if (!confirmed) {
-                                confirmed = true
-                                onConfirm()
-                            }
-                        }
-                        tryAwaitRelease()
-                        job.cancel()
-                        if (!confirmed) {
-                            scope.launch {
-                                fill.animateTo(
-                                    0f,
-                                    tween(
-                                        durationMillis = 240,
-                                        easing = FastOutSlowInEasing
-                                    )
-                                )
-                            }
-                        }
-                    }
-                )
+            val filledEnough by remember {
+                derivedStateOf { fill.value > 0.45f }
             }
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        // Relleno leído en dibujo: no recompone el texto.
-        Canvas(Modifier.matchParentSize()) {
-            val f = fill.value.coerceIn(0f, 1f)
-            if (f > 0f) {
-                drawRect(
-                    color = error,
-                    size = Size(size.width * f, size.height)
+            Text(
+                text = "Mantén pulsado para " +
+                    label.replaceFirstChar { it.lowercase() },
+                color = if (filledEnough) onError else error,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style
+                    .TextAlign.Center,
+                modifier = Modifier.padding(
+                    horizontal = 18.dp, vertical = 10.dp
                 )
-            }
+            )
         }
-        val filledEnough by remember {
-            derivedStateOf { fill.value > 0.55f }
-        }
-        Text(
-            text = label,
-            color = if (filledEnough) onError else error,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

@@ -14,7 +14,7 @@ class AudioSearchTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val intent = Intent(this, MainActivity::class.java).apply {
+        val intent = Intent(this, AuralMainActivity::class.java).apply {
             putExtra(EXTRA_OPEN_AUDIO_SEARCH, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }

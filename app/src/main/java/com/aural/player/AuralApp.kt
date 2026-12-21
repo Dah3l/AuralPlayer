@@ -18,6 +18,8 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Contenedor manual de dependencias (sin librerías de DI externas):
@@ -38,14 +40,24 @@ class AuralApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Icono único garantizado: una versión anterior con icono dinámico
-        // pudo dejar MainActivity desactivada al cambiar el tema; si es así,
-        // se rehabilita aquí (sin tocar nada cuando ya está bien).
+        // Actividad real siempre habilitada; los alias del
+        // icono por tema se reconcilian abajo con lo guardado.
         ensureMainActivityEnabled()
         // Guardar reporte de crashes para diagnóstico (temporal)
         setupCrashReporter()
         repository = MusicRepository(this)
         settings = SettingsStore(this)
+        // Autocuración del icono: si una actualización dejó
+        // cero o dos alias activos, queda solo el guardado.
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.Dispatchers.IO
+        ).launch {
+            runCatching {
+                val saved = settings.appIcon.first()
+                com.aural.player.data.AppIconManager
+                    .reconcile(this@AuralApp, saved)
+            }
+        }
         // Caché de resolución de streaming persistente: se
         // carga a memoria al arrancar.
         com.aural.player.youtube.YouTubeStreamResolver.attachContext(this)
@@ -88,7 +100,7 @@ class AuralApp : Application() {
     /** Rehabilita MainActivity si quedó desactivada (icono único de la app). */
     private fun ensureMainActivityEnabled() {
         try {
-            val component = ComponentName(this, MainActivity::class.java)
+            val component = ComponentName(this, AuralMainActivity::class.java)
             if (packageManager.getComponentEnabledSetting(component) ==
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             ) {

@@ -198,10 +198,10 @@ fun IslandOverlayContent(
     fun openApp() {
         val ctx = app.applicationContext
         val intent = android.content.Intent(
-            ctx, com.aural.player.MainActivity::class.java
+            ctx, com.aural.player.AuralAuralMainActivity::class.java
         ).apply {
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(com.aural.player.MainActivity.EXTRA_OPEN_HOME, true)
+            putExtra(com.aural.player.AuralMainActivity.EXTRA_OPEN_HOME, true)
         }
         ctx.startActivity(intent)
     }
@@ -833,11 +833,11 @@ private fun formatMs(ms: Long): String {
 /** Ejecuta una acción rápida: abre la app en la pantalla correspondiente. */
 private fun handleQuickAction(app: com.aural.player.AuralApp, action: QuickAction) {
     val ctx = app.applicationContext
-    val intent = android.content.Intent(ctx, com.aural.player.MainActivity::class.java).apply {
+    val intent = android.content.Intent(ctx, com.aural.player.AuralAuralMainActivity::class.java).apply {
         addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         when (action) {
             QuickAction.YOUTUBE_SEARCH ->
-                putExtra(com.aural.player.MainActivity.EXTRA_OPEN_YOUTUBE_TAB, true)
+                putExtra(com.aural.player.AuralMainActivity.EXTRA_OPEN_YOUTUBE_TAB, true)
             QuickAction.RECOGNIZE ->
                 putExtra(
                     com.aural.player.AudioSearchTileService.EXTRA_OPEN_AUDIO_SEARCH,
