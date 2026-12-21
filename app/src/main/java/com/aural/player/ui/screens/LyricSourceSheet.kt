@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +59,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.aural.player.LyricSourceState
 import com.aural.player.data.LyricsSearch
 import com.aural.player.shared.AuralLoadingIndicator
+import com.aural.player.shared.LucideIcons
 
 /**
  * Burbuja de primera vez (pedido de Dahel): señala el
@@ -285,7 +284,7 @@ private fun LyricSourceRow(
         }
         if (selected) {
             Icon(
-                Icons.Rounded.Check,
+                LucideIcons.Check,
                 contentDescription = "Fuente elegida",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp)

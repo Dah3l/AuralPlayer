@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aural.player.shared.LucideIcons
 
 /**
  * Número de tarjeta CUP para donar por Transfermóvil.
@@ -86,7 +83,7 @@ fun DonateScreen(onBack: () -> Unit) {
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    Icons.Rounded.ArrowBack, "Volver",
+                    LucideIcons.ArrowLeft, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -162,7 +159,7 @@ fun DonateScreen(onBack: () -> Unit) {
                             copiedCard = true
                         }) {
                             Icon(
-                                if (copiedCard) Icons.Default.Check else Icons.Default.ContentCopy,
+                                if (copiedCard) LucideIcons.Check else LucideIcons.Copy,
                                 contentDescription = if (copiedCard) "Copiado" else "Copiar número",
                                 tint = if (copiedCard) androidx.compose.ui.graphics.Color(0xFF4CAF50)
                                 else MaterialTheme.colorScheme.primary
@@ -219,7 +216,7 @@ fun DonateScreen(onBack: () -> Unit) {
                             copiedConfirm = true
                         }) {
                             Icon(
-                                if (copiedConfirm) Icons.Default.Check else Icons.Default.ContentCopy,
+                                if (copiedConfirm) LucideIcons.Check else LucideIcons.Copy,
                                 contentDescription = if (copiedConfirm) "Copiado" else "Copiar número",
                                 tint = if (copiedConfirm) androidx.compose.ui.graphics.Color(0xFF4CAF50)
                                 else MaterialTheme.colorScheme.primary
@@ -267,7 +264,7 @@ fun DonateScreen(onBack: () -> Unit) {
                             copiedQva = true
                         }) {
                             Icon(
-                                if (copiedQva) Icons.Default.Check else Icons.Default.ContentCopy,
+                                if (copiedQva) LucideIcons.Check else LucideIcons.Copy,
                                 contentDescription = if (copiedQva) "Copiado" else "Copiar usuario",
                                 tint = if (copiedQva) androidx.compose.ui.graphics.Color(0xFF4CAF50)
                                 else MaterialTheme.colorScheme.primary

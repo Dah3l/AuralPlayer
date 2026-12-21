@@ -12,13 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +48,8 @@ import kotlinx.coroutines.launch
 import com.aural.player.youtube.YTResult
 import com.aural.player.ui.components.AuralSlidingPills
 import com.aural.player.youtube.YouTubeManager
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 private val YouTubeRed = Color(0xFFE5484D)
 private val YouTubeRedDark = Color(0xFFC93A3E)
@@ -286,7 +281,7 @@ fun DownloadsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.PlayArrow,
+                    AuralIcons.Play,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(28.dp)
@@ -340,7 +335,7 @@ fun DownloadsScreen(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 ),
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null)
+                    Icon(LucideIcons.Search, contentDescription = null)
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -348,7 +343,7 @@ fun DownloadsScreen(
                             youTubeManager.cancelVisiblePrefetch()
                             query = ""
                         }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                            Icon(LucideIcons.X, contentDescription = "Limpiar")
                         }
                     }
                 },
@@ -394,7 +389,7 @@ fun DownloadsScreen(
                     )
                 } else {
                     Icon(
-                        Icons.Default.Search,
+                        LucideIcons.Search,
                         contentDescription = "Buscar en YouTube"
                     )
                 }
@@ -417,9 +412,9 @@ fun DownloadsScreen(
                 downloadsTab = it
             },
             icons = listOf(
-                Icons.Filled.Search,
-                Icons.Filled.Download,
-                Icons.Filled.CheckCircle
+                LucideIcons.Search,
+                LucideIcons.Download,
+                LucideIcons.CircleCheck
             ),
             showLabels = false,
             equalWeight = true,
@@ -458,7 +453,7 @@ fun DownloadsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { youTubeManager.clearError() }) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar")
+                        Icon(LucideIcons.X, contentDescription = "Cerrar")
                     }
                 }
             }
@@ -532,7 +527,7 @@ fun DownloadsScreen(
                                         youTubeManager.cancelCollection(collection.key)
                                     }) {
                                         Icon(
-                                            Icons.Default.Close,
+                                            LucideIcons.X,
                                             contentDescription = "Cancelar colección"
                                         )
                                     }
@@ -615,7 +610,7 @@ fun DownloadsScreen(
                                     }
                                 ) {
                                     Icon(
-                                        Icons.Default.Close,
+                                        LucideIcons.X,
                                         contentDescription = "Cancelar descarga"
                                     )
                                 }
@@ -772,7 +767,7 @@ fun DownloadsScreen(
                                     )
                                 } else {
                                     Icon(
-                                        Icons.Default.PlayArrow,
+                                        AuralIcons.Play,
                                         contentDescription = null,
                                         modifier = Modifier.align(Alignment.Center),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -802,7 +797,7 @@ fun DownloadsScreen(
                                 modifier = Modifier.width(64.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.CheckCircle,
+                                    LucideIcons.CircleCheck,
                                     contentDescription = "Descargada",
                                     tint = Color(0xFF4CAF50),
                                     modifier = Modifier.size(28.dp)
@@ -881,7 +876,7 @@ fun DownloadsScreen(
                                 )
                             } else {
                                 Icon(
-                                    Icons.Default.PlayArrow,
+                                    AuralIcons.Play,
                                     contentDescription = null,
                                     modifier = Modifier.align(Alignment.Center),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant

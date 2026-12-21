@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,24 +59,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -135,8 +116,6 @@ import com.aural.player.ui.theme.HalloweenPumpkin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
@@ -144,27 +123,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.Edit
 import com.aural.player.ui.components.CoverPickerDialog
 import com.aural.player.ui.components.CropImageDialog
 import com.aural.player.ui.components.EditMetadataDialog
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -182,9 +143,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MusicNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.basicMarquee
@@ -202,6 +160,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collect
 import androidx.media3.common.C
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 /**
  * Pantalla completa de reproducción con degradado sutil de fondo,
@@ -648,7 +608,7 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Cerrar",
+                    Icon(LucideIcons.ChevronDown, contentDescription = "Cerrar",
                         tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(Modifier.weight(1f))
@@ -690,7 +650,7 @@ fun NowPlayingScreen(
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Opciones",
+                        Icon(LucideIcons.EllipsisVertical, contentDescription = "Opciones",
                             tint = MaterialTheme.colorScheme.onSurface)
                     }
                     NowPlayingMenu(
@@ -1530,8 +1490,7 @@ fun NowPlayingScreen(
                                                 )
                                             } else {
                                                 Icon(
-                                                    Icons.Rounded
-                                                        .Translate,
+                                                    LucideIcons.Languages,
                                                     contentDescription =
                                                         if (lyricTranslationOn) {
                                                             "Ver letra original"
@@ -1617,8 +1576,7 @@ fun NowPlayingScreen(
                                             )
                                         } else {
                                             Icon(
-                                                Icons.Rounded
-                                                    .AutoStories,
+                                                LucideIcons.BookOpen,
                                                 contentDescription =
                                                     if (
                                                         lyricMeaningOpen
@@ -1673,7 +1631,7 @@ fun NowPlayingScreen(
                                         onClick = { tuneRequest++ }
                                     ) {
                                         Icon(
-                                            Icons.Rounded.Tune,
+                                            LucideIcons.SlidersHorizontal,
                                             contentDescription =
                                                 "Ajuste de letra",
                                             tint = MaterialTheme
@@ -1723,7 +1681,7 @@ fun NowPlayingScreen(
                                         }
                                     ) {
                                         Icon(
-                                            Icons.Rounded.Mic,
+                                            LucideIcons.Mic,
                                             contentDescription =
                                                 when {
                                                     micLit ->
@@ -2210,16 +2168,16 @@ fun NowPlayingScreen(
                         label = "modo"
                     ) { mode ->
                         when (mode) {
-                            3 -> Icon(Icons.Rounded.Shuffle, "Aleatorio",
+                            3 -> Icon(LucideIcons.Shuffle, "Aleatorio",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp))
-                            2 -> Icon(Icons.Rounded.RepeatOne, "Repetir una",
+                            2 -> Icon(LucideIcons.Repeat1, "Repetir una",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp))
-                            1 -> Icon(Icons.Rounded.Repeat, "Repetir todas",
+                            1 -> Icon(LucideIcons.Repeat, "Repetir todas",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp))
-                            else -> Icon(Icons.Rounded.Repeat, "Sin repetir",
+                            else -> Icon(LucideIcons.Repeat, "Sin repetir",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(28.dp))
                         }
@@ -2230,7 +2188,7 @@ fun NowPlayingScreen(
                     if (state.isPodcastEpisode) {
                         Box(Modifier.size(48.dp)) {
                             Icon(
-                                Icons.Rounded.FastRewind,
+                                AuralIcons.FastRewind,
                                 "Retroceder 15 segundos",
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
@@ -2246,7 +2204,7 @@ fun NowPlayingScreen(
                         }
                     } else {
                         Icon(
-                            Icons.Rounded.SkipPrevious,
+                            AuralIcons.SkipPrevious,
                             "Anterior",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(38.dp)
@@ -2288,8 +2246,8 @@ fun NowPlayingScreen(
                         label = "play_pause"
                     ) { playing ->
                         Icon(
-                            imageVector = if (playing) Icons.Rounded.Pause
-                            else Icons.Rounded.PlayArrow,
+                            imageVector = if (playing) AuralIcons.Pause
+                            else AuralIcons.Play,
                             contentDescription = if (playing) "Pausar" else "Reproducir",
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(40.dp)
@@ -2302,7 +2260,7 @@ fun NowPlayingScreen(
                     if (state.isPodcastEpisode) {
                         Box(Modifier.size(48.dp)) {
                             Icon(
-                                Icons.Rounded.FastForward,
+                                AuralIcons.FastForward,
                                 "Adelantar 30 segundos",
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
@@ -2318,7 +2276,7 @@ fun NowPlayingScreen(
                         }
                     } else {
                         Icon(
-                            Icons.Rounded.SkipNext,
+                            AuralIcons.SkipNext,
                             "Siguiente",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(38.dp)
@@ -2327,7 +2285,7 @@ fun NowPlayingScreen(
                 }
                 // Cola
                 IconButton(onClick = { showQueue = true }) {
-                    Icon(Icons.Rounded.QueueMusic, "Cola",
+                    Icon(LucideIcons.ListMusic, "Cola",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(28.dp))
                 }
@@ -2473,7 +2431,7 @@ fun NowPlayingScreen(
                             // aleatorio de reproducción.
                             if (!state.shuffleEnabled) {
                                 Icon(
-                                    Icons.Rounded.DragHandle,
+                                    LucideIcons.GripHorizontal,
                                     contentDescription = "Arrastrar para reordenar",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -2482,7 +2440,7 @@ fun NowPlayingScreen(
                                 )
                             }
                             IconButton(onClick = { onRemoveFromQueue(timelineIndex) }) {
-                                Icon(Icons.Rounded.Close, "Quitar de la cola",
+                                Icon(LucideIcons.X, "Quitar de la cola",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp))
                             }
@@ -2828,7 +2786,7 @@ private fun NowPlayingMenu(
                     Text("Agregar a la lista de reproducción")
                 },
                 leadingIcon = {
-                    Icon(Icons.Rounded.PlaylistAdd, null)
+                    Icon(LucideIcons.ListPlus, null)
                 },
                 onClick = { onDismiss(); showPlaylists = true }
             )
@@ -2889,8 +2847,8 @@ private fun NowPlayingMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        if (downloading) Icons.Rounded.Close
-                        else Icons.Rounded.Download,
+                        if (downloading) LucideIcons.X
+                        else LucideIcons.Download,
                         null
                     )
                 },
@@ -2934,9 +2892,9 @@ private fun NowPlayingMenu(
                 leadingIcon = {
                     Icon(
                         when {
-                            downloadingProgress != null -> Icons.Rounded.Close
-                            downloaded -> Icons.Rounded.Delete
-                            else -> Icons.Rounded.Download
+                            downloadingProgress != null -> LucideIcons.X
+                            downloaded -> LucideIcons.Trash2
+                            else -> LucideIcons.Download
                         },
                         null
                     )
@@ -2967,7 +2925,7 @@ private fun NowPlayingMenu(
                     }
                 )
             },
-            leadingIcon = { Icon(Icons.Rounded.Timer, null) },
+            leadingIcon = { Icon(LucideIcons.Timer, null) },
             trailingIcon = if (FeatureKeys.STOP_MODE !in seenFeatures) {
                 { FeatureDot() }
             } else null,
@@ -2982,31 +2940,31 @@ private fun NowPlayingMenu(
         if (caps.canChangeSpeed) {
             DropdownMenuItem(
                 text = { Text("Velocidad de reproducción") },
-                leadingIcon = { Icon(Icons.Rounded.Speed, null) },
+                leadingIcon = { Icon(LucideIcons.Gauge, null) },
                 onClick = { onDismiss(); showSpeed = true }
             )
         }
         DropdownMenuItem(
             text = { Text("Ecualizador") },
-            leadingIcon = { Icon(Icons.Rounded.Tune, null) },
+            leadingIcon = { Icon(LucideIcons.SlidersHorizontal, null) },
             onClick = { onDismiss(); onOpenEqualizer() }
         )
         if (caps.canEditLocalFile) {
             DropdownMenuItem(
                 text = { Text("Cambiar portada") },
-                leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                leadingIcon = { Icon(LucideIcons.Image, null) },
                 onClick = { onDismiss(); showCoverPicker = true }
             )
         }
         DropdownMenuItem(
             text = { Text("Información de la canción") },
-            leadingIcon = { Icon(Icons.Rounded.Info, null) },
+            leadingIcon = { Icon(LucideIcons.Info, null) },
             onClick = { onDismiss(); onShowSongInfo() }
         )
         if (caps.canEditLocalFile) {
             DropdownMenuItem(
                 text = { Text("Editar información") },
-                leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                leadingIcon = { Icon(LucideIcons.Pencil, null) },
                 onClick = {
                     onDismiss(); showEditMetadata = true
                 }
@@ -3015,7 +2973,7 @@ private fun NowPlayingMenu(
         if (caps.canSearchLyrics) {
         DropdownMenuItem(
             text = { Text("Agregar letra") },
-            leadingIcon = { Icon(Icons.Rounded.MusicNote, null) },
+            leadingIcon = { Icon(LucideIcons.Music, null) },
             onClick = {
                 onDismiss()
                 lyricsSearchError = null
@@ -3030,7 +2988,7 @@ private fun NowPlayingMenu(
         }
         DropdownMenuItem(
             text = { Text("Compartir") },
-            leadingIcon = { Icon(Icons.Rounded.Share, null) },
+            leadingIcon = { Icon(LucideIcons.Share2, null) },
             onClick = { onDismiss(); onShowShareSheetChange(true) }
         )
         // Eliminar de la cola: en Jam quita de la cola de la
@@ -3041,7 +2999,7 @@ private fun NowPlayingMenu(
                 text = { Text("Eliminar de la cola") },
                 leadingIcon = {
                     Icon(
-                        Icons.Rounded.RemoveCircleOutline, null
+                        LucideIcons.CircleMinus, null
                     )
                 },
                 onClick = {
@@ -3081,7 +3039,7 @@ private fun NowPlayingMenu(
         ) {
             DropdownMenuItem(
                 text = { Text("Eliminar canción", color = MaterialTheme.colorScheme.error) },
-                leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(LucideIcons.Trash2, null, tint = MaterialTheme.colorScheme.error) },
                 onClick = {
                     onDismiss()
                     pendingDeleteId = downloadedMediaId ?: song.id
@@ -3311,7 +3269,7 @@ private fun NowPlayingMenu(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            Icons.Rounded.PlaylistAdd, null,
+                            LucideIcons.ListPlus, null,
                             Modifier.size(22.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -3721,7 +3679,7 @@ internal fun ShareSheet(
             if (showFile) {
                 NowPlayingCard(cascadeIndex = 0) {
                     ShareRow(
-                        icon = Icons.Rounded.Audiotrack,
+                        icon = LucideIcons.AudioLines,
                         title = "Compartir archivo",
                         subtitle = "Envía el archivo de audio",
                         onClick = onShareFile
@@ -3731,7 +3689,7 @@ internal fun ShareSheet(
             }
             NowPlayingCard(cascadeIndex = 1) {
                 ShareRow(
-                    icon = Icons.Rounded.Link,
+                    icon = LucideIcons.Link,
                     title = "Compartir Aural link",
                     subtitle = "Un enlace que abre la canción en AuralPlayer",
                     onClick = onShareLink
@@ -3740,7 +3698,7 @@ internal fun ShareSheet(
             Spacer(Modifier.height(12.dp))
             NowPlayingCard(cascadeIndex = 2) {
                 ShareRow(
-                    icon = Icons.Rounded.Image,
+                    icon = LucideIcons.Image,
                     title = "Compartir Aural Card",
                     subtitle = if (hasLrc) "Una imagen con la letra y la marca Aural"
                     else "Añade una letra para crear la tarjeta",
@@ -3770,7 +3728,7 @@ internal fun ShareSheet(
             Spacer(Modifier.height(12.dp))
             NowPlayingCard(cascadeIndex = 3) {
                 ShareRow(
-                    icon = Icons.Rounded.MusicNote,
+                    icon = LucideIcons.Music,
                     title = "Compartir escuchando ahora",
                     subtitle = "Una imagen con la portada y la canción que suena",
                     showDot = showNowPlayingDot,
@@ -3797,7 +3755,7 @@ internal fun ShareSheet(
             Spacer(Modifier.height(12.dp))
             NowPlayingCard(cascadeIndex = 4) {
                 ShareRow(
-                    icon = Icons.Rounded.Movie,
+                    icon = LucideIcons.Clapperboard,
                     title = "Compartir Aural Short",
                     subtitle = if (hasLrc) {
                         "Un Aural Short con la letra iluminándose"
@@ -4006,7 +3964,7 @@ private fun LyricsPickerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Rounded.MusicNote,
+                                    LucideIcons.Music,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(24.dp)
@@ -4529,7 +4487,7 @@ private fun ShareFavoriteButtons(
 ) {
     IconButton(onClick = onShare) {
         Icon(
-            imageVector = Icons.Rounded.Share,
+            imageVector = LucideIcons.Share2,
             contentDescription = "Compartir",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             // Un tilín más pequeño que el corazón para verse
@@ -4561,9 +4519,9 @@ private fun ShareFavoriteButtons(
             if (isDoomsday) {
                 Icon(
                     imageVector = if (fav) {
-                        Icons.Rounded.Star
+                        LucideIcons.Star
                     } else {
-                        Icons.Rounded.FavoriteBorder
+                        LucideIcons.Heart
                     },
                     contentDescription = "Favorito",
                     tint = if (fav) {

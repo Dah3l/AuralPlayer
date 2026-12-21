@@ -12,11 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +35,7 @@ import com.aural.player.data.albumCoverKey
 import com.aural.player.ui.components.CoverPickerDialog
 import com.aural.player.ui.components.CropImageDialog
 import kotlinx.coroutines.launch
+import com.aural.player.shared.LucideIcons
 
 /**
  * Botón ⋮ del álbum local en la barra superior, sobre la
@@ -197,17 +193,17 @@ fun AlbumDetailMenu(
         options = listOf(
             DetailMenuOption(
                 label = "Renombrar álbum",
-                icon = Icons.Rounded.Edit
+                icon = LucideIcons.Pencil
             ) { showRename = true },
             DetailMenuOption(
                 label = "Cambiar foto del álbum",
-                icon = Icons.Rounded.Image
+                icon = LucideIcons.Image
             ) { showCover = true }
         ) + (if (searchMetadata != null) {
             listOf(
                 DetailMenuOption(
                     label = "Buscar metadata en YouTube",
-                    icon = Icons.Rounded.Search
+                    icon = LucideIcons.Search
                 ) { showMetadata = true }
             )
         } else {
@@ -216,7 +212,7 @@ fun AlbumDetailMenu(
             listOf(
                 DetailMenuOption(
                     label = "Quitar foto del álbum",
-                    icon = Icons.Rounded.Close
+                    icon = LucideIcons.X
                 ) { viewModel.setAlbumCover(keys, "") }
             )
         } else {

@@ -24,13 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Chat
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aural.player.shared.LucideIcons
 
 /** WhatsApp del desarrollador (código de país incluido). */
 const val DEV_WHATSAPP_NUMBER = "5359648522"
@@ -87,7 +81,7 @@ fun ContactScreen(onBack: () -> Unit) {
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Rounded.ArrowBack, "Volver",
+                            LucideIcons.ArrowLeft, "Volver",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
@@ -105,7 +99,7 @@ fun ContactScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     ContactRow(
-                        icon = Icons.Rounded.Chat,
+                        icon = LucideIcons.MessageCircle,
                         title = "WhatsApp",
                         subtitle = "+53 59648522",
                         onClick = {
@@ -118,7 +112,7 @@ fun ContactScreen(onBack: () -> Unit) {
                         }
                     )
                     ContactRow(
-                        icon = Icons.Rounded.Email,
+                        icon = LucideIcons.Mail,
                         title = "Correo",
                         subtitle = DEV_EMAIL,
                         onClick = {
@@ -131,7 +125,7 @@ fun ContactScreen(onBack: () -> Unit) {
                         }
                     )
                     ContactRow(
-                        icon = Icons.Rounded.CameraAlt,
+                        icon = LucideIcons.Camera,
                         title = "Instagram",
                         subtitle = "@auralplayer",
                         onClick = {
@@ -144,7 +138,7 @@ fun ContactScreen(onBack: () -> Unit) {
                         }
                     )
                     ContactRow(
-                        icon = Icons.Rounded.Language,
+                        icon = LucideIcons.Languages,
                         title = "Página web",
                         subtitle = "auralplayer.onrender.com",
                         onClick = {
@@ -204,7 +198,7 @@ private fun ContactRow(
             )
         }
         Icon(
-            Icons.Rounded.ChevronRight, null,
+            LucideIcons.ChevronRight, null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

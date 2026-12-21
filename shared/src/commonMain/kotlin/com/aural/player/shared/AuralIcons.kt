@@ -960,4 +960,30 @@ object AuralIcons {
             lineTo(19f, 20.5f)
         }
     }.build()
+
+    val FastForward: ImageVector = ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(4f, 5f)
+            lineTo(12f, 12f)
+            lineTo(4f, 19f)
+            close()
+            moveTo(12f, 5f)
+            lineTo(20f, 12f)
+            lineTo(12f, 19f)
+            close()
+        }
+    }.build()
+
+    val FastRewind: ImageVector = ImageVector.Builder("FastRewind", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(20f, 5f)
+            lineTo(12f, 12f)
+            lineTo(20f, 19f)
+            close()
+            moveTo(12f, 5f)
+            lineTo(4f, 12f)
+            lineTo(12f, 19f)
+            close()
+        }
+    }.build()
 }

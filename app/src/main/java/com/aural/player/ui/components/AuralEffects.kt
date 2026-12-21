@@ -34,10 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
+import com.aural.player.shared.LucideIcons
 
 /** Animaciones del sistema encendidas (misma lectura que
  *  AuriImage): si el usuario las apagó, los efectos van
@@ -403,14 +400,14 @@ internal fun MorphDownloadButton(
                 }
             } else if (done) {
                 Icon(
-                    Icons.Rounded.Check,
+                    LucideIcons.Check,
                     contentDescription = null,
                     tint = Color(0xFF4CAF50),
                     modifier = Modifier.size(28.dp)
                 )
             } else {
                 Icon(
-                    Icons.Rounded.Download,
+                    LucideIcons.Download,
                     contentDescription = null,
                     tint = color,
                     modifier = Modifier.size(28.dp)
@@ -428,7 +425,7 @@ internal fun MorphDownloadButton(
                 modifier = Modifier.size(32.dp)
             ) {
                 Icon(
-                    Icons.Rounded.Close,
+                    LucideIcons.X,
                     contentDescription = "Cancelar descarga",
                     modifier = Modifier.size(20.dp)
                 )

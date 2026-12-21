@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.aural.player.data.tabLabel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.aural.player.shared.LucideIcons
 
 /**
  * v1.0.8: diálogo para reordenar las pestañas de la biblioteca.
@@ -70,7 +69,7 @@ internal fun TabCustomizerDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
-                                Icons.Rounded.DragHandle,
+                                LucideIcons.GripHorizontal,
                                 contentDescription = "Arrastrar para reordenar",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier

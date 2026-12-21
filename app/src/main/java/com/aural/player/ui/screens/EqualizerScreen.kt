@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -42,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.aural.player.playback.EqualizerManager
 import com.aural.player.ui.components.AuralSlidingPills
 import androidx.compose.foundation.horizontalScroll
+import com.aural.player.shared.LucideIcons
 
 /**
  * v1.0.7: el ecualizador tiene página propia. Incluye las 5 bandas con
@@ -93,7 +92,7 @@ fun EqualizerScreen(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    Icons.Rounded.ArrowBack, "Volver",
+                    LucideIcons.ArrowLeft, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }

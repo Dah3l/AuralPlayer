@@ -60,44 +60,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Brush
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Checkbox
@@ -160,6 +122,8 @@ import com.aural.player.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 /** Las 7 secciones de Ajustes, cada una con su pantalla propia. */
 private enum class SettingsSection {
@@ -394,7 +358,7 @@ fun SettingsScreen(
                         }
                     ) {
                         Icon(
-                            Icons.Rounded.ArrowBack, "Volver",
+                            LucideIcons.ArrowLeft, "Volver",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
@@ -463,7 +427,7 @@ fun SettingsScreen(
                                             }
                                         ) {
                                             Icon(
-                                                Icons.Rounded.Close,
+                                                LucideIcons.X,
                                                 "Limpiar búsqueda",
                                                 tint = MaterialTheme
                                                     .colorScheme
@@ -484,7 +448,7 @@ fun SettingsScreen(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Rounded.Search,
+                                        LucideIcons.Search,
                                         contentDescription = null,
                                         tint = MaterialTheme
                                             .colorScheme.primary
@@ -541,84 +505,84 @@ fun SettingsScreen(
                             )
                             if (settingsQuery.isBlank()) {
                             SettingsRow(
-                                icon = Icons.Rounded.MusicNote,
+                                icon = LucideIcons.Music,
                                 title = "Sonido y reproducción",
                                 subtitle = "Fundido entre canciones, Mezcla DJ, Ecualizador",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = { section = SettingsSection.SOUND }
                             )
                             SettingsRow(
-                                icon = Icons.Rounded.CloudDownload,
+                                icon = LucideIcons.CloudDownload,
                                 title = "Datos y descargas",
                                 subtitle = "Calidad de descarga y streaming, Ahorro de datos",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = { section = SettingsSection.DATA }
                             )
                             SettingsRow(
-                                icon = Icons.Rounded.Mic,
+                                icon = LucideIcons.Mic,
                                 title = "Letras",
                                 subtitle = "Destello, Fuente, Traducción automática",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = { section = SettingsSection.LYRICS }
                             )
                             SettingsRow(
-                                icon = Icons.Rounded.Palette,
+                                icon = LucideIcons.Palette,
                                 title = "Apariencia",
                                 subtitle = "Tema, Dynamic Aural, Orden de pestañas",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = { section = SettingsSection.APPEARANCE }
                             )
                             SettingsRow(
-                                icon = Icons.Rounded.Folder,
+                                icon = LucideIcons.Folder,
                                 title = "Biblioteca y datos",
                                 subtitle = "Carpetas de música, Respaldo, Despertador",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = { section = SettingsSection.LIBRARY }
                             )
                             SettingsRow(
-                                icon = Icons.Rounded.Lock,
+                                icon = LucideIcons.Lock,
                                 title = "Privacidad",
                                 subtitle = "Estadísticas anónimas",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 onClick = { section = SettingsSection.PRIVACY }
                             )
                             SettingsRow(
-                                icon = Icons.Rounded.Info,
+                                icon = LucideIcons.Info,
                                 title = "Acerca de Aural",
                                 subtitle = "Actualizaciones, Apoyar a Aural, Contacto",
                                 trailing = {
                                     Icon(
-                                        Icons.Rounded.ChevronRight, null,
+                                        LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
@@ -659,8 +623,7 @@ fun SettingsScreen(
                                         subtitle = entry.sectionLabel,
                                         trailing = {
                                             Icon(
-                                                Icons.Rounded
-                                                    .ChevronRight,
+                                                LucideIcons.ChevronRight,
                                                 null,
                                                 tint = MaterialTheme
                                                     .colorScheme
@@ -1203,7 +1166,7 @@ private fun SoundSectionContent(
         if (idx >= 0) eqManager.presets.getOrNull(idx) else null
     }
     SettingsRow(
-        icon = Icons.Rounded.Tune,
+        icon = LucideIcons.SlidersHorizontal,
         title = "Ecualizador",
         subtitle = if (eqPresetLabel != null) {
             "Preset: $eqPresetLabel"
@@ -1212,14 +1175,14 @@ private fun SoundSectionContent(
         },
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onOpenEqualizer
     )
     SettingsRow(
-        icon = Icons.Rounded.MusicNote,
+        icon = LucideIcons.Music,
         title = "Fundido entre canciones",
         subtitle = "La siguiente entra mientras la anterior se apaga",
         trailing = {
@@ -1273,7 +1236,7 @@ private fun SoundSectionContent(
                 )
             }
             SettingsRow(
-                icon = Icons.Rounded.PlayArrow,
+                icon = AuralIcons.Play,
                 title = "Fundido al saltar de canción",
                 subtitle = "Apagado, el cambio es instantáneo",
                 trailing = {
@@ -1285,7 +1248,7 @@ private fun SoundSectionContent(
                 onClick = onToggleSkipFade
             )
             SettingsRow(
-                icon = Icons.Rounded.MusicNote,
+                icon = LucideIcons.Music,
                 title = "Fundido visual de la portada",
                 subtitle = "La portada cambia con el mismo fundido",
                 trailing = {
@@ -1301,7 +1264,7 @@ private fun SoundSectionContent(
     // Mezcla DJ: justo debajo del fundido, mismo grupo — el DJ
     // solo afina el cambio cuando las dos canciones son locales.
     SettingsRow(
-        icon = Icons.Rounded.QueueMusic,
+        icon = LucideIcons.ListMusic,
         title = "Mezcla DJ",
         subtitle = "Iguala el tempo y cambia los bajos al pasar de canción",
         trailing = {
@@ -1349,7 +1312,7 @@ private fun SoundSectionContent(
         }
     }
     SettingsRow(
-        icon = Icons.Rounded.QueueMusic,
+        icon = LucideIcons.ListMusic,
         title = "Ahorro de batería en reproducción",
         subtitle = "Experimental: decodificación en el chip de audio",
         trailing = {
@@ -1389,7 +1352,7 @@ private fun DataSectionContent(
     val opusSupported = com.aural.player.youtube
         .YouTubeStreamResolver.opusSupported()
     SettingsRow(
-        icon = Icons.Rounded.Download,
+        icon = LucideIcons.Download,
         title = "Calidad de descarga",
         subtitle = if (downloadQuality == "quality") "Calidad · 128 Kbps" else "Ahorro de datos · 48 Kbps",
         trailing = { DropdownChevron(expanded = showDownloadQuality) },
@@ -1428,7 +1391,7 @@ private fun DataSectionContent(
         }
     }
     SettingsRow(
-        icon = Icons.Rounded.PlayArrow,
+        icon = AuralIcons.Play,
         title = "Calidad de streaming",
         subtitle = when {
             streamingQuality == "quality" && opusSelected && opusSupported ->
@@ -1492,7 +1455,7 @@ private fun DataSectionContent(
         }
     }
     SettingsRow(
-        icon = Icons.Rounded.GraphicEq,
+        icon = LucideIcons.AudioLines,
         title = "Formato de streaming",
         subtitle = if (opusSelected) {
             "OPUS · solo en línea, descargas en M4A"
@@ -1554,7 +1517,7 @@ private fun DataSectionContent(
         }
     }
     SettingsRow(
-        icon = Icons.Rounded.Code,
+        icon = LucideIcons.Code,
         title = "Diagnóstico de streaming",
         subtitle = "Tiempos de resolución y peticiones, sin secretos",
         trailing = {
@@ -1611,7 +1574,7 @@ private fun DataSectionContent(
         }
     }
     SettingsRow(
-        icon = Icons.Rounded.PlayArrow,
+        icon = AuralIcons.Play,
         title = "Streaming solo con Wi-Fi",
         subtitle = "No reproduce en línea con datos móviles",
         trailing = {
@@ -1623,7 +1586,7 @@ private fun DataSectionContent(
         onClick = { viewModel.setStreamingWifiOnly(!streamingWifiOnly) }
     )
     SettingsRow(
-        icon = Icons.Rounded.PlayArrow,
+        icon = AuralIcons.Play,
         title = "Ahorro de datos",
         subtitle = "Gasta menos datos al reproducir en línea",
         trailing = {
@@ -1672,7 +1635,7 @@ private fun DropdownChevron(expanded: Boolean) {
         label = "dropdown_arrow"
     )
     Icon(
-        Icons.Rounded.KeyboardArrowDown, null,
+        LucideIcons.ChevronDown, null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.rotate(rotation)
     )
@@ -1699,7 +1662,7 @@ private fun LyricsSectionContent(
     onShowShortResolutionDialog: () -> Unit
 ) {
     SettingsRow(
-        icon = Icons.Rounded.FlashOn,
+        icon = LucideIcons.Zap,
         title = "Destello en la letra",
         subtitle = "La letra brilla palabra por palabra",
         trailing = {
@@ -1711,7 +1674,7 @@ private fun LyricsSectionContent(
         onClick = onToggleLyricGlow
     )
     SettingsRow(
-        icon = Icons.Rounded.GraphicEq,
+        icon = LucideIcons.AudioLines,
         title = "Destello aproximado",
         subtitle = "Estima el destello sobre la letra por " +
             "línea si no hay palabra por palabra real",
@@ -1732,19 +1695,19 @@ private fun LyricsSectionContent(
         }
     )
     SettingsRow(
-        icon = Icons.Rounded.FormatSize,
+        icon = LucideIcons.Type,
         title = "Tamaño de la letra",
         subtitle = "$lyricFontSizeSp sp",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowFontSizeDialog
     )
     SettingsRow(
-        icon = Icons.Rounded.Mic,
+        icon = LucideIcons.Mic,
         title = "Fuente de la letra",
         subtitle = if (lyricSourceDetail != null) {
             "$lyricSourceLabel · $lyricSourceDetail"
@@ -1753,14 +1716,14 @@ private fun LyricsSectionContent(
         },
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowLyricSourceSheet
     )
     SettingsRow(
-        icon = Icons.Rounded.Translate,
+        icon = LucideIcons.Languages,
         title = "Traducción automática",
         subtitle = "Al abrir una letra, si hay traducción",
         trailing = {
@@ -1776,12 +1739,12 @@ private fun LyricsSectionContent(
         }
     )
     SettingsRow(
-        icon = Icons.Rounded.Movie,
+        icon = LucideIcons.Clapperboard,
         title = "Resolución de Aural Shorts",
         subtitle = shortResolutionLabel(lyricVideoResolutionWidth),
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
@@ -1832,19 +1795,19 @@ private fun AppearanceSectionContent(
             ?: "Personalizado"
     }
     SettingsRow(
-        icon = Icons.Rounded.Brush,
+        icon = LucideIcons.Brush,
         title = "Tema",
         subtitle = themeLabel,
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onOpenThemes
     )
     SettingsRow(
-        icon = Icons.Rounded.PhoneAndroid,
+        icon = LucideIcons.Smartphone,
         title = "Dynamic Aural",
         subtitle = "Píldora flotante con la música fuera de la app",
         trailing = {
@@ -1859,7 +1822,7 @@ private fun AppearanceSectionContent(
     ) {
         Column {
             SettingsRow(
-                icon = Icons.Rounded.Palette,
+                icon = LucideIcons.Palette,
                 title = "Apariencia de la píldora",
                 subtitle = "$islandAppearanceLabel · $islandAppearanceSubtitle",
                 trailing = { DropdownChevron(expanded = showIslandAppearance) },
@@ -1898,7 +1861,7 @@ private fun AppearanceSectionContent(
                 }
             }
             SettingsRow(
-                icon = Icons.Rounded.FlashOn,
+                icon = LucideIcons.Zap,
                 title = "Aural Light",
                 subtitle = "Luz que recorre el borde de la píldora",
                 trailing = {
@@ -1913,7 +1876,7 @@ private fun AppearanceSectionContent(
             ) {
                 Column {
                     SettingsRow(
-                        icon = Icons.Rounded.Palette,
+                        icon = LucideIcons.Palette,
                         title = "Color de Aural Light",
                         subtitle = lightColorName,
                         trailing = { DropdownChevron(expanded = showLightColor) },
@@ -1955,19 +1918,19 @@ private fun AppearanceSectionContent(
         }
     }
     SettingsRow(
-        icon = Icons.Rounded.DragHandle,
+        icon = LucideIcons.GripHorizontal,
         title = "Orden de pestañas",
         subtitle = "Arrastra para reordenar",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowTabOrderDialog
     )
     SettingsRow(
-        icon = Icons.Rounded.Sort,
+        icon = LucideIcons.ArrowUpDown,
         title = "Orden de Canciones",
         subtitle = sortSubtitle(
             defaultSongsSort.criterion.label,
@@ -1975,14 +1938,14 @@ private fun AppearanceSectionContent(
         ),
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowSongsDefaultSort
     )
     SettingsRow(
-        icon = Icons.Rounded.Sort,
+        icon = LucideIcons.ArrowUpDown,
         title = "Orden de Artistas",
         subtitle = sortSubtitle(
             defaultArtistsSort.criterion.label,
@@ -1990,14 +1953,14 @@ private fun AppearanceSectionContent(
         ),
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowArtistsDefaultSort
     )
     SettingsRow(
-        icon = Icons.Rounded.Sort,
+        icon = LucideIcons.ArrowUpDown,
         title = "Orden de Álbumes",
         subtitle = sortSubtitle(
             defaultAlbumsSort.criterion.label,
@@ -2005,7 +1968,7 @@ private fun AppearanceSectionContent(
         ),
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
@@ -2039,7 +2002,7 @@ private fun LibrarySectionContent(
     onImport: () -> Unit
 ) {
     SettingsRow(
-        icon = Icons.Rounded.Folder,
+        icon = LucideIcons.Folder,
         title = "Carpetas de música",
         subtitle = if (includedFolders.isEmpty()) {
             "Elige de qué carpetas lee Aural tu música"
@@ -2048,26 +2011,26 @@ private fun LibrarySectionContent(
         },
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowIncludedFolders
     )
     SettingsRow(
-        icon = Icons.Rounded.Folder,
+        icon = LucideIcons.Folder,
         title = "Carpetas ocultas",
         subtitle = "Muestra las carpetas que ocultaste",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowHiddenFolders
     )
     SettingsRow(
-        icon = Icons.Rounded.Backup,
+        icon = LucideIcons.HardDriveDownload,
         title = "Exportar respaldo",
         subtitle = "Playlists, favoritos, metadatos y portadas en un archivo",
         trailing = {
@@ -2077,7 +2040,7 @@ private fun LibrarySectionContent(
                     Spacer(Modifier.width(8.dp))
                 }
                 Icon(
-                    Icons.Rounded.ChevronRight, null,
+                    LucideIcons.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -2085,7 +2048,7 @@ private fun LibrarySectionContent(
         onClick = onExport
     )
     SettingsRow(
-        icon = Icons.Rounded.Restore,
+        icon = LucideIcons.History,
         title = "Importar respaldo",
         subtitle = "Restaura tus datos desde un archivo guardado",
         trailing = {
@@ -2095,7 +2058,7 @@ private fun LibrarySectionContent(
                     Spacer(Modifier.width(8.dp))
                 }
                 Icon(
-                    Icons.Rounded.ChevronRight, null,
+                    LucideIcons.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -2103,7 +2066,7 @@ private fun LibrarySectionContent(
         onClick = onImport
     )
     SettingsRow(
-        icon = Icons.Rounded.Notifications,
+        icon = LucideIcons.Bell,
         leading = {
             AuriImage(
                 pose = AuriPose.BASE,
@@ -2122,7 +2085,7 @@ private fun LibrarySectionContent(
         onClick = onToggleReminders
     )
     SettingsRow(
-        icon = Icons.Rounded.Alarm,
+        icon = LucideIcons.AlarmClock,
         title = "Despertador",
         subtitle = alarmSubtitle,
         trailing = {
@@ -2132,7 +2095,7 @@ private fun LibrarySectionContent(
                     Spacer(Modifier.width(8.dp))
                 }
                 Icon(
-                    Icons.Rounded.ChevronRight, null,
+                    LucideIcons.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -2159,7 +2122,7 @@ private fun PrivacySectionContent(
     val anonymousStatsEnabled by viewModel.anonymousStatsEnabled
         .collectAsStateWithLifecycle()
     SettingsRow(
-        icon = Icons.Rounded.Lock,
+        icon = LucideIcons.Lock,
         title = ANONYMOUS_STATS_TITLE,
         subtitle = ANONYMOUS_STATS_PRIVACY_TEXT,
         trailing = {
@@ -2196,71 +2159,71 @@ private fun AboutSectionContent(
 ) {
     val context = LocalContext.current
     SettingsRow(
-        icon = Icons.Rounded.Download,
+        icon = LucideIcons.Download,
         title = "Buscar actualizaciones",
         subtitle = "Versión $versionName",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onCheckUpdate
     )
     SettingsRow(
-        icon = Icons.Rounded.Favorite,
+        icon = LucideIcons.HeartFilled,
         title = "Apoyar a Aural",
         subtitle = "Apoya el proyecto",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onOpenDonate
     )
     SettingsRow(
-        icon = Icons.Rounded.Email,
+        icon = LucideIcons.Mail,
         title = "Contacto",
         subtitle = "WhatsApp, correo e Instagram",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onOpenContact
     )
     SettingsRow(
-        icon = Icons.Rounded.Info,
+        icon = LucideIcons.Info,
         title = "Acerca de AuralPlayer",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowAboutDialog
     )
     SettingsRow(
-        icon = Icons.Rounded.Description,
+        icon = LucideIcons.FileText,
         title = "Licencia",
         subtitle = "GPL-3.0",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         onClick = onShowLicenseDialog
     )
     SettingsRow(
-        icon = Icons.Rounded.Code,
+        icon = LucideIcons.Code,
         title = "Repositorio en GitHub",
         subtitle = "github.com/Dah3l/AuralPlayer",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
@@ -2347,7 +2310,7 @@ private fun FollowedArtistsSectionContent(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
-                Icons.Rounded.Person,
+                LucideIcons.User,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
                     .copy(alpha = 0.6f),
@@ -2400,7 +2363,7 @@ private fun FollowedArtistsSectionContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.MusicNote,
+                    LucideIcons.Music,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                         .copy(alpha = 0.5f),
@@ -2477,7 +2440,7 @@ private fun FollowedArtistsSectionContent(
                 }
             ) {
                 Icon(
-                    Icons.Rounded.Close,
+                    LucideIcons.X,
                     contentDescription =
                         "Dejar de seguir a ${meta.name}",
                     tint = MaterialTheme.colorScheme
@@ -2510,7 +2473,7 @@ private fun ProfileAvatar(
     ) {
         if (name.isNullOrBlank()) {
             Icon(
-                Icons.Rounded.Person, contentDescription = null,
+                LucideIcons.User, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(iconSize)
             )
@@ -2589,7 +2552,7 @@ private fun ProfileHeader(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.Edit,
+                    LucideIcons.Pencil,
                     contentDescription = "Editar perfil",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(17.dp)
@@ -2700,7 +2663,7 @@ private fun ProfileSectionContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.CameraAlt,
+                    LucideIcons.Camera,
                     contentDescription = "Cambiar foto de perfil",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(18.dp)
@@ -2795,14 +2758,14 @@ private fun ProfileSectionContent(
         )
     }
     SettingsRow(
-        icon = Icons.Rounded.Person,
+        icon = LucideIcons.User,
         title = "Nombre y cumpleaños",
         // Sin repetir nombre/cumpleaños: ya van en la
         // cabecera de arriba.
         subtitle = "Personaliza el saludo y tu felicitación",
         trailing = {
             Icon(
-                Icons.Rounded.ChevronRight, null,
+                LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
@@ -2956,48 +2919,48 @@ private fun normalizeSettingsSearch(value: String): String =
     ).replace(Regex("\\p{Mn}+"), "")
 
 private val settingsSearchIndex = listOf(
-    SettingsSearchEntry(Icons.Rounded.Person, "Foto de perfil", "Tu perfil", SettingsSection.PROFILE, "foto imagen avatar radio party"),
-    SettingsSearchEntry(Icons.Rounded.Person, "Nombre y cumpleaños", "Tu perfil", SettingsSection.PROFILE, "nombre cumpleanos saludo"),
-    SettingsSearchEntry(Icons.Rounded.GraphicEq, "Tu mood", "Tu perfil", SettingsSection.PROFILE, "mood animo estado feliz chill enfocado entrenamiento triste romantico fiesta"),
-    SettingsSearchEntry(Icons.Rounded.Favorite, "Artistas seguidos", "Tu perfil", SettingsSection.PROFILE, "seguir seguidos artistas sugerencias"),
-    SettingsSearchEntry(Icons.Rounded.GraphicEq, "Ecualizador", "Sonido y reproducción", SettingsSection.SOUND, "eq bajos agudos normalizar volumen"),
-    SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido entre canciones", "Sonido y reproducción", SettingsSection.SOUND, "crossfade fundido"),
-    SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido al saltar de canción", "Sonido y reproducción", SettingsSection.SOUND, "crossfade saltar"),
-    SettingsSearchEntry(Icons.Rounded.MusicNote, "Fundido visual de la portada", "Sonido y reproducción", SettingsSection.SOUND, "portada visual"),
-    SettingsSearchEntry(Icons.Rounded.Tune, "Mezcla DJ", "Sonido y reproducción", SettingsSection.SOUND, "dj tempo bajos beatmatch"),
-    SettingsSearchEntry(Icons.Rounded.FlashOn, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
-    SettingsSearchEntry(Icons.Rounded.Download, "Calidad de descarga", "Datos y descargas", SettingsSection.DATA, "descargar kbps calidad"),
-    SettingsSearchEntry(Icons.Rounded.CloudDownload, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
-    SettingsSearchEntry(Icons.Rounded.GraphicEq, "Formato de streaming", "Datos y descargas", SettingsSection.DATA, "opus m4a formato streaming"),
-    SettingsSearchEntry(Icons.Rounded.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion newpipe tiempos"),
-    SettingsSearchEntry(Icons.Rounded.CloudDownload, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
-    SettingsSearchEntry(Icons.Rounded.CloudDownload, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
-    SettingsSearchEntry(Icons.Rounded.Mic, "Destello en la letra", "Letras", SettingsSection.LYRICS, "letra palabra destello karaoke"),
-    SettingsSearchEntry(Icons.Rounded.Mic, "Destello aproximado", "Letras", SettingsSection.LYRICS, "aproximado letra"),
-    SettingsSearchEntry(Icons.Rounded.FormatSize, "Tamaño de la letra", "Letras", SettingsSection.LYRICS, "fuente tamano letra"),
-    SettingsSearchEntry(Icons.Rounded.Mic, "Fuente de la letra", "Letras", SettingsSection.LYRICS, "fuente lrclib"),
-    SettingsSearchEntry(Icons.Rounded.Translate, "Traducción automática", "Letras", SettingsSection.LYRICS, "traducir traduccion"),
-    SettingsSearchEntry(Icons.Rounded.Movie, "Resolución de Aural Shorts", "Letras", SettingsSection.LYRICS, "short video resolucion"),
-    SettingsSearchEntry(Icons.Rounded.Palette, "Tema", "Apariencia", SettingsSection.APPEARANCE, "tema color sakura doomsday"),
-    SettingsSearchEntry(Icons.Rounded.PhoneAndroid, "Dynamic Aural", "Apariencia", SettingsSection.APPEARANCE, "isla pildora dynamic island"),
-    SettingsSearchEntry(Icons.Rounded.FlashOn, "Aural Light", "Apariencia", SettingsSection.APPEARANCE, "luz borde pildora"),
-    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de pestañas", "Apariencia", SettingsSection.APPEARANCE, "pestanas biblioteca orden"),
-    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de Canciones", "Apariencia", SettingsSection.APPEARANCE, "orden canciones"),
-    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de Artistas", "Apariencia", SettingsSection.APPEARANCE, "orden artistas"),
-    SettingsSearchEntry(Icons.Rounded.Sort, "Orden de Álbumes", "Apariencia", SettingsSection.APPEARANCE, "orden albumes"),
-    SettingsSearchEntry(Icons.Rounded.Folder, "Carpetas de música", "Biblioteca y datos", SettingsSection.LIBRARY, "carpetas incluidas"),
-    SettingsSearchEntry(Icons.Rounded.Folder, "Carpetas ocultas", "Biblioteca y datos", SettingsSection.LIBRARY, "ocultas carpetas"),
-    SettingsSearchEntry(Icons.Rounded.Backup, "Exportar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup exportar"),
-    SettingsSearchEntry(Icons.Rounded.Restore, "Importar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup importar restaurar"),
-    SettingsSearchEntry(Icons.Rounded.Notifications, "Recordatorios de Auri", "Biblioteca y datos", SettingsSection.LIBRARY, "notificaciones racha"),
-    SettingsSearchEntry(Icons.Rounded.Alarm, "Despertador", "Biblioteca y datos", SettingsSection.LIBRARY, "alarma despertador"),
-    SettingsSearchEntry(Icons.Rounded.Lock, "Estadísticas anónimas", "Privacidad", SettingsSection.PRIVACY, "privacidad estadisticas anonimas tendencias"),
-    SettingsSearchEntry(Icons.Rounded.Download, "Buscar actualizaciones", "Acerca de Aural", SettingsSection.ABOUT, "actualizar version"),
-    SettingsSearchEntry(Icons.Rounded.Favorite, "Apoyar a Aural", "Acerca de Aural", SettingsSection.ABOUT, "apoyar donar"),
-    SettingsSearchEntry(Icons.Rounded.Email, "Contacto", "Acerca de Aural", SettingsSection.ABOUT, "whatsapp correo instagram"),
-    SettingsSearchEntry(Icons.Rounded.Info, "Acerca de AuralPlayer", "Acerca de Aural", SettingsSection.ABOUT, "acerca version"),
-    SettingsSearchEntry(Icons.Rounded.Description, "Licencia", "Acerca de Aural", SettingsSection.ABOUT, "licencia gpl"),
-    SettingsSearchEntry(Icons.Rounded.Code, "Repositorio en GitHub", "Acerca de Aural", SettingsSection.ABOUT, "github codigo")
+    SettingsSearchEntry(LucideIcons.User, "Foto de perfil", "Tu perfil", SettingsSection.PROFILE, "foto imagen avatar radio party"),
+    SettingsSearchEntry(LucideIcons.User, "Nombre y cumpleaños", "Tu perfil", SettingsSection.PROFILE, "nombre cumpleanos saludo"),
+    SettingsSearchEntry(LucideIcons.AudioLines, "Tu mood", "Tu perfil", SettingsSection.PROFILE, "mood animo estado feliz chill enfocado entrenamiento triste romantico fiesta"),
+    SettingsSearchEntry(LucideIcons.HeartFilled, "Artistas seguidos", "Tu perfil", SettingsSection.PROFILE, "seguir seguidos artistas sugerencias"),
+    SettingsSearchEntry(LucideIcons.AudioLines, "Ecualizador", "Sonido y reproducción", SettingsSection.SOUND, "eq bajos agudos normalizar volumen"),
+    SettingsSearchEntry(LucideIcons.Music, "Fundido entre canciones", "Sonido y reproducción", SettingsSection.SOUND, "crossfade fundido"),
+    SettingsSearchEntry(LucideIcons.Music, "Fundido al saltar de canción", "Sonido y reproducción", SettingsSection.SOUND, "crossfade saltar"),
+    SettingsSearchEntry(LucideIcons.Music, "Fundido visual de la portada", "Sonido y reproducción", SettingsSection.SOUND, "portada visual"),
+    SettingsSearchEntry(LucideIcons.SlidersHorizontal, "Mezcla DJ", "Sonido y reproducción", SettingsSection.SOUND, "dj tempo bajos beatmatch"),
+    SettingsSearchEntry(LucideIcons.Zap, "Ahorro de batería en reproducción", "Sonido y reproducción", SettingsSection.SOUND, "bateria"),
+    SettingsSearchEntry(LucideIcons.Download, "Calidad de descarga", "Datos y descargas", SettingsSection.DATA, "descargar kbps calidad"),
+    SettingsSearchEntry(LucideIcons.CloudDownload, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
+    SettingsSearchEntry(LucideIcons.AudioLines, "Formato de streaming", "Datos y descargas", SettingsSection.DATA, "opus m4a formato streaming"),
+    SettingsSearchEntry(LucideIcons.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion newpipe tiempos"),
+    SettingsSearchEntry(LucideIcons.CloudDownload, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
+    SettingsSearchEntry(LucideIcons.CloudDownload, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
+    SettingsSearchEntry(LucideIcons.Mic, "Destello en la letra", "Letras", SettingsSection.LYRICS, "letra palabra destello karaoke"),
+    SettingsSearchEntry(LucideIcons.Mic, "Destello aproximado", "Letras", SettingsSection.LYRICS, "aproximado letra"),
+    SettingsSearchEntry(LucideIcons.Type, "Tamaño de la letra", "Letras", SettingsSection.LYRICS, "fuente tamano letra"),
+    SettingsSearchEntry(LucideIcons.Mic, "Fuente de la letra", "Letras", SettingsSection.LYRICS, "fuente lrclib"),
+    SettingsSearchEntry(LucideIcons.Languages, "Traducción automática", "Letras", SettingsSection.LYRICS, "traducir traduccion"),
+    SettingsSearchEntry(LucideIcons.Clapperboard, "Resolución de Aural Shorts", "Letras", SettingsSection.LYRICS, "short video resolucion"),
+    SettingsSearchEntry(LucideIcons.Palette, "Tema", "Apariencia", SettingsSection.APPEARANCE, "tema color sakura doomsday"),
+    SettingsSearchEntry(LucideIcons.Smartphone, "Dynamic Aural", "Apariencia", SettingsSection.APPEARANCE, "isla pildora dynamic island"),
+    SettingsSearchEntry(LucideIcons.Zap, "Aural Light", "Apariencia", SettingsSection.APPEARANCE, "luz borde pildora"),
+    SettingsSearchEntry(LucideIcons.ArrowUpDown, "Orden de pestañas", "Apariencia", SettingsSection.APPEARANCE, "pestanas biblioteca orden"),
+    SettingsSearchEntry(LucideIcons.ArrowUpDown, "Orden de Canciones", "Apariencia", SettingsSection.APPEARANCE, "orden canciones"),
+    SettingsSearchEntry(LucideIcons.ArrowUpDown, "Orden de Artistas", "Apariencia", SettingsSection.APPEARANCE, "orden artistas"),
+    SettingsSearchEntry(LucideIcons.ArrowUpDown, "Orden de Álbumes", "Apariencia", SettingsSection.APPEARANCE, "orden albumes"),
+    SettingsSearchEntry(LucideIcons.Folder, "Carpetas de música", "Biblioteca y datos", SettingsSection.LIBRARY, "carpetas incluidas"),
+    SettingsSearchEntry(LucideIcons.Folder, "Carpetas ocultas", "Biblioteca y datos", SettingsSection.LIBRARY, "ocultas carpetas"),
+    SettingsSearchEntry(LucideIcons.HardDriveDownload, "Exportar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup exportar"),
+    SettingsSearchEntry(LucideIcons.History, "Importar respaldo", "Biblioteca y datos", SettingsSection.LIBRARY, "respaldo backup importar restaurar"),
+    SettingsSearchEntry(LucideIcons.Bell, "Recordatorios de Auri", "Biblioteca y datos", SettingsSection.LIBRARY, "notificaciones racha"),
+    SettingsSearchEntry(LucideIcons.AlarmClock, "Despertador", "Biblioteca y datos", SettingsSection.LIBRARY, "alarma despertador"),
+    SettingsSearchEntry(LucideIcons.Lock, "Estadísticas anónimas", "Privacidad", SettingsSection.PRIVACY, "privacidad estadisticas anonimas tendencias"),
+    SettingsSearchEntry(LucideIcons.Download, "Buscar actualizaciones", "Acerca de Aural", SettingsSection.ABOUT, "actualizar version"),
+    SettingsSearchEntry(LucideIcons.HeartFilled, "Apoyar a Aural", "Acerca de Aural", SettingsSection.ABOUT, "apoyar donar"),
+    SettingsSearchEntry(LucideIcons.Mail, "Contacto", "Acerca de Aural", SettingsSection.ABOUT, "whatsapp correo instagram"),
+    SettingsSearchEntry(LucideIcons.Info, "Acerca de AuralPlayer", "Acerca de Aural", SettingsSection.ABOUT, "acerca version"),
+    SettingsSearchEntry(LucideIcons.FileText, "Licencia", "Acerca de Aural", SettingsSection.ABOUT, "licencia gpl"),
+    SettingsSearchEntry(LucideIcons.Code, "Repositorio en GitHub", "Acerca de Aural", SettingsSection.ABOUT, "github codigo")
 )
 
 @Composable
@@ -3094,7 +3057,7 @@ private fun AuralLightColorDot(
     ) {
         if (selected) {
             Icon(
-                Icons.Rounded.Check, null,
+                LucideIcons.Check, null,
                 // Marca oscura sobre colores claros y blanca sobre oscuros.
                 tint = if (android.graphics.Color.luminance(colorInt) > 0.5f) Color.Black else Color.White,
                 modifier = Modifier.size(18.dp)

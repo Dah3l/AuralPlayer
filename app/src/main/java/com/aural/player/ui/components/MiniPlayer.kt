@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,6 +44,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
+import com.aural.player.shared.AuralIcons
 
 /**
  * Barra compacta que muestra la pista actual con progreso,
@@ -156,9 +154,9 @@ fun MiniPlayer(
                     ) { playing ->
                         Icon(
                             imageVector = if (playing) {
-                                Icons.Rounded.Pause
+                                AuralIcons.Pause
                             } else {
-                                Icons.Rounded.PlayArrow
+                                AuralIcons.Play
                             },
                             contentDescription = if (playing) {
                                 "Pausar"

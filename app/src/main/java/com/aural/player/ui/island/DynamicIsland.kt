@@ -38,22 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -99,6 +83,8 @@ import coil.compose.AsyncImage
 import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 
 /**
@@ -426,7 +412,7 @@ private fun IslandCollapsedContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.MusicNote,
+                    LucideIcons.Music,
                     contentDescription = null,
                     tint = islandAccent,
                     modifier = Modifier.size(16.dp)
@@ -579,7 +565,7 @@ private fun IslandExpandedContent(
                 // Placeholder siempre de fondo (patrón CoverArt de la app):
                 // si no hay portada, no queda el cuadro vacío.
                 Icon(
-                    Icons.Rounded.MusicNote,
+                    LucideIcons.Music,
                     contentDescription = null,
                     tint = islandAccent.copy(alpha = 0.5f),
                     modifier = Modifier.size(24.dp)
@@ -699,9 +685,9 @@ private fun IslandExpandedContent(
             // v1.0.8: el botón de modos ocupa el slot de YouTube.
             // Muestra el modo actual: 🔀 aleatorio, 🔂 repetir una, 🔁 repetir todo.
             val modeIcon = when {
-                shuffleEnabled -> Icons.Default.Shuffle
-                repeatMode == com.aural.player.playback.RepeatMode.ONE -> Icons.Default.RepeatOne
-                else -> Icons.Default.Repeat
+                shuffleEnabled -> LucideIcons.Shuffle
+                repeatMode == com.aural.player.playback.RepeatMode.ONE -> LucideIcons.Repeat1
+                else -> LucideIcons.Repeat
             }
             val modeActive = shuffleEnabled || repeatMode != com.aural.player.playback.RepeatMode.OFF
             IconButton(
@@ -718,7 +704,7 @@ private fun IslandExpandedContent(
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    Icons.Default.SkipPrevious,
+                    AuralIcons.SkipPrevious,
                     contentDescription = "Anterior",
                     tint = islandOnBg,
                     modifier = Modifier.size(32.dp)
@@ -732,7 +718,7 @@ private fun IslandExpandedContent(
                     .background(islandAccent, CircleShape)
             ) {
                 Icon(
-                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (isPlaying) AuralIcons.Pause else AuralIcons.Play,
                     contentDescription = if (isPlaying) "Pausar" else "Reproducir",
                     tint = islandOnAccent,
                     modifier = Modifier.size(34.dp)
@@ -741,7 +727,7 @@ private fun IslandExpandedContent(
             Spacer(Modifier.width(8.dp))
             IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    Icons.Default.SkipNext,
+                    AuralIcons.SkipNext,
                     contentDescription = "Siguiente",
                     tint = islandOnBg,
                     modifier = Modifier.size(32.dp)
@@ -754,7 +740,7 @@ private fun IslandExpandedContent(
                 modifier = Modifier.size(44.dp)
             ) {
                 Icon(
-                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    if (isFavorite) LucideIcons.HeartFilled else LucideIcons.Heart,
                     contentDescription = "Añadir a favoritas",
                     tint = if (isFavorite) Color(0xFFE5484D)
                     else islandOnBg.copy(alpha = 0.85f),
@@ -779,7 +765,7 @@ private fun IslandExpandedContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.Search,
+                    LucideIcons.Search,
                     contentDescription = "Buscar en YouTube",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(24.dp)
@@ -791,7 +777,7 @@ private fun IslandExpandedContent(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Icon(
-                    Icons.Rounded.PhoneAndroid,
+                    LucideIcons.Smartphone,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -811,7 +797,7 @@ private fun IslandExpandedContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.Mic,
+                    LucideIcons.Mic,
                     contentDescription = "Reconocer",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(24.dp)
@@ -829,7 +815,7 @@ private fun IslandExpandedContent(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.KeyboardArrowUp,
+                LucideIcons.ChevronUp,
                 contentDescription = "Compactar isla",
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(28.dp)

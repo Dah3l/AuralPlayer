@@ -25,9 +25,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +43,7 @@ import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.theme.colorScheme
 import com.aural.player.ui.theme.isChristmasWindow
 import com.aural.player.ui.theme.isHalloweenWindow
+import com.aural.player.shared.LucideIcons
 
 /**
  * Selector de temas a pantalla completa: cada tarjeta es una miniatura
@@ -76,7 +74,7 @@ fun ThemesScreen(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    Icons.Rounded.ArrowBack, "Volver",
+                    LucideIcons.ArrowLeft, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -189,7 +187,7 @@ private fun ThemeCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.Check,
+                    LucideIcons.Check,
                     contentDescription = "Tema activo",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(16.dp)

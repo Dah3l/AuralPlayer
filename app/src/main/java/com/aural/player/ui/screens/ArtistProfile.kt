@@ -40,15 +40,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -108,6 +99,8 @@ import com.aural.player.youtube.OnlineCollectionResult
 import com.aural.player.youtube.SimilarArtist
 import com.aural.player.youtube.SimilarSeedReason
 import com.aural.player.youtube.YouTubeManager
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 /**
  * Teal de marca: SOLO el logo de afiliado en círculo lo
@@ -401,9 +394,9 @@ internal fun FollowShareActions(
         ) {
             Icon(
                 if (isFollowing) {
-                    Icons.Rounded.Check
+                    LucideIcons.Check
                 } else {
-                    Icons.Rounded.Add
+                    LucideIcons.Plus
                 },
                 contentDescription = null,
                 tint = if (isFollowing) {
@@ -450,7 +443,7 @@ internal fun FollowShareActions(
                 )
         ) {
             Icon(
-                Icons.Rounded.Share,
+                LucideIcons.Share2,
                 contentDescription = "Compartir",
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(24.dp)
@@ -585,7 +578,7 @@ internal fun ArtistOptionsMenu(
     val context = LocalContext.current
     IconButton(onClick = { showSheet = true }) {
         Icon(
-            Icons.Rounded.MoreVert,
+            LucideIcons.EllipsisVertical,
             contentDescription = "Opciones del artista",
             tint = iconTint,
             modifier = Modifier.size(24.dp)
@@ -618,7 +611,7 @@ internal fun ArtistOptionsMenu(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Rounded.MusicNote,
+                            LucideIcons.Music,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                                 .copy(alpha = 0.5f),
@@ -684,7 +677,7 @@ internal fun ArtistOptionsMenu(
                     }
                 ) {
                     Icon(
-                        Icons.Rounded.Share,
+                        LucideIcons.Share2,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -712,9 +705,9 @@ internal fun ArtistOptionsMenu(
                 ) {
                     Icon(
                         if (isFollowing) {
-                            Icons.Rounded.Close
+                            LucideIcons.X
                         } else {
-                            Icons.Rounded.Add
+                            LucideIcons.Plus
                         },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface
@@ -766,7 +759,7 @@ internal fun ArtistOptionsMenu(
                         }
                     ) {
                         Icon(
-                            Icons.Rounded.Download,
+                            LucideIcons.Download,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -1151,7 +1144,7 @@ internal fun ArtistFeaturedCard(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.MusicNote,
+                LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
                     .copy(alpha = 0.5f),
@@ -1209,7 +1202,7 @@ internal fun ArtistFeaturedCard(
                 .background(MaterialTheme.colorScheme.primary, CircleShape)
         ) {
             Icon(
-                Icons.Rounded.PlayArrow,
+                AuralIcons.Play,
                 contentDescription = "Reproducir destacada",
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(28.dp)
@@ -1421,7 +1414,7 @@ internal fun AffiliateArtistCard(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.MusicNote,
+                LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
                     .copy(alpha = 0.5f),

@@ -28,9 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import com.aural.player.R
 import com.aural.player.data.UpdateInfo
 import kotlin.math.roundToInt
+import com.aural.player.shared.LucideIcons
 
 /** Texto de prueba del modal (solo debug, sin novedades reales). */
 private const val DEBUG_NOVEDADES_PRUEBA = """Texto de prueba para ver el modal completo.
@@ -129,7 +127,7 @@ fun UpdateAvailableDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Download,
+                            imageVector = LucideIcons.Download,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(26.dp)
@@ -183,7 +181,7 @@ fun UpdateAvailableDialog(
                     }
                     IconButton(onClick = { onLater(dontShowAgain) }) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LucideIcons.X,
                             contentDescription = "Cerrar",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -228,7 +226,7 @@ fun UpdateAvailableDialog(
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Download,
+                            imageVector = LucideIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -501,7 +499,7 @@ private fun IconTile(onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Filled.Download,
+            imageVector = LucideIcons.Download,
             contentDescription = "Actualizar en la app",
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(28.dp)

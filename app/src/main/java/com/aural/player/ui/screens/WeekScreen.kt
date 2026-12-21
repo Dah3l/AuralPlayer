@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +35,7 @@ import com.aural.player.shared.StatRow
 import com.aural.player.shared.StatsListKind
 import com.aural.player.ui.components.CoverArt
 import kotlinx.coroutines.launch
+import com.aural.player.shared.LucideIcons
 
 @Composable
 fun Top10Screen(
@@ -200,7 +198,7 @@ fun Top10Screen(
                             onClick = { onStatsAction(false, kind, rows) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.Share, null)
+                            Icon(LucideIcons.Share2, null)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 "Compartir " + when (kind) {
@@ -217,7 +215,7 @@ fun Top10Screen(
                             onClick = { onStatsAction(true, kind, rows) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.Download, null)
+                            Icon(LucideIcons.Download, null)
                             Spacer(Modifier.width(8.dp))
                             Text("Guardar imagen")
                         }

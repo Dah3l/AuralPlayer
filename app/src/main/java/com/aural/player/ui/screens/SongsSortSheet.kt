@@ -22,9 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +44,7 @@ import com.aural.player.data.ArtistsSortCriterion
 import com.aural.player.data.LibrarySortCriterion
 import com.aural.player.data.SongsSort
 import com.aural.player.data.SongsSortCriterion
+import com.aural.player.shared.LucideIcons
 
 /**
  * Cabecera de una sección de la biblioteca: cuánto hay y el
@@ -92,7 +90,7 @@ internal fun LibrarySortHeader(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Rounded.Sort,
+                    LucideIcons.ArrowUpDown,
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
@@ -264,7 +262,7 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
                         ) {
                             if (isSelected) {
                                 Icon(
-                                    Icons.Rounded.Check,
+                                    LucideIcons.Check,
                                     contentDescription = "Orden elegido",
                                     tint = MaterialTheme
                                         .colorScheme.primary,

@@ -24,8 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -54,6 +52,7 @@ import com.aural.player.alarm.AlarmConfig
 import com.aural.player.alarm.AlarmScheduler
 import com.aural.player.data.Playlist
 import com.aural.player.data.Song
+import com.aural.player.shared.LucideIcons
 
 @Composable
 fun AlarmDialog(
@@ -362,7 +361,7 @@ fun AlarmDialog(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Buscar…") },
                         leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = "Buscar")
+                            Icon(LucideIcons.Search, contentDescription = "Buscar")
                         },
                         singleLine = true
                     )

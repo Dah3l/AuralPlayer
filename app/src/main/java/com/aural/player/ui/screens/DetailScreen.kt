@@ -36,18 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +74,6 @@ import com.aural.player.ui.components.formatDuration
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,7 +84,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -108,7 +94,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateContentSize
@@ -120,6 +105,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 /**
  * Cabecera de detalle con imagen GRANDE: portada cuadrada a lo ancho
@@ -154,7 +141,7 @@ private fun PeriodFilterDropdown(
             modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
         ) {
             Text(period.label, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Rounded.ArrowDropDown, "Periodo")
+            Icon(LucideIcons.ChevronDown, "Periodo")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             RecentPeriod.entries.forEach { p ->
@@ -326,7 +313,7 @@ private fun DetailHeader(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.MusicNote,
+                        LucideIcons.Music,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
                         modifier = Modifier.size(96.dp)
@@ -504,7 +491,7 @@ private fun DetailHeader(
                         )
                 ) {
                     Icon(
-                        Icons.Rounded.PlayArrow,
+                        AuralIcons.Play,
                         "Reproducir todo",
                         tint = if (hasSongs) {
                             MaterialTheme.colorScheme.onPrimary
@@ -521,7 +508,7 @@ private fun DetailHeader(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        Icons.Rounded.Shuffle, "Aleatorio",
+                        LucideIcons.Shuffle, "Aleatorio",
                         tint = if (hasSongs) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -594,7 +581,7 @@ private fun DetailHeader(
                             )
                     ) {
                         Icon(
-                            Icons.Rounded.Download,
+                            LucideIcons.Download,
                             contentDescription = "Descargar todo",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(22.dp)
@@ -624,7 +611,7 @@ private fun DetailHeader(
                     .size(52.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
             ) {
-                Icon(Icons.Rounded.PlayArrow, "Reproducir todo",
+                Icon(AuralIcons.Play, "Reproducir todo",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(28.dp))
             }
@@ -640,7 +627,7 @@ private fun DetailHeader(
                         RoundedCornerShape(16.dp)
                     )
             ) {
-                Icon(Icons.Rounded.Shuffle, "Aleatorio",
+                Icon(LucideIcons.Shuffle, "Aleatorio",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp))
             }
@@ -687,7 +674,7 @@ private fun DetailHeader(
                             RoundedCornerShape(16.dp)
                         )
                 ) {
-                    Icon(Icons.Rounded.PlaylistAdd, "Agregar canciones",
+                    Icon(LucideIcons.ListPlus, "Agregar canciones",
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp))
                 }
@@ -705,7 +692,7 @@ private fun DetailHeader(
                             RoundedCornerShape(16.dp)
                         )
                 ) {
-                    Icon(Icons.Rounded.Download, "Descargar todo",
+                    Icon(LucideIcons.Download, "Descargar todo",
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(24.dp))
                 }
@@ -775,7 +762,7 @@ fun DetailOptionsMenu(
     val context = LocalContext.current
     IconButton(onClick = { showSheet = true }) {
         Icon(
-            Icons.Rounded.MoreVert,
+            LucideIcons.EllipsisVertical,
             contentDescription = "Opciones",
             tint = iconTint,
             modifier = Modifier.size(24.dp)
@@ -808,7 +795,7 @@ fun DetailOptionsMenu(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.MusicNote,
+                            LucideIcons.Music,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                                 .copy(alpha = 0.5f),
@@ -1019,7 +1006,7 @@ fun MoreFromArtistSection(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Default.MusicNote,
+                                LucideIcons.Music,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                                     .copy(alpha = 0.5f),
@@ -1247,13 +1234,13 @@ fun DetailScreen(
             listOf(
                 DetailMenuOption(
                     label = "Agregar imagen",
-                    icon = Icons.Rounded.Image
+                    icon = LucideIcons.Image
                 ) { coverPicker.launch("image/*") }
             ) + if (!playlistCovers[pid].isNullOrBlank()) {
                 listOf(
                     DetailMenuOption(
                         label = "Quitar foto",
-                        icon = Icons.Rounded.Close
+                        icon = LucideIcons.X
                     ) { viewModel.setPlaylistCover(pid, "") }
                 )
             } else {
@@ -1333,7 +1320,7 @@ fun DetailScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, "Volver")
+                    Icon(LucideIcons.ArrowLeft, "Volver")
                 }
                 Text(
                     text = title,
@@ -1425,7 +1412,7 @@ fun DetailScreen(
                                     .heightIn(min = 52.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Add,
+                                    LucideIcons.Plus,
                                     contentDescription = null
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -1690,7 +1677,7 @@ fun DetailScreen(
                             .height(52.dp)
                     ) {
                         Icon(
-                            Icons.Default.Add,
+                            LucideIcons.Plus,
                             contentDescription = null
                         )
                         Spacer(Modifier.width(8.dp))
@@ -1809,7 +1796,7 @@ fun DetailScreen(
                                         Text("···", style = MaterialTheme.typography.titleMedium)
                                     }
                                     Icon(
-                                        Icons.Rounded.DragHandle,
+                                        LucideIcons.GripHorizontal,
                                         contentDescription = "Arrastrar para reordenar",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
@@ -1944,7 +1931,7 @@ fun DetailScreen(
                                 Text("Buscar")
                             }
                             IconButton(onClick = { onRemoveUnavailable(entry) }) {
-                                Icon(Icons.Rounded.Close, "Quitar de la lista")
+                                Icon(LucideIcons.X, "Quitar de la lista")
                             }
                         }
                     }
@@ -1989,7 +1976,7 @@ fun DetailScreen(
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Rounded.ArrowBack,
+                            LucideIcons.ArrowLeft,
                             "Volver",
                             tint = lerp(
                                 Color.White,

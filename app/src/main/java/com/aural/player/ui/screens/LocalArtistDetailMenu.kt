@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +36,7 @@ import com.aural.player.data.Song
 import com.aural.player.data.normalizedArtistName
 import com.aural.player.youtube.OnlineCollectionResult
 import kotlinx.coroutines.launch
+import com.aural.player.shared.LucideIcons
 
 @Composable
 fun LocalArtistDetailMenu(
@@ -201,7 +198,7 @@ fun LocalArtistDetailMenu(
                 add(
                     DetailMenuOption(
                         label = "Renombrar artista",
-                        icon = Icons.Rounded.Edit
+                        icon = LucideIcons.Pencil
                     ) { showRename = true }
                 )
             }
@@ -209,7 +206,7 @@ fun LocalArtistDetailMenu(
                 add(
                     DetailMenuOption(
                         label = "Buscar metadata en YouTube",
-                        icon = Icons.Rounded.Search
+                        icon = LucideIcons.Search
                     ) { showMetadata = true }
                 )
             }
@@ -220,7 +217,7 @@ fun LocalArtistDetailMenu(
                 add(
                     DetailMenuOption(
                         label = "Quitar foto e información",
-                        icon = Icons.Rounded.Close
+                        icon = LucideIcons.X
                     ) {
                         viewModel.setLocalArtistMeta(
                             meta.name, null

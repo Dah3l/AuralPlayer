@@ -21,9 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -53,6 +50,7 @@ import com.aural.player.youtube.OnlineCollectionResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.aural.player.shared.LucideIcons
 
 enum class MetadataKind { ALBUM, ARTIST }
 
@@ -245,7 +243,7 @@ fun MetadataSearchDialog(
                             query.isNotBlank()
                     ) {
                         Icon(
-                            Icons.Rounded.Search,
+                            LucideIcons.Search,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -328,7 +326,7 @@ fun MetadataSearchDialog(
                                         Alignment.Center
                                 ) {
                                     Icon(
-                                        Icons.Rounded.MusicNote,
+                                        LucideIcons.Music,
                                         contentDescription = null,
                                         tint = MaterialTheme
                                             .colorScheme.primary

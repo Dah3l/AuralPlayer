@@ -39,25 +39,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Brush
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -124,7 +106,6 @@ import com.aural.player.ui.components.HalloweenHomeAmbient
 import com.aural.player.ui.components.ChristmasHomeAmbient
 import com.aural.player.ui.components.DoomsdayWordmark
 import com.aural.player.ui.components.DoomsdayFantasticFourIcon
-import androidx.compose.material.icons.filled.Radio
 import com.aural.player.ui.components.MediaGridCard
 import com.aural.player.ui.components.AuralSlidingPills
 import com.aural.player.ui.components.auralPressScale
@@ -139,16 +120,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import com.aural.player.youtube.YouTubeManager
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import com.aural.player.data.tabLabel
@@ -160,7 +132,6 @@ import com.aural.player.data.UpdateInfo
 import com.aural.player.data.checkForUpdate
 import com.aural.player.data.installedVersionName
 import com.aural.player.ui.components.UpdateAvailableDialog
-import androidx.compose.material.icons.filled.Download
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
@@ -194,6 +165,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.aural.player.shared.AnonymousStatsSummary
 import com.aural.player.shared.loadAnonymousStatsSummaryCached
 import androidx.compose.material3.RadioButton
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 /** Pestañas de la biblioteca (el orden lo elige el usuario, v1.0.8). */
 
@@ -263,7 +236,7 @@ private fun LibraryTabPills(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.Edit, "Personalizar pestañas",
+                LucideIcons.Pencil, "Personalizar pestañas",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -1288,7 +1261,7 @@ fun LibraryScreen(
                                 viewModel.setQuery("")
                             }) {
                                 Icon(
-                                    Icons.Rounded.Close,
+                                    LucideIcons.X,
                                     contentDescription = "Borrar búsqueda",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1303,7 +1276,7 @@ fun LibraryScreen(
                         }
                         IconButton(onClick = { viewModel.openAudioSearch() }) {
                             Icon(
-                                Icons.Rounded.Mic,
+                                LucideIcons.Mic,
                                 contentDescription = "Identificar canción",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2369,7 +2342,7 @@ fun LibraryScreen(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                         Icon(
-                            Icons.Default.Download,
+                            LucideIcons.Download,
                             contentDescription = "Descargando",
                             modifier = Modifier.size(18.dp)
                         )
@@ -2459,7 +2432,7 @@ fun LibraryScreen(
                 ) {
                     if (radioActive) {
                         Icon(
-                            Icons.Default.Radio,
+                            LucideIcons.Radio,
                             contentDescription = "Radio Aural",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -2472,7 +2445,7 @@ fun LibraryScreen(
                         )
                     } else {
                         Icon(
-                            Icons.Rounded.Groups,
+                            LucideIcons.Users,
                             contentDescription = "Aural Party",
                             tint = if (partyActive) {
                                 // Sin círculo: el icono en sí
@@ -2497,7 +2470,7 @@ fun LibraryScreen(
                 }
             }
             IconButton(onClick = { showGeneralMenu = true }) {
-                Icon(Icons.Default.MoreVert, contentDescription = "Menú")
+                Icon(LucideIcons.EllipsisVertical, contentDescription = "Menú")
             }
             }
             DropdownMenu(
@@ -2506,12 +2479,12 @@ fun LibraryScreen(
             ) {
                 DropdownMenuItem(
                     text = { Text("Tema") },
-                    leadingIcon = { Icon(Icons.Rounded.Brush, null, Modifier.size(22.dp)) },
+                    leadingIcon = { Icon(LucideIcons.Brush, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenThemes() }
                 )
                 DropdownMenuItem(
                     text = { Text("Buscar actualizaciones") },
-                    leadingIcon = { Icon(Icons.Rounded.Download, null, Modifier.size(22.dp)) },
+                    leadingIcon = { Icon(LucideIcons.Download, null, Modifier.size(22.dp)) },
                     onClick = {
                         showGeneralMenu = false
                         if (!checkingUpdate) {
@@ -2538,17 +2511,17 @@ fun LibraryScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Apoyar a Aural") },
-                    leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(22.dp)) },
+                    leadingIcon = { Icon(LucideIcons.HeartFilled, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenDonate() }
                 )
                 DropdownMenuItem(
                     text = { Text("Contacto") },
-                    leadingIcon = { Icon(Icons.Rounded.Email, null, Modifier.size(22.dp)) },
+                    leadingIcon = { Icon(LucideIcons.Mail, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenContact() }
                 )
                 DropdownMenuItem(
                     text = { Text("Estadísticas") },
-                    leadingIcon = { Icon(Icons.Rounded.BarChart, null, Modifier.size(22.dp)) },
+                    leadingIcon = { Icon(LucideIcons.ChartColumn, null, Modifier.size(22.dp)) },
                     trailingIcon = if (FeatureKeys.TOP10 !in seenFeatures) {
                         { FeatureDot() }
                     } else null,
@@ -2560,7 +2533,7 @@ fun LibraryScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Ajustes") },
-                    leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(22.dp)) },
+                    leadingIcon = { Icon(LucideIcons.Settings, null, Modifier.size(22.dp)) },
                     onClick = { showGeneralMenu = false; onOpenSettings() }
                 )
             }
@@ -2599,7 +2572,7 @@ fun LibraryScreen(
                     selectionMode = false
                     selectedIds.clear()
                 }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cancelar selección")
+                    Icon(LucideIcons.X, contentDescription = "Cancelar selección")
                 }
                 Text(
                     text = "${selectedIds.size} seleccionada${if (selectedIds.size == 1) "" else "s"}",
@@ -2618,7 +2591,7 @@ fun LibraryScreen(
                     enabled = songs.isNotEmpty()
                 ) {
                     Icon(
-                        Icons.Rounded.SelectAll,
+                        LucideIcons.SquareDashed,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -2659,14 +2632,14 @@ fun LibraryScreen(
             ) {
                 SelectionActionButton(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.PlaylistAdd,
+                    icon = LucideIcons.ListPlus,
                     label = "Playlist",
                     enabled = selectedIds.isNotEmpty(),
                     onClick = { showPlaylistPicker = true }
                 )
                 SelectionActionButton(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.QueueMusic,
+                    icon = LucideIcons.ListMusic,
                     label = "A la cola",
                     enabled = selectedIds.isNotEmpty(),
                     onClick = {
@@ -2698,7 +2671,7 @@ fun LibraryScreen(
                 )
                 SelectionActionButton(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.Favorite,
+                    icon = LucideIcons.HeartFilled,
                     label = "Favorita",
                     enabled = selectedIds.isNotEmpty(),
                     tint = Color(0xFFE5484D),
@@ -2710,7 +2683,7 @@ fun LibraryScreen(
                 )
                 SelectionActionButton(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.Delete,
+                    icon = LucideIcons.Trash2,
                     label = "Eliminar",
                     enabled = selectedIds.isNotEmpty(),
                     tint = MaterialTheme.colorScheme.error,
@@ -3725,7 +3698,7 @@ private fun FavoriteArtistsSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Rounded.MusicNote,
+                        LucideIcons.Music,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -4135,7 +4108,7 @@ private fun RecentlyPlayedSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Rounded.MusicNote,
+                            LucideIcons.Music,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.outline,
                             modifier = Modifier.size(32.dp)
@@ -4382,7 +4355,7 @@ private fun StreakSection(
                     ) {
                         if (heard) {
                             Icon(
-                                Icons.Rounded.Check,
+                                LucideIcons.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(16.dp)
@@ -4724,7 +4697,7 @@ private fun WeekStatsSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Rounded.MusicNote,
+                        LucideIcons.Music,
                         contentDescription = null,
                         tint = primary,
                         modifier = Modifier.size(20.dp)
@@ -4785,7 +4758,7 @@ private fun QuickActionsSection(
             modifier = Modifier.weight(1f)
         ) {
             Icon(
-                Icons.Rounded.Shuffle,
+                LucideIcons.Shuffle,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
@@ -4797,7 +4770,7 @@ private fun QuickActionsSection(
             modifier = Modifier.weight(1f)
         ) {
             Icon(
-                Icons.Rounded.Favorite,
+                LucideIcons.HeartFilled,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
@@ -4809,7 +4782,7 @@ private fun QuickActionsSection(
             modifier = Modifier.weight(1f)
         ) {
             Icon(
-                Icons.Rounded.BarChart,
+                LucideIcons.ChartColumn,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
@@ -4821,7 +4794,7 @@ private fun QuickActionsSection(
             modifier = Modifier.weight(1f)
         ) {
             Icon(
-                Icons.Rounded.Download,
+                LucideIcons.Download,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
@@ -4947,7 +4920,7 @@ private fun PermissionRequiredState(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
-                imageVector = Icons.Rounded.MusicNote,
+                imageVector = LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(48.dp)

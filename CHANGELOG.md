@@ -4,6 +4,8 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- **Iconos nuevos con personalidad Aural**: los iconos genéricos de Material se van y entra el set Lucide, outline sencillo de trazo redondeado en menús, ajustes y toda la app, como en las apps que se sienten finas. El transporte principal sigue sólido propio —play, pausa y saltos se leen de un vistazo— y Favorita o Guardada activas se marcan rellenas con el color de tu tema. De paso la app pierde una dependencia entera.
+
 - **Efectos con elegancia y menús a su medida**: el corazón de Favorita ahora se llena como líquido con su ola que se agita y se asienta, el botón de descargar se aplasta hasta volverse la barra de progreso y al terminar vuelve con su check, borrar una playlist, canciones o un mood pide mantener pulsado mientras se llena el botón —soltar antes no borra nada— y la barra de Deshacer lleva un anillo que enseña cuánto tiempo te queda, también dentro de la cola, donde antes quedaba escondida detrás de la lista. Los menús cortos ya no se estiran de más: la hoja crece con su contenido hasta su techo de siempre y las opciones entran en cascada suave, con una línea fina separando la cabecera de las opciones.
 
 - **Auri completo sin scroll en los vacíos**: en biblioteca, playlists, emisoras, podcasts, descargas y pestañas en línea, Auri ahora ajusta su tamaño al hueco real que deja el encabezado de cada pantalla y a la fuente de tu teléfono, así se ve entero con su globo y su botón sin tener que deslizar, también con la fuente grande. Y el cartel de arriba que repetía que no había conexión desapareció: Auri ya te lo dice con su cable desconectado.

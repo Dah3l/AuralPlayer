@@ -14,22 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +66,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 @Composable
 fun LyricsScreen(
@@ -724,7 +710,7 @@ fun LyricsScreen(
                 else onBack()
             }) {
                 Icon(
-                    Icons.Default.ArrowBack,
+                    LucideIcons.ArrowLeft,
                     contentDescription = "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
@@ -758,7 +744,7 @@ fun LyricsScreen(
                             )
                         } else {
                             Icon(
-                                Icons.Filled.Translate,
+                                LucideIcons.Languages,
                                 contentDescription = if (showTranslation) "Ver letra original" else "Ver en español",
                                 tint = if (showTranslation) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onBackground
@@ -799,7 +785,7 @@ fun LyricsScreen(
                     )
                 } else {
                     Icon(
-                        Icons.Filled.AutoStories,
+                        LucideIcons.BookOpen,
                         contentDescription = if (meaningVisible) {
                             "Volver a la letra"
                         } else {
@@ -817,7 +803,7 @@ fun LyricsScreen(
             if (lines.isNotEmpty() && LrcParser.isSynced(lines)) {
                 IconButton(onClick = { showOffsetDialog = true }) {
                     Icon(
-                        Icons.Filled.Tune,
+                        LucideIcons.SlidersHorizontal,
                         contentDescription = "Ajuste de letra",
                         tint = MaterialTheme.colorScheme.onBackground
                     )
@@ -826,7 +812,7 @@ fun LyricsScreen(
             if (lines.isNotEmpty()) {
                 IconButton(onClick = { showShareMenu = true }) {
                     Icon(
-                        Icons.Default.Share,
+                        LucideIcons.Share2,
                         contentDescription = "Compartir letra",
                         tint = MaterialTheme.colorScheme.onBackground
                     )
@@ -1107,7 +1093,7 @@ fun LyricsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ShareLyricTile(
-                        icon = Icons.Filled.Image,
+                        icon = LucideIcons.Image,
                         label = "Aural Card",
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -1116,7 +1102,7 @@ fun LyricsScreen(
                         }
                     )
                     ShareLyricTile(
-                        icon = Icons.Filled.Movie,
+                        icon = LucideIcons.Clapperboard,
                         label = "Aural Short",
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -1491,7 +1477,7 @@ private fun MeaningPanel(
                         Arrangement.spacedBy(18.dp)
                 ) {
                     Icon(
-                        Icons.Filled.AutoStories,
+                        LucideIcons.BookOpen,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme
                             .onSurfaceVariant,
@@ -1906,22 +1892,22 @@ private fun LyricsPlaybackBar(
             IconButton(onClick = onCycleRepeat) {
                 when (repeatModeKey) {
                     3 -> Icon(
-                        Icons.Filled.Shuffle, "Aleatorio",
+                        LucideIcons.Shuffle, "Aleatorio",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
                     2 -> Icon(
-                        Icons.Filled.RepeatOne, "Repetir una",
+                        LucideIcons.Repeat1, "Repetir una",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
                     1 -> Icon(
-                        Icons.Filled.Repeat, "Repetir todas",
+                        LucideIcons.Repeat, "Repetir todas",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
                     else -> Icon(
-                        Icons.Filled.Repeat, "Sin repetir",
+                        LucideIcons.Repeat, "Sin repetir",
                         tint = MaterialTheme.colorScheme
                             .onSurfaceVariant,
                         modifier = Modifier.size(26.dp)
@@ -1930,7 +1916,7 @@ private fun LyricsPlaybackBar(
             }
             IconButton(onClick = onPrevious) {
                 Icon(
-                    Icons.Filled.SkipPrevious, "Anterior",
+                    AuralIcons.SkipPrevious, "Anterior",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(36.dp)
                 )
@@ -1946,9 +1932,9 @@ private fun LyricsPlaybackBar(
             ) {
                 Icon(
                     imageVector = if (isPlaying) {
-                        Icons.Filled.Pause
+                        AuralIcons.Pause
                     } else {
-                        Icons.Filled.PlayArrow
+                        AuralIcons.Play
                     },
                     contentDescription = if (isPlaying) {
                         "Pausar"
@@ -1961,14 +1947,14 @@ private fun LyricsPlaybackBar(
             }
             IconButton(onClick = onNext) {
                 Icon(
-                    Icons.Filled.SkipNext, "Siguiente",
+                    AuralIcons.SkipNext, "Siguiente",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(36.dp)
                 )
             }
             IconButton(onClick = onOpenQueue) {
                 Icon(
-                    Icons.Filled.QueueMusic, "Cola",
+                    LucideIcons.ListMusic, "Cola",
                     tint = MaterialTheme.colorScheme
                         .onSurfaceVariant,
                     modifier = Modifier.size(26.dp)

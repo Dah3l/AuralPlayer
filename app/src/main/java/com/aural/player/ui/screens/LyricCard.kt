@@ -41,9 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +88,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
+import com.aural.player.shared.LucideIcons
 
 /** Fondo de la tarjeta: automático (color de la portada) o un tema. */
 sealed interface CardBackground {
@@ -772,7 +770,7 @@ fun LyricCardSheet(
                         )
                     } else {
                         androidx.compose.material3.Icon(
-                            Icons.Rounded.Download,
+                            LucideIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -825,7 +823,7 @@ private fun ThemeSwatch(
 @Composable
 private fun IconCheck() {
     androidx.compose.material3.Icon(
-        Icons.Rounded.Check,
+        LucideIcons.Check,
         contentDescription = "Seleccionada",
         tint = MaterialTheme.colorScheme.primary
     )
@@ -834,7 +832,7 @@ private fun IconCheck() {
 @Composable
 private fun IconCheckOn(bg: Color) {
     androidx.compose.material3.Icon(
-        Icons.Rounded.Check,
+        LucideIcons.Check,
         contentDescription = "Fondo activo",
         tint = textOn(bg),
         modifier = Modifier.size(20.dp)

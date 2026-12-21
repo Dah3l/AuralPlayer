@@ -17,17 +17,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
 import kotlinx.coroutines.launch
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 private data class OnboardingPage(
     val icon: ImageVector,
@@ -53,70 +44,70 @@ private data class OnboardingPage(
 
 private val pages = listOf(
     OnboardingPage(
-        Icons.Default.MusicNote,
+        LucideIcons.Music,
         "Tu música, sin ruido",
         "Un reproductor minimalista y elegante para tu biblioteca. Tus canciones, artistas y álbumes, siempre a mano.",
         AuriPose.BASE,
         "¡Hola! Soy Auri 🤖 Vivo aquí, pero sin hacer ruido. Te enseño la casa en un minuto."
     ),
     OnboardingPage(
-        Icons.Default.Download,
+        LucideIcons.Download,
         "Descarga de YouTube",
         "Busca cualquier canción en YouTube y descarga el audio directo a tu biblioteca. Rápido y sin complicaciones.",
         AuriPose.CELEBRATING,
         "¿Una canción que te gusta? La guardas y queda tuya, sin conexión y sin drama 🎧"
     ),
     OnboardingPage(
-        Icons.Default.Favorite,
+        LucideIcons.HeartFilled,
         "Tus playlists",
         "Favoritas, Descargas y todas las que crees. Organiza tu música como quieras.",
         AuriPose.BASE,
         "Favoritas, Descargas y las tuyas. Ordena como quieras: aquí manda tu gusto 😎"
     ),
     OnboardingPage(
-        Icons.Default.PlayArrow,
+        AuralIcons.Play,
         "Escucha a tu manera",
         "Temporizador de suspensión, velocidad de reproducción, modo oscuro y mucho más.",
         AuriPose.SLEEPING,
         "Temporizador, velocidad, modo oscuro… Tú pones la hora, yo apago la luz 🌙"
     ),
     OnboardingPage(
-        Icons.Default.Mic,
+        LucideIcons.Mic,
         "¿Qué está sonando?",
         "Toca el micrófono y descubre qué canción suena a tu alrededor. Rápido y preciso.",
         AuriPose.BASE,
         "¿Suena algo y no sabes qué es? Toca el micrófono y lo cazamos 🎤"
     ),
     OnboardingPage(
-        Icons.Default.Wifi,
+        LucideIcons.Wifi,
         "Música en línea",
         "Busca canciones, artistas y álbumes y escúchalos al momento, sin descargar nada. Tu biblioteca y el mundo en línea, en la misma app.",
         AuriPose.OFFLINE,
         "Con conexión, el catálogo entero. Sin conexión, tu música guardada sigue sonando. Aquí no se para 🕯️"
     ),
     OnboardingPage(
-        Icons.Default.Radio,
+        LucideIcons.Radio,
         "Emisoras",
         "Radios en vivo de Cuba y del mundo, con lo que está sonando ahora mismo.",
         AuriPose.CELEBRATING,
         "Radio de Cuba y del mundo, en vivo. A veces la mejor playlist es la que no armaste tú 📻"
     ),
     OnboardingPage(
-        Icons.Default.Headphones,
+        LucideIcons.Headphones,
         "Podcasts",
         "Sigue tus programas, entérate de los episodios nuevos y retoma donde ibas.",
         AuriPose.BASE,
         "Tus programas, episodios nuevos y retomas donde ibas. Yo te guardo el punto 🎙️"
     ),
     OnboardingPage(
-        Icons.Default.Star,
+        LucideIcons.Star,
         "Tu mood actual",
         "El Inicio aprende de lo que escuchas y te arma listas a tu medida. Tócalas y explora cada canción.",
         AuriPose.CELEBRATING,
         "El Inicio aprende de lo que escuchas. Sin espiarte: solo buen oído 😏"
     ),
     OnboardingPage(
-        Icons.Default.Tune,
+        LucideIcons.SlidersHorizontal,
         "Ecualizador",
         "Ajusta el sonido a tu gusto con el ecualizador de 5 bandas y refuerzo de graves.",
         AuriPose.BASE,

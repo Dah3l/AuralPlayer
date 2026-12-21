@@ -42,12 +42,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,6 +121,8 @@ import androidx.lifecycle.lifecycleScope
 import com.aural.player.ui.theme.isChristmasWindow
 import com.aural.player.ui.theme.isHalloweenWindow
 import java.time.LocalDate
+import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcons
 
 /** Pantallas navegables de la app (navegación simple por estado). */
 private sealed class Screen {
@@ -804,7 +801,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         Modifier.fillMaxWidth()
                                 ) {
                                     Icon(
-                                        Icons.Rounded.PlayArrow,
+                                        AuralIcons.Play,
                                         null
                                     )
                                     Spacer(
@@ -830,7 +827,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         Modifier.fillMaxWidth()
                                 ) {
                                     Icon(
-                                        Icons.Rounded.PlaylistAdd,
+                                        LucideIcons.ListPlus,
                                         null
                                     )
                                     Spacer(
@@ -1971,7 +1968,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     .padding(16.dp)
                             ) {
                                 Icon(
-                                    Icons.Rounded.ArrowBack,
+                                    LucideIcons.ArrowLeft,
                                     "Volver"
                                 )
                             }
@@ -2453,7 +2450,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     DetailMenuOption(
                                         label =
                                             "Actualizar canciones",
-                                        icon = Icons.Rounded.Refresh,
+                                        icon = LucideIcons.RefreshCw,
                                         onClick = {
                                             viewModel
                                                 .loadMoodDetail(
@@ -2507,7 +2504,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                 screen = Screen.Library
                             }) {
                                 Icon(
-                                    Icons.Rounded.ArrowBack,
+                                    LucideIcons.ArrowLeft,
                                     contentDescription = "Volver"
                                 )
                             }

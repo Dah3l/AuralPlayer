@@ -27,12 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,6 +74,7 @@ import com.aural.player.data.SettingsStore
 import com.aural.player.data.normalizeMoodName
 import com.aural.player.data.sanitizeMoodDescription
 import com.aural.player.data.sanitizeMoodName
+import com.aural.player.shared.LucideIcons
 
 /** Automático no trajo PNG: ondas de sonido + destello. */
 private val automaticMoodIcon: ImageVector =
@@ -319,7 +314,7 @@ fun MoodSelector(
                 modifier = Modifier.weight(1f, fill = false)
             )
             Icon(
-                Icons.Rounded.ArrowDropDown,
+                LucideIcons.ChevronDown,
                 contentDescription = "Elegir mood",
                 tint = MaterialTheme.colorScheme.onSurface
             )
@@ -542,7 +537,7 @@ private fun CreateMoodRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.Add,
+                LucideIcons.Plus,
                 contentDescription = null,
                 tint = scheme.onPrimaryContainer,
                 modifier = Modifier.size(28.dp)
@@ -907,7 +902,7 @@ private fun MoodOptionRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.Check,
+                    LucideIcons.Check,
                     contentDescription = "Seleccionado",
                     tint = scheme.onPrimary,
                     modifier = Modifier.size(19.dp)
@@ -920,7 +915,7 @@ private fun MoodOptionRow(
                 modifier = Modifier.size(44.dp)
             ) {
                 Icon(
-                    Icons.Rounded.Edit,
+                    LucideIcons.Pencil,
                     contentDescription =
                         "Editar ${mood.label}",
                     tint = scheme.onSurfaceVariant
@@ -933,7 +928,7 @@ private fun MoodOptionRow(
                 modifier = Modifier.size(44.dp)
             ) {
                 Icon(
-                    Icons.Rounded.Delete,
+                    LucideIcons.Trash2,
                     contentDescription =
                         "Borrar ${mood.label}",
                     tint = scheme.onSurfaceVariant

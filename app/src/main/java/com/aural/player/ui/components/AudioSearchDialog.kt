@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -58,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.aural.player.shared.LucideIcons
 
 private const val RECORD_SECONDS = 14
 private val ASK_AT = intArrayOf(4, 7, 10, 13)
@@ -178,7 +177,7 @@ fun AudioSearchDialog(
                             modifier = Modifier.size(72.dp)
                         ) {
                             Icon(
-                                Icons.Rounded.Mic, "Escuchar",
+                                LucideIcons.Mic, "Escuchar",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(48.dp)
                             )
@@ -286,7 +285,7 @@ private fun PulsingMic() {
         label = "micScale"
     )
     Icon(
-        Icons.Rounded.Mic, "Escuchando",
+        LucideIcons.Mic, "Escuchando",
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .size(64.dp)

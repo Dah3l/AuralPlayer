@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -90,6 +88,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.aural.player.shared.LucideIcons
 
 /** Formatea milisegundos como "m:ss" o "h:mm:ss". */
 fun formatDuration(ms: Long): String {
@@ -864,7 +863,7 @@ fun CoverArt(
     ) {
         // Icono siempre de fondo: si la imagen falla, no queda el cuadro vacío
         Icon(
-            imageVector = Icons.Rounded.MusicNote,
+            imageVector = LucideIcons.Music,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
             modifier = Modifier.size(size / 2.5f)
@@ -1224,7 +1223,7 @@ fun MediaGridCard(
         ) {
             // Icono siempre de fondo: si la imagen falla, no queda vacío
             Icon(
-                imageVector = Icons.Rounded.MusicNote,
+                imageVector = LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(40.dp)
