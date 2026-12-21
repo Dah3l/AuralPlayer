@@ -2723,7 +2723,7 @@ private fun NowPlayingMenu(
             .collectAsStateWithLifecycle()
         val askQuality by viewModel.askDownloadQuality
             .collectAsStateWithLifecycle()
-        val startDownload: (String) -> Unit = { quality ->
+        val startDownload: (String) -> Unit = startDownload@{ quality ->
                 showDownloadQuality = false
                 val result = com.aural.player.youtube.YTResult(
                     videoId = song.onlineVideoId ?: return@startDownload,
