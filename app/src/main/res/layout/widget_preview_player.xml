@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_capsule"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="12dp">
+    <FrameLayout android:layout_width="64dp" android:layout_height="64dp">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+            android:src="@drawable/widget_preview_cover" android:contentDescription="@null" />
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+            android:padding="16dp" android:src="@drawable/ic_stat_aural"
+            android:tint="#FFFFFF" android:contentDescription="@null" />
+    </FrameLayout>
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="6dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:text="● SONANDO" android:textColor="#2DD4BF"
+            android:textSize="10sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:text="Tu canción" android:textColor="#FFFFFF"
+            android:textSize="17sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:text="AuralPlayer" android:textColor="#B8BCC4"
+            android:textSize="13sp" />
+    </LinearLayout>
+        <FrameLayout android:layout_width="42dp" android:layout_height="42dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:src="@drawable/widget_preview_circle_soft" android:contentDescription="@null" />
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="11dp" android:src="@drawable/ic_widget_previous"
+                android:tint="#FFFFFF" android:contentDescription="@null" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="56dp" android:layout_height="56dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:src="@drawable/widget_preview_circle" android:contentDescription="@null" />
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="15dp" android:src="@drawable/ic_widget_pause"
+                android:tint="#06231F" android:contentDescription="@null" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="42dp" android:layout_height="42dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:src="@drawable/widget_preview_circle_soft" android:contentDescription="@null" />
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="11dp" android:src="@drawable/ic_widget_next"
+                android:tint="#FFFFFF" android:contentDescription="@null" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="42dp" android:layout_height="42dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:src="@drawable/widget_preview_circle_soft" android:contentDescription="@null" />
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="11dp" android:src="@drawable/ic_notif_favorite_border"
+                android:tint="#B8BCC4" android:contentDescription="@null" />
+        </FrameLayout>
+</LinearLayout>

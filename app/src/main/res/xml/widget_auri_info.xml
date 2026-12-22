@@ -8,8 +8,8 @@
     android:maxResizeHeight="180dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_auri"
-    android:previewLayout="@layout/widget_auri"
-    android:previewImage="@drawable/ic_stat_aural"
+    android:previewLayout="@layout/widget_preview_auri"
+    android:previewImage="@drawable/widget_preview_auri"
     android:description="@string/widget_auri_info_desc"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

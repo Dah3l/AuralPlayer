@@ -8,8 +8,8 @@
     android:maxResizeHeight="180dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_radio"
-    android:previewLayout="@layout/widget_radio"
-    android:previewImage="@drawable/ic_stat_aural"
+    android:previewLayout="@layout/widget_preview_radio"
+    android:previewImage="@drawable/widget_preview_radio"
     android:description="@string/widget_radio_info_desc"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

@@ -24,7 +24,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.net.Uri
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -39,6 +43,8 @@ import com.aural.player.ui.components.auriPoseBitmap
 import com.aural.player.ui.components.auriSeasonalGreeting
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.theme.colorScheme
+import java.io.File
+import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
@@ -57,6 +63,8 @@ private data class WidgetColors(
     val muted: Int,
     val primary: Int,
     val onPrimary: Int,
+    val surfaceVariant: Int,
+    val primaryContainer: Int,
     val dark: Boolean
 )
 
@@ -75,23 +83,172 @@ private suspend fun widgetColors(context: Context): WidgetColors {
         muted = scheme.onSurfaceVariant.toArgb(),
         primary = scheme.primary.toArgb(),
         onPrimary = scheme.onPrimary.toArgb(),
+        surfaceVariant = scheme.surfaceVariant.toArgb(),
+        primaryContainer = scheme.primaryContainer.toArgb(),
         dark = android.graphics.Color.luminance(background) < 0.5f
     )
 }
 
-/** Fondo redondeado del color del tema, como bitmap. */
-private fun roundedBackground(color: Int): Bitmap {
-    val size = 240
+private fun blend(a: Int, b: Int, fraction: Float): Int {
+    fun channel(shift: Int): Int {
+        val av = (a shr shift) and 0xFF
+        val bv = (b shr shift) and 0xFF
+        return (av + (bv - av) * fraction).toInt()
+    }
+    return android.graphics.Color.rgb(
+        channel(16), channel(8), channel(0)
+    )
+}
+
+private fun withAlpha(color: Int, alpha: Int): Int =
+    android.graphics.Color.argb(
+        alpha,
+        android.graphics.Color.red(color),
+        android.graphics.Color.green(color),
+        android.graphics.Color.blue(color)
+    )
+
+/**
+ * Cápsula estilo Dynamic Aural: degradado del tema con un
+ * toque del color primario, borde fino y resplandor suave
+ * en la esquina. Bitmap porque RemoteViews no tiñe formas
+ * con degradado; se estira al tamaño del widget.
+ */
+private fun capsuleBackground(colors: WidgetColors): Bitmap {
+    val width = 880
+    val height = 440
+    val bitmap = Bitmap.createBitmap(
+        width, height, Bitmap.Config.ARGB_8888
+    )
+    val canvas = Canvas(bitmap)
+    val rect = RectF(3f, 3f, width - 3f, height - 3f)
+    val radius = 150f
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, width.toFloat(), height.toFloat(),
+            blend(colors.background, colors.primary, 0.16f),
+            colors.background,
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRoundRect(rect, radius, radius, fill)
+    val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = withAlpha(colors.primary, 46)
+    }
+    canvas.drawCircle(width - 70f, 40f, 190f, glow)
+    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        color = withAlpha(colors.primary, 90)
+    }
+    canvas.drawRoundRect(rect, radius, radius, border)
+    return bitmap
+}
+
+/** Círculo para controles: primario lleno o suave. */
+private fun circleBackground(color: Int): Bitmap {
+    val size = 160
     val bitmap = Bitmap.createBitmap(
         size, size, Bitmap.Config.ARGB_8888
     )
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
     }
-    Canvas(bitmap).drawRoundRect(
-        RectF(0f, 0f, size.toFloat(), size.toFloat()),
-        44f, 44f, paint
+    Canvas(bitmap).drawCircle(
+        size / 2f, size / 2f, size / 2f - 2f, paint
     )
+    return bitmap
+}
+
+/** Panel interior redondeado (filas de radio, píldora racha). */
+private fun panelBackground(color: Int): Bitmap {
+    val width = 880
+    val height = 220
+    val bitmap = Bitmap.createBitmap(
+        width, height, Bitmap.Config.ARGB_8888
+    )
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+    }
+    Canvas(bitmap).drawRoundRect(
+        RectF(2f, 2f, width - 2f, height - 2f),
+        90f, 90f, paint
+    )
+    return bitmap
+}
+
+/** Portada con esquinas redondeadas y borde fino. */
+private fun roundedCover(source: Bitmap, border: Int): Bitmap {
+    val size = 256
+    val bitmap = Bitmap.createBitmap(
+        size, size, Bitmap.Config.ARGB_8888
+    )
+    val canvas = Canvas(bitmap)
+    val path = Path().apply {
+        addRoundRect(
+            RectF(0f, 0f, size.toFloat(), size.toFloat()),
+            52f, 52f, Path.Direction.CW
+        )
+    }
+    canvas.clipPath(path)
+    val side = minOf(source.width, source.height)
+    val left = (source.width - side) / 2
+    val top = (source.height - side) / 2
+    canvas.drawBitmap(
+        source,
+        Rect(left, top, left + side, top + side),
+        Rect(0, 0, size, size),
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    )
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        color = withAlpha(border, 110)
+    }
+    canvas.drawRoundRect(
+        RectF(2f, 2f, size - 2f, size - 2f), 50f, 50f, stroke
+    )
+    return bitmap
+}
+
+/**
+ * Sin portada: degradado del tema con el logo Aural
+ * (punto + tres barras). Nunca un cuadrado vacío.
+ */
+private fun coverPlaceholder(colors: WidgetColors): Bitmap {
+    val size = 256
+    val bitmap = Bitmap.createBitmap(
+        size, size, Bitmap.Config.ARGB_8888
+    )
+    val canvas = Canvas(bitmap)
+    val path = Path().apply {
+        addRoundRect(
+            RectF(0f, 0f, size.toFloat(), size.toFloat()),
+            52f, 52f, Path.Direction.CW
+        )
+    }
+    canvas.clipPath(path)
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, size.toFloat(), size.toFloat(),
+            blend(colors.primaryContainer, colors.primary, 0.35f),
+            colors.primaryContainer,
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fill)
+    val logo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colors.onPrimary
+    }
+    canvas.drawCircle(62f, 128f, 17f, logo)
+    val bars = listOf(58f, 96f, 74f)
+    bars.forEachIndexed { index, barHeight ->
+        val x = 102f + index * 40f
+        canvas.drawRoundRect(
+            RectF(x, 128f - barHeight / 2, x + 24f, 128f + barHeight / 2),
+            12f, 12f, logo
+        )
+    }
     return bitmap
 }
 
@@ -122,10 +279,14 @@ private fun actionIntent(
     )
 }
 
+private var cachedCoverUri: String? = null
+private var cachedCover: Bitmap? = null
+
 /** Portada chica para el widget, local u online. */
 private fun loadCover(context: Context, uriText: String?): Bitmap? {
     if (uriText.isNullOrBlank()) return null
-    return runCatching {
+    if (uriText == cachedCoverUri) return cachedCover
+    val loaded = runCatching {
         val bytes = when {
             uriText.startsWith("http://") ||
                 uriText.startsWith("https://") -> {
@@ -133,19 +294,37 @@ private fun loadCover(context: Context, uriText: String?): Bitmap? {
                     .openConnection() as HttpURLConnection
                 connection.connectTimeout = 4_000
                 connection.readTimeout = 4_000
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty(
+                    "User-Agent", "AuralPlayer/1.7.0 (Android)"
+                )
+                if (connection.responseCode !in 200..299) {
+                    return@runCatching null
+                }
                 connection.inputStream.use { it.readBytes() }
             }
+            uriText.startsWith("file://") -> {
+                val path = Uri.parse(uriText).path
+                    ?: return@runCatching null
+                FileInputStream(File(path)).use { it.readBytes() }
+            }
+            uriText.startsWith("/") ->
+                FileInputStream(File(uriText)).use { it.readBytes() }
             else -> context.contentResolver
                 .openInputStream(Uri.parse(uriText))
                 ?.use { it.readBytes() }
-        } ?: return null
+        } ?: return@runCatching null
+        if (bytes.size < 100) return@runCatching null
         val bounds = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth < 8 || bounds.outHeight < 8) {
+            return@runCatching null
+        }
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 192 &&
-            bounds.outHeight / (sample * 2) >= 192
+        while (bounds.outWidth / (sample * 2) >= 256 &&
+            bounds.outHeight / (sample * 2) >= 256
         ) {
             sample *= 2
         }
@@ -154,6 +333,11 @@ private fun loadCover(context: Context, uriText: String?): Bitmap? {
         }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }.getOrNull()
+    if (loaded != null) {
+        cachedCoverUri = uriText
+        cachedCover = loaded
+    }
+    return loaded
 }
 
 object AuralWidgets {
@@ -169,6 +353,12 @@ object AuralWidgets {
         "com.aural.player.widget.REFRESH_RADIO"
 
     private val scope = CoroutineScope(Dispatchers.IO)
+
+    // MediaController solo acepta llamadas en el hilo
+    // principal (crash 2026-12-21 en el widget): toda
+    // acción del reproductor va por aquí, nunca por IO.
+    private val mainScope =
+        CoroutineScope(Dispatchers.Main.immediate)
 
     /** Refresca los tres widgets (tema, arranque, sistema). */
     fun updateAll(context: Context) {
@@ -230,7 +420,7 @@ object AuralWidgets {
             context.packageName, R.layout.widget_player
         )
         views.setImageViewBitmap(
-            R.id.widget_bg, roundedBackground(colors.background)
+            R.id.widget_bg, capsuleBackground(colors)
         )
         views.setOnClickPendingIntent(
             R.id.widget_root, openAppIntent(context)
@@ -246,17 +436,42 @@ object AuralWidgets {
         )
         views.setTextColor(R.id.widget_artist, colors.muted)
 
-        val cover = loadCover(
-            context, song?.albumArtLargeUri ?: song?.albumArtUri
+        views.setTextViewText(
+            R.id.widget_status,
+            when {
+                song == null -> "● AURAL"
+                isPlaying -> "● SONANDO"
+                else -> "● PAUSADO"
+            }
         )
-        if (cover != null) {
-            views.setImageViewBitmap(R.id.widget_cover, cover)
-        } else {
-            views.setImageViewResource(
-                R.id.widget_cover, R.drawable.ic_stat_aural
-            )
-            views.setInt(
-                R.id.widget_cover, "setColorFilter", colors.primary
+        views.setTextColor(R.id.widget_status, colors.primary)
+
+        // Grande primero y pequeña de respaldo: si la
+        // grande falla (red, URL caduca) no se queda el
+        // hueco; sin ninguna, placeholder con el logo.
+        val cover = loadCover(context, song?.albumArtLargeUri)
+            ?: loadCover(context, song?.albumArtUri)
+        views.setImageViewBitmap(
+            R.id.widget_cover,
+            if (cover != null) {
+                roundedCover(cover, colors.primary)
+            } else {
+                coverPlaceholder(colors)
+            }
+        )
+
+        views.setImageViewBitmap(
+            R.id.widget_play_bg, circleBackground(colors.primary)
+        )
+        listOf(
+            R.id.widget_previous_bg, R.id.widget_next_bg,
+            R.id.widget_favorite_bg
+        ).forEach { id ->
+            views.setImageViewBitmap(
+                id,
+                circleBackground(
+                    withAlpha(colors.surfaceVariant, 190)
+                )
             )
         }
 
@@ -266,11 +481,13 @@ object AuralWidgets {
             else R.drawable.ic_widget_play
         )
         listOf(
-            R.id.widget_previous, R.id.widget_play,
-            R.id.widget_next
+            R.id.widget_previous, R.id.widget_next
         ).forEach { id ->
             views.setInt(id, "setColorFilter", colors.onBackground)
         }
+        views.setInt(
+            R.id.widget_play, "setColorFilter", colors.onPrimary
+        )
         views.setImageViewResource(
             R.id.widget_favorite,
             if (isFavorite) R.drawable.ic_notif_favorite
@@ -352,10 +569,22 @@ object AuralWidgets {
             context.packageName, R.layout.widget_auri
         )
         views.setImageViewBitmap(
-            R.id.widget_bg, roundedBackground(colors.background)
+            R.id.widget_bg, capsuleBackground(colors)
         )
         views.setOnClickPendingIntent(
             R.id.widget_root, openAppIntent(context)
+        )
+        views.setImageViewBitmap(
+            R.id.widget_auri_glow,
+            circleBackground(
+                withAlpha(colors.primaryContainer, 200)
+            )
+        )
+        views.setImageViewBitmap(
+            R.id.widget_streak_bg,
+            panelBackground(
+                withAlpha(colors.surfaceVariant, 170)
+            )
         )
         auriPoseBitmap(pose, colors.dark)?.let { bitmap ->
             views.setImageViewBitmap(R.id.widget_auri_image, bitmap)
@@ -456,12 +685,29 @@ object AuralWidgets {
             context.packageName, R.layout.widget_radio
         )
         views.setImageViewBitmap(
-            R.id.widget_bg, roundedBackground(colors.background)
+            R.id.widget_bg, capsuleBackground(colors)
         )
         views.setOnClickPendingIntent(
             R.id.widget_root, openAppIntent(context)
         )
         views.setTextColor(R.id.widget_radio_title, colors.primary)
+        listOf(
+            R.id.widget_cuba_bg, R.id.widget_intl_bg
+        ).forEach { id ->
+            views.setImageViewBitmap(
+                id,
+                panelBackground(
+                    withAlpha(colors.surfaceVariant, 150)
+                )
+            )
+        }
+        listOf(
+            R.id.widget_cuba_play_bg, R.id.widget_intl_play_bg
+        ).forEach { id ->
+            views.setImageViewBitmap(
+                id, circleBackground(colors.primary)
+            )
+        }
         views.setInt(
             R.id.widget_radio_refresh, "setColorFilter",
             colors.muted
@@ -504,7 +750,7 @@ object AuralWidgets {
             }
             views.setTextViewText(detailId, detail)
             views.setTextColor(detailId, colors.muted)
-            views.setInt(playId, "setColorFilter", colors.primary)
+            views.setInt(playId, "setColorFilter", colors.onPrimary)
             views.setOnClickPendingIntent(
                 playId,
                 joinStationIntent(context, code, requestCode)
@@ -525,7 +771,7 @@ object AuralWidgets {
     /** Acciones del reproductor: camino de siempre. */
     fun handlePlayerAction(context: Context, action: String?) {
         val app = context.applicationContext as? AuralApp ?: return
-        scope.launch {
+        mainScope.launch {
             when (action) {
                 ACTION_TOGGLE_PLAY -> {
                     if (app.playback.state.value.currentSong == null) {
