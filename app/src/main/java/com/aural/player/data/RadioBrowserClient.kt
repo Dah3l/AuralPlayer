@@ -48,6 +48,55 @@ object RadioBrowserClient {
             .take(limit)
     }
 
+    /**
+     * Como [search], pero distingue «el directorio no
+     * respondió» de «respondió y no hay emisoras»: si todo
+     * lo pedido falló y no llegó nada, es fallo, no vacío.
+     * Las sugerencias siguen usando [search] tal cual.
+     */
+    suspend fun searchResult(
+        query: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): Result<List<RadioStation>> {
+        val term = query.trim()
+        if (term.isBlank()) return Result.success(emptyList())
+        val merged = LinkedHashMap<String, RadioStation>()
+        var anyFailure = false
+        suspend fun collect(
+            params: Map<String, String>
+        ) {
+            val found = searchRaw(params, limit, offset)
+            if (found == null) {
+                anyFailure = true
+            } else {
+                found.forEach { merged.putIfAbsent(it.id, it) }
+            }
+        }
+        collect(mapOf("name" to term))
+        if (merged.size < minOf(limit, 20)) {
+            collect(mapOf("tag" to term))
+        }
+        if (merged.size < minOf(limit, 20)) {
+            collect(mapOf("country" to term))
+        }
+        if (merged.isEmpty() && anyFailure) {
+            return Result.failure(
+                IllegalStateException("radio_search_failed")
+            )
+        }
+        return Result.success(
+            merged.values
+                .sortedWith(compareBy { station ->
+                    if (station.country.equals(
+                            "Cuba", ignoreCase = true
+                        )
+                    ) 0 else 1
+                })
+                .take(limit)
+        )
+    }
+
     suspend fun searchByName(
         name: String,
         limit: Int = 50,
@@ -74,6 +123,15 @@ object RadioBrowserClient {
         limit: Int,
         offset: Int = 0
     ): List<RadioStation> =
+        searchRaw(params, limit, offset) ?: emptyList()
+
+    /** Null si el directorio no respondió o la respuesta
+     *  no se pudo leer; lista (quizá vacía) si respondió. */
+    private suspend fun searchRaw(
+        params: Map<String, String>,
+        limit: Int,
+        offset: Int = 0
+    ): List<RadioStation>? =
         withContext(Dispatchers.IO) {
             val query = (params + mapOf(
                 "limit" to limit.coerceIn(1, 100).toString(),
@@ -84,11 +142,14 @@ object RadioBrowserClient {
             )).entries.joinToString("&") { (key, value) ->
                 "$key=${URLEncoder.encode(value, "UTF-8")}"
             }
-            val body = get("$BASE_URL?$query") ?: return@withContext emptyList()
+            val body = get("$BASE_URL?$query")
+                ?: return@withContext null
             parseStations(body)
         }
 
-    private fun parseStations(body: String): List<RadioStation> = try {
+    private fun parseStations(
+        body: String
+    ): List<RadioStation>? = try {
         val arr = JSONArray(body)
         buildList {
             for (i in 0 until arr.length()) {
@@ -115,7 +176,7 @@ object RadioBrowserClient {
             }
         }.distinctBy { it.id }
     } catch (e: Exception) {
-        emptyList()
+        null
     }
 
     /** «Sonando ahora» del stream (metadatos ICY), o null si
