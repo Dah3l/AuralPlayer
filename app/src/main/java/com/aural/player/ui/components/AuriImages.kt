@@ -203,6 +203,13 @@ fun AuriImage(
     }
 }
 
+/**
+ * Bitmap de una pose en su par claro/oscuro, para
+ * superficies fuera de Compose (widget de Aurelio).
+ */
+fun auriPoseBitmap(pose: AuriPose, dark: Boolean): Bitmap? =
+    auriDecoded(pose, dark)
+
 private val auriBitmapCache = mutableMapOf<AuriPose, Bitmap?>()
 
 /**
