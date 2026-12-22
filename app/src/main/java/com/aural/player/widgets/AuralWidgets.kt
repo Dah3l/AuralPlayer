@@ -734,6 +734,12 @@ object AuralWidgets {
             R.id.widget_favorite, "setColorFilter",
             if (isFavorite) colors.primary else colors.onBackground
         )
+        // Sin canción la favorita se ve apagada: no hay
+        // nada que marcar todavía (tocarla abre Aural).
+        views.setFloat(
+            R.id.widget_favorite, "setAlpha",
+            if (song == null) 0.35f else 1f
+        )
 
         val provider = PlayerWidgetProvider::class.java
         views.setOnClickPendingIntent(
@@ -1024,6 +1030,18 @@ object AuralWidgets {
         return views
     }
 
+    private fun openApp(context: Context) {
+        context.startActivity(
+            Intent(
+                context,
+                AuralMainActivity::class.java
+            ).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+        )
+    }
+
     /** Acciones del reproductor: camino de siempre. */
     fun handlePlayerAction(context: Context, action: String?) {
         val app = context.applicationContext as? AuralApp ?: return
@@ -1031,25 +1049,47 @@ object AuralWidgets {
             when (action) {
                 ACTION_TOGGLE_PLAY -> {
                     if (app.playback.state.value.currentSong == null) {
-                        context.startActivity(
-                            Intent(
-                                context,
-                                AuralMainActivity::class.java
-                            ).addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            )
-                        )
+                        openApp(context)
                     } else {
                         app.playback.togglePlayPause()
                     }
                 }
-                ACTION_REPEAT -> app.playback.cyclePlayMode()
-                ACTION_NEXT -> app.playback.seekToNext()
-                ACTION_PREVIOUS -> app.playback.seekToPrevious()
+                // Sin canción ningún control se queda mudo:
+                // como el play, abren Aural para poner música.
+                ACTION_REPEAT -> {
+                    if (app.playback.state.value
+                            .currentSong == null
+                    ) {
+                        openApp(context)
+                    } else {
+                        app.playback.cyclePlayMode()
+                    }
+                }
+                ACTION_NEXT -> {
+                    if (app.playback.state.value
+                            .currentSong == null
+                    ) {
+                        openApp(context)
+                    } else {
+                        app.playback.seekToNext()
+                    }
+                }
+                ACTION_PREVIOUS -> {
+                    if (app.playback.state.value
+                            .currentSong == null
+                    ) {
+                        openApp(context)
+                    } else {
+                        app.playback.seekToPrevious()
+                    }
+                }
                 ACTION_FAVORITE -> {
-                    app.playback.state.value.currentSong?.id?.let {
-                        app.settings.toggleFavorite(it)
+                    val songId = app.playback.state.value
+                        .currentSong?.id
+                    if (songId == null) {
+                        openApp(context)
+                    } else {
+                        app.settings.toggleFavorite(songId)
                     }
                 }
                 else -> return@launch
