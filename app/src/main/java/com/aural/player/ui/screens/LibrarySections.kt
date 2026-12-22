@@ -239,13 +239,43 @@ internal const val ONLINE_EMPTY_TEXT =
 internal fun OnlineEmptyState(
     title: String = "Sin resultados",
     note: String = "En algunas regiones el catálogo se limita; con VPN suele salir más.",
-    auriPose: AuriPose = AuriPose.NO_RESULTS
+    auriPose: AuriPose = AuriPose.NO_RESULTS,
+    onRetry: (() -> Unit)? = null
 ) {
     AuriEmptyContent(
         pose = auriPose,
         title = title,
         bubble = note,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize(),
+        button = onRetry?.let { retry ->
+            {
+                Button(
+                    onClick = retry,
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        "Reintentar",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    )
+}
+
+/**
+ * Vacío por error de carga (no «sin resultados»): lo dice
+ * claro y ofrece reintentar la misma búsqueda, sin gastar
+ * datos hasta que el usuario lo toca.
+ */
+@Composable
+internal fun OnlineErrorState(onRetry: () -> Unit) {
+    OnlineEmptyState(
+        title = "No se pudo cargar",
+        note = "Algo falló al buscar en línea. Tu música " +
+            "guardada sigue sonando 🎧",
+        auriPose = AuriPose.OFFLINE,
+        onRetry = onRetry
     )
 }
 
@@ -286,19 +316,30 @@ internal fun OnlineVpnNoticeBanner(viewModel: AuralViewModel) {
  * en el vacío lo comunica y el texto sobraba.
  */
 @Composable
-internal fun OnlineSearchNotice(hasInternet: Boolean, onlineError: String?) {
-    val text = if (hasInternet && onlineError != null) {
-        "No se pudieron cargar resultados en línea"
-    } else {
-        null
-    }
-    if (text != null) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+internal fun OnlineSearchNotice(
+    hasInternet: Boolean,
+    onlineError: String?,
+    onRetry: (() -> Unit)? = null
+) {
+    if (hasInternet && onlineError != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "No se pudieron cargar resultados en línea",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) {
+                    Text("Reintentar")
+                }
+            }
+        }
     }
 }
 
@@ -952,11 +993,14 @@ internal fun HomeOnlineCard(
 internal fun MoodHomeCard(
     mood: AuralMoodOption,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Ancha cuando va sola en la fila de Inicio (sin
+    // «Porque escuchas»): banner, no cuadrado gigante.
+    wide: Boolean = false
 ) {
     Box(
         modifier
-            .aspectRatio(1f)
+            .aspectRatio(if (wide) 2.1f else 1f)
             .shadow(4.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() }
@@ -1082,20 +1126,9 @@ internal fun HomeRadioSection(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        Box(
-                            Modifier
-                                .align(Alignment.TopStart)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                "En línea",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
+                        // Sin insignia «En línea»: la lista
+                        // viene del directorio y no prueba
+                        // que cada emisora esté sonando ahora.
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -1374,19 +1407,23 @@ internal fun OnlineArtistsTab(
     bottomInset: Dp = 100.dp,
     pageState: com.aural.player.youtube.OnlinePageState? = null,
     onLoadMore: () -> Unit = {},
-    hasInternet: Boolean = true
+    hasInternet: Boolean = true,
+    onlineError: String? = null,
+    onRetry: (() -> Unit)? = null
 ) {
     if (artists.isEmpty()) {
-        // Sin conexión no es «sin resultados»: Auri con su
-        // vela, igual que en emisoras y podcasts online.
-        if (!hasInternet) {
-            OnlineEmptyState(
+        // Sin conexión no es «sin resultados» y un error de
+        // carga tampoco: cada estado dice lo suyo.
+        when {
+            !hasInternet -> OnlineEmptyState(
                 title = "Sin conexión",
                 note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
-                auriPose = AuriPose.OFFLINE
+                auriPose = AuriPose.OFFLINE,
+                onRetry = onRetry
             )
-        } else {
-            OnlineEmptyState()
+            onlineError != null && onRetry != null ->
+                OnlineErrorState(onRetry)
+            else -> OnlineEmptyState(onRetry = onRetry)
         }
         return
     }
@@ -1433,19 +1470,21 @@ internal fun OnlineAlbumsTab(
     bottomInset: Dp = 100.dp,
     pageState: com.aural.player.youtube.OnlinePageState? = null,
     onLoadMore: () -> Unit = {},
-    hasInternet: Boolean = true
+    hasInternet: Boolean = true,
+    onlineError: String? = null,
+    onRetry: (() -> Unit)? = null
 ) {
     if (albums.isEmpty()) {
-        // Sin conexión no es «sin resultados»: Auri con su
-        // vela, igual que en emisoras y podcasts online.
-        if (!hasInternet) {
-            OnlineEmptyState(
+        when {
+            !hasInternet -> OnlineEmptyState(
                 title = "Sin conexión",
                 note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
-                auriPose = AuriPose.OFFLINE
+                auriPose = AuriPose.OFFLINE,
+                onRetry = onRetry
             )
-        } else {
-            OnlineEmptyState()
+            onlineError != null && onRetry != null ->
+                OnlineErrorState(onRetry)
+            else -> OnlineEmptyState(onRetry = onRetry)
         }
         return
     }
@@ -1487,22 +1526,25 @@ internal fun OnlinePlaylistsTab(
     onToggleSaved: (com.aural.player.youtube.OnlineCollectionResult) -> Unit = {},
     pageState: com.aural.player.youtube.OnlinePageState? = null,
     onLoadMore: () -> Unit = {},
-    hasInternet: Boolean = true
+    hasInternet: Boolean = true,
+    onlineError: String? = null,
+    onRetry: (() -> Unit)? = null
 ) {
     if (playlists.isEmpty()) {
-        // Sin conexión no es «sin resultados»: Auri con su
-        // vela, igual que en emisoras y podcasts online.
-        if (!hasInternet) {
-            OnlineEmptyState(
+        when {
+            !hasInternet -> OnlineEmptyState(
                 title = "Sin conexión",
                 note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
-                auriPose = AuriPose.OFFLINE
+                auriPose = AuriPose.OFFLINE,
+                onRetry = onRetry
             )
-        } else {
-            OnlineEmptyState()
+            onlineError != null && onRetry != null ->
+                OnlineErrorState(onRetry)
+            else -> OnlineEmptyState(onRetry = onRetry)
         }
         return
     }
+    val context = LocalContext.current
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -1519,6 +1561,16 @@ internal fun OnlinePlaylistsTab(
                         onClick = {
                             if (playlist.url !in savedUrls) {
                                 onToggleSaved(playlist)
+                            } else {
+                                // Ya guardada: tocarla no la
+                                // quita desde aquí, pero tampoco
+                                // se queda muda.
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Ya está en tus playlists " +
+                                        "guardadas",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                     ) {
@@ -3262,6 +3314,12 @@ internal fun SavedPlaylistMenuItems(
                             android.net.Uri.parse(saved.url)
                         )
                     )
+                }.onFailure {
+                    android.widget.Toast.makeText(
+                        context,
+                        "No se pudo abrir el enlace",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         ),
@@ -3480,16 +3538,20 @@ internal fun PlaylistsTab(
                     Text(
                         if (dailySongCount > 0)
                             "$dailySongCount ${if (dailySongCount == 1) "canción aleatoria" else "canciones aleatorias"} · se renueva cada día"
-                        else "Se genera al abrir la app",
+                        else "Todavía sin canciones para hoy",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onPlayDaily) {
-                    Icon(AuralIcons.Play, "Reproducir",
-                        tint = MaterialTheme.colorScheme.primary)
+                // Sin canciones no hay play que valga: el
+                // botón desaparece en vez de quedarse mudo.
+                if (dailySongCount > 0) {
+                    IconButton(onClick = onPlayDaily) {
+                        Icon(AuralIcons.Play, "Reproducir",
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 var showDailyMenu by remember { mutableStateOf(false) }
                 Box {
@@ -3984,7 +4046,9 @@ internal fun RadioSearchTab(
     listState: androidx.compose.foundation.lazy.LazyListState,
     headerContent: @Composable () -> Unit = {},
     pageState: com.aural.player.youtube.OnlinePageState? = null,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    searchError: Boolean = false,
+    onRetry: (() -> Unit)? = null
 ) {
     LazyColumn(
         state = listState,
@@ -3998,7 +4062,8 @@ internal fun RadioSearchTab(
                     OnlineEmptyState(
                         title = "Sin conexión",
                         note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
-                        auriPose = AuriPose.OFFLINE
+                        auriPose = AuriPose.OFFLINE,
+                        onRetry = onRetry
                     )
                 }
             }
@@ -4006,10 +4071,17 @@ internal fun RadioSearchTab(
                 item(key = "radio_skeleton") {
                     RadioSkeletonRows()
                 }
+            searchError && stations.isEmpty() &&
+                onRetry != null -> item(key = "radio_error") {
+                Box(Modifier.fillParentMaxHeight(0.55f)) {
+                    OnlineErrorState(onRetry)
+                }
+            }
             stations.isEmpty() -> item(key = "radio_empty") {
                 Box(Modifier.fillParentMaxHeight(0.55f)) {
                     OnlineEmptyState(
-                        note = "Prueba con otro nombre, país o género."
+                        note = "Prueba con otro nombre, país o género.",
+                        onRetry = onRetry
                     )
                 }
             }
@@ -4061,19 +4133,27 @@ internal fun PodcastSearchTab(
     onToggleSaved: (PodcastShow) -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     pageState: com.aural.player.youtube.OnlinePageState? = null,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    searchError: Boolean = false,
+    onRetry: (() -> Unit)? = null
 ) {
     if (!hasInternet) {
         OnlineEmptyState(
             title = "Sin conexión",
             note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
-            auriPose = AuriPose.OFFLINE
+            auriPose = AuriPose.OFFLINE,
+            onRetry = onRetry
         )
     } else if ((searching || pending) && shows.isEmpty()) {
         OnlineSkeletonList()
+    } else if (searchError && shows.isEmpty() &&
+        onRetry != null
+    ) {
+        OnlineErrorState(onRetry)
     } else if (shows.isEmpty()) {
         OnlineEmptyState(
-            note = "Prueba con otro título o autor."
+            note = "Prueba con otro título o autor.",
+            onRetry = onRetry
         )
     } else {
         LazyColumn(
