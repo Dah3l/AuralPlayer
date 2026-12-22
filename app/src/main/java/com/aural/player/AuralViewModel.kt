@@ -633,6 +633,11 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val radioSearching: StateFlow<Boolean> = _radioSearching.asStateFlow()
     private val _radioSearchQuery = MutableStateFlow("")
     val radioSearchQuery: StateFlow<String> = _radioSearchQuery.asStateFlow()
+    // Error de la búsqueda con texto: sin esto un fallo del
+    // directorio se pintaba como «sin resultados».
+    private val _radioSearchError = MutableStateFlow(false)
+    val radioSearchError: StateFlow<Boolean> =
+        _radioSearchError.asStateFlow()
     private var radioSearchJob: Job? = null
     private var radioSearchGeneration = 0
 
@@ -643,6 +648,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     val podcastSearching: StateFlow<Boolean> = _podcastSearching.asStateFlow()
     private val _podcastSearchQuery = MutableStateFlow("")
     val podcastSearchQuery: StateFlow<String> = _podcastSearchQuery.asStateFlow()
+    private val _podcastSearchError = MutableStateFlow(false)
+    val podcastSearchError: StateFlow<Boolean> =
+        _podcastSearchError.asStateFlow()
     private var podcastSearchJob: Job? = null
     private var podcastSearchGeneration = 0
 
@@ -714,6 +722,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (term.isBlank()) {
             _radioSearchQuery.value = ""
             _radioSearching.value = false
+            _radioSearchError.value = false
             _radioPageState.value =
                 com.aural.player.youtube.OnlinePageState()
             return
@@ -726,6 +735,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _radioSearchResults.value = cached.results
             _radioSearchQuery.value = term
             _radioSearching.value = false
+            _radioSearchError.value = false
             _radioPageState.value = radioPageStateFor(cached)
             return
         }
@@ -736,6 +746,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
         radioSearchJob?.cancel()
         _radioSearching.value = true
+        _radioSearchError.value = false
         _radioPageState.value =
             com.aural.player.youtube.OnlinePageState(
                 loading = true
@@ -743,7 +754,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val startedElapsedMs =
             android.os.SystemClock.elapsedRealtime()
         radioSearchJob = viewModelScope.launch {
-            val results = RadioBrowserClient.search(term, 50, 0)
+            val outcome = RadioBrowserClient
+                .searchResult(term, 50, 0)
+            val results = outcome.getOrDefault(emptyList())
                 .distinctBy { it.id }
             if (generation != radioSearchGeneration) {
                 return@launch
@@ -759,6 +772,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _radioSearchResults.value = results
             _radioSearchQuery.value = term
             _radioSearching.value = false
+            _radioSearchError.value = outcome.isFailure
             _radioPageState.value = radioPageStateFor(entry)
             com.aural.player.youtube.FeedDiagnostic.record(
                 com.aural.player.youtube.FeedDiagnostic.Event(
@@ -837,6 +851,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         if (term.isBlank()) {
             _podcastSearchQuery.value = ""
             _podcastSearching.value = false
+            _podcastSearchError.value = false
             _podcastPageState.value =
                 com.aural.player.youtube.OnlinePageState()
             return
@@ -849,6 +864,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _podcastSearchResults.value = cached.results
             _podcastSearchQuery.value = term
             _podcastSearching.value = false
+            _podcastSearchError.value = false
             _podcastPageState.value = podcastPageStateFor(cached)
             return
         }
@@ -859,6 +875,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         }
         podcastSearchJob?.cancel()
         _podcastSearching.value = true
+        _podcastSearchError.value = false
         _podcastPageState.value =
             com.aural.player.youtube.OnlinePageState(
                 loading = true
@@ -866,7 +883,9 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
         val startedElapsedMs =
             android.os.SystemClock.elapsedRealtime()
         podcastSearchJob = viewModelScope.launch {
-            val results = PodcastClient.searchPodcasts(term, 30)
+            val outcome = PodcastClient
+                .searchPodcastsResult(term, 30)
+            val results = outcome.getOrDefault(emptyList())
                 .distinctBy { it.feedUrl }
             if (generation != podcastSearchGeneration) {
                 return@launch
@@ -882,6 +901,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
             _podcastSearchResults.value = results
             _podcastSearchQuery.value = term
             _podcastSearching.value = false
+            _podcastSearchError.value = outcome.isFailure
             _podcastPageState.value = podcastPageStateFor(entry)
             com.aural.player.youtube.FeedDiagnostic.record(
                 com.aural.player.youtube.FeedDiagnostic.Event(
