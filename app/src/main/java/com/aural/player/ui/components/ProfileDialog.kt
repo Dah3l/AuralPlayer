@@ -86,6 +86,9 @@ fun ProfileFormDialog(
     }
     var monthMenu by remember { mutableStateOf(false) }
     var dayMenu by remember { mutableStateOf(false) }
+    // Borrar pide confirmación: un toque accidental no se
+    // lleva nombre, cumpleaños y foto.
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -183,7 +186,9 @@ fun ProfileFormDialog(
         dismissButton = {
             Row {
                 if (showDelete) {
-                    TextButton(onClick = onDelete) {
+                    TextButton(
+                        onClick = { showDeleteConfirm = true }
+                    ) {
                         Text(
                             "Borrar mis datos",
                             color = MaterialTheme.colorScheme.error
@@ -196,6 +201,35 @@ fun ProfileFormDialog(
             }
         }
     )
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("¿Borrar tus datos?") },
+            text = {
+                Text(
+                    "Se borran tu nombre, tu cumpleaños y tu " +
+                        "foto de este teléfono. Tu música, tus " +
+                        "playlists y tus ajustes no se tocan."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDelete()
+                }) {
+                    Text(
+                        "Borrar",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
 }
 
 /** Modal de cumpleaños: mensaje personalizado y detallista, una vez al día. */
