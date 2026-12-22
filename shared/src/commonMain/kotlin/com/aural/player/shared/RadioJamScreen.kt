@@ -144,8 +144,7 @@ private enum class JamRoomTab(val label: String) {
     DIAGNOSTIC("Diagnóstico")
 }
 
-/** Teal propio del directo Jam (icono del header y EN VIVO). */
-private val JamTeal = Color(0xFF2ED3B7)
+// Sin teal hardcodeado (pasada 2 Unslop): el directo usa primary.
 
 /**
  * Campo de texto de Aural (patrón del buscador de Inicio):
@@ -1499,7 +1498,7 @@ private fun JamRoomTabsBar(
 }
 
 /**
- * Cita con barra teal a la izquierda: nombre del citado en
+ * Cita con barra del tema a la izquierda: nombre del citado en
  * negrita y su texto hasta 2 líneas. Mismo bloque dentro de
  * la burbuja y en el compositor.
  */
@@ -1510,13 +1509,14 @@ private fun JamQuoteBlock(
     textColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier.height(IntrinsicSize.Min)
     ) {
         Box(
             Modifier.width(3.dp).fillMaxHeight()
                 .clip(RoundedCornerShape(2.dp))
-                .background(JamTeal)
+                .background(scheme.primary)
         )
         Spacer(Modifier.width(8.dp))
         Column {
@@ -3259,7 +3259,7 @@ private fun LazyListScope.jamPeopleTab(
                         Icon(
                             AuralIcons.Check,
                             "Listo",
-                            tint = JamTeal,
+                            tint = scheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     } else {
@@ -4531,7 +4531,7 @@ private fun JamLiveBadge() {
     ) {
         Box(
             Modifier.size(8.dp).clip(CircleShape)
-                .background(JamTeal)
+                .background(scheme.primary)
         )
         Spacer(Modifier.width(6.dp))
         Text(
@@ -5488,7 +5488,7 @@ private fun JamPersonChip(
             if (startReady) {
                 Icon(
                     AuralIcons.Check, "Listo",
-                    tint = JamTeal,
+                    tint = scheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
             } else {

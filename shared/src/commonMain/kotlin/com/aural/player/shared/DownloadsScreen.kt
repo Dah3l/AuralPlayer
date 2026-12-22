@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -53,8 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-private val YouTubeRed = Color(0xFFE5484D)
-private val YouTubeRedDark = Color(0xFFC93A3E)
+// Sin rojo YouTube hardcodeado (pasada 2 Unslop): primary/onPrimary.
 
 
 @Composable
@@ -90,13 +88,13 @@ fun DownloadsScreen(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(YouTubeRed, YouTubeRedDark))),
+                    .background(scheme.primary),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     AuralIcons.Play,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = scheme.onPrimary,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -146,7 +144,8 @@ fun DownloadsScreen(
             onClick = { doSearch() },
             enabled = query.isNotBlank() && !state.youTubeSearching,
             colors = ButtonDefaults.buttonColors(
-                containerColor = YouTubeRed,
+                containerColor = scheme.primary,
+                contentColor = scheme.onPrimary,
                 disabledContainerColor = scheme.surfaceVariant
             ),
             shape = RoundedCornerShape(16.dp),
@@ -157,7 +156,7 @@ fun DownloadsScreen(
             if (state.youTubeSearching) {
                 AuralLoadingIndicator(
                     modifier = Modifier.size(24.dp),
-                    color = Color.White,
+                    color = scheme.onPrimary,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text("Buscando...", fontWeight = FontWeight.SemiBold)
@@ -303,7 +302,7 @@ fun DownloadsScreen(
                                     LinearProgressIndicator(
                                         progress = { pct },
                                         modifier = Modifier.fillMaxWidth(),
-                                        color = YouTubeRed
+                                        color = scheme.primary
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
@@ -328,7 +327,7 @@ fun DownloadsScreen(
                                     Icon(
                                         AuralIcons.Download,
                                         contentDescription = "Descargar",
-                                        tint = YouTubeRed,
+                                        tint = scheme.primary,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }

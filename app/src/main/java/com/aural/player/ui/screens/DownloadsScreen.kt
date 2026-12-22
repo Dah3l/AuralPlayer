@@ -51,8 +51,8 @@ import com.aural.player.youtube.YouTubeManager
 import com.aural.player.shared.LucideIcons
 import com.aural.player.shared.AuralIcons
 
-private val YouTubeRed = Color(0xFFE5484D)
-private val YouTubeRedDark = Color(0xFFC93A3E)
+// Sin rojo YouTube hardcodeado (pasada 2 Unslop): cabecera, botón,
+// pills, progreso y vacío usan primary/onPrimary del tema.
 
 /** Descarga terminada para la subpestaña Completadas:
  *  canciones y podcasts en una sola lista por fecha. */
@@ -318,17 +318,13 @@ fun DownloadsScreen(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(YouTubeRed, YouTubeRedDark)
-                        )
-                    ),
+                    .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     AuralIcons.Play,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -419,7 +415,8 @@ fun DownloadsScreen(
                 enabled = query.isNotBlank() && !isSearching,
                 interactionSource = interactionSource,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = YouTubeRed,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
                 shape = RoundedCornerShape(16.dp),
@@ -431,7 +428,7 @@ fun DownloadsScreen(
                 if (isSearching) {
                     AuralLoadingIndicator(
                         modifier = Modifier.size(24.dp),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
                     Icon(
@@ -466,8 +463,8 @@ fun DownloadsScreen(
             equalWeight = true,
             trackColor = MaterialTheme.colorScheme
                 .surfaceContainerHigh,
-            highlightColor = YouTubeRed,
-            selectedContentColor = Color.White,
+            highlightColor = MaterialTheme.colorScheme.primary,
+            selectedContentColor = MaterialTheme.colorScheme.onPrimary,
             unselectedContentColor = MaterialTheme.colorScheme
                 .onSurface,
             horizontalPadding = 16.dp,
@@ -593,7 +590,7 @@ fun DownloadsScreen(
                             LinearProgressIndicator(
                                 progress = { collection.fraction },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = YouTubeRed
+                                color = MaterialTheme.colorScheme.primary
                             )
                             if (collection.interrupted) {
                                 Row(
@@ -675,7 +672,7 @@ fun DownloadsScreen(
                             LinearProgressIndicator(
                                 progress = { detail.fraction },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = YouTubeRed
+                                color = MaterialTheme.colorScheme.primary
                             )
                             if (isSong) {
                                 Row(
@@ -1032,7 +1029,7 @@ fun DownloadsScreen(
                                 youTubeManager
                                     .cancelDownload(result.videoId)
                             },
-                            color = YouTubeRed
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -1204,7 +1201,8 @@ private fun DownloadsEmptyState(
                 Button(
                     onClick = onButton,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = YouTubeRed
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(16.dp)
                 ) {

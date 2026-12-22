@@ -213,7 +213,7 @@ fun IslandOverlayContent(
     val classic = appearance == "classic"
     val islandBg = if (classic) Color(0xFF101014) else scheme.surface
     val islandAccent = scheme.primary
-    val islandAccent2 = if (classic) Color(0xFF8B5CF6) else scheme.secondary
+    val islandAccent2 = scheme.secondary
     val islandOnBg = if (classic) Color.White else scheme.onSurface
     val islandOnAccent = scheme.onPrimary
 
@@ -447,9 +447,9 @@ enum class QuickAction { YOUTUBE_SEARCH, RECOGNIZE }
 fun IslandWave(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    color1: Color = Color(0xFF2ED3B7),
-    color2: Color = Color(0xFF8B5CF6),
-    color3: Color = Color(0xFFFF7A1A)
+    color1: Color,
+    color2: Color,
+    color3: Color
 ) {
     val t = rememberInfiniteTransition(label = "island_wave")
     val phase by t.animateFloat(
@@ -519,7 +519,7 @@ private fun IslandExpandedContent(
     val scheme = MaterialTheme.colorScheme
     val classic = appearance == "classic"
     val islandAccent = scheme.primary
-    val islandAccent2 = if (classic) Color(0xFF8B5CF6) else scheme.secondary
+    val islandAccent2 = scheme.secondary
     val islandOnBg = if (classic) Color.White else scheme.onSurface
     val islandOnAccent = scheme.onPrimary
     var sliderPos by remember(positionMs) { mutableStateOf(positionMs.toFloat()) }
@@ -559,7 +559,7 @@ private fun IslandExpandedContent(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF1E2129)),
+                    .background(scheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
                 // Placeholder siempre de fondo (patrón CoverArt de la app):
@@ -602,7 +602,7 @@ private fun IslandExpandedContent(
                 modifier = Modifier.size(width = 52.dp, height = 26.dp),
                 color1 = islandAccent,
                 color2 = islandAccent2,
-                color3 = if (classic) Color(0xFFFF7A1A) else scheme.tertiary
+                color3 = scheme.tertiary
             )
         }
         Spacer(Modifier.height(12.dp))

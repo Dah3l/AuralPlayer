@@ -617,7 +617,7 @@ fun NowPlayingScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    // Indicador sencillo Radio/Jam: puntito teal
+                    // Indicador sencillo Radio/Jam: puntito del tema
                     // y texto pequeño bajo la cabecera, sin
                     // cápsula ni competir con las pills.
                     jamState.room?.let { jamRoom ->
@@ -629,7 +629,7 @@ fun NowPlayingScreen(
                                 Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF2ED3B7))
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                             Text(
                                 text = if (jamRoom.isStation) {

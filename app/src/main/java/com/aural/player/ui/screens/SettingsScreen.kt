@@ -520,11 +520,11 @@ fun SettingsScreen(
                                         focusedPlaceholderColor =
                                             MaterialTheme.colorScheme
                                                 .onPrimaryContainer
-                                                .copy(alpha = 0.65f),
+                                                .copy(alpha = 0.9f),
                                         unfocusedPlaceholderColor =
                                             MaterialTheme.colorScheme
                                                 .onPrimaryContainer
-                                                .copy(alpha = 0.65f)
+                                                .copy(alpha = 0.9f)
                                     ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(999.dp),

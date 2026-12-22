@@ -72,6 +72,7 @@ private data class WidgetColors(
     val onPrimary: Int,
     val surfaceVariant: Int,
     val primaryContainer: Int,
+    val onPrimaryContainer: Int,
     val dark: Boolean
 )
 
@@ -92,6 +93,7 @@ private suspend fun widgetColors(context: Context): WidgetColors {
         onPrimary = scheme.onPrimary.toArgb(),
         surfaceVariant = scheme.surfaceVariant.toArgb(),
         primaryContainer = scheme.primaryContainer.toArgb(),
+        onPrimaryContainer = scheme.onPrimaryContainer.toArgb(),
         dark = android.graphics.Color.luminance(background) < 0.5f
     )
 }
@@ -355,7 +357,9 @@ private fun coverPlaceholder(colors: WidgetColors): Bitmap {
     }
     canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fill)
     val logo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = colors.onPrimary
+        // Sobre primaryContainer manda onPrimaryContainer:
+        // onPrimary (blanco en claros) se perdía en Sakura.
+        color = colors.onPrimaryContainer
     }
     canvas.drawCircle(62f, 128f, 17f, logo)
     val bars = listOf(58f, 96f, 74f)

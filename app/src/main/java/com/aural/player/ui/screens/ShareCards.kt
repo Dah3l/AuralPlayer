@@ -51,7 +51,7 @@ import kotlin.coroutines.resume
 
 private val CardBg = Color(0xFF121212)
 private val CardSurface = Color(0xFF1C1C1C)
-private val CardTeal = Color(0xFF2ED3B7)
+// Sin teal por defecto: el acento lo pasa quien llama (primary del tema).
 private val CardMuted = Color(0xFF9A9A9A)
 private val MedalGold = Color(0xFFFFC94D)
 private val MedalSilver = Color(0xFFC0C8D0)
@@ -229,7 +229,7 @@ fun NowPlayingCardContent(
     title: String,
     artist: String,
     coverBitmap: Bitmap?,
-    accentColor: Color = CardTeal,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -313,7 +313,7 @@ fun StatsTableCardContent(
     /** Miniaturas por id de canción representativa de cada fila. */
     covers: Map<Long, Bitmap?> = emptyMap(),
     showRank: Boolean = true,
-    accentColor: Color = CardTeal,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -511,7 +511,7 @@ fun StatsTableCardContent(
 @Composable
 fun Top10CardContent(
     topSongs: List<com.aural.player.data.TopSong>,
-    accentColor: Color = CardTeal,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Column(

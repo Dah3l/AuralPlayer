@@ -5333,7 +5333,7 @@ private fun AuralStationsHeader(
                     ) {
                         Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF2ED3B7))
+                                .background(scheme.primary)
                                 .padding(
                                     horizontal = 8.dp, vertical = 3.dp
                                 )
@@ -5343,7 +5343,7 @@ private fun AuralStationsHeader(
                                 style = MaterialTheme.typography
                                     .labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF06302A),
+                                color = scheme.onPrimary,
                                 maxLines = 1
                             )
                         }

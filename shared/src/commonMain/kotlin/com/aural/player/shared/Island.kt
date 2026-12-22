@@ -186,7 +186,7 @@ fun IslandContent(
     val islandBg = if (classic) Color(0xFF101014) else scheme.surface
     val buttonColor = state.islandButtonColorHex?.let(::parseHexColor)
     val islandAccent = buttonColor ?: scheme.primary
-    val islandAccent2 = if (classic) Color(0xFF8B5CF6) else scheme.secondary
+    val islandAccent2 = scheme.secondary
     val islandOnBg = if (classic) Color.White else scheme.onSurface
     // Texto sobre el color elegido: claro sobre oscuro y viceversa.
     val islandOnAccent = if (buttonColor != null) {
@@ -348,9 +348,9 @@ private fun IslandCollapsedContent(
 fun IslandWave(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    color1: Color = Color(0xFF2ED3B7),
-    color2: Color = Color(0xFF8B5CF6),
-    color3: Color = Color(0xFFFF7A1A)
+    color1: Color,
+    color2: Color,
+    color3: Color
 ) {
     val t = rememberInfiniteTransition(label = "island_wave")
     val phase by t.animateFloat(
@@ -484,7 +484,7 @@ private fun IslandExpandedContent(
                 modifier = Modifier.size(width = 52.dp, height = 26.dp),
                 color1 = islandAccent,
                 color2 = islandAccent2,
-                color3 = if (classic) Color(0xFFFF7A1A) else scheme.tertiary
+                color3 = scheme.tertiary
             )
         }
         Spacer(Modifier.height(12.dp))
