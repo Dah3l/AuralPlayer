@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Reproductor 4x2 según referencia de Dahel: tarjeta oscura
-     rectangular, portada pequeña, ecualizador a la derecha,
-     progreso fino con transcurrido y restante en la misma fila
-     y controles grandes espaciados sin círculos: favorita a la
-     izquierda y repetir/aleatorio a la derecha, como Now Playing. -->
+<!-- Reproductor 4x2 sencillo y minimalista (Dahel 2026-12-22):
+     sin barra de progreso ni tiempos — RemoteViews no anima
+     de continuo y una barra que salta no aporta. Portada,
+     título/artista, ecualizador discreto y controles grandes
+     espaciados: favorita a la izquierda y repetir/aleatorio
+     a la derecha, como Now Playing. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -14,20 +15,16 @@
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:paddingStart="20dp" android:paddingEnd="20dp"
-        android:paddingTop="18dp" android:paddingBottom="12dp">
+        android:paddingTop="20dp" android:paddingBottom="16dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-            <ImageView android:id="@+id/widget_cover" android:layout_width="56dp" android:layout_height="56dp" android:scaleType="fitXY" android:contentDescription="Portada" />
+            <ImageView android:id="@+id/widget_cover" android:layout_width="64dp" android:layout_height="64dp" android:scaleType="fitXY" android:contentDescription="Portada" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Aural" android:textSize="17sp" android:textStyle="bold" />
                 <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:ellipsize="end" android:maxLines="1" android:text="Toca para poner tu música" android:textSize="14sp" />
             </LinearLayout>
             <ImageView android:id="@+id/widget_wave" android:layout_width="36dp" android:layout_height="20dp" android:layout_marginStart="10dp" android:scaleType="fitXY" android:contentDescription="@null" />
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal">
-            <TextView android:id="@+id/widget_elapsed" android:layout_width="40dp" android:layout_height="wrap_content" android:text="0:00" android:textSize="12sp" />
-            <ImageView android:id="@+id/widget_progress" android:layout_width="0dp" android:layout_height="14dp" android:layout_weight="1" android:scaleType="fitXY" android:contentDescription="@null" />
-            <TextView android:id="@+id/widget_total" android:layout_width="46dp" android:layout_height="wrap_content" android:gravity="end" android:text="-0:00" android:textSize="12sp" />
-        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="10dp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
             <ImageView android:id="@+id/widget_favorite" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1" android:padding="13dp" android:src="@drawable/ic_notif_favorite_border" android:contentDescription="Favorita" />
             <ImageView android:id="@+id/widget_previous" android:layout_width="0dp" android:layout_height="60dp" android:layout_weight="1" android:padding="10dp" android:src="@drawable/ic_widget_previous" android:contentDescription="Anterior" />

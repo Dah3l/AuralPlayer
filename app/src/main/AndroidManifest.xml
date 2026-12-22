@@ -376,10 +376,10 @@
             </intent-filter>
         </service>
 
-        <!-- Widgets de pantalla de inicio: reproductor,
-             Aurelio con racha y Radio Aural en vivo.
-             RemoteViews clásico, compatibles con el
-             launcher stock de HyperOS. -->
+        <!-- Widgets de pantalla de inicio: reproductor
+             sencillo y Aurelio con racha. RemoteViews
+             clásico, compatibles con el launcher stock
+             de HyperOS. -->
         <receiver
             android:name=".widgets.PlayerWidgetProvider"
             android:exported="false"
@@ -390,6 +390,7 @@
                 <action android:name="com.aural.player.widget.NEXT" />
                 <action android:name="com.aural.player.widget.PREVIOUS" />
                 <action android:name="com.aural.player.widget.FAVORITE" />
+                <action android:name="com.aural.player.widget.REPEAT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -406,19 +407,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_auri_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widgets.RadioWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_radio_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.aural.player.widget.REFRESH_RADIO" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_radio_info" />
         </receiver>
 
     </application>

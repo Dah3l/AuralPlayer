@@ -1,21 +1,20 @@
-// Widgets de Aural para la pantalla de inicio (aprobados
-// por Dahel el 2026-12-21; rediseño con aire esa noche
-// tras sus capturas: nada de isla comprimida ni checks
-// amontonados): reproductor inspirado en la Dynamic
-// Aural en 4x2, Aurelio buena onda y Radio en vivo.
-// Rectangulares con bordes ligeramente redondeados, nada
-// de cápsula/tamal. RemoteViews
-// clásico, cero dependencias nuevas: Glance pediría una
-// librería entera para tres tarjetas y HyperOS trata el
-// RemoteViews de siempre sin sorpresas.
+// Widgets de Aural para la pantalla de inicio: reproductor
+// sencillo y minimalista (orden de Dahel 2026-12-22: sin
+// barra de progreso ni tiempos, porque RemoteViews no
+// anima de continuo y una barra que salta cada 15 s no
+// aporta) y Aurelio buena onda. El widget de Radio se
+// quitó ese día por orden suya; Radio Aural en la app no
+// se toca. Rectangulares con bordes ligeramente
+// redondeados, nada de cápsula/tamal. RemoteViews clásico,
+// cero dependencias nuevas: Glance pediría una librería
+// entera y HyperOS trata el RemoteViews de siempre sin
+// sorpresas.
 //
 // Actualización sin drenar batería: el sistema refresca
 // cada 30 min (updatePeriodMillis) y la app empuja el
 // cambio al momento solo cuando cambia la canción, el
 // play/pausa, la favorita o el tema (MusicService y
-// AuralApp). Los oyentes de radio se piden solo al
-// refrescar el widget o al tocar su botón de refresco,
-// nunca en un bucle.
+// AuralApp). Sin refrescos periódicos de progreso.
 package com.aural.player.widgets
 
 import android.app.PendingIntent
@@ -42,8 +41,6 @@ import com.aural.player.AuralMainActivity
 import com.aural.player.R
 import com.aural.player.data.PlayHistoryStore
 import com.aural.player.playback.RepeatMode
-import com.aural.player.shared.RADIO_JAM_DIRECT_HTTP_BASE
-import com.aural.player.shared.RADIO_JAM_WEB_HTTP_BASE
 import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.auriPoseBitmap
 import com.aural.player.ui.components.auriSeasonalGreeting
@@ -56,12 +53,10 @@ import java.net.URL
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /** Colores del tema actual para pintar un widget. */
 private data class WidgetColors(
@@ -212,23 +207,6 @@ private fun circleBackground(color: Int): Bitmap {
     return bitmap
 }
 
-/** Panel interior redondeado (filas de radio, píldora racha). */
-private fun panelBackground(color: Int): Bitmap {
-    val width = 880
-    val height = 220
-    val bitmap = Bitmap.createBitmap(
-        width, height, Bitmap.Config.ARGB_8888
-    )
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-    }
-    Canvas(bitmap).drawRoundRect(
-        RectF(2f, 2f, width - 2f, height - 2f),
-        44f, 44f, paint
-    )
-    return bitmap
-}
-
 /** Ecualizador pequeño de la referencia, a la derecha. */
 private fun equalizerBitmap(
     colors: WidgetColors,
@@ -258,42 +236,6 @@ private fun equalizerBitmap(
         )
     }
     return bitmap
-}
-
-/** Progreso fino de la referencia: relleno claro, sin pulgar. */
-private fun progressBitmap(
-    colors: WidgetColors,
-    fraction: Float
-): Bitmap {
-    val width = 880
-    val height = 40
-    val bitmap = Bitmap.createBitmap(
-        width, height, Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(bitmap)
-    val midY = height / 2f
-    val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(colors.muted, 80)
-        strokeWidth = 8f
-        strokeCap = Paint.Cap.ROUND
-    }
-    canvas.drawLine(6f, midY, width - 6f, midY, track)
-    val fillX = 6f + (width - 12f) * fraction.coerceIn(0f, 1f)
-    if (fillX > 8f) {
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colors.onBackground
-            strokeWidth = 8f
-            strokeCap = Paint.Cap.ROUND
-        }
-        canvas.drawLine(6f, midY, fillX, midY, fill)
-    }
-    return bitmap
-}
-
-private fun formatWidgetMs(ms: Long): String {
-    val totalSec = (ms / 1000).toInt().coerceAtLeast(0)
-    return "${totalSec / 60}:" +
-        (totalSec % 60).toString().padStart(2, '0')
 }
 
 /** Portada con esquinas redondeadas y borde fino. */
@@ -386,25 +328,6 @@ private fun openAppIntent(context: Context): PendingIntent {
     )
 }
 
-/** Abrir la app en una pantalla (buscar / reconocer). */
-private fun openAppIntent(
-    context: Context,
-    extra: String,
-    requestCode: Int
-): PendingIntent {
-    val intent = Intent(context, AuralMainActivity::class.java)
-        .putExtra(extra, true)
-        .addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        )
-    return PendingIntent.getActivity(
-        context, requestCode, intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or
-            PendingIntent.FLAG_IMMUTABLE
-    )
-}
-
 private fun actionIntent(
     context: Context,
     provider: Class<*>,
@@ -489,8 +412,6 @@ object AuralWidgets {
         "com.aural.player.widget.PREVIOUS"
     const val ACTION_FAVORITE =
         "com.aural.player.widget.FAVORITE"
-    const val ACTION_REFRESH_RADIO =
-        "com.aural.player.widget.REFRESH_RADIO"
     const val ACTION_REPEAT = "com.aural.player.widget.REPEAT"
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -501,17 +422,11 @@ object AuralWidgets {
     private val mainScope =
         CoroutineScope(Dispatchers.Main.immediate)
 
-    /** Refresca los tres widgets (tema, arranque, sistema). */
+    /** Refresca los widgets (tema, arranque, sistema). */
     fun updateAll(context: Context) {
         updatePlayer(context)
         updateAuri(context)
-        updateRadio(context)
     }
-
-    // Progreso del reproductor: refresco ligero cada 15 s
-    // solo mientras suena y hay widget; en pausa o sin
-    // widget no corre nada. Sin polling agresivo.
-    private var progressJob: Job? = null
 
     private fun isFullSize(
         manager: AppWidgetManager,
@@ -531,36 +446,17 @@ object AuralWidgets {
             ComponentName(context, PlayerWidgetProvider::class.java)
         )
         if (ids.isEmpty()) return
-        // La posición se lee en el hilo principal: tocar el
-        // MediaController desde IO fue el crash del widget.
-        mainScope.launch {
-            val app = context.applicationContext as? AuralApp
-            val positionMs = runCatching {
-                app?.playback?.currentPositionMs() ?: 0L
-            }.getOrDefault(0L)
-            val playing =
-                app?.playback?.state?.value?.isPlaying == true
-            scope.launch {
-                val fullIds = ids.filter { isFullSize(manager, it, 140) }
-                val compactIds = ids.filter { it !in fullIds }
-                if (fullIds.isNotEmpty()) {
-                    val views =
-                        buildPlayerViews(context, true, positionMs)
-                    fullIds.forEach { manager.updateAppWidget(it, views) }
-                }
-                if (compactIds.isNotEmpty()) {
-                    val views =
-                        buildPlayerViews(context, false, positionMs)
-                    compactIds.forEach {
-                        manager.updateAppWidget(it, views)
-                    }
-                }
+        scope.launch {
+            val fullIds = ids.filter { isFullSize(manager, it, 140) }
+            val compactIds = ids.filter { it !in fullIds }
+            if (fullIds.isNotEmpty()) {
+                val views = buildPlayerViews(context, true)
+                fullIds.forEach { manager.updateAppWidget(it, views) }
             }
-            progressJob?.cancel()
-            if (playing) {
-                progressJob = scope.launch {
-                    delay(15_000L)
-                    updatePlayer(context)
+            if (compactIds.isNotEmpty()) {
+                val views = buildPlayerViews(context, false)
+                compactIds.forEach {
+                    manager.updateAppWidget(it, views)
                 }
             }
         }
@@ -586,22 +482,9 @@ object AuralWidgets {
         }
     }
 
-    fun updateRadio(context: Context) {
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(
-            ComponentName(context, RadioWidgetProvider::class.java)
-        )
-        if (ids.isEmpty()) return
-        scope.launch {
-            val views = buildRadioViews(context)
-            ids.forEach { manager.updateAppWidget(it, views) }
-        }
-    }
-
     private suspend fun buildPlayerViews(
         context: Context,
-        full: Boolean,
-        positionMs: Long
+        full: Boolean
     ): RemoteViews {
         val colors = widgetColors(context)
         val app = context.applicationContext as? AuralApp
@@ -639,57 +522,6 @@ object AuralWidgets {
             views.setImageViewBitmap(
                 R.id.widget_wave, equalizerBitmap(colors, isPlaying)
             )
-            val durationMs = state?.durationMs ?: 0L
-            val fraction = if (durationMs > 0) {
-                positionMs.toFloat() / durationMs
-            } else {
-                0f
-            }
-            views.setImageViewBitmap(
-                R.id.widget_progress,
-                progressBitmap(colors, fraction)
-            )
-            views.setTextViewText(
-                R.id.widget_elapsed, formatWidgetMs(positionMs)
-            )
-            views.setTextColor(R.id.widget_elapsed, colors.muted)
-            views.setTextViewText(
-                R.id.widget_total,
-                "-" + formatWidgetMs(
-                    (durationMs - positionMs).coerceAtLeast(0L)
-                )
-            )
-            views.setTextColor(R.id.widget_total, colors.muted)
-            // Modo de reproducción de la isla: repetir todo,
-            // repetir uno, aleatorio, sin repetir.
-            val shuffle = state?.shuffleEnabled == true
-            val repeatMode = state?.repeatMode ?: RepeatMode.OFF
-            views.setImageViewResource(
-                R.id.widget_repeat,
-                when {
-                    shuffle -> R.drawable.ic_notif_shuffle
-                    repeatMode == RepeatMode.ONE ->
-                        R.drawable.ic_notif_repeat_one
-                    repeatMode == RepeatMode.ALL ->
-                        R.drawable.ic_notif_repeat
-                    else -> R.drawable.ic_notif_repeat_off
-                }
-            )
-            views.setInt(
-                R.id.widget_repeat, "setColorFilter",
-                if (shuffle || repeatMode != RepeatMode.OFF) {
-                    colors.primary
-                } else {
-                    colors.muted
-                }
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_repeat,
-                actionIntent(
-                    context, PlayerWidgetProvider::class.java,
-                    ACTION_REPEAT, 907
-                )
-            )
         } else {
             views.setTextViewText(
                 R.id.widget_status,
@@ -701,6 +533,36 @@ object AuralWidgets {
             )
             views.setTextColor(R.id.widget_status, colors.primary)
         }
+        // Modo de reproducción de la isla: repetir todo,
+        // repetir uno, aleatorio, sin repetir.
+        val shuffle = state?.shuffleEnabled == true
+        val repeatMode = state?.repeatMode ?: RepeatMode.OFF
+        views.setImageViewResource(
+            R.id.widget_repeat,
+            when {
+                shuffle -> R.drawable.ic_notif_shuffle
+                repeatMode == RepeatMode.ONE ->
+                    R.drawable.ic_notif_repeat_one
+                repeatMode == RepeatMode.ALL ->
+                    R.drawable.ic_notif_repeat
+                else -> R.drawable.ic_notif_repeat_off
+            }
+        )
+        views.setInt(
+            R.id.widget_repeat, "setColorFilter",
+            if (shuffle || repeatMode != RepeatMode.OFF) {
+                colors.primary
+            } else {
+                colors.muted
+            }
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_repeat,
+            actionIntent(
+                context, PlayerWidgetProvider::class.java,
+                ACTION_REPEAT, 907
+            )
+        )
 
         // Grande primero y pequeña de respaldo: si la
         // grande falla (red, URL caduca) no se queda el
@@ -869,171 +731,6 @@ object AuralWidgets {
         return views
     }
 
-    private data class StationInfo(
-        val code: String,
-        val listeners: Int,
-        val title: String?,
-        val artist: String?
-    )
-
-    /** GET /rooms por el puente y, si falla, directo. */
-    private fun fetchStations(): List<StationInfo>? {
-        for (base in listOf(
-            RADIO_JAM_WEB_HTTP_BASE,
-            RADIO_JAM_DIRECT_HTTP_BASE
-        )) {
-            val parsed = runCatching {
-                val connection = URL("$base/rooms")
-                    .openConnection() as HttpURLConnection
-                connection.connectTimeout = 5_000
-                connection.readTimeout = 5_000
-                val text = connection.inputStream
-                    .bufferedReader().use { it.readText() }
-                val rooms = JSONObject(text).optJSONArray("rooms")
-                    ?: return@runCatching null
-                val stations = mutableListOf<StationInfo>()
-                for (i in 0 until rooms.length()) {
-                    val room = rooms.optJSONObject(i) ?: continue
-                    val code = room.optString("code")
-                    if (code != "CUBA" && code != "INTERNACIONAL") {
-                        continue
-                    }
-                    val track = room.optJSONObject("now_playing")
-                        ?.optJSONObject("track")
-                    stations += StationInfo(
-                        code = code,
-                        listeners = room.optInt("listeners", 0),
-                        title = track?.optString("title")
-                            ?.takeIf { it.isNotBlank() },
-                        artist = track?.optString("artist")
-                            ?.takeIf { it.isNotBlank() }
-                    )
-                }
-                stations.takeIf { it.isNotEmpty() }
-            }.getOrNull()
-            if (parsed != null) return parsed
-        }
-        return null
-    }
-
-    private fun joinStationIntent(
-        context: Context,
-        code: String,
-        requestCode: Int
-    ): PendingIntent {
-        // Camino existente de invitación: la app abre Radio
-        // Aural y entra a la emisora con el nombre del
-        // perfil (handleJamLinkIntent). El controlador de
-        // sala vive en el ViewModel con su puente de
-        // reproducción; duplicarlo en el widget rompería la
-        // sincronía, así que el play entra por esa puerta.
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("aural://jam?code=$code")
-        ).setPackage(context.packageName)
-            .addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            )
-        return PendingIntent.getActivity(
-            context, requestCode, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
-    private suspend fun buildRadioViews(
-        context: Context
-    ): RemoteViews {
-        val colors = widgetColors(context)
-        val stations = fetchStations()
-        val views = RemoteViews(
-            context.packageName, R.layout.widget_radio
-        )
-        views.setImageViewBitmap(
-            R.id.widget_bg, rectangularBackground(colors)
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_root, openAppIntent(context)
-        )
-        views.setTextColor(R.id.widget_radio_title, colors.primary)
-        listOf(
-            R.id.widget_cuba_bg, R.id.widget_intl_bg
-        ).forEach { id ->
-            views.setImageViewBitmap(
-                id,
-                panelBackground(
-                    withAlpha(colors.surfaceVariant, 150)
-                )
-            )
-        }
-        listOf(
-            R.id.widget_cuba_play_bg, R.id.widget_intl_play_bg
-        ).forEach { id ->
-            views.setImageViewBitmap(
-                id, circleBackground(colors.primary)
-            )
-        }
-        views.setInt(
-            R.id.widget_radio_refresh, "setColorFilter",
-            colors.muted
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_radio_refresh,
-            actionIntent(
-                context, RadioWidgetProvider::class.java,
-                ACTION_REFRESH_RADIO, 910
-            )
-        )
-
-        fun fillStation(
-            code: String,
-            nameId: Int,
-            detailId: Int,
-            playId: Int,
-            requestCode: Int
-        ) {
-            val station = stations?.firstOrNull { it.code == code }
-            views.setTextViewText(nameId, code)
-            views.setTextColor(nameId, colors.onBackground)
-            val detail = when {
-                stations == null ->
-                    "Sin conexión con la radio"
-                station == null -> "En vivo"
-                else -> buildString {
-                    append(
-                        if (station.listeners == 1) {
-                            "1 oyente"
-                        } else {
-                            "${station.listeners} oyentes"
-                        }
-                    )
-                    val song = listOfNotNull(
-                        station.title, station.artist
-                    ).joinToString(" · ")
-                    if (song.isNotBlank()) append(" · $song")
-                }
-            }
-            views.setTextViewText(detailId, detail)
-            views.setTextColor(detailId, colors.muted)
-            views.setInt(playId, "setColorFilter", colors.onPrimary)
-            views.setOnClickPendingIntent(
-                playId,
-                joinStationIntent(context, code, requestCode)
-            )
-        }
-
-        fillStation(
-            "CUBA", R.id.widget_cuba_name,
-            R.id.widget_cuba_detail, R.id.widget_cuba_play, 911
-        )
-        fillStation(
-            "INTERNACIONAL", R.id.widget_intl_name,
-            R.id.widget_intl_detail, R.id.widget_intl_play, 912
-        )
-        return views
-    }
-
     private fun openApp(context: Context) {
         context.startActivity(
             Intent(
@@ -1147,19 +844,3 @@ class AuriWidgetProvider : AppWidgetProvider() {
     }
 }
 
-class RadioWidgetProvider : AppWidgetProvider() {
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        AuralWidgets.updateRadio(context)
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == AuralWidgets.ACTION_REFRESH_RADIO) {
-            AuralWidgets.updateRadio(context)
-        }
-    }
-}
