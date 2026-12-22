@@ -3104,6 +3104,15 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                             )
                                                         )
                                                     )
+                                            }.onFailure {
+                                                android.widget.Toast
+                                                    .makeText(
+                                                        detailContext,
+                                                        "No se pudo abrir el enlace",
+                                                        android.widget
+                                                            .Toast
+                                                            .LENGTH_SHORT
+                                                    ).show()
                                             }
                                         }
                                     ) + coverOptions
