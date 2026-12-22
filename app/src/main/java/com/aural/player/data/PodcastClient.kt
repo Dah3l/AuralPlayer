@@ -20,16 +20,38 @@ object PodcastClient {
     private const val USER_AGENT = "AuralPlayer/1.3.0 (Android)"
 
     suspend fun searchPodcasts(query: String, limit: Int = 30): List<PodcastShow> =
+        searchPodcastsResult(query, limit)
+            .getOrDefault(emptyList())
+
+    /**
+     * Como [searchPodcasts], pero distingue «el directorio
+     * no respondió» de «respondió y no hay podcasts».
+     */
+    suspend fun searchPodcastsResult(
+        query: String,
+        limit: Int = 30
+    ): Result<List<PodcastShow>> =
         withContext(Dispatchers.IO) {
             val term = URLEncoder.encode(query, "UTF-8")
             val body = get(
                 "$SEARCH_URL?media=podcast&entity=podcast&limit=${limit.coerceIn(1, 50)}&term=$term"
-            ) ?: return@withContext emptyList()
-            parseSearchResults(body)
+            ) ?: return@withContext Result.failure(
+                IllegalStateException("podcast_search_failed")
+            )
+            val parsed = parseSearchResults(body)
+                ?: return@withContext Result.failure(
+                    IllegalStateException(
+                        "podcast_search_failed"
+                    )
+                )
+            Result.success(parsed)
         }
 
-    private fun parseSearchResults(body: String): List<PodcastShow> = try {
-        val results = JSONObject(body).optJSONArray("results") ?: return emptyList()
+    private fun parseSearchResults(
+        body: String
+    ): List<PodcastShow>? = try {
+        val results = JSONObject(body).optJSONArray("results")
+            ?: return null
         buildList {
             for (i in 0 until results.length()) {
                 val obj = results.optJSONObject(i) ?: continue
@@ -49,7 +71,7 @@ object PodcastClient {
             }
         }.distinctBy { it.feedUrl }
     } catch (e: Exception) {
-        emptyList()
+        null
     }
 
     /** Episodios de un feed, del más reciente al más viejo.
