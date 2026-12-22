@@ -2,4 +2,10 @@
 <resources>
     <string name="app_name">Aural</string>
     <string name="notification_channel_playback">Reproducción</string>
+    <string name="widget_player_label">Aural · Reproductor</string>
+    <string name="widget_auri_label">Aural · Aurelio</string>
+    <string name="widget_radio_label">Aural · Radio en vivo</string>
+    <string name="widget_player_info_desc">Portada, canción y controles de Aural</string>
+    <string name="widget_auri_info_desc">Aurelio con tu racha y su frase del día</string>
+    <string name="widget_radio_info_desc">CUBA e INTERNACIONAL con oyentes en vivo</string>
 </resources>
