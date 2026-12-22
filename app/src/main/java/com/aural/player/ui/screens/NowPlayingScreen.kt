@@ -2023,6 +2023,7 @@ fun NowPlayingScreen(
             LaunchedEffect(jamListener) {
                 if (jamListener) scrubMs = null
             }
+            Box(Modifier.fillMaxWidth()) {
             Slider(
                 value = (scrubMs ?: state.positionMs).toFloat()
                     .coerceIn(0f, duration.toFloat()),
@@ -2098,8 +2099,29 @@ fun NowPlayingScreen(
                         )
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (jamListener) 0.55f else 1f)
             )
+                if (jamListener) {
+                    // Oyente: el slider no se mueve porque
+                    // manda la sala; tocarlo lo explica en
+                    // vez de quedarse mudo.
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .clickable {
+                                android.widget.Toast.makeText(
+                                    npContext,
+                                    "En la sala manda quien " +
+                                        "la creó 🎧",
+                                    android.widget.Toast
+                                        .LENGTH_SHORT
+                                ).show()
+                            }
+                    )
+                }
+            }
             // Fila de tiempos: transcurrido a la izquierda, total
             // a la derecha y, en el centro, el estado de espera
             // online acoplado a esta misma fila (sin fila extra
