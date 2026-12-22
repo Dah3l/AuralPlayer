@@ -153,6 +153,48 @@ private fun rectangularBackground(colors: WidgetColors): Bitmap {
     return bitmap
 }
 
+/**
+ * Fondo del reproductor según referencia de Dahel: tarjeta
+ * oscura casi negra con un toque del tema, bordes redondeados
+ * generosos, sin resplandor ni borde llamativo. En Sakura
+ * (claro) se tiñe suave del primario para no romper el tema.
+ */
+private fun playerBackground(colors: WidgetColors): Bitmap {
+    val width = 880
+    val height = 440
+    val bitmap = Bitmap.createBitmap(
+        width, height, Bitmap.Config.ARGB_8888
+    )
+    val canvas = Canvas(bitmap)
+    val rect = RectF(3f, 3f, width - 3f, height - 3f)
+    val radius = 76f
+    val black = android.graphics.Color.rgb(8, 9, 12)
+    val top = if (colors.dark) {
+        blend(colors.background, black, 0.55f)
+    } else {
+        blend(colors.background, colors.primary, 0.07f)
+    }
+    val bottom = if (colors.dark) {
+        blend(colors.background, colors.primary, 0.10f)
+    } else {
+        colors.background
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, height.toFloat(),
+            top, bottom, Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRoundRect(rect, radius, radius, fill)
+    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = withAlpha(colors.onBackground, 28)
+    }
+    canvas.drawRoundRect(rect, radius, radius, border)
+    return bitmap
+}
+
 /** Círculo para controles: primario lleno o suave. */
 private fun circleBackground(color: Int): Bitmap {
     val size = 160
@@ -185,68 +227,64 @@ private fun panelBackground(color: Int): Bitmap {
     return bitmap
 }
 
-/** Píldora «Abrir Aural» de la Dynamic Aural. */
-private fun waveBitmap(colors: WidgetColors, playing: Boolean): Bitmap {
-    val width = 320
-    val height = 150
+/** Ecualizador pequeño de la referencia, a la derecha. */
+private fun equalizerBitmap(
+    colors: WidgetColors,
+    playing: Boolean
+): Bitmap {
+    val width = 180
+    val height = 100
     val bitmap = Bitmap.createBitmap(
         width, height, Bitmap.Config.ARGB_8888
     )
     val canvas = Canvas(bitmap)
-    val waves = listOf(
-        android.graphics.Color.rgb(46, 211, 183) to 0f,
-        android.graphics.Color.rgb(139, 92, 246) to 2.1f,
-        android.graphics.Color.rgb(255, 122, 26) to 4.2f
-    )
-    val amp = if (playing) height * 0.38f else height * 0.14f
-    waves.forEach { (color, offset) ->
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = withAlpha(color, 220)
-            style = Paint.Style.STROKE
-            strokeWidth = 7f
-            strokeCap = Paint.Cap.ROUND
-        }
-        val path = Path()
-        for (step in 0..48) {
-            val x = width * step / 48f
-            val y = height / 2f +
-                kotlin.math.sin(offset + x / width * 6.28f) * amp
-            if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        canvas.drawPath(path, paint)
+    val heights = if (playing) {
+        listOf(0.42f, 0.78f, 1f, 0.58f)
+    } else {
+        listOf(0.30f, 0.42f, 0.36f, 0.28f)
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (playing) colors.primary else colors.muted
+        strokeWidth = 13f
+        strokeCap = Paint.Cap.ROUND
+    }
+    heights.forEachIndexed { index, fraction ->
+        val x = 28f + index * 42f
+        val half = height * fraction / 2f
+        canvas.drawLine(
+            x, height / 2f - half, x, height / 2f + half, paint
+        )
     }
     return bitmap
 }
 
-/** Barra de progreso con pulgar, como la isla expandida. */
+/** Progreso fino de la referencia: relleno claro, sin pulgar. */
 private fun progressBitmap(
     colors: WidgetColors,
     fraction: Float
 ): Bitmap {
     val width = 880
-    val height = 72
+    val height = 40
     val bitmap = Bitmap.createBitmap(
         width, height, Bitmap.Config.ARGB_8888
     )
     val canvas = Canvas(bitmap)
     val midY = height / 2f
     val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = withAlpha(colors.muted, 90)
-        strokeWidth = 10f
+        color = withAlpha(colors.muted, 80)
+        strokeWidth = 8f
         strokeCap = Paint.Cap.ROUND
     }
-    canvas.drawLine(24f, midY, width - 24f, midY, track)
-    val fillX = 24f + (width - 48f) * fraction.coerceIn(0f, 1f)
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = colors.primary
-        strokeWidth = 10f
-        strokeCap = Paint.Cap.ROUND
+    canvas.drawLine(6f, midY, width - 6f, midY, track)
+    val fillX = 6f + (width - 12f) * fraction.coerceIn(0f, 1f)
+    if (fillX > 8f) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.onBackground
+            strokeWidth = 8f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(6f, midY, fillX, midY, fill)
     }
-    canvas.drawLine(24f, midY, fillX, midY, fill)
-    val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = colors.primary
-    }
-    canvas.drawCircle(fillX, midY, 20f, thumb)
     return bitmap
 }
 
@@ -577,7 +615,7 @@ object AuralWidgets {
             else R.layout.widget_player_compact
         )
         views.setImageViewBitmap(
-            R.id.widget_bg, rectangularBackground(colors)
+            R.id.widget_bg, playerBackground(colors)
         )
         views.setOnClickPendingIntent(
             R.id.widget_root, openAppIntent(context)
@@ -595,7 +633,7 @@ object AuralWidgets {
 
         if (full) {
             views.setImageViewBitmap(
-                R.id.widget_wave, waveBitmap(colors, isPlaying)
+                R.id.widget_wave, equalizerBitmap(colors, isPlaying)
             )
             val durationMs = state?.durationMs ?: 0L
             val fraction = if (durationMs > 0) {
@@ -612,7 +650,10 @@ object AuralWidgets {
             )
             views.setTextColor(R.id.widget_elapsed, colors.muted)
             views.setTextViewText(
-                R.id.widget_total, formatWidgetMs(durationMs)
+                R.id.widget_total,
+                "-" + formatWidgetMs(
+                    (durationMs - positionMs).coerceAtLeast(0L)
+                )
             )
             views.setTextColor(R.id.widget_total, colors.muted)
             // Modo de reproducción de la isla: repetir todo,
@@ -671,9 +712,6 @@ object AuralWidgets {
             }
         )
 
-        views.setImageViewBitmap(
-            R.id.widget_play_bg, circleBackground(colors.primary)
-        )
         views.setImageViewResource(
             R.id.widget_play,
             if (isPlaying) R.drawable.ic_widget_pause
@@ -685,7 +723,7 @@ object AuralWidgets {
             views.setInt(id, "setColorFilter", colors.onBackground)
         }
         views.setInt(
-            R.id.widget_play, "setColorFilter", colors.onPrimary
+            R.id.widget_play, "setColorFilter", colors.onBackground
         )
         views.setImageViewResource(
             R.id.widget_favorite,
@@ -694,7 +732,7 @@ object AuralWidgets {
         )
         views.setInt(
             R.id.widget_favorite, "setColorFilter",
-            if (isFavorite) colors.primary else colors.muted
+            if (isFavorite) colors.primary else colors.onBackground
         )
 
         val provider = PlayerWidgetProvider::class.java
