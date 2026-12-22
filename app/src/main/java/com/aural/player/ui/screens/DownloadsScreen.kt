@@ -63,7 +63,12 @@ private data class CompletedDownloadTile(
     val thumbnailUrl: String?,
     val timestampMs: Long,
     val songId: Long = 0L,
-    val songUri: String? = null
+    val songUri: String? = null,
+    // Podcast completado: programa/episodio reconstruidos
+    // de lo guardado para poder reproducirlo al tocarlo,
+    // igual que una canción completada.
+    val podcastShow: com.aural.player.data.PodcastShow? = null,
+    val podcastEpisode: com.aural.player.data.PodcastEpisode? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -146,6 +151,14 @@ fun DownloadsScreen(
     }
     // Distingue «nunca buscó» de «buscó y no hubo» en esta sesión.
     var hasSearched by remember { mutableStateOf(false) }
+    // Última búsqueda: cerrar el cartel de error no
+    // convierte un fallo en «sin resultados». El fallo de
+    // búsqueda ya viene marcado en downloadsPageState.error
+    // (vacío de verdad no lo marca); el vacío lo dice y
+    // ofrece reintentar la misma búsqueda.
+    var lastSearchQuery by remember { mutableStateOf("") }
+    val searchFailed = hasSearched && results.isEmpty() &&
+        downloadsPageState.error && !isSearching
     // Cabecera que se esconde con el scroll (estilo navegador):
     // altura medida y desplazamiento actual (0 = completa).
     var headerHeightPx by remember { mutableIntStateOf(0) }
@@ -213,7 +226,39 @@ fun DownloadsScreen(
                             ?.let { formatBytes(it) }
                 ).joinToString(" · ").ifBlank { "Podcast descargado" },
                 thumbnailUrl = meta?.episodeImageUrl ?: meta?.showImageUrl,
-                timestampMs = download.downloadedAtMs
+                timestampMs = download.downloadedAtMs,
+                podcastShow = run {
+                    val feedUrl = meta?.feedUrl
+                        ?.takeIf { it.isNotBlank() }
+                        ?: key.substringBefore('|')
+                    com.aural.player.data.PodcastShow(
+                        id = feedUrl,
+                        title = meta?.showTitle
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Podcast",
+                        feedUrl = feedUrl,
+                        imageUrl = meta?.showImageUrl,
+                        author = meta?.showAuthor ?: ""
+                    )
+                },
+                podcastEpisode = com.aural.player.data
+                    .PodcastEpisode(
+                        guid = meta?.guid
+                            ?.takeIf { it.isNotBlank() }
+                            ?: key.substringAfter('|', ""),
+                        title = meta?.episodeTitle
+                            ?.takeIf { it.isNotBlank() }
+                            ?: download.fileName,
+                        publishedMs = meta?.publishedMs ?: 0L,
+                        durationMs = meta?.durationMs ?: 0L,
+                        audioUrl = meta?.audioUrl
+                            ?.takeIf { it.isNotBlank() }
+                            ?: download.uri,
+                        imageUrl = meta?.episodeImageUrl,
+                        audioBytes = meta?.audioBytes ?: 0L,
+                        audioMimeType =
+                            meta?.audioMimeType ?: ""
+                    )
             )
         }
         val songs = downloadedSongs.distinctBy { it.id }.map { song ->
@@ -365,6 +410,7 @@ fun DownloadsScreen(
                 onClick = {
                     downloadsTab = 0
                     hasSearched = true
+                    lastSearchQuery = query.trim()
                     // Al buscar se suelta el foco: la cabecera
                     // vuelve a responder al scroll.
                     focusManager.clearFocus()
@@ -452,6 +498,16 @@ fun DownloadsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
+                    if (searchFailed &&
+                        lastSearchQuery.isNotBlank()
+                    ) {
+                        TextButton(onClick = {
+                            youTubeManager.clearError()
+                            youTubeManager.search(
+                                lastSearchQuery
+                            )
+                        }) { Text("Reintentar") }
+                    }
                     IconButton(onClick = { youTubeManager.clearError() }) {
                         Icon(LucideIcons.X, contentDescription = "Cerrar")
                     }
@@ -725,6 +781,28 @@ fun DownloadsScreen(
                                             )
                                         }
                                     }
+                                } else if (
+                                    completed.podcastShow != null &&
+                                    completed.podcastEpisode != null &&
+                                    viewModel != null
+                                ) {
+                                    // Podcast completado: suena
+                                    // local al tocarlo, como la
+                                    // canción completada.
+                                    Modifier.clickable {
+                                        val show =
+                                            completed.podcastShow
+                                        val episode =
+                                            completed.podcastEpisode
+                                        if (show != null &&
+                                            episode != null
+                                        ) {
+                                            viewModel
+                                                .playPodcastEpisode(
+                                                    show, episode
+                                                )
+                                        }
+                                    }
                                 } else {
                                     Modifier
                                 }
@@ -820,8 +898,27 @@ fun DownloadsScreen(
                 results.isEmpty()
             ) {
                 item {
-                    if (!hasSearched) {
-                        DownloadsEmptyState(
+                    when {
+                        searchFailed -> DownloadsEmptyState(
+                            auriPose = AuriPose.OFFLINE,
+                            title = "No se pudo buscar",
+                            subtitle = "Algo falló al buscar en " +
+                                "YouTube. Prueba de nuevo 🎧",
+                            buttonLabel = "Reintentar",
+                            onButton = {
+                                val retryQuery =
+                                    lastSearchQuery.ifBlank {
+                                        query.trim()
+                                    }
+                                if (retryQuery.isNotBlank()) {
+                                    youTubeManager.search(
+                                        retryQuery
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillParentMaxHeight()
+                        )
+                        !hasSearched -> DownloadsEmptyState(
                             auriPose = AuriPose.EMPTY_DOWNLOADS,
                             title = "Descarga tu música de YouTube",
                             subtitle = "Escribe arriba lo que buscas y " +
@@ -829,13 +926,24 @@ fun DownloadsScreen(
                                 "resultado 🎧",
                             modifier = Modifier.fillParentMaxHeight()
                         )
-                    } else {
-                        DownloadsEmptyState(
+                        else -> DownloadsEmptyState(
                             auriPose = AuriPose.NO_RESULTS,
                             title = "Sin resultados",
                             subtitle = "En algunas regiones el " +
                                 "catálogo se limita; con VPN " +
                                 "suele salir más.",
+                            buttonLabel = "Reintentar",
+                            onButton = {
+                                val retryQuery =
+                                    lastSearchQuery.ifBlank {
+                                        query.trim()
+                                    }
+                                if (retryQuery.isNotBlank()) {
+                                    youTubeManager.search(
+                                        retryQuery
+                                    )
+                                }
+                            },
                             modifier = Modifier.fillParentMaxHeight()
                         )
                     }
