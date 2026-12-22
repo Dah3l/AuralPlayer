@@ -404,9 +404,13 @@ fun LibraryScreen(
     val radioSearchResults by viewModel.radioSearchResults.collectAsStateWithLifecycle()
     val radioSearching by viewModel.radioSearching.collectAsStateWithLifecycle()
     val radioSearchQuery by viewModel.radioSearchQuery.collectAsStateWithLifecycle()
+    val radioSearchError by viewModel.radioSearchError
+        .collectAsStateWithLifecycle()
     val podcastSearchResults by viewModel.podcastSearchResults.collectAsStateWithLifecycle()
     val podcastSearching by viewModel.podcastSearching.collectAsStateWithLifecycle()
     val podcastSearchQuery by viewModel.podcastSearchQuery.collectAsStateWithLifecycle()
+    val podcastSearchError by viewModel.podcastSearchError
+        .collectAsStateWithLifecycle()
     val radioPageState by viewModel.radioPageState.collectAsStateWithLifecycle()
     val podcastPageState by viewModel.podcastPageState.collectAsStateWithLifecycle()
     val radioSuggestions by viewModel.radioSuggestions.collectAsStateWithLifecycle()
@@ -866,6 +870,36 @@ fun LibraryScreen(
     val onlineSuggestions = onlineSuggestionsState.suggestions
     val onlineSuggestionsLoading = onlineSuggestionsState.loading
     val onlineSuggestionsSongsUi = onlineSuggestionsState.songsUi
+    // Reintento honesto de las pestañas online: misma
+    // búsqueda/sección que falló, solo al tocarlo (sin
+    // preloads nuevos). Sin conexión lo dice, no calla.
+    val retryOnlineSection:
+        (com.aural.player.youtube.OnlineSearchSection) -> Unit =
+        { section ->
+            if (!viewModel.hasInternet()) {
+                android.widget.Toast.makeText(
+                    appContext,
+                    "Sin conexión todavía",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else if (library.query.isBlank()) {
+                viewModel.loadMusicSuggestions(
+                    youTubeManager, homeSeeds,
+                    section = section, visible = true
+                )
+            } else if (section ==
+                com.aural.player.youtube
+                    .OnlineSearchSection.SONGS
+            ) {
+                youTubeManager?.searchUnified(
+                    library.query.trim()
+                )
+            } else {
+                youTubeManager?.ensureOnlineSection(
+                    library.query.trim(), section
+                )
+            }
+        }
     // Pre-resolución de visibles: solo tras resultados
     // pintados y scroll quieto 1,3 s (SongsTab). Cada
     // video se manda una vez por vista; escribir o
@@ -1365,18 +1399,34 @@ fun LibraryScreen(
         val onlineActive = searchOnline && currentTabKey in setOf(
             "songs", "artists", "albums", "playlists", "radio", "podcasts"
         )
+        // La biblioteca vacía (y el permiso) solo mandan en
+        // las pestañas locales: Inicio, Descargas, Emisoras
+        // y Podcasts viven aunque no haya ni una canción
+        // local, y el pager sigue componiéndose para llegar
+        // a ellas deslizando.
+        // Playlists fuera a propósito: ahí viven también
+        // las guardadas de YouTube, que no dependen de la
+        // biblioteca local ni del permiso.
+        val localLibraryTab = currentTabKey in setOf(
+            "songs", "artists", "albums", "folders"
+        )
         when {
             library.isLoading -> BoxCentered {
                 AuralLoadingIndicator(color = MaterialTheme.colorScheme.primary)
             }
 
-            !library.permissionGranted && library.songs.isEmpty() && !onlineActive -> PermissionRequiredState(
-                permanentlyDenied = library.permissionPermanentlyDenied,
-                onRequestPermission = onRequestAudioPermission,
-                onOpenSettings = onOpenAppSettings
-            )
+            !library.permissionGranted && library.songs.isEmpty() &&
+                !onlineActive && localLibraryTab ->
+                PermissionRequiredState(
+                    permanentlyDenied =
+                        library.permissionPermanentlyDenied,
+                    onRequestPermission =
+                        onRequestAudioPermission,
+                    onOpenSettings = onOpenAppSettings
+                )
 
-            library.songs.isEmpty() && !onlineActive -> EmptyState(
+            library.songs.isEmpty() && !onlineActive &&
+                localLibraryTab -> EmptyState(
                 "Todavía no hay música por aquí. Busca algo y empezamos 🎧",
                 auriPose = AuriPose.EMPTY_LIBRARY
             )
@@ -1625,7 +1675,14 @@ fun LibraryScreen(
                             Column(Modifier.fillMaxSize()) {
                                 OnlineSearchNotice(
                                     hasInternet = viewModel.hasInternet(),
-                                    onlineError = onlineError
+                                    onlineError = onlineError,
+                                    onRetry = {
+                                        retryOnlineSection(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection
+                                                .SONGS
+                                        )
+                                    }
                                 )
                                 if (((onlineSongsPending || suggestionsPending) ||
                                         loadingCollection) &&
@@ -1633,18 +1690,41 @@ fun LibraryScreen(
                                 ) {
                                     OnlineSkeletonList()
                                 } else if (songsUi.isEmpty()) {
-                                    // Sin conexión no es «sin
-                                    // resultados»: Auri con su
-                                    // vela, como en emisoras y
-                                    // podcasts online.
-                                    if (!viewModel.hasInternet()) {
-                                        OnlineEmptyState(
-                                            title = "Sin conexión",
-                                            note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
-                                            auriPose = AuriPose.OFFLINE
+                                    // Sin conexión y error de
+                                    // carga no son «sin
+                                    // resultados»: cada estado
+                                    // dice lo suyo y reintenta.
+                                    when {
+                                        !viewModel.hasInternet() ->
+                                            OnlineEmptyState(
+                                                title = "Sin conexión",
+                                                note = "Se cayó la conexión, no la música. Tu guardada sigue sonando 🎧",
+                                                auriPose = AuriPose.OFFLINE,
+                                                onRetry = {
+                                                    retryOnlineSection(
+                                                        com.aural.player.youtube
+                                                            .OnlineSearchSection
+                                                            .SONGS
+                                                    )
+                                                }
+                                            )
+                                        onlineError != null ->
+                                            OnlineErrorState {
+                                                retryOnlineSection(
+                                                    com.aural.player.youtube
+                                                        .OnlineSearchSection
+                                                        .SONGS
+                                                )
+                                            }
+                                        else -> OnlineEmptyState(
+                                            onRetry = {
+                                                retryOnlineSection(
+                                                    com.aural.player.youtube
+                                                        .OnlineSearchSection
+                                                        .SONGS
+                                                )
+                                            }
                                         )
-                                    } else {
-                                        OnlineEmptyState()
                                     }
                                 } else {
                                     SongsTab(
@@ -1768,7 +1848,14 @@ fun LibraryScreen(
                             Column(Modifier.fillMaxSize()) {
                                 OnlineSearchNotice(
                                     hasInternet = viewModel.hasInternet(),
-                                    onlineError = onlineError
+                                    onlineError = onlineError,
+                                    onRetry = {
+                                        retryOnlineSection(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection
+                                                .ARTISTS
+                                        )
+                                    }
                                 )
                                 if (((onlineSectionPending(
                                             com.aural.player.youtube
@@ -1782,6 +1869,14 @@ fun LibraryScreen(
                                     OnlineArtistsTab(
                                         artists = artistsUi,
                                         hasInternet = viewModel.hasInternet(),
+                                        onlineError = onlineError,
+                                        onRetry = {
+                                            retryOnlineSection(
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .ARTISTS
+                                            )
+                                        },
                                         onOpen = onOpenOnlineCollection,
                                         listState = onlineArtistsListState,
                                         bottomInset = alphabetBottomInset,
@@ -1852,7 +1947,14 @@ fun LibraryScreen(
                             Column(Modifier.fillMaxSize()) {
                                 OnlineSearchNotice(
                                     hasInternet = viewModel.hasInternet(),
-                                    onlineError = onlineError
+                                    onlineError = onlineError,
+                                    onRetry = {
+                                        retryOnlineSection(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection
+                                                .ALBUMS
+                                        )
+                                    }
                                 )
                                 if (((onlineSectionPending(
                                             com.aural.player.youtube
@@ -1866,6 +1968,14 @@ fun LibraryScreen(
                                     OnlineAlbumsTab(
                                         albums = albumsUi,
                                         hasInternet = viewModel.hasInternet(),
+                                        onlineError = onlineError,
+                                        onRetry = {
+                                            retryOnlineSection(
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .ALBUMS
+                                            )
+                                        },
                                         onOpen = onOpenOnlineCollection,
                                         listState = onlineAlbumsListState,
                                         bottomInset = alphabetBottomInset,
@@ -1942,7 +2052,14 @@ fun LibraryScreen(
                             Column(Modifier.fillMaxSize()) {
                                 OnlineSearchNotice(
                                     hasInternet = viewModel.hasInternet(),
-                                    onlineError = onlineError
+                                    onlineError = onlineError,
+                                    onRetry = {
+                                        retryOnlineSection(
+                                            com.aural.player.youtube
+                                                .OnlineSearchSection
+                                                .PLAYLISTS
+                                        )
+                                    }
                                 )
                                 if (((onlineSectionPending(
                                             com.aural.player.youtube
@@ -1956,6 +2073,14 @@ fun LibraryScreen(
                                     OnlinePlaylistsTab(
                                         playlists = playlistsUi,
                                         hasInternet = viewModel.hasInternet(),
+                                        onlineError = onlineError,
+                                        onRetry = {
+                                            retryOnlineSection(
+                                                com.aural.player.youtube
+                                                    .OnlineSearchSection
+                                                    .PLAYLISTS
+                                            )
+                                        },
                                         onOpen = onOpenOnlineCollection,
                                         onPlay = playOnlineCollection,
                                         listState = playlistsListState,
@@ -2158,6 +2283,28 @@ fun LibraryScreen(
                             },
                             onLoadMore = {
                                 viewModel.loadMoreRadioSearch()
+                            },
+                            searchError = !showingSuggestions &&
+                                radioSearchError,
+                            onRetry = {
+                                if (!viewModel.hasInternet()) {
+                                    android.widget.Toast
+                                        .makeText(
+                                            appContext,
+                                            "Sin conexión todavía",
+                                            android.widget.Toast
+                                                .LENGTH_SHORT
+                                        ).show()
+                                } else if (showingSuggestions) {
+                                    viewModel
+                                        .loadRadioSuggestions(
+                                            visible = true
+                                        )
+                                } else {
+                                    viewModel.searchRadio(
+                                        library.query.trim()
+                                    )
+                                }
                             }
                         )
                     } else RadioTab(
@@ -2227,6 +2374,34 @@ fun LibraryScreen(
                                 },
                                 onLoadMore = {
                                     viewModel.loadMorePodcastSearch()
+                                },
+                                searchError =
+                                    !showingSuggestions &&
+                                        podcastSearchError,
+                                onRetry = {
+                                    if (!viewModel
+                                            .hasInternet()
+                                    ) {
+                                        android.widget.Toast
+                                            .makeText(
+                                                appContext,
+                                                "Sin conexión todavía",
+                                                android.widget
+                                                    .Toast
+                                                    .LENGTH_SHORT
+                                            ).show()
+                                    } else if (
+                                        showingSuggestions
+                                    ) {
+                                        viewModel
+                                            .loadPodcastSuggestions(
+                                                visible = true
+                                            )
+                                    } else {
+                                        viewModel.searchPodcasts(
+                                            library.query.trim()
+                                        )
+                                    }
                                 }
                             )
                         } else PodcastsTab(
@@ -3316,15 +3491,23 @@ private fun HomeTab(
                         onSeeAll = onSeeAllPlaylists,
                         christmas = isChristmas
                     )
-                    // «Para ti» expandido: tarjetas online desde
-                    // la escucha real (sugerencias cacheadas).
-                    // Sin conexión no aparecen.
-                    // «Tu mood» siempre con su icono: no
-                    // carga portada ni canciones desde
-                    // Inicio. «Porque escuchas» conserva
-                    // su foto de artista si ya consta en
-                    // caché/local, sin gasto extra.
-                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        }
+        // «Tu mood» vive por su cuenta: no depende de que
+        // haya playlists destacadas para aparecer, y sin
+        // «Porque escuchas» ocupa la fila entera en vez de
+        // dejar media fila muerta. Sigue sin cargar portada
+        // ni canciones desde Inicio (ahorro intacto).
+        item(key = "mood_row") {
+            Column(
+                Modifier.padding(
+                    start = 16.dp,
+                    top = if (topPlaylists.isEmpty()) 16.dp else 4.dp,
+                    bottom = 8.dp,
+                    end = 16.dp
+                )
+            ) {
                     val becauseArtist = if (
                         hasInternet && moodArtist != null
                     ) {
@@ -3359,6 +3542,8 @@ private fun HomeTab(
                     ) {
                         MoodHomeCard(
                             mood = auralMood,
+                            wide = !(hasInternet &&
+                                moodArtist != null),
                             onClick = {
                                 onOpenMoodDetail(
                                     "mood",
@@ -3405,11 +3590,8 @@ private fun HomeTab(
                                 },
                                 modifier = Modifier.weight(1f)
                             )
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
                     }
-                }
             }
         }
         // Tarjeta Sesión DJ: va DEBAJO de "Para ti", como tarjeta hero.
@@ -5131,7 +5313,7 @@ private fun AuralStationsHeader(
                         )
                     } else if (station != null) {
                         Text(
-                            text = "En directo ahora",
+                            text = "Estación abierta",
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1
@@ -5142,23 +5324,31 @@ private fun AuralStationsHeader(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xFF2ED3B7))
-                            .padding(
-                                horizontal = 8.dp, vertical = 3.dp
-                            )
+                    // «EN VIVO» solo con directo real: el
+                    // servidor confirmó la estación y sin
+                    // error vigente. Cargando, sin conexión
+                    // o sin configurar no se promete nada.
+                    if (station != null &&
+                        jamState.stationsError == null
                     ) {
-                        Text(
-                            text = "EN VIVO",
-                            style = MaterialTheme.typography
-                                .labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF06302A),
-                            maxLines = 1
-                        )
+                        Box(
+                            Modifier.clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF2ED3B7))
+                                .padding(
+                                    horizontal = 8.dp, vertical = 3.dp
+                                )
+                        ) {
+                            Text(
+                                text = "EN VIVO",
+                                style = MaterialTheme.typography
+                                    .labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF06302A),
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
                     }
-                    Spacer(Modifier.height(6.dp))
                     Box(
                         Modifier.clip(RoundedCornerShape(999.dp))
                             .background(scheme.primary)
