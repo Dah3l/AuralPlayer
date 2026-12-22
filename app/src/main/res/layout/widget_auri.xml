@@ -3,76 +3,66 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
-    <ImageView
-        android:id="@+id/widget_bg"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="fitXY"
-        android:contentDescription="@null" />
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
-        <FrameLayout
-            android:layout_width="84dp"
-            android:layout_height="84dp">
-            <ImageView
-                android:id="@+id/widget_auri_glow"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="fitXY"
-                android:contentDescription="@null" />
-            <ImageView
-                android:id="@+id/widget_auri_image"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:contentDescription="Aurelio" />
-        </FrameLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <FrameLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content">
-                <ImageView
-                    android:id="@+id/widget_streak_bg"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitXY"
-                    android:contentDescription="@null" />
-                <TextView
-                    android:id="@+id/widget_streak"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
-                    android:text="Aurelio te espera"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </FrameLayout>
-            <TextView
-                android:id="@+id/widget_phrase"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:text="Sin ruido, solo tu música"
-                android:textSize="13sp" />
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingStart="18dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="12dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/widget_flame" android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/ic_widget_flame" android:contentDescription="@null" />
+                <TextView android:id="@+id/widget_streak" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:ellipsize="end" android:maxLines="1" android:text="Aurelio" android:textSize="30sp" android:textStyle="bold" />
+            </LinearLayout>
+            <TextView android:id="@+id/widget_phrase" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" android:maxLines="2" android:text="Sin culpa, a tu ritmo" android:textSize="14sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="8dp" android:layout_weight="1" android:gravity="bottom" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day1_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day1_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day1_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day2_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day2_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day2_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day3_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day3_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day3_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day4_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day4_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day4_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day5_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day5_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day5_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day6_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day6_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day6_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_day7_letter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="L" android:textSize="12sp" android:textStyle="bold" />
+                    <FrameLayout android:layout_width="34dp" android:layout_height="34dp" android:layout_marginTop="3dp">
+                        <ImageView android:id="@+id/widget_day7_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+                        <ImageView android:id="@+id/widget_day7_check" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" android:src="@drawable/ic_widget_check" android:contentDescription="@null" />
+                    </FrameLayout>
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
+        <ImageView android:id="@+id/widget_auri_image" android:layout_width="118dp" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="Aurelio" />
     </LinearLayout>
 </FrameLayout>

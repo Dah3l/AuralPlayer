@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+        <ImageView android:id="@+id/widget_cover" android:layout_width="52dp" android:layout_height="52dp" android:scaleType="fitXY" android:contentDescription="Portada" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="● AURAL" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Aural" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Toca para poner tu música" android:textSize="12sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_previous" android:layout_width="40dp" android:layout_height="40dp" android:padding="10dp" android:src="@drawable/ic_widget_previous" android:contentDescription="Anterior" />
+        <FrameLayout android:layout_width="52dp" android:layout_height="52dp">
+            <ImageView android:id="@+id/widget_play_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_play" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="14dp" android:src="@drawable/ic_widget_play" android:contentDescription="Reproducir o pausar" />
+        </FrameLayout>
+        <ImageView android:id="@+id/widget_next" android:layout_width="40dp" android:layout_height="40dp" android:padding="10dp" android:src="@drawable/ic_widget_next" android:contentDescription="Siguiente" />
+        <ImageView android:id="@+id/widget_favorite" android:layout_width="38dp" android:layout_height="38dp" android:padding="9dp" android:src="@drawable/ic_notif_favorite_border" android:contentDescription="Favorita" />
+    </LinearLayout>
+</FrameLayout>
