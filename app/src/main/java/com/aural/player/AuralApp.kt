@@ -14,6 +14,7 @@ import android.util.Log
 import com.aural.player.data.MusicRepository
 import com.aural.player.data.SettingsStore
 import com.aural.player.playback.PlaybackManager
+import com.aural.player.widgets.AuralWidgets
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +75,21 @@ class AuralApp : Application() {
         playback = PlaybackManager(this)
         // Conectar el MediaController con el servicio en segundo plano
         playback.connect()
+        // Widgets en el color del tema: al cambiar de tema
+        // se repintan solos, sin esperar al refresco del
+        // sistema. Sin widgets puestos no cuesta nada.
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.Dispatchers.IO
+        ).launch {
+            var firstTheme = true
+            settings.appTheme.collect {
+                if (firstTheme) {
+                    firstTheme = false
+                } else {
+                    AuralWidgets.updateAll(this@AuralApp)
+                }
+            }
+        }
         // v1.0.7: rastrear si la app está en primer plano (isla dinámica
         // solo se muestra fuera de la app).
         registerActivityLifecycleCallbacks(ForegroundTracker())
