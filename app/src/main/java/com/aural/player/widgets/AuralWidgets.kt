@@ -1,7 +1,8 @@
 // Widgets de Aural para la pantalla de inicio (aprobados
-// por Dahel el 2026-12-21; rediseño con sus referencias
-// esa noche): reproductor calcado de la Dynamic Aural en
-// 4x2, Aurelio tipo Duolingo buena onda y Radio en vivo.
+// por Dahel el 2026-12-21; rediseño con aire esa noche
+// tras sus capturas: nada de isla comprimida ni checks
+// amontonados): reproductor inspirado en la Dynamic
+// Aural en 4x2, Aurelio buena onda y Radio en vivo.
 // Rectangulares con bordes ligeramente redondeados, nada
 // de cápsula/tamal. RemoteViews
 // clásico, cero dependencias nuevas: Glance pediría una
@@ -34,13 +35,11 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import com.aural.player.AuralApp
 import com.aural.player.AuralMainActivity
 import com.aural.player.R
-import com.aural.player.AudioSearchTileService
 import com.aural.player.data.PlayHistoryStore
 import com.aural.player.playback.RepeatMode
 import com.aural.player.shared.RADIO_JAM_DIRECT_HTTP_BASE
@@ -187,23 +186,6 @@ private fun panelBackground(color: Int): Bitmap {
 }
 
 /** Píldora «Abrir Aural» de la Dynamic Aural. */
-private fun pillBackground(color: Int): Bitmap {
-    val width = 640
-    val height = 160
-    val bitmap = Bitmap.createBitmap(
-        width, height, Bitmap.Config.ARGB_8888
-    )
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-    }
-    Canvas(bitmap).drawRoundRect(
-        RectF(2f, 2f, width - 2f, height - 2f),
-        height / 2f, height / 2f, paint
-    )
-    return bitmap
-}
-
-/** Onda de colores de la Dynamic Aural, en reposo o viva. */
 private fun waveBitmap(colors: WidgetColors, playing: Boolean): Bitmap {
     val width = 320
     val height = 150
@@ -656,59 +638,6 @@ object AuralWidgets {
                     colors.muted
                 }
             )
-            views.setImageViewBitmap(
-                R.id.widget_search_bg,
-                circleBackground(
-                    withAlpha(colors.surfaceVariant, 190)
-                )
-            )
-            views.setImageViewBitmap(
-                R.id.widget_mic_bg,
-                circleBackground(
-                    withAlpha(colors.surfaceVariant, 190)
-                )
-            )
-            views.setImageViewBitmap(
-                R.id.widget_open_bg,
-                pillBackground(
-                    withAlpha(colors.surfaceVariant, 220)
-                )
-            )
-            views.setInt(
-                R.id.widget_search, "setColorFilter",
-                colors.onBackground
-            )
-            views.setInt(
-                R.id.widget_mic, "setColorFilter",
-                colors.onBackground
-            )
-            views.setInt(
-                R.id.widget_open_icon, "setColorFilter",
-                colors.onBackground
-            )
-            views.setTextColor(
-                R.id.widget_open_text, colors.onBackground
-            )
-            // Buscar y micrófono: los mismos intents que la
-            // Dynamic Aural (Descargas/búsqueda y reconocer).
-            views.setOnClickPendingIntent(
-                R.id.widget_search,
-                openAppIntent(
-                    context,
-                    AuralMainActivity.EXTRA_OPEN_YOUTUBE_TAB, 905
-                )
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_mic,
-                openAppIntent(
-                    context,
-                    AudioSearchTileService.EXTRA_OPEN_AUDIO_SEARCH,
-                    906
-                )
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_open, openAppIntent(context)
-            )
             views.setOnClickPendingIntent(
                 R.id.widget_repeat,
                 actionIntent(
@@ -826,24 +755,27 @@ object AuralWidgets {
             "Descargas listas, apagón sin drama 🕯️",
             "Radio Cuba te espera en vivo 📻"
         )
-        val userName = runCatching {
-            app?.settings?.userName?.first()?.trim().orEmpty()
-        }.getOrDefault("")
-        val basePhrase = seasonal?.text ?: when {
-            streak > 0 && listenedToday ->
-                "¡Racha viva! Hoy ya sonó tu música 🎉"
+        // Si hoy aún no sonó nada, la frase del día se
+        // sustituye por un mensaje a la acción sin culpa;
+        // la temporada se suma, no se pierde.
+        val phrase = when {
+            !listenedToday && seasonal != null ->
+                (if (seasonal.pose == AuriPose.CHRISTMAS) {
+                    "¡Feliz Navidad! 🎄 "
+                } else {
+                    "¡Feliz Año Nuevo! 🎉 "
+                }) + "¿Ponemos algo? Tu racha te espera 🎧"
+            !listenedToday && streak > 0 ->
+                "¿Ponemos algo? Tu racha te espera 🎧"
+            !listenedToday ->
+                "¿Ponemos algo? Aurelio te guarda " +
+                    "el punto 🎧"
+            seasonal != null -> seasonal.text
             streak > 0 ->
-                "Tu racha te espera, sin culpa"
+                "¡Racha viva! Hoy ya sonó tu música 🎉"
             else -> phrases[
                 LocalDate.now().dayOfYear % phrases.size
             ]
-        }
-        val phrase = if (full && userName.isNotBlank() &&
-            seasonal == null
-        ) {
-            "$userName… $basePhrase"
-        } else {
-            basePhrase
         }
 
         val views = RemoteViews(
@@ -869,56 +801,6 @@ object AuralWidgets {
             R.id.widget_flame, "setColorFilter",
             android.graphics.Color.rgb(255, 122, 26)
         )
-        if (full) {
-            // Semana real: últimos 7 días con escucha.
-            val letters = listOf("L", "M", "X", "J", "V", "S", "D")
-            val last7 = info?.last7Days ?: emptyList()
-            val letterIds = listOf(
-                R.id.widget_day1_letter, R.id.widget_day2_letter,
-                R.id.widget_day3_letter, R.id.widget_day4_letter,
-                R.id.widget_day5_letter, R.id.widget_day6_letter,
-                R.id.widget_day7_letter
-            )
-            val bgIds = listOf(
-                R.id.widget_day1_bg, R.id.widget_day2_bg,
-                R.id.widget_day3_bg, R.id.widget_day4_bg,
-                R.id.widget_day5_bg, R.id.widget_day6_bg,
-                R.id.widget_day7_bg
-            )
-            val checkIds = listOf(
-                R.id.widget_day1_check, R.id.widget_day2_check,
-                R.id.widget_day3_check, R.id.widget_day4_check,
-                R.id.widget_day5_check, R.id.widget_day6_check,
-                R.id.widget_day7_check
-            )
-            for (index in 0 until 7) {
-                val date = LocalDate.now().minusDays(6L - index)
-                views.setTextViewText(
-                    letterIds[index],
-                    letters[date.dayOfWeek.value - 1]
-                )
-                views.setTextColor(
-                    letterIds[index],
-                    if (index == 6) colors.primary else colors.muted
-                )
-                val heard = last7.getOrElse(index) { false }
-                views.setImageViewBitmap(
-                    bgIds[index],
-                    circleBackground(
-                        if (heard) colors.primary
-                        else withAlpha(colors.surfaceVariant, 170)
-                    )
-                )
-                views.setViewVisibility(
-                    checkIds[index],
-                    if (heard) View.VISIBLE else View.INVISIBLE
-                )
-                views.setInt(
-                    checkIds[index], "setColorFilter",
-                    colors.onPrimary
-                )
-            }
-        }
         auriPoseBitmap(pose, colors.dark)?.let { bitmap ->
             views.setImageViewBitmap(R.id.widget_auri_image, bitmap)
         }

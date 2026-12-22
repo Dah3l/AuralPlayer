@@ -13,10 +13,10 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="12dp">
+        android:paddingStart="18dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="16dp">
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -28,20 +28,21 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="● RADIO AURAL EN VIVO"
+                android:letterSpacing="0.08"
                 android:textSize="12sp"
                 android:textStyle="bold" />
             <ImageView
                 android:id="@+id/widget_radio_refresh"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:padding="8dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
                 android:src="@drawable/ic_widget_refresh"
                 android:contentDescription="Refrescar oyentes" />
         </LinearLayout>
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
             android:layout_weight="1">
             <ImageView
                 android:id="@+id/widget_cuba_bg"
@@ -54,8 +55,8 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="8dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp">
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -68,20 +69,22 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="CUBA"
-                        android:textSize="15sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
                     <TextView
                         android:id="@+id/widget_cuba_detail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
-                        android:maxLines="1"
+                        android:maxLines="2"
                         android:text="En vivo"
-                        android:textSize="12sp" />
+                        android:letterSpacing="0.08"
+                android:textSize="12sp" />
                 </LinearLayout>
                 <FrameLayout
-                    android:layout_width="46dp"
-                    android:layout_height="46dp">
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="10dp">
                     <ImageView
                         android:id="@+id/widget_cuba_play_bg"
                         android:layout_width="match_parent"
@@ -92,7 +95,7 @@
                         android:id="@+id/widget_cuba_play"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:padding="13dp"
+                        android:padding="14dp"
                         android:src="@drawable/ic_widget_play"
                         android:contentDescription="Escuchar CUBA" />
                 </FrameLayout>
@@ -101,7 +104,7 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
             android:layout_weight="1">
             <ImageView
                 android:id="@+id/widget_intl_bg"
@@ -114,8 +117,8 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="8dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp">
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -128,20 +131,22 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="INTERNACIONAL"
-                        android:textSize="15sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
                     <TextView
                         android:id="@+id/widget_intl_detail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
-                        android:maxLines="1"
+                        android:maxLines="2"
                         android:text="En vivo"
-                        android:textSize="12sp" />
+                        android:letterSpacing="0.08"
+                android:textSize="12sp" />
                 </LinearLayout>
                 <FrameLayout
-                    android:layout_width="46dp"
-                    android:layout_height="46dp">
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="10dp">
                     <ImageView
                         android:id="@+id/widget_intl_play_bg"
                         android:layout_width="match_parent"
@@ -152,7 +157,7 @@
                         android:id="@+id/widget_intl_play"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:padding="13dp"
+                        android:padding="14dp"
                         android:src="@drawable/ic_widget_play"
                         android:contentDescription="Escuchar INTERNACIONAL" />
                 </FrameLayout>
