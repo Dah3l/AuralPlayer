@@ -74,7 +74,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -193,6 +199,16 @@ fun SettingsScreen(
     // Buscador de la raíz de Ajustes (extra): filtra el
     // índice de ajustes reales y abre su sección.
     var settingsQuery by remember { mutableStateOf("") }
+    // Destino del buscador: al tocar un resultado se abre
+    // su sección, la fila se desplaza a la vista y queda
+    // resaltada unos segundos (no solo abre la sección).
+    var highlightTitle by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlightTitle) {
+        if (highlightTitle != null) {
+            delay(4_000L)
+            highlightTitle = null
+        }
+    }
     // Temas como pantalla interna (desde Apariencia): atrás
     // cierra Temas y deja ver Apariencia, nunca Home.
     var showThemesInternal by remember { mutableStateOf(false) }
@@ -326,7 +342,10 @@ fun SettingsScreen(
     BackHandler {
         when {
             showThemesInternal -> showThemesInternal = false
-            section != null -> section = null
+            section != null -> {
+                section = null
+                highlightTitle = null
+            }
             else -> onBack()
         }
     }
@@ -338,6 +357,9 @@ fun SettingsScreen(
             .statusBarsPadding(),
         color = MaterialTheme.colorScheme.background
     ) {
+        CompositionLocalProvider(
+            LocalSettingsSearchHighlight provides highlightTitle
+        ) {
         // Scrim hermano (detrás del contenido): bloquea los toques para que
         // no lleguen a la pantalla de debajo — mismo patrón que NowPlayingScreen.
         Box(Modifier.fillMaxSize()) {
@@ -359,7 +381,12 @@ fun SettingsScreen(
                 ) {
                     IconButton(
                         onClick = {
-                            if (section != null) section = null else onBack()
+                            if (section != null) {
+                                section = null
+                                highlightTitle = null
+                            } else {
+                                onBack()
+                            }
                         }
                     ) {
                         Icon(
@@ -636,6 +663,7 @@ fun SettingsScreen(
                                             )
                                         },
                                         onClick = {
+                                            highlightTitle = entry.title
                                             section = entry.section
                                         }
                                     )
@@ -766,6 +794,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -1835,7 +1864,15 @@ private fun AppIconColorRow() {
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    if (icon != current) pending = icon
+                                    if (icon != current) {
+                                        pending = icon
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "Ya es tu icono actual",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
                                 .padding(6.dp)
                         ) {
@@ -2854,6 +2891,7 @@ private fun ProfileSectionContent(
     Column(
         Modifier
             .fillMaxWidth()
+            .settingsSearchAnchor("Foto de perfil")
             .padding(horizontal = 16.dp)
             .padding(top = 24.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -2996,7 +3034,11 @@ private fun ProfileSectionContent(
         onClick = onEditProfile
     )
     Spacer(Modifier.height(20.dp))
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .settingsSearchAnchor("Tu mood")
+    ) {
         Text(
             "Tu mood",
             style = MaterialTheme.typography.titleMedium,
@@ -3042,6 +3084,7 @@ private fun ProfileSectionContent(
     Row(
         Modifier
             .fillMaxWidth()
+            .settingsSearchAnchor("Artistas seguidos")
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -3189,6 +3232,54 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(LucideIcons.Code, "Repositorio en GitHub", "Acerca de Aural", SettingsSection.ABOUT, "github codigo")
 )
 
+/** Título destino del buscador de Ajustes, si lo hay. */
+private val LocalSettingsSearchHighlight =
+    compositionLocalOf<String?> { null }
+
+/**
+ * Ancla del buscador para bloques que no son [SettingsRow]
+ * (foto, Tu mood, artistas seguidos): si es el destino, se
+ * desplaza a la vista y se resalta con el tema unos
+ * segundos. Sin destino, no cambia nada.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.settingsSearchAnchor(
+    title: String
+): Modifier {
+    val highlighted =
+        LocalSettingsSearchHighlight.current == title
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            // Espera a que el slide de sección asiente.
+            delay(450L)
+            requester.bringIntoView()
+        }
+    }
+    return this
+        .bringIntoViewRequester(requester)
+        .then(
+            if (highlighted) {
+                Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        MaterialTheme.colorScheme
+                            .primaryContainer
+                            .copy(alpha = 0.55f)
+                    )
+                    .border(
+                        2.dp,
+                        MaterialTheme.colorScheme.primary,
+                        RoundedCornerShape(16.dp)
+                    )
+            } else {
+                Modifier
+            }
+        )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsRow(
     icon: ImageVector,
@@ -3198,15 +3289,37 @@ private fun SettingsRow(
     onClick: (() -> Unit)? = null,
     leading: @Composable (() -> Unit)? = null
 ) {
+    // Destino del buscador: desplaza y resalta esta fila.
+    val highlighted =
+        LocalSettingsSearchHighlight.current == title
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            delay(450L)
+            requester.bringIntoView()
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(requester)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(
+                if (highlighted) {
+                    MaterialTheme.colorScheme.primaryContainer
+                        .copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                }
+            )
             .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
+                if (highlighted) 2.dp else 1.dp,
+                if (highlighted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
                 RoundedCornerShape(16.dp)
             )
             // Altura mínima, no fija: si el subtítulo ocupa dos líneas
