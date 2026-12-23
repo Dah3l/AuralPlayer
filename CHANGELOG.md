@@ -4,6 +4,8 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- **Aurelio se presenta una sola vez** 🤖 — su presentación de bienvenida sale a quien llega nuevo y a quien aún no la vio, y al terminarla o saltarla queda marcada: al reabrir Aural ya no vuelve a salir, entras directo a tu música.
+
 - **Aurelio con los pies en la tierra** 🎧 — su sombra ahora va pegada a los pies en todas las poses y pantallas: antes quedaba un poco separada y parecía que levitaba, y un perfeccionista lo nota. Ahora se siente apoyado, como debe ser.
 
 - **Sakura, como siempre** 🌸 — el rosa de Sakura vuelve a ser el de toda la vida, vivo y rosado de verdad, y Nightly Sakura recupera su texto blanco sobre su rosa. Nada de rosas que parecen rojos.

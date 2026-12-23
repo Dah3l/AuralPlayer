@@ -246,11 +246,12 @@ class AuralMainActivity : ComponentActivity() {
                 // banderas y podía salir doble o ninguno.
                 LyricVideoDoneEffect(enabled = true)
                 // La presentación icónica de Aurelio ES el
-                // onboarding. En debug sale siempre al abrir,
-                // para probarla; en release, una vez a
-                // usuarios nuevos y una vez a quien ya pasó
-                // el onboarding anterior pero aún no vio a
-                // Aurelio presentarse (FeatureKeys.AURI).
+                // onboarding. Sale una sola vez: a usuarios
+                // nuevos y a quien ya pasó el onboarding
+                // anterior pero aún no vio a Aurelio
+                // presentarse (FeatureKeys.AURI). Al
+                // terminarla o saltarla se marca vista y no
+                // se repite al reabrir, tampoco en debug.
                 // Novedades no la duplican.
                 val onboardingSeen = remember {
                     OnboardingPrefs.isSeen(this@AuralMainActivity)
@@ -262,9 +263,7 @@ class AuralMainActivity : ComponentActivity() {
                     .collectAsState(initial = null)
                 var showOnboarding by remember {
                     mutableStateOf<Boolean?>(
-                        if (com.aural.player.BuildConfig.DEBUG ||
-                            !onboardingSeen
-                        ) {
+                        if (!onboardingSeen) {
                             true
                         } else {
                             null
@@ -297,7 +296,7 @@ class AuralMainActivity : ComponentActivity() {
                 } else if (showOnboarding == true) {
                     OnboardingScreen(
                         onFinish = {
-                            if (!com.aural.player.BuildConfig.DEBUG) {
+                            run {
                                 OnboardingPrefs.markSeen(this@AuralMainActivity)
                                 // Aurelio ya se presentó:
                                 // no se repite ni en
