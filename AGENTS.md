@@ -1498,3 +1498,10 @@ cuanto las veas.
 - Causa raíz: `MainActivity` forzaba `showOnboarding = true` siempre que `BuildConfig.DEBUG`, y en `onFinish` solo marcaba visto (`OnboardingPrefs.markSeen` + `FeatureKeys.AURI` + saludo de temporada) si NO era debug. En la APK debug que prueba Dahel salía en cada apertura y nunca quedaba marcada. En release la lógica ya era una sola vez.
 - Arreglo: fuera la excepción debug. Sale una sola vez a usuarios nuevos (`!onboardingSeen`) y a quien ya pasó el onboarding anterior pero no vio la presentación (`FeatureKeys.AURI` no visto, esperando primera emisión de `seenFeatures`); terminar o «Saltar» pasa por el mismo `onFinish`, que ahora marca visto siempre. Barrido: `OnboardingScreen` solo se monta desde `MainActivity`; novedades no la duplican.
 - Archivos: `MainActivity.kt`, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: abrir, terminar/saltar, cerrar y reabrir sin que vuelva a salir; instalación limpia o datos borrados la muestra una vez.
+
+### 2026-12-23 — Preparación release 1.8.0 (Codi, orden de Dahel «sube versión y prepara para el release»)
+- Base verificada: head `414cc83` en main (sombra de Aurelio `4604a71` y onboarding una sola vez incluidos). Dahel confirmó todo comprobado en teléfono y eligió 1.8.0 como versión nueva, no fix.
+- versionName 1.7.0 -> 1.8.0, versionCode 22 -> 23 en `app/build.gradle.kts`.
+- CHANGELOG.md: sección v1.8.0 limpia y consolidada, casi todos los cambios, orden lógico, más importante primero, sin emojis; sin anunciar widget reproductor/radio (eliminados por orden de Dahel, queda solo widget Aurelio) ni Sakura rosa profundo (Sakura conserva su rosa original). Incluye Aurelio, carta de Auri Noel, widget Aurelio, efectos, tarjeta expandida, color de icono, Lucide, interruptor de calidad, enlaces dpdns, metadata en Biblioteca, estados honestos/temas, fuente grande y textos Party.
+- Textos guardados actualizados a 1.8.0 en workspace del agente, sin publicar nada.
+- Release firmada y Apklis los lanza Dahel. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
