@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo estático del layout inicial: el widget se ve
+     digno aunque el host infle antes del primer empuje
+     de la app; el bitmap de tema lo cubre al refrescar. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="24dp" />
+    <gradient
+        android:angle="315"
+        android:startColor="#123B36"
+        android:endColor="#101216" />
+    <stroke
+        android:width="1dp"
+        android:color="#335E8F84" />
+</shape>

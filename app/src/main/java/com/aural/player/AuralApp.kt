@@ -81,13 +81,13 @@ class AuralApp : Application() {
         kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.Dispatchers.IO
         ).launch {
-            var firstTheme = true
+            // También en la primera emisión (arranque):
+            // tras una actualización que cambia layouts,
+            // el host puede quedarse con el RemoteViews
+            // viejo y decir «no se puede cargar» hasta
+            // recibir uno fresco.
             settings.appTheme.collect {
-                if (firstTheme) {
-                    firstTheme = false
-                } else {
-                    AuralWidgets.updateAll(this@AuralApp)
-                }
+                AuralWidgets.updateAll(this@AuralApp)
             }
         }
         // v1.0.7: rastrear si la app está en primer plano (isla dinámica

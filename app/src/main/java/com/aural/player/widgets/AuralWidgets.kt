@@ -120,14 +120,18 @@ private fun withAlpha(color: Int, alpha: Int): Int =
  * con degradado; se estira al tamaño del widget.
  */
 private fun rectangularBackground(colors: WidgetColors): Bitmap {
-    val width = 880
-    val height = 440
+    // Ligero a propósito: el parcel de RemoteViews tiene
+    // límite y un fondo 880x440 lo acercaba al borde en
+    // HyperOS («no se puede cargar»). Un degradado se
+    // estira sin perder nada visible.
+    val width = 560
+    val height = 280
     val bitmap = Bitmap.createBitmap(
         width, height, Bitmap.Config.ARGB_8888
     )
     val canvas = Canvas(bitmap)
     val rect = RectF(3f, 3f, width - 3f, height - 3f)
-    val radius = 64f
+    val radius = 40f
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(
             0f, 0f, width.toFloat(), height.toFloat(),
@@ -140,7 +144,7 @@ private fun rectangularBackground(colors: WidgetColors): Bitmap {
     val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = withAlpha(colors.primary, 46)
     }
-    canvas.drawCircle(width - 70f, 40f, 190f, glow)
+    canvas.drawCircle(width - 45f, 25f, 120f, glow)
     val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 3f
@@ -157,14 +161,14 @@ private fun rectangularBackground(colors: WidgetColors): Bitmap {
  * (claro) se tiñe suave del primario para no romper el tema.
  */
 private fun playerBackground(colors: WidgetColors): Bitmap {
-    val width = 880
-    val height = 440
+    val width = 560
+    val height = 280
     val bitmap = Bitmap.createBitmap(
         width, height, Bitmap.Config.ARGB_8888
     )
     val canvas = Canvas(bitmap)
     val rect = RectF(3f, 3f, width - 3f, height - 3f)
-    val radius = 76f
+    val radius = 48f
     val black = android.graphics.Color.rgb(8, 9, 12)
     val top = if (colors.dark) {
         blend(colors.background, black, 0.55f)
@@ -194,7 +198,7 @@ private fun playerBackground(colors: WidgetColors): Bitmap {
 
 /** Círculo para controles: primario lleno o suave. */
 private fun circleBackground(color: Int): Bitmap {
-    val size = 160
+    val size = 120
     val bitmap = Bitmap.createBitmap(
         size, size, Bitmap.Config.ARGB_8888
     )
@@ -212,8 +216,8 @@ private fun equalizerBitmap(
     colors: WidgetColors,
     playing: Boolean
 ): Bitmap {
-    val width = 180
-    val height = 100
+    val width = 144
+    val height = 80
     val bitmap = Bitmap.createBitmap(
         width, height, Bitmap.Config.ARGB_8888
     )
@@ -225,11 +229,11 @@ private fun equalizerBitmap(
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (playing) colors.primary else colors.muted
-        strokeWidth = 13f
+        strokeWidth = 10f
         strokeCap = Paint.Cap.ROUND
     }
     heights.forEachIndexed { index, fraction ->
-        val x = 28f + index * 42f
+        val x = 22f + index * 34f
         val half = height * fraction / 2f
         canvas.drawLine(
             x, height / 2f - half, x, height / 2f + half, paint
@@ -240,7 +244,7 @@ private fun equalizerBitmap(
 
 /** Portada con esquinas redondeadas y borde fino. */
 private fun roundedCover(source: Bitmap, border: Int): Bitmap {
-    val size = 256
+    val size = 192
     val bitmap = Bitmap.createBitmap(
         size, size, Bitmap.Config.ARGB_8888
     )
@@ -248,7 +252,7 @@ private fun roundedCover(source: Bitmap, border: Int): Bitmap {
     val path = Path().apply {
         addRoundRect(
             RectF(0f, 0f, size.toFloat(), size.toFloat()),
-            52f, 52f, Path.Direction.CW
+            40f, 40f, Path.Direction.CW
         )
     }
     canvas.clipPath(path)
@@ -267,7 +271,7 @@ private fun roundedCover(source: Bitmap, border: Int): Bitmap {
         color = withAlpha(border, 110)
     }
     canvas.drawRoundRect(
-        RectF(2f, 2f, size - 2f, size - 2f), 50f, 50f, stroke
+        RectF(2f, 2f, size - 2f, size - 2f), 38f, 38f, stroke
     )
     return bitmap
 }
@@ -277,7 +281,7 @@ private fun roundedCover(source: Bitmap, border: Int): Bitmap {
  * (punto + tres barras). Nunca un cuadrado vacío.
  */
 private fun coverPlaceholder(colors: WidgetColors): Bitmap {
-    val size = 256
+    val size = 192
     val bitmap = Bitmap.createBitmap(
         size, size, Bitmap.Config.ARGB_8888
     )
@@ -285,7 +289,7 @@ private fun coverPlaceholder(colors: WidgetColors): Bitmap {
     val path = Path().apply {
         addRoundRect(
             RectF(0f, 0f, size.toFloat(), size.toFloat()),
-            52f, 52f, Path.Direction.CW
+            40f, 40f, Path.Direction.CW
         )
     }
     canvas.clipPath(path)
@@ -303,13 +307,13 @@ private fun coverPlaceholder(colors: WidgetColors): Bitmap {
         // onPrimary (blanco en claros) se perdía en Sakura.
         color = colors.onPrimaryContainer
     }
-    canvas.drawCircle(62f, 128f, 17f, logo)
-    val bars = listOf(58f, 96f, 74f)
+    canvas.drawCircle(46f, 96f, 13f, logo)
+    val bars = listOf(44f, 72f, 56f)
     bars.forEachIndexed { index, barHeight ->
-        val x = 102f + index * 40f
+        val x = 76f + index * 30f
         canvas.drawRoundRect(
-            RectF(x, 128f - barHeight / 2, x + 24f, 128f + barHeight / 2),
-            12f, 12f, logo
+            RectF(x, 96f - barHeight / 2, x + 18f, 96f + barHeight / 2),
+            9f, 9f, logo
         )
     }
     return bitmap
@@ -447,16 +451,27 @@ object AuralWidgets {
         )
         if (ids.isEmpty()) return
         scope.launch {
+            // Nunca dejar al host con el parcel viejo: tras
+            // una actualización que cambia layouts/ids, el
+            // RemoteViews guardado puede no inflar y HyperOS
+            // dice «no se puede cargar». Si construir la
+            // vista completa falla, va una mínima válida.
             val fullIds = ids.filter { isFullSize(manager, it, 140) }
             val compactIds = ids.filter { it !in fullIds }
             if (fullIds.isNotEmpty()) {
-                val views = buildPlayerViews(context, true)
-                fullIds.forEach { manager.updateAppWidget(it, views) }
+                val views = runCatching {
+                    buildPlayerViews(context, true)
+                }.getOrElse { fallbackPlayerViews(context, true) }
+                fullIds.forEach {
+                    runCatching { manager.updateAppWidget(it, views) }
+                }
             }
             if (compactIds.isNotEmpty()) {
-                val views = buildPlayerViews(context, false)
+                val views = runCatching {
+                    buildPlayerViews(context, false)
+                }.getOrElse { fallbackPlayerViews(context, false) }
                 compactIds.forEach {
-                    manager.updateAppWidget(it, views)
+                    runCatching { manager.updateAppWidget(it, views) }
                 }
             }
         }
@@ -472,14 +487,64 @@ object AuralWidgets {
             val fullIds = ids.filter { isFullSize(manager, it, 120) }
             val compactIds = ids.filter { it !in fullIds }
             if (fullIds.isNotEmpty()) {
-                val views = buildAuriViews(context, true)
-                fullIds.forEach { manager.updateAppWidget(it, views) }
+                val views = runCatching {
+                    buildAuriViews(context, true)
+                }.getOrElse { fallbackAuriViews(context, true) }
+                fullIds.forEach {
+                    runCatching { manager.updateAppWidget(it, views) }
+                }
             }
             if (compactIds.isNotEmpty()) {
-                val views = buildAuriViews(context, false)
-                compactIds.forEach { manager.updateAppWidget(it, views) }
+                val views = runCatching {
+                    buildAuriViews(context, false)
+                }.getOrElse { fallbackAuriViews(context, false) }
+                compactIds.forEach {
+                    runCatching { manager.updateAppWidget(it, views) }
+                }
             }
         }
+    }
+
+    /** Vista mínima válida si la completa falla. */
+    private fun fallbackPlayerViews(
+        context: Context,
+        full: Boolean
+    ): RemoteViews {
+        val views = RemoteViews(
+            context.packageName,
+            if (full) R.layout.widget_player
+            else R.layout.widget_player_compact
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_root, openAppIntent(context)
+        )
+        views.setTextViewText(R.id.widget_title, "Aural")
+        views.setTextViewText(
+            R.id.widget_artist, "Toca para poner tu música"
+        )
+        if (!full) {
+            views.setTextViewText(R.id.widget_status, "● AURAL")
+        }
+        return views
+    }
+
+    private fun fallbackAuriViews(
+        context: Context,
+        full: Boolean
+    ): RemoteViews {
+        val views = RemoteViews(
+            context.packageName,
+            if (full) R.layout.widget_auri
+            else R.layout.widget_auri_compact
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_root, openAppIntent(context)
+        )
+        views.setTextViewText(R.id.widget_streak, "Aurelio")
+        views.setTextViewText(
+            R.id.widget_phrase, "Sin culpa, a tu ritmo"
+        )
+        return views
     }
 
     private suspend fun buildPlayerViews(
@@ -712,7 +777,22 @@ object AuralWidgets {
             android.graphics.Color.rgb(255, 122, 26)
         )
         auriPoseBitmap(pose, colors.dark)?.let { bitmap ->
-            views.setImageViewBitmap(R.id.widget_auri_image, bitmap)
+            // Pose a tamaño de widget: la hoja nativa pesa
+            // de más en el parcel de RemoteViews.
+            val maxSide = 320
+            val scaled = if (maxOf(bitmap.width, bitmap.height) > maxSide) {
+                val f = maxSide.toFloat() /
+                    maxOf(bitmap.width, bitmap.height)
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * f).toInt().coerceAtLeast(1),
+                    (bitmap.height * f).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                bitmap
+            }
+            views.setImageViewBitmap(R.id.widget_auri_image, scaled)
         }
         views.setTextViewText(
             R.id.widget_streak,
