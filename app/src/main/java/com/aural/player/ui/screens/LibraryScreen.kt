@@ -99,6 +99,10 @@ import com.aural.player.ui.components.CoverArt
 import com.aural.player.ui.components.AuriImage
 import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.auriSeasonalGreeting
+import com.aural.player.ui.components.AuriNoelLetterDialog
+import com.aural.player.ui.components.AuriNoelLetterEntry
+import com.aural.player.ui.components.auriNoelLetterKey
+import com.aural.player.ui.components.auriNoelLetterVisible
 import com.aural.player.ui.components.EmptyState
 import com.aural.player.ui.components.FeatureDot
 import com.aural.player.ui.components.FeatureKeys
@@ -3457,6 +3461,23 @@ private fun HomeTab(
             auriSeenFeatures = it
         }
     }
+    // Carta de Auri Noel: entrada solo en Inicio en
+    // temporada (debug siempre); al abrirla se marca vista
+    // y deja de pedir atención, sin secuestrar la app.
+    var showNoelLetter by remember { mutableStateOf(false) }
+    val noelUserName by (viewModel?.userName
+        ?: kotlinx.coroutines.flow.MutableStateFlow<String?>(null))
+        .collectAsStateWithLifecycle()
+    val noelBirthday by (viewModel?.birthday
+        ?: kotlinx.coroutines.flow.MutableStateFlow<String?>(null))
+        .collectAsStateWithLifecycle()
+    if (showNoelLetter) {
+        AuriNoelLetterDialog(
+            userName = noelUserName,
+            birthday = noelBirthday,
+            onDismiss = { showNoelLetter = false }
+        )
+    }
     // El odómetro anima una sola vez por entrada a Inicio: al hacerse
     // visible la tarjeta queda "enganchado" y no se repite al salir y
     // volver en el scroll; solo se reinicia al salir de la pestaña.
@@ -3479,6 +3500,20 @@ private fun HomeTab(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 100.dp)
     ) {
+        if (auriNoelLetterVisible()) {
+            item(key = "auri_noel_letter") {
+                AuriNoelLetterEntry(
+                    alreadyOpened = auriNoelLetterKey() in auriSeenFeatures,
+                    onOpen = {
+                        viewModel?.markFeatureSeen(auriNoelLetterKey())
+                        showNoelLetter = true
+                    },
+                    modifier = Modifier.padding(
+                        start = 16.dp, top = 16.dp, bottom = 8.dp, end = 16.dp
+                    )
+                )
+            }
+        }
         if (topPlaylists.isNotEmpty()) {
             item(key = "para_ti") {
                 Column(
