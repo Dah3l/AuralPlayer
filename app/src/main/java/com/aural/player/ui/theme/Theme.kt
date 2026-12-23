@@ -51,7 +51,8 @@ val HalloweenFontFamily = FontFamily(Font(R.font.halloween))
 // terciario = hue de secondary +60, inversos, error, scrim) para que
 // nada caiga a la lavanda baseline. En temas claros primary/secondary/
 // error/onSurfaceVariant se oscurecen en su mismo hue hasta 4.5:1
-// sobre background; Nightly Sakura lleva onPrimary oscuro sobre su rosa.
+// sobre background. Excepción por orden de Dahel (2026-12-23):
+// Sakura y Nightly Sakura conservan su rosa original de siempre.
 // ---- Tema Bosque: el original (oscuro + verde turquesa) ----
 private val BosqueColorScheme = darkColorScheme(
     primary = Color(0xFF2ED3B7),
@@ -507,12 +508,12 @@ private val PerlaColorScheme = lightColorScheme(
 
 // ---- Tema Rosa: claro + rosas ----
 private val RosaColorScheme = lightColorScheme(
-    primary = Color(0xFFCC004A),
+    primary = Color(0xFFFF4D8D),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFF9D2E0),
     onPrimaryContainer = Color(0xFF8E0B3B),
     inversePrimary = Color(0xFFFF5C97),
-    secondary = Color(0xFFB73464),
+    secondary = Color(0xFFFF8AB5),
     onSecondary = Color(0xFFFAF4F7),
     secondaryContainer = Color(0xFFF4D7E2),
     onSecondaryContainer = Color(0xFF772241),
@@ -525,11 +526,11 @@ private val RosaColorScheme = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF3A2A30),
     surfaceVariant = Color(0xFFE0BFCB),
-    onSurfaceVariant = Color(0xFF6E4855),
-    surfaceTint = Color(0xFFCC004A),
+    onSurfaceVariant = Color(0xFF8A5A6B),
+    surfaceTint = Color(0xFFFF4D8D),
     inverseSurface = Color(0xFF3A2A30),
     inverseOnSurface = Color(0xFFFFFFFF),
-    error = Color(0xFFCE0B00),
+    error = Color(0xFFFF3B30),
     onError = Color(0xFFFAF5F4),
     errorContainer = Color(0xFFF9D4D2),
     onErrorContainer = Color(0xFF8E120B),
@@ -588,7 +589,7 @@ private val MedianocheColorScheme = darkColorScheme(
 // ---- Tema Nightly Sakura: el rosa de Sakura en modo oscuro ----
 private val NightlySakuraColorScheme = darkColorScheme(
     primary = Color(0xFFFF6FA5),
-    onPrimary = Color(0xFF2B0815),
+    onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF4E1329),
     onPrimaryContainer = Color(0xFFF4CDDB),
     inversePrimary = Color(0xFFD50050),
