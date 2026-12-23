@@ -4,6 +4,8 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+- **Aurelio con los pies en la tierra** 🎧 — su sombra ahora va pegada a los pies en todas las poses y pantallas: antes quedaba un poco separada y parecía que levitaba, y un perfeccionista lo nota. Ahora se siente apoyado, como debe ser.
+
 - **Sakura, como siempre** 🌸 — el rosa de Sakura vuelve a ser el de toda la vida, vivo y rosado de verdad, y Nightly Sakura recupera su texto blanco sobre su rosa. Nada de rosas que parecen rojos.
 
 - **La carta de Auri Noel** 💌 — del 20 al 26 de diciembre, Aurelio te deja una carta en Inicio: «Auri Noel te envió una carta, ábrela para ver qué te ha traído». Tocas el sobre, se abre delante de ti y sale una postal navideña que te saluda «Querido(a)» con tu nombre —o «Querido(a): Amigo(a)» si aún no pusiste el tuyo—, una frase de agradecimiento y un regalo espiritual, porque material no hay 🤣. Firmada «Te quiere: Auri», con el logo de Aural al pie y lista para compartirla como imagen en tus redes 🎧

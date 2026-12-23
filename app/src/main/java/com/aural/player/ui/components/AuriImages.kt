@@ -22,8 +22,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -163,16 +164,55 @@ fun AuriImage(
         modifier
     }
     if (bitmap != null) {
+        // Base real de la pose dentro de su bitmap: las
+        // poses traen transparencia de recorte alrededor
+        // (~10px abajo) y ContentScale.Fit centra la
+        // imagen en la caja, así que anclar la sombra al
+        // fondo de la caja la dejaba separada de los pies
+        // y Aurelio parecía levitar (capturas de Dahel
+        // 2026-12-23, onboarding Sakura, todas las poses).
+        // Se mide el alfa una vez por pose: línea de la
+        // base y centro/ancho de lo que toca suelo.
+        val ground = remember(bitmap) { auriGround(bitmap) }
         BoxWithConstraints(modifier = described) {
-            // Sombra elíptica difuminada bajo los pies,
-            // proporcional al tamaño para no romper los
-            // vacíos adaptativos ni las poses pequeñas.
-            val shadowHeight = (maxHeight * 0.05f)
+            // Rectángulo donde Fit pinta la imagen.
+            val bmpAspect = bitmap.width.toFloat() /
+                bitmap.height.toFloat()
+            val boxAspect = if (maxHeight.value > 0f) {
+                maxWidth.value / maxHeight.value
+            } else {
+                bmpAspect
+            }
+            val imgW = if (boxAspect > bmpAspect) {
+                maxHeight * bmpAspect
+            } else {
+                maxWidth
+            }
+            val imgH = if (boxAspect > bmpAspect) {
+                maxHeight
+            } else {
+                maxWidth / bmpAspect
+            }
+            val imgX = (maxWidth - imgW) / 2f
+            val imgY = (maxHeight - imgH) / 2f
+            // Sombra elíptica difuminada pegada a la base:
+            // centrada en lo que toca suelo, un poco más
+            // ancha que los pies y solapándolos por arriba
+            // para que se sienta apoyado, no flotando.
+            val shadowHeight = (imgH * 0.045f)
                 .coerceIn(3.dp, 10.dp)
+            val shadowWidth = (imgW * ground.widthFrac * 1.35f)
+                .coerceIn(imgW * 0.30f, imgW * 0.72f)
+            val feetX = imgX + imgW * ground.centerXFrac
+            val feetY = imgY + imgH * ground.bottomFrac
             Canvas(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(0.58f)
+                    .align(Alignment.TopStart)
+                    .offset(
+                        x = feetX - shadowWidth / 2f,
+                        y = feetY - shadowHeight * 0.62f
+                    )
+                    .width(shadowWidth)
                     .height(shadowHeight)
             ) {
                 val baseAlpha = if (dark) 0.42f else 0.26f
@@ -201,6 +241,57 @@ fun AuriImage(
             )
         }
     }
+}
+
+/** Base de una pose en fracciones de su bitmap. */
+private data class AuriGround(
+    val bottomFrac: Float,
+    val centerXFrac: Float,
+    val widthFrac: Float
+)
+
+/**
+ * Mide dónde toca suelo la pose: última fila con alfa
+ * visible y el tramo horizontal de las filas pegadas a
+ * esa base (pies, base sentada, caja, mesa DJ...). Sin
+ * esto la sombra se ancla a la caja y queda separada
+ * por la transparencia de recorte de cada pose.
+ */
+private fun auriGround(bitmap: Bitmap): AuriGround {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return AuriGround(1f, 0.5f, 0.5f)
+    val pixels = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    fun visible(x: Int, y: Int): Boolean =
+        (pixels[y * w + x] ushr 24) > 24
+    var bottom = h - 1
+    while (bottom > 0) {
+        var any = false
+        for (x in 0 until w) {
+            if (visible(x, bottom)) { any = true; break }
+        }
+        if (any) break
+        bottom--
+    }
+    // Tramo de suelo: filas del 4% inferior de la pose.
+    val bandTop = maxOf(0, bottom - (h * 0.04f).toInt())
+    var minX = w
+    var maxX = -1
+    for (y in bandTop..bottom) {
+        for (x in 0 until w) {
+            if (visible(x, y)) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+            }
+        }
+    }
+    if (maxX < 0) return AuriGround(1f, 0.5f, 0.5f)
+    return AuriGround(
+        bottomFrac = (bottom + 1).toFloat() / h,
+        centerXFrac = (minX + maxX + 1).toFloat() / (2f * w),
+        widthFrac = (maxX - minX + 1).toFloat() / w
+    )
 }
 
 /**
