@@ -1392,28 +1392,6 @@ class MusicService : MediaSessionService() {
     private fun startCustomLayoutUpdates() {
         val app = application as? AuralApp ?: return
         val session = mediaSession ?: return
-        // Widget reproductor al día sin polling: solo
-        // cuando cambia canción, play/pausa o favorita.
-        serviceScope.launch {
-            combine(
-                app.playback.state,
-                app.settings.favorites
-            ) { playerState, favorites ->
-                listOf(
-                    playerState.currentSong?.id,
-                    playerState.currentSong?.title,
-                    playerState.isPlaying,
-                    playerState.currentSong?.id?.let {
-                        favorites.contains(it)
-                    } ?: false
-                )
-            }
-                .distinctUntilChanged()
-                .collect {
-                    com.aural.player.widgets.AuralWidgets
-                        .updatePlayer(this@MusicService)
-                }
-        }
         serviceScope.launch {
             combine(
                 app.playback.state,

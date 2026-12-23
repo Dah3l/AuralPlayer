@@ -1,10 +1,8 @@
-// Widgets de Aural para la pantalla de inicio: reproductor
-// sencillo y minimalista (orden de Dahel 2026-12-22: sin
-// barra de progreso ni tiempos, porque RemoteViews no
-// anima de continuo y una barra que salta cada 15 s no
-// aporta) y Aurelio buena onda. El widget de Radio se
-// quitó ese día por orden suya; Radio Aural en la app no
-// se toca. Rectangulares con bordes ligeramente
+// Widget de Aural para la pantalla de inicio: Aurelio
+// con su racha y frase del día. Los widgets de Radio
+// (2026-12-22) y reproductor (2026-12-23) se quitaron
+// por orden de Dahel; Radio Aural y la reproducción en
+// la app no se tocan. Rectangular con bordes ligeramente
 // redondeados, nada de cápsula/tamal. RemoteViews clásico,
 // cero dependencias nuevas: Glance pediría una librería
 // entera y HyperOS trata el RemoteViews de siempre sin
@@ -12,9 +10,8 @@
 //
 // Actualización sin drenar batería: el sistema refresca
 // cada 30 min (updatePeriodMillis) y la app empuja el
-// cambio al momento solo cuando cambia la canción, el
-// play/pausa, la favorita o el tema (MusicService y
-// AuralApp). Sin refrescos periódicos de progreso.
+// cambio al momento solo cuando cambia el tema
+// (AuralApp). Sin polling.
 package com.aural.player.widgets
 
 import android.app.PendingIntent
@@ -24,15 +21,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.LinearGradient
-import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.net.Uri
 import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -40,21 +33,15 @@ import com.aural.player.AuralApp
 import com.aural.player.AuralMainActivity
 import com.aural.player.R
 import com.aural.player.data.PlayHistoryStore
-import com.aural.player.playback.RepeatMode
 import com.aural.player.ui.components.AuriPose
 import com.aural.player.ui.components.auriPoseBitmap
 import com.aural.player.ui.components.auriSeasonalGreeting
 import com.aural.player.ui.theme.AppTheme
 import com.aural.player.ui.theme.colorScheme
-import java.io.File
-import java.io.FileInputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -64,10 +51,7 @@ private data class WidgetColors(
     val onBackground: Int,
     val muted: Int,
     val primary: Int,
-    val onPrimary: Int,
-    val surfaceVariant: Int,
     val primaryContainer: Int,
-    val onPrimaryContainer: Int,
     val dark: Boolean
 )
 
@@ -85,10 +69,7 @@ private suspend fun widgetColors(context: Context): WidgetColors {
         onBackground = scheme.onSurface.toArgb(),
         muted = scheme.onSurfaceVariant.toArgb(),
         primary = scheme.primary.toArgb(),
-        onPrimary = scheme.onPrimary.toArgb(),
-        surfaceVariant = scheme.surfaceVariant.toArgb(),
         primaryContainer = scheme.primaryContainer.toArgb(),
-        onPrimaryContainer = scheme.onPrimaryContainer.toArgb(),
         dark = android.graphics.Color.luminance(background) < 0.5f
     )
 }
@@ -154,49 +135,7 @@ private fun rectangularBackground(colors: WidgetColors): Bitmap {
     return bitmap
 }
 
-/**
- * Fondo del reproductor según referencia de Dahel: tarjeta
- * oscura casi negra con un toque del tema, bordes redondeados
- * generosos, sin resplandor ni borde llamativo. En Sakura
- * (claro) se tiñe suave del primario para no romper el tema.
- */
-private fun playerBackground(colors: WidgetColors): Bitmap {
-    val width = 560
-    val height = 280
-    val bitmap = Bitmap.createBitmap(
-        width, height, Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(bitmap)
-    val rect = RectF(3f, 3f, width - 3f, height - 3f)
-    val radius = 48f
-    val black = android.graphics.Color.rgb(8, 9, 12)
-    val top = if (colors.dark) {
-        blend(colors.background, black, 0.55f)
-    } else {
-        blend(colors.background, colors.primary, 0.07f)
-    }
-    val bottom = if (colors.dark) {
-        blend(colors.background, colors.primary, 0.10f)
-    } else {
-        colors.background
-    }
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
-            top, bottom, Shader.TileMode.CLAMP
-        )
-    }
-    canvas.drawRoundRect(rect, radius, radius, fill)
-    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f
-        color = withAlpha(colors.onBackground, 28)
-    }
-    canvas.drawRoundRect(rect, radius, radius, border)
-    return bitmap
-}
-
-/** Círculo para controles: primario lleno o suave. */
+/** Círculo suave tras Aurelio en el tamaño compacto. */
 private fun circleBackground(color: Int): Bitmap {
     val size = 120
     val bitmap = Bitmap.createBitmap(
@@ -208,114 +147,6 @@ private fun circleBackground(color: Int): Bitmap {
     Canvas(bitmap).drawCircle(
         size / 2f, size / 2f, size / 2f - 2f, paint
     )
-    return bitmap
-}
-
-/** Ecualizador pequeño de la referencia, a la derecha. */
-private fun equalizerBitmap(
-    colors: WidgetColors,
-    playing: Boolean
-): Bitmap {
-    val width = 144
-    val height = 80
-    val bitmap = Bitmap.createBitmap(
-        width, height, Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(bitmap)
-    val heights = if (playing) {
-        listOf(0.42f, 0.78f, 1f, 0.58f)
-    } else {
-        listOf(0.30f, 0.42f, 0.36f, 0.28f)
-    }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (playing) colors.primary else colors.muted
-        strokeWidth = 10f
-        strokeCap = Paint.Cap.ROUND
-    }
-    heights.forEachIndexed { index, fraction ->
-        val x = 22f + index * 34f
-        val half = height * fraction / 2f
-        canvas.drawLine(
-            x, height / 2f - half, x, height / 2f + half, paint
-        )
-    }
-    return bitmap
-}
-
-/** Portada con esquinas redondeadas y borde fino. */
-private fun roundedCover(source: Bitmap, border: Int): Bitmap {
-    val size = 192
-    val bitmap = Bitmap.createBitmap(
-        size, size, Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(bitmap)
-    val path = Path().apply {
-        addRoundRect(
-            RectF(0f, 0f, size.toFloat(), size.toFloat()),
-            40f, 40f, Path.Direction.CW
-        )
-    }
-    canvas.clipPath(path)
-    val side = minOf(source.width, source.height)
-    val left = (source.width - side) / 2
-    val top = (source.height - side) / 2
-    canvas.drawBitmap(
-        source,
-        Rect(left, top, left + side, top + side),
-        Rect(0, 0, size, size),
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    )
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 3f
-        color = withAlpha(border, 110)
-    }
-    canvas.drawRoundRect(
-        RectF(2f, 2f, size - 2f, size - 2f), 38f, 38f, stroke
-    )
-    return bitmap
-}
-
-/**
- * Sin portada: degradado del tema con el logo Aural
- * (punto + tres barras). Nunca un cuadrado vacío.
- */
-private fun coverPlaceholder(colors: WidgetColors): Bitmap {
-    val size = 192
-    val bitmap = Bitmap.createBitmap(
-        size, size, Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(bitmap)
-    val path = Path().apply {
-        addRoundRect(
-            RectF(0f, 0f, size.toFloat(), size.toFloat()),
-            40f, 40f, Path.Direction.CW
-        )
-    }
-    canvas.clipPath(path)
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(
-            0f, 0f, size.toFloat(), size.toFloat(),
-            blend(colors.primaryContainer, colors.primary, 0.35f),
-            colors.primaryContainer,
-            Shader.TileMode.CLAMP
-        )
-    }
-    canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fill)
-    val logo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        // Sobre primaryContainer manda onPrimaryContainer:
-        // onPrimary (blanco en claros) se perdía en Sakura.
-        color = colors.onPrimaryContainer
-    }
-    canvas.drawCircle(46f, 96f, 13f, logo)
-    val bars = listOf(44f, 72f, 56f)
-    bars.forEachIndexed { index, barHeight ->
-        val x = 76f + index * 30f
-        canvas.drawRoundRect(
-            RectF(x, 96f - barHeight / 2, x + 18f, 96f + barHeight / 2),
-            9f, 9f, logo
-        )
-    }
     return bitmap
 }
 
@@ -332,103 +163,12 @@ private fun openAppIntent(context: Context): PendingIntent {
     )
 }
 
-private fun actionIntent(
-    context: Context,
-    provider: Class<*>,
-    action: String,
-    requestCode: Int
-): PendingIntent {
-    val intent = Intent(context, provider).setAction(action)
-    return PendingIntent.getBroadcast(
-        context, requestCode, intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or
-            PendingIntent.FLAG_IMMUTABLE
-    )
-}
-
-private var cachedCoverUri: String? = null
-private var cachedCover: Bitmap? = null
-
-/** Portada chica para el widget, local u online. */
-private fun loadCover(context: Context, uriText: String?): Bitmap? {
-    if (uriText.isNullOrBlank()) return null
-    if (uriText == cachedCoverUri) return cachedCover
-    val loaded = runCatching {
-        val bytes = when {
-            uriText.startsWith("http://") ||
-                uriText.startsWith("https://") -> {
-                val connection = URL(uriText)
-                    .openConnection() as HttpURLConnection
-                connection.connectTimeout = 4_000
-                connection.readTimeout = 4_000
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty(
-                    "User-Agent", "AuralPlayer/1.7.0 (Android)"
-                )
-                if (connection.responseCode !in 200..299) {
-                    return@runCatching null
-                }
-                connection.inputStream.use { it.readBytes() }
-            }
-            uriText.startsWith("file://") -> {
-                val path = Uri.parse(uriText).path
-                    ?: return@runCatching null
-                FileInputStream(File(path)).use { it.readBytes() }
-            }
-            uriText.startsWith("/") ->
-                FileInputStream(File(uriText)).use { it.readBytes() }
-            else -> context.contentResolver
-                .openInputStream(Uri.parse(uriText))
-                ?.use { it.readBytes() }
-        } ?: return@runCatching null
-        if (bytes.size < 100) return@runCatching null
-        val bounds = BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-        }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth < 8 || bounds.outHeight < 8) {
-            return@runCatching null
-        }
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 256 &&
-            bounds.outHeight / (sample * 2) >= 256
-        ) {
-            sample *= 2
-        }
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = sample
-        }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-    }.getOrNull()
-    if (loaded != null) {
-        cachedCoverUri = uriText
-        cachedCover = loaded
-    }
-    return loaded
-}
-
 object AuralWidgets {
-
-    const val ACTION_TOGGLE_PLAY =
-        "com.aural.player.widget.TOGGLE_PLAY"
-    const val ACTION_NEXT = "com.aural.player.widget.NEXT"
-    const val ACTION_PREVIOUS =
-        "com.aural.player.widget.PREVIOUS"
-    const val ACTION_FAVORITE =
-        "com.aural.player.widget.FAVORITE"
-    const val ACTION_REPEAT = "com.aural.player.widget.REPEAT"
 
     private val scope = CoroutineScope(Dispatchers.IO)
 
-    // MediaController solo acepta llamadas en el hilo
-    // principal (crash 2026-12-21 en el widget): toda
-    // acción del reproductor va por aquí, nunca por IO.
-    private val mainScope =
-        CoroutineScope(Dispatchers.Main.immediate)
-
-    /** Refresca los widgets (tema, arranque, sistema). */
+    /** Refresca el widget (tema, arranque, sistema). */
     fun updateAll(context: Context) {
-        updatePlayer(context)
         updateAuri(context)
     }
 
@@ -442,39 +182,6 @@ object AuralWidgets {
         )
         // 0 = el launcher no lo dice: se asume 4x2.
         return height == 0 || height >= minHeightDp
-    }
-
-    fun updatePlayer(context: Context) {
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(
-            ComponentName(context, PlayerWidgetProvider::class.java)
-        )
-        if (ids.isEmpty()) return
-        scope.launch {
-            // Nunca dejar al host con el parcel viejo: tras
-            // una actualización que cambia layouts/ids, el
-            // RemoteViews guardado puede no inflar y HyperOS
-            // dice «no se puede cargar». Si construir la
-            // vista completa falla, va una mínima válida.
-            val fullIds = ids.filter { isFullSize(manager, it, 140) }
-            val compactIds = ids.filter { it !in fullIds }
-            if (fullIds.isNotEmpty()) {
-                val views = runCatching {
-                    buildPlayerViews(context, true)
-                }.getOrElse { fallbackPlayerViews(context, true) }
-                fullIds.forEach {
-                    runCatching { manager.updateAppWidget(it, views) }
-                }
-            }
-            if (compactIds.isNotEmpty()) {
-                val views = runCatching {
-                    buildPlayerViews(context, false)
-                }.getOrElse { fallbackPlayerViews(context, false) }
-                compactIds.forEach {
-                    runCatching { manager.updateAppWidget(it, views) }
-                }
-            }
-        }
     }
 
     fun updateAuri(context: Context) {
@@ -505,29 +212,6 @@ object AuralWidgets {
         }
     }
 
-    /** Vista mínima válida si la completa falla. */
-    private fun fallbackPlayerViews(
-        context: Context,
-        full: Boolean
-    ): RemoteViews {
-        val views = RemoteViews(
-            context.packageName,
-            if (full) R.layout.widget_player
-            else R.layout.widget_player_compact
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_root, openAppIntent(context)
-        )
-        views.setTextViewText(R.id.widget_title, "Aural")
-        views.setTextViewText(
-            R.id.widget_artist, "Toca para poner tu música"
-        )
-        if (!full) {
-            views.setTextViewText(R.id.widget_status, "● AURAL")
-        }
-        return views
-    }
-
     private fun fallbackAuriViews(
         context: Context,
         full: Boolean
@@ -543,155 +227,6 @@ object AuralWidgets {
         views.setTextViewText(R.id.widget_streak, "Aurelio")
         views.setTextViewText(
             R.id.widget_phrase, "Sin culpa, a tu ritmo"
-        )
-        return views
-    }
-
-    private suspend fun buildPlayerViews(
-        context: Context,
-        full: Boolean
-    ): RemoteViews {
-        val colors = widgetColors(context)
-        val app = context.applicationContext as? AuralApp
-        val state = app?.playback?.state?.value
-        val song = state?.currentSong
-        val isPlaying = state?.isPlaying == true
-        val isFavorite = song != null && runCatching {
-            app?.settings?.favorites?.first()
-                ?.contains(song.id) == true
-        }.getOrDefault(false)
-
-        val views = RemoteViews(
-            context.packageName,
-            if (full) R.layout.widget_player
-            else R.layout.widget_player_compact
-        )
-        views.setImageViewBitmap(
-            R.id.widget_bg, playerBackground(colors)
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_root, openAppIntent(context)
-        )
-        views.setTextViewText(
-            R.id.widget_title,
-            song?.title ?: "Aural"
-        )
-        views.setTextColor(R.id.widget_title, colors.onBackground)
-        views.setTextViewText(
-            R.id.widget_artist,
-            song?.artist ?: "Toca para poner tu música"
-        )
-        views.setTextColor(R.id.widget_artist, colors.muted)
-
-        if (full) {
-            views.setImageViewBitmap(
-                R.id.widget_wave, equalizerBitmap(colors, isPlaying)
-            )
-        } else {
-            views.setTextViewText(
-                R.id.widget_status,
-                when {
-                    song == null -> "● AURAL"
-                    isPlaying -> "● SONANDO"
-                    else -> "● PAUSADO"
-                }
-            )
-            views.setTextColor(R.id.widget_status, colors.primary)
-        }
-        // Modo de reproducción de la isla: repetir todo,
-        // repetir uno, aleatorio, sin repetir.
-        val shuffle = state?.shuffleEnabled == true
-        val repeatMode = state?.repeatMode ?: RepeatMode.OFF
-        views.setImageViewResource(
-            R.id.widget_repeat,
-            when {
-                shuffle -> R.drawable.ic_notif_shuffle
-                repeatMode == RepeatMode.ONE ->
-                    R.drawable.ic_notif_repeat_one
-                repeatMode == RepeatMode.ALL ->
-                    R.drawable.ic_notif_repeat
-                else -> R.drawable.ic_notif_repeat_off
-            }
-        )
-        views.setInt(
-            R.id.widget_repeat, "setColorFilter",
-            if (shuffle || repeatMode != RepeatMode.OFF) {
-                colors.primary
-            } else {
-                colors.muted
-            }
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_repeat,
-            actionIntent(
-                context, PlayerWidgetProvider::class.java,
-                ACTION_REPEAT, 907
-            )
-        )
-
-        // Grande primero y pequeña de respaldo: si la
-        // grande falla (red, URL caduca) no se queda el
-        // hueco; sin ninguna, placeholder con el logo.
-        val cover = loadCover(context, song?.albumArtLargeUri)
-            ?: loadCover(context, song?.albumArtUri)
-        views.setImageViewBitmap(
-            R.id.widget_cover,
-            if (cover != null) {
-                roundedCover(cover, colors.primary)
-            } else {
-                coverPlaceholder(colors)
-            }
-        )
-
-        views.setImageViewResource(
-            R.id.widget_play,
-            if (isPlaying) R.drawable.ic_widget_pause
-            else R.drawable.ic_widget_play
-        )
-        listOf(
-            R.id.widget_previous, R.id.widget_next
-        ).forEach { id ->
-            views.setInt(id, "setColorFilter", colors.onBackground)
-        }
-        views.setInt(
-            R.id.widget_play, "setColorFilter", colors.onBackground
-        )
-        views.setImageViewResource(
-            R.id.widget_favorite,
-            if (isFavorite) R.drawable.ic_notif_favorite
-            else R.drawable.ic_notif_favorite_border
-        )
-        views.setInt(
-            R.id.widget_favorite, "setColorFilter",
-            if (isFavorite) colors.primary else colors.onBackground
-        )
-        // Sin canción la favorita se ve apagada: no hay
-        // nada que marcar todavía (tocarla abre Aural).
-        views.setFloat(
-            R.id.widget_favorite, "setAlpha",
-            if (song == null) 0.35f else 1f
-        )
-
-        val provider = PlayerWidgetProvider::class.java
-        views.setOnClickPendingIntent(
-            R.id.widget_play,
-            actionIntent(context, provider, ACTION_TOGGLE_PLAY, 901)
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_next,
-            actionIntent(context, provider, ACTION_NEXT, 902)
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_previous,
-            actionIntent(
-                context, provider, ACTION_PREVIOUS, 903
-            )
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_favorite,
-            actionIntent(
-                context, provider, ACTION_FAVORITE, 904
-            )
         )
         return views
     }
@@ -811,98 +346,6 @@ object AuralWidgets {
         return views
     }
 
-    private fun openApp(context: Context) {
-        context.startActivity(
-            Intent(
-                context,
-                AuralMainActivity::class.java
-            ).addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            )
-        )
-    }
-
-    /** Acciones del reproductor: camino de siempre. */
-    fun handlePlayerAction(context: Context, action: String?) {
-        val app = context.applicationContext as? AuralApp ?: return
-        mainScope.launch {
-            when (action) {
-                ACTION_TOGGLE_PLAY -> {
-                    if (app.playback.state.value.currentSong == null) {
-                        openApp(context)
-                    } else {
-                        app.playback.togglePlayPause()
-                    }
-                }
-                // Sin canción ningún control se queda mudo:
-                // como el play, abren Aural para poner música.
-                ACTION_REPEAT -> {
-                    if (app.playback.state.value
-                            .currentSong == null
-                    ) {
-                        openApp(context)
-                    } else {
-                        app.playback.cyclePlayMode()
-                    }
-                }
-                ACTION_NEXT -> {
-                    if (app.playback.state.value
-                            .currentSong == null
-                    ) {
-                        openApp(context)
-                    } else {
-                        app.playback.seekToNext()
-                    }
-                }
-                ACTION_PREVIOUS -> {
-                    if (app.playback.state.value
-                            .currentSong == null
-                    ) {
-                        openApp(context)
-                    } else {
-                        app.playback.seekToPrevious()
-                    }
-                }
-                ACTION_FAVORITE -> {
-                    val songId = app.playback.state.value
-                        .currentSong?.id
-                    if (songId == null) {
-                        openApp(context)
-                    } else {
-                        app.settings.toggleFavorite(songId)
-                    }
-                }
-                else -> return@launch
-            }
-            delay(350L)
-            updatePlayer(context)
-        }
-    }
-}
-
-class PlayerWidgetProvider : AppWidgetProvider() {
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle
-    ) {
-        AuralWidgets.updatePlayer(context)
-    }
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        AuralWidgets.updatePlayer(context)
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        AuralWidgets.handlePlayerAction(context, intent.action)
-    }
 }
 
 class AuriWidgetProvider : AppWidgetProvider() {

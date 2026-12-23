@@ -75,9 +75,10 @@ class AuralApp : Application() {
         playback = PlaybackManager(this)
         // Conectar el MediaController con el servicio en segundo plano
         playback.connect()
-        // Widgets en el color del tema: al cambiar de tema
-        // se repintan solos, sin esperar al refresco del
-        // sistema. Sin widgets puestos no cuesta nada.
+        // Widget de Aurelio en el color del tema: al
+        // cambiar de tema se repinta solo, sin esperar al
+        // refresco del sistema. Sin widget puesto no
+        // cuesta nada.
         kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.Dispatchers.IO
         ).launch {

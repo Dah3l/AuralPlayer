@@ -376,27 +376,9 @@
             </intent-filter>
         </service>
 
-        <!-- Widgets de pantalla de inicio: reproductor
-             sencillo y Aurelio con racha. RemoteViews
-             clásico, compatibles con el launcher stock
-             de HyperOS. -->
-        <receiver
-            android:name=".widgets.PlayerWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_player_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.aural.player.widget.TOGGLE_PLAY" />
-                <action android:name="com.aural.player.widget.NEXT" />
-                <action android:name="com.aural.player.widget.PREVIOUS" />
-                <action android:name="com.aural.player.widget.FAVORITE" />
-                <action android:name="com.aural.player.widget.REPEAT" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_player_info" />
-        </receiver>
-
+        <!-- Widget de pantalla de inicio: Aurelio con
+             racha. RemoteViews clásico, compatible con el
+             launcher stock de HyperOS. -->
         <receiver
             android:name=".widgets.AuriWidgetProvider"
             android:exported="false"
