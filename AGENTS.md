@@ -1505,3 +1505,10 @@ cuanto las veas.
 - CHANGELOG.md: sección v1.8.0 limpia y consolidada, casi todos los cambios, orden lógico, más importante primero, sin emojis; sin anunciar widget reproductor/radio (eliminados por orden de Dahel, queda solo widget Aurelio) ni Sakura rosa profundo (Sakura conserva su rosa original). Incluye Aurelio, carta de Auri Noel, widget Aurelio, efectos, tarjeta expandida, color de icono, Lucide, interruptor de calidad, enlaces dpdns, metadata en Biblioteca, estados honestos/temas, fuente grande y textos Party.
 - Textos guardados actualizados a 1.8.0 en workspace del agente, sin publicar nada.
 - Release firmada y Apklis los lanza Dahel. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
+
+### 2026-12-23 — Aurelio en la web oficial (Codi, luz verde de Dahel «Métele»)
+- Dahel aprobó añadir a Aurelio a la portada sin rediseñarla: saludando junto al hero y una pose propia por sección donde encaje.
+- Solo `docs/index.html` (+ este registro): Auri saludando con globo «¡Hola! Soy Aurelio. Pero dime Auri 🤖» junto al logo del hero; celebrando en Tendencias, DJ en Artistas afiliados, playlist en Funciones, corazón en reseñas, lupa en FAQ y nocturno con taza en Contacto. Sustituye el icono genérico de cabecera de cada sección; hero vivo de Radio y sección de afiliados intactos.
+- Poses existentes del estilo canónico, recorte para fondo oscuro, reexportadas ligeras (216/184 px, WebP q62) e incrustadas en base64: 72.612 bytes binarios en total. Fijo, sin rebote, sombra suave, móvil primero.
+- Menciones de versión de la portada actualizadas a v1.8.0 (23 de diciembre de 2026), la versión en la que debuta Aurelio y que Dahel ya lanzó en GitHub y Apklis.
+- Pendiente: verificar en vivo tras el despliegue de Render; no dar por vivo solo por el push.
