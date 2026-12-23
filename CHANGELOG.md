@@ -4,7 +4,7 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
-- **La carta de Auri Noel** 💌 — del 20 al 26 de diciembre, Aurelio te deja una carta en Inicio: «Auri Noel te envió una carta, ábrela para ver qué te ha traído». Tocas el sobre, se abre delante de ti y sale una postal navideña con tu nombre —o «Querido(a): Amigo(a)» si aún no pusiste el tuyo—, una frase de agradecimiento y un regalo espiritual, porque material no hay 🤣. Firmada «Te quiere: Auri» y lista para compartirla como imagen en tus redes 🎧
+- **La carta de Auri Noel** 💌 — del 20 al 26 de diciembre, Aurelio te deja una carta en Inicio: «Auri Noel te envió una carta, ábrela para ver qué te ha traído». Tocas el sobre, se abre delante de ti y sale una postal navideña que te saluda «Querido(a)» con tu nombre —o «Querido(a): Amigo(a)» si aún no pusiste el tuyo—, una frase de agradecimiento y un regalo espiritual, porque material no hay 🤣. Firmada «Te quiere: Auri», con el logo de Aural al pie y lista para compartirla como imagen en tus redes 🎧
 
 - **El widget de Aurelio, que carga siempre**: si una actualización cambia el widget por dentro, Aural ahora lo refresca al abrir la app y nunca deja la tarjeta en «no se puede cargar»: si algo falla al pintarla, muestra una versión sencilla válida en vez del error, y sus imágenes van más ligeras para que el teléfono las acepte sin drama.
 

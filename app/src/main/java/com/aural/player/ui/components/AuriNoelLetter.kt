@@ -14,6 +14,7 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,9 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.aural.player.BuildConfig
+import com.aural.player.R
 import com.aural.player.data.greetingDisplayName
 import com.aural.player.shared.LucideIcons
 import com.aural.player.ui.screens.captureCard
@@ -111,11 +115,15 @@ fun auriNoelLetterKey(
 ): String = "auri_carta_noel_${today.year}"
 
 /**
- * Encabezado de la carta. Sin nombre de perfil:
- * «Querido(a): Amigo(a)» exacto. Si el nombre dispara el
- * interruptor «Purry» existente (greetingDisplayName), la
- * carta dice «PurryPrincesa👑». Con nombre, «Querido» más
- * el nombre del perfil tal cual lo guardó el usuario.
+ * Encabezado de la carta. «Querido(a)» en todas: no hay
+ * manera de identificar si el usuario es male o female
+ * por el nombre y todo el mundo debe sentirse bien
+ * (orden de Dahel 2026-12-23). Sin nombre de perfil:
+ * «Querido(a): Amigo(a)» exacto. Con nombre,
+ * «Querido(a)» más el nombre tal cual lo guardó.
+ * Única excepción: si el nombre dispara el interruptor
+ * «Purry» existente (greetingDisplayName), la carta dice
+ * «Querida PurryPrincesa👑».
  */
 fun auriNoelHeading(userName: String?, birthday: String?): String {
     if (greetingDisplayName(userName, birthday) == "Purry") {
@@ -125,7 +133,7 @@ fun auriNoelHeading(userName: String?, birthday: String?): String {
     return if (clean.isBlank()) {
         "Querido(a): Amigo(a)"
     } else {
-        "Querido $clean"
+        "Querido(a) $clean"
     }
 }
 
@@ -677,13 +685,31 @@ fun AuriNoelPostal(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
-            Text(
-                text = "AuralPlayer · El sonido, sin ruido.",
-                color = ink.copy(alpha = 0.62f),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.Center
-            )
+            // Marca Aural discreta: el logo ORIGINAL (punto
+            // turquesa y tres barras, el vector del lanzador
+            // tal cual, como en ShareCards) en turquesa algo
+            // más profundo para leerse sobre el papel crema,
+            // junto al nombre y el eslogan. Va en la postal
+            // visible y en la imagen compartida, que es el
+            // mismo composable capturado.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(
+                        id = R.drawable.ic_launcher_foreground
+                    ),
+                    contentDescription = "Logo de Aural",
+                    modifier = Modifier.size(44.dp),
+                    colorFilter = ColorFilter.tint(Color(0xFF0FA38C))
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    text = "AuralPlayer · El sonido, sin ruido.",
+                    color = ink.copy(alpha = 0.62f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
