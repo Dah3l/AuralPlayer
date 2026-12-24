@@ -693,6 +693,11 @@ private fun NowPlayingContent(
         // implícito tapa el de BoxWithConstraints y maxWidth
         // deja de resolver (Windows #53).
         val windowWidth = maxWidth
+        // Al ensanchar, la cola pasa a fija: la hoja estrecha se
+        // cierra sola para no duplicarla.
+        LaunchedEffect(windowWidth >= 1100.dp) {
+            if (windowWidth >= 1100.dp) showQueue = false
+        }
         val contentWidth = minOf(windowWidth, 1680.dp)
         val coverSize = minOf(maxHeight * 0.54f, contentWidth * 0.32f)
             .coerceIn(220.dp, 540.dp)
@@ -851,6 +856,17 @@ private fun NowPlayingContent(
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
+                        // Ventana estrecha: la cola no cabe fija, pero
+                        // sigue accesible desde aquí en su hoja.
+                        if (windowWidth < 1100.dp) {
+                            Text(
+                                text = "Cola · ${state.queue.size}",
+                                color = scheme.primary, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { showQueue = true }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
                         if (lrcLines.isNotEmpty()) {
                             val cur = lrcLines.getOrNull(currentLineIndex)
                             Text(
