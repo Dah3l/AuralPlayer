@@ -1600,3 +1600,10 @@ cuanto las veas.
 - Arreglo: captura explícita `val windowWidth = maxWidth` al entrar al BoxWithConstraints (junto a contentWidth/coverSize) y uso de `windowWidth >= 1100.dp` en los tres sitios. Sin cambio de diseño ni comportamiento.
 - Barrido mismo patrón en los archivos del bloque 3: HomeScreen ya captura `wide`/`narrow` al entrar a su BoxWithConstraints; App.kt y Main.kt sin BoxWithConstraints ni maxWidth/maxHeight. Único caso este.
 - Archivos: NowPlayingScreen.kt, AGENTS.md. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel.
+
+### 2026-12-24 — PC: panel derecho se repliega solo en ventana estrecha (Codi, sugerencia de Dahel)
+- Dahel probó bloque 3/4 en PC: en modo windowed con el panel derecho desplegado Inicio se rompe; replegado funciona perfecto. Sugerencia suya: al pasar a windowed el panel se repliega y no se puede volver a desplegar hasta que la ventana tenga tamaño suficiente.
+- Arreglo en App.kt shared: preferencia `rightPanelOpen` separada de visibilidad efectiva `rightPanelVisible = preferencia && cabe`. Cabe cuando ventana - sidebar (248 abierta / 76 colapsada) - panel 323 deja centro >= 760 dp (Inicio dashboard sin romper; con sidebar abierta umbral ~1331 dp, colapsada ~1159 dp). Ancho real medido con BoxWithConstraints raíz + SideEffect (sin escribir estado en composición). Al estrechar se repliega solo; al ensanchar restaura la preferencia tal como estaba.
+- Despliegue bloqueado mientras no quepa: botón cabecera atenuado con aviso «Amplía la ventana para abrir Ahora suena», Ctrl+Q y Ctrl+L igual, y arrastrar canciones ya no abre el panel ni la cola es destino de drop invisible (bounds obsoletos guardados por visibilidad). Cerrar el panel cuando cabe sigue guardando preferencia cerrada.
+- Barrido Inicio/Now Playing: Inicio ya adapta wide >=900 / narrow <560 sobre el centro que recibe; Now Playing inmersivo ya pliega su cola bajo 1100 dp de ventana. Sin cambios ahí.
+- packageVersion PC 1.2.31 -> 1.2.32. Android intacto. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel (windowed estrecho repliega, no despliega, al maximizar vuelve).

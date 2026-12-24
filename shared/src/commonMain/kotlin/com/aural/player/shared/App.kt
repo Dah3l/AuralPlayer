@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -202,7 +204,17 @@ fun App(
         // Shell PC (Tauon + Elisa, identidad Aural): sidebar
         // colapsable y panel derecho Ahora suena.
         var sidebarCollapsed by remember { mutableStateOf(false) }
+        // Preferencia del usuario para el panel derecho. En ventana
+        // estrecha (windowed) el panel se repliega solo sin perder
+        // esta preferencia: al volver el ancho suficiente reaparece
+        // tal como estaba. Con sidebar abierta (248) + panel (323)
+        // el centro necesita >= 760 dp para que Inicio no se rompa;
+        // con la sidebar colapsada (76) el umbral baja solo.
         var rightPanelOpen by remember { mutableStateOf(true) }
+        var windowWidth by remember { mutableStateOf(1440.dp) }
+        val rightPanelFits = windowWidth -
+            (if (sidebarCollapsed) 76.dp else 248.dp) - 323.dp >= 760.dp
+        val rightPanelVisible = rightPanelOpen && rightPanelFits
         var rightPanelTab by remember { mutableStateOf("Cola") }
         var rightLyrics by remember { mutableStateOf<String?>(null) }
         var rightLyricsLoading by remember { mutableStateOf(false) }
@@ -580,8 +592,12 @@ fun App(
                 listOf(song)
             }
             dragPosition = position
-            rightPanelOpen = true
-            rightPanelTab = "Cola"
+            // En ventana estrecha el panel no se despliega ni
+            // arrastrando: la cola no es destino hasta que quepa.
+            if (rightPanelFits) {
+                rightPanelOpen = true
+                rightPanelTab = "Cola"
+            }
         }
 
         fun endSongDrag(position: Offset) {
@@ -601,7 +617,7 @@ fun App(
                         else "${songs.size} añadidas a ${name ?: "la playlist"}"
                     )
                 }
-                queueDropBounds?.contains(position) == true -> {
+                rightPanelVisible && queueDropBounds?.contains(position) == true -> {
                     actions.enqueueAll(songs)
                     showNotice(
                         if (songs.size == 1) "Añadida a la cola"
@@ -893,12 +909,28 @@ fun App(
                                     }
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                IconButton(onClick = { rightPanelOpen = !rightPanelOpen }) {
+                                IconButton(onClick = {
+                                    if (rightPanelFits) {
+                                        rightPanelOpen = !rightPanelOpen
+                                    } else {
+                                        showNotice(
+                                            "Amplía la ventana para abrir Ahora suena"
+                                        )
+                                    }
+                                }) {
                                     AuralIcon(
                                         LucideIcons.ListMusic,
-                                        contentDescription = "Panel Ahora suena",
-                                        tint = if (rightPanelOpen) scheme.primary
-                                        else scheme.onSurfaceVariant
+                                        contentDescription = if (rightPanelFits) {
+                                            "Panel Ahora suena"
+                                        } else {
+                                            "Panel Ahora suena no cabe en esta ventana"
+                                        },
+                                        tint = when {
+                                            rightPanelVisible -> scheme.primary
+                                            rightPanelFits -> scheme.onSurfaceVariant
+                                            else -> scheme.onSurfaceVariant
+                                                .copy(alpha = 0.35f)
+                                        }
                                     )
                                 }
                                 Box {
@@ -1735,7 +1767,7 @@ fun App(
         @Composable
         fun PcRightPanel() {
                     // ---------- Panel derecho: Ahora suena ----------
-                    if (rightPanelOpen) {
+                    if (rightPanelVisible) {
                         Box(
                             Modifier.width(1.dp).fillMaxHeight()
                                 .background(scheme.outlineVariant)
@@ -2349,7 +2381,7 @@ fun App(
             )
         }
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier.fillMaxSize()
                 .focusRequester(focusRequester)
                 .focusable()
@@ -2364,10 +2396,25 @@ fun App(
                     if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
                         when (event.key) {
                             Key.K -> { searchFocusRequester.requestFocus(); true }
-                            Key.Q -> { rightPanelOpen = !rightPanelOpen; true }
+                            Key.Q -> {
+                                if (rightPanelFits) {
+                                    rightPanelOpen = !rightPanelOpen
+                                } else {
+                                    showNotice(
+                                        "Amplía la ventana para abrir Ahora suena"
+                                    )
+                                }
+                                true
+                            }
                             Key.L -> {
-                                rightPanelOpen = true
-                                rightPanelTab = "Letra"
+                                if (rightPanelFits) {
+                                    rightPanelOpen = true
+                                    rightPanelTab = "Letra"
+                                } else {
+                                    showNotice(
+                                        "Amplía la ventana para abrir Ahora suena"
+                                    )
+                                }
                                 true
                             }
                             Key.A -> {
@@ -2446,6 +2493,13 @@ fun App(
                     } else false
                 }
         ) {
+            // Ancho real de la ventana para el auto-repliegue del
+            // panel derecho; SideEffect para no escribir estado
+            // durante la composición.
+            val measuredWidth = maxWidth
+            SideEffect {
+                if (windowWidth != measuredWidth) windowWidth = measuredWidth
+            }
             Column(modifier = Modifier.fillMaxSize().background(scheme.background)) {
                 val inDetailPage = drill != null || overlay != null
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
