@@ -28,6 +28,7 @@ import com.aural.player.shared.SystemDates
 import com.aural.player.shared.TopSong
 import com.aural.player.shared.YoutubeDownload
 import com.aural.player.shared.YoutubeResult
+import com.aural.player.shared.OnlineTrack
 import java.awt.Desktop
 import java.awt.Image
 import java.awt.Toolkit
@@ -108,7 +109,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     private val covers = CoverStore(dataDir)
     private val lyrics = LyricsStore(dataDir)
 
-    // Motor de YouTube (NewPipeExtractor): se inicializa perezoso,
+    // Motor del catálogo (NewPipeExtractor): se inicializa perezoso,
     // en el primer uso, para no tocar la red al abrir la app.
     private val youtube by lazy { YoutubeEngine() }
 
@@ -139,6 +140,9 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
 
     // Segundos escuchados pendientes de registrar: se acumulan en
     // el ticker y se guardan cada 30 s o al cambiar de canción.
+    private var onlineGeneration = 0L
+    @Volatile private var onlineFailedId: String? = null
+    @Volatile private var onlineBuffering = false
     private var pendingSong: Song? = null
     private var pendingSeconds = 0.0
     private var pendingHour: Int? = null
@@ -184,7 +188,10 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                                 crossfadeEnabled = saved.crossfadeEnabled,
                                 crossfadeSeconds = saved.crossfadeSeconds,
                                 skipFadeEnabled = saved.skipFadeEnabled,
-                                visualCrossfadeEnabled = saved.visualCrossfadeEnabled
+                                visualCrossfadeEnabled = saved.visualCrossfadeEnabled,
+                                dataSaver = saved.dataSaver,
+                                auriSeen = saved.auriSeen,
+                                lyricFontScale = saved.lyricFontScale
                             )
                         }
                         // Si se curó un volumen en 0, se guarda la corrección.
@@ -351,6 +358,10 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         // de aleatorio: lo anterior ya no aplica.
         if (list !== _state.value.queue) shuffleHistory.clear()
         flushHistory()
+        if (song.isOnline) {
+            playOnlineSong(list, index, 0L, true)
+            return
+        }
         if (!vlc.play(song.filePath)) {
             _state.update { it.copy(error = "No se pudo reproducir ${song.title}") }
             return
@@ -370,11 +381,197 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 positionMs = 0L,
                 durationMs = song.durationMs,
                 error = null,
-                crossfadeVisual = null
+                crossfadeVisual = null,
+                streamLabel = null,
+                onlineLoading = false
             )
         }
         startTicker()
     }
+
+    /** Pista en línea: local primero si existe; si no, resuelve y suena. */
+    private fun playOnlineSong(list: List<Song>, index: Int, positionMs: Long, playing: Boolean) {
+        val song = list.getOrNull(index) ?: return
+        val local = if (song.streamUrl.isNullOrBlank()) {
+            _state.value.songs.firstOrNull { cand ->
+                cand.title.equals(song.title, true) &&
+                    cand.artist.equals(song.artist, true) &&
+                    (song.durationMs <= 0L || kotlin.math.abs(cand.durationMs - song.durationMs) <= 3000L)
+            }
+        } else null
+        if (local != null) {
+            val mixed = list.toMutableList().also {
+                it[index] = local.copy(onlineId = song.onlineId, coverUrl = song.coverUrl)
+            }
+            // Suena el archivo: cero datos, como en el teléfono.
+            if (vlc.play(local.filePath)) {
+                if (positionMs > 0L) vlc.seekMs(positionMs)
+                if (!playing) vlc.setPlaying(false)
+                _state.update { it.copy(queue = mixed, currentIndex = index,
+                    isPlaying = playing, positionMs = positionMs,
+                    durationMs = local.durationMs, error = null,
+                    streamLabel = "Local", onlineLoading = false) }
+                startTicker()
+                return
+            }
+        }
+        val generation = ++onlineGeneration
+        onlineBuffering = true
+        _state.update { it.copy(queue = list, currentIndex = index,
+            isPlaying = playing, positionMs = positionMs,
+            durationMs = song.durationMs, error = null,
+            onlineLoading = true, streamLabel = null) }
+        scope.launch(Dispatchers.IO) {
+            val direct = song.streamUrl
+            val resolved = if (!direct.isNullOrBlank()) {
+                YoutubeEngine.ResolvedStream(direct, "En vivo")
+            } else {
+                song.onlineId?.let { youtube.resolveStream(it, _state.value.dataSaver) }
+            }
+            if (generation != onlineGeneration) return@launch
+            onlineBuffering = false
+            if (resolved == null || !vlc.playUrl(resolved.url, _state.value.dataSaver)) {
+                onlineFailedId = song.onlineId ?: song.streamUrl
+                _state.update { it.copy(onlineLoading = false, isPlaying = false,
+                    error = "No se pudo reproducir en línea. Revisa la conexión y reintenta.") }
+                return@launch
+            }
+            onlineFailedId = null
+            if (positionMs > 0L) {
+                kotlinx.coroutines.delay(600)
+                vlc.seekMs(positionMs)
+            }
+            if (!playing) vlc.setPlaying(false)
+            scope.launch(Dispatchers.IO) {
+                try { history.markDayStarted() } catch (_: Throwable) {}
+            }
+            _state.update { it.copy(onlineLoading = false, isPlaying = playing,
+                streamLabel = resolved.label, error = null) }
+            startTicker()
+        }
+    }
+
+    override suspend fun playOnlineQueue(
+        tracks: List<OnlineTrack>, startIndex: Int, positionMs: Long, playing: Boolean
+    ) {
+        if (tracks.isEmpty()) return
+        cancelFade()
+        val songs = tracks.map { tr ->
+            Song(id = tr.id.hashCode().toLong(), title = tr.title, artist = tr.artist,
+                album = "", durationMs = tr.durationMs,
+                filePath = "aural-online://track/${tr.id}",
+                onlineId = if (tr.streamUrl.isNullOrBlank()) tr.id else null,
+                coverUrl = tr.coverUrl, streamUrl = tr.streamUrl)
+        }
+        playOnlineSong(songs, startIndex.coerceIn(0, songs.lastIndex), positionMs, playing)
+    }
+
+    override suspend fun replaceOnlineUpcoming(tracks: List<OnlineTrack>) {
+        val current = _state.value
+        if (current.currentIndex < 0) return
+        val upcoming = tracks.map { tr ->
+            Song(id = tr.id.hashCode().toLong(), title = tr.title, artist = tr.artist,
+                album = "", durationMs = tr.durationMs,
+                filePath = "aural-online://track/${tr.id}",
+                onlineId = if (tr.streamUrl.isNullOrBlank()) tr.id else null,
+                coverUrl = tr.coverUrl, streamUrl = tr.streamUrl)
+        }
+        _state.update {
+            it.copy(queue = it.queue.take(it.currentIndex + 1) + upcoming)
+        }
+    }
+
+    override fun setOnlinePlaying(playing: Boolean) {
+        vlc.setPlaying(playing)
+        _state.update { it.copy(isPlaying = playing) }
+    }
+
+    override fun seekOnlineMs(positionMs: Long) {
+        vlc.seekMs(positionMs)
+        _state.update { it.copy(positionMs = positionMs) }
+    }
+
+    override fun setSyncSpeed(speed: Float) {
+        // Micro-velocidad de sala: no pisa la velocidad guardada.
+        vlc.setRate(speed.coerceIn(0.9f, 1.1f))
+    }
+
+    override fun onlineCurrentId(): String? =
+        _state.value.currentSong?.let { it.onlineId ?: it.streamUrl }
+
+    override fun onlinePositionMs(): Long = vlc.positionMs
+    override fun onlineIsPlaying(): Boolean = vlc.isPlaying
+    override fun onlineIsBuffering(): Boolean = onlineBuffering || _state.value.onlineLoading
+    override fun onlineBufferedMs(): Long =
+        if (onlineBuffering) 0L else vlc.positionMs + 5_000L
+    override fun onlineFailedId(): String? = onlineFailedId
+
+    override fun setDataSaver(enabled: Boolean) {
+        _state.update { it.copy(dataSaver = enabled) }
+        persistPrefs()
+    }
+
+    override fun setLyricFontScale(scale: Float) {
+        _state.update { it.copy(lyricFontScale = scale.coerceIn(0.85f, 1.4f)) }
+        persistPrefs()
+    }
+
+    override fun markAuriSeen() {
+        _state.update { it.copy(auriSeen = true) }
+        persistPrefs()
+    }
+
+    /**
+     * Significado dentro de Aural citando la fuente. En PC se
+     * pide la página canónica con headers de navegador; si la
+     * fuente no deja (403 en el teléfono ya pasó), se dice
+     * honesto en la UI y no se inventa nada.
+     */
+    override suspend fun loadMeaning(song: Song): String? =
+        withContext(Dispatchers.IO) {
+            fun slug(s: String): String = s.lowercase()
+                .replace(Regex("[áàä]"), "a").replace(Regex("[éèë]"), "e")
+                .replace(Regex("[íìï]"), "i").replace(Regex("[óòö]"), "o")
+                .replace(Regex("[úùü]"), "u").replace("ñ", "n")
+                .replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            val artist = slug(song.artist.substringBefore(" feat").substringBefore(","))
+            val title = slug(song.title.substringBefore("(").substringBefore("["))
+            if (artist.isBlank() || title.isBlank()) return@withContext null
+            val urls = listOf(
+                "https://www.letras.com/$artist/$title/significado.html",
+                "https://www.letras.com/$artist/$title/significado/"
+            )
+            for (url in urls) {
+                try {
+                    val conn = java.net.URL(url).openConnection()
+                        as java.net.HttpURLConnection
+                    conn.connectTimeout = 10_000
+                    conn.readTimeout = 15_000
+                    conn.setRequestProperty("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                    conn.setRequestProperty("Accept-Language", "es-ES,es;q=0.9")
+                    if (conn.responseCode != 200) { conn.disconnect(); continue }
+                    val html = conn.inputStream.bufferedReader().readText()
+                    conn.disconnect()
+                    val body = html.substringAfter("significado", "")
+                    val text = body
+                        .replace(Regex("(?is)<script.*?</script>"), " ")
+                        .replace(Regex("(?is)<style.*?</style>"), " ")
+                        .replace(Regex("(?i)</p>"), "\n\n")
+                        .replace(Regex("<[^>]+>"), " ")
+                        .replace("&nbsp;", " ").replace("&amp;", "&")
+                        .replace(Regex("[ \t]+"), " ")
+                        .lines().map { it.trim() }.filter { it.length > 40 }
+                        .take(12).joinToString("\n\n")
+                    if (text.length > 200) {
+                        return@withContext text + "\n\nFuente: Letras.com"
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            null
+        }
 
     override fun playShuffled(list: List<Song>) {
         if (list.isEmpty()) return
@@ -467,7 +664,9 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
      */
     private fun skipTo(targetIndex: Int) {
         val current = _state.value
-        if (current.crossfadeEnabled && current.skipFadeEnabled &&
+        val online = current.currentSong?.isOnline == true ||
+            current.queue.getOrNull(targetIndex)?.isOnline == true
+        if (!online && current.crossfadeEnabled && current.skipFadeEnabled &&
             current.isPlaying && targetIndex != current.currentIndex
         ) {
             startFade(targetIndex, current.crossfadeSeconds * 1000L)
@@ -1608,7 +1807,10 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                     crossfadeSeconds = s.crossfadeSeconds,
                     skipFadeEnabled = s.skipFadeEnabled,
                     visualCrossfadeEnabled = s.visualCrossfadeEnabled,
-                    iconStyle = AuralIconStyleState.current.id
+                    iconStyle = AuralIconStyleState.current.id,
+                    dataSaver = s.dataSaver,
+                    auriSeen = s.auriSeen,
+                    lyricFontScale = s.lyricFontScale
                 )
             )
         }

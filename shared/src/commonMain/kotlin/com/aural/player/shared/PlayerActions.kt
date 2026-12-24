@@ -13,7 +13,7 @@ enum class EditResult {
     FAILED
 }
 
-/** Un resultado de búsqueda de YouTube (solo audio). */
+/** Un resultado del catálogo en línea (solo audio). */
 data class YoutubeResult(
     val videoId: String,
     val title: String,
@@ -22,7 +22,7 @@ data class YoutubeResult(
     val thumbnailUrl: String?
 )
 
-/** Estado de una descarga de YouTube. */
+/** Estado de una descarga en línea. */
 enum class DownloadStatus {
     QUEUED,
     DOWNLOADING,
@@ -30,13 +30,23 @@ enum class DownloadStatus {
     FAILED
 }
 
-/** Una descarga de YouTube en curso o terminada. */
+/** Una descarga en línea en curso o terminada. */
 data class YoutubeDownload(
     val videoId: String,
     val title: String,
     val status: DownloadStatus,
     val progress: Float,
     val error: String? = null
+)
+
+/** Pista en línea lista para sonar (catálogo, emisora, podcast o sala). */
+data class OnlineTrack(
+    val id: String,
+    val title: String,
+    val artist: String = "",
+    val coverUrl: String? = null,
+    val durationMs: Long = 0L,
+    val streamUrl: String? = null
 )
 
 interface PlayerActions {
@@ -134,7 +144,29 @@ interface PlayerActions {
     /** Resumen de la pestaña Inicio (semana, racha, artistas, recientes). */
     suspend fun loadHomeStats(): HomeStats = HomeStats()
 
-    // ---- Descargas de YouTube ----
+    // ---- En línea (mismo método del teléfono, adaptado a PC) ----
+    /** Reproduce una cola en línea desde [startIndex] en [positionMs]. */
+    suspend fun playOnlineQueue(
+        tracks: List<OnlineTrack>, startIndex: Int,
+        positionMs: Long = 0L, playing: Boolean = true
+    ) {}
+    suspend fun replaceOnlineUpcoming(tracks: List<OnlineTrack>) {}
+    fun setOnlinePlaying(playing: Boolean) {}
+    fun seekOnlineMs(positionMs: Long) {}
+    fun setSyncSpeed(speed: Float) {}
+    fun onlineCurrentId(): String? = null
+    fun onlinePositionMs(): Long = 0L
+    fun onlineIsPlaying(): Boolean = false
+    fun onlineIsBuffering(): Boolean = false
+    fun onlineBufferedMs(): Long = 0L
+    fun onlineFailedId(): String? = null
+    fun setDataSaver(enabled: Boolean) {}
+    fun setLyricFontScale(scale: Float) {}
+    fun markAuriSeen() {}
+    /** Significado dentro de Aural citando la fuente; null si no hay. */
+    suspend fun loadMeaning(song: Song): String? = null
+
+    // ---- Descargas en línea ----
     suspend fun searchYouTube(query: String): List<YoutubeResult>
     fun downloadYouTube(result: YoutubeResult)
     fun cancelDownload(videoId: String)

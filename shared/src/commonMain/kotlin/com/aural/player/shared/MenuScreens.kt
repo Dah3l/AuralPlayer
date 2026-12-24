@@ -421,7 +421,11 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit = {},
     onDonate: () -> Unit = {},
     onContact: () -> Unit = {},
-    onSetIconStyle: (AuralIconStyle) -> Unit = { AuralIconStyleState.current = it }
+    onSetIconStyle: (AuralIconStyle) -> Unit = { AuralIconStyleState.current = it },
+    dataSaver: Boolean = true,
+    onSetDataSaver: (Boolean) -> Unit = {},
+    lyricFontScale: Float = 1f,
+    onSetLyricFontScale: (Float) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     var showLicense by remember { mutableStateOf(false) }
@@ -624,9 +628,16 @@ fun SettingsScreen(
                             "Preguntar siempre la calidad antes de descargar",
                             "Cada descarga elige su calidad al momento"
                         )
-                        SettingsHonestRow("Calidad de streaming", "Calidad o ahorro de datos")
-                        SettingsHonestRow("Formato de streaming", "OPUS o M4A, descargas en M4A")
-                        SettingsHonestRow("Ahorro de datos", "Gasta menos datos al reproducir en línea")
+                        IslandSettingRow(
+                            title = "Ahorro de datos",
+                            checked = dataSaver,
+                            onCheckedChange = onSetDataSaver
+                        )
+                        SettingsNote(
+                            if (dataSaver) "En línea suena ligero (M4A 48, OPUS solo si hace falta) y nada se precarga. El ahorro manda."
+                            else "Calidad: mejor sonido en línea, más datos."
+                        )
+                        SettingsHonestRow("Formato de streaming", "M4A por defecto; OPUS ligero solo como fallback con ahorro")
                         SettingsHonestRow("Streaming solo con Wi-Fi", "No reproduce en línea con datos móviles")
                         SettingsHonestRow("Diagnóstico de streaming", "Tiempos de resolución, sin secretos")
                         SettingsNote(
@@ -634,12 +645,24 @@ fun SettingsScreen(
                         )
                     }
                     "Letras" -> {
-                        SettingsHonestRow("Destello en la letra", "La letra brilla palabra por palabra")
-                        SettingsHonestRow("Destello aproximado", "Estimación por línea, marcada como aproximada")
-                        SettingsHonestRow("Tamaño de la letra", "Pequeña o grande, con vista previa")
+                        SettingsNote("Destello en Now Playing: el real palabra por palabra siempre gana; sin él, aproximado y marcado.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Tamaño de la letra (aA)", modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium)
+                            listOf(0.85f to "S", 1f to "M", 1.2f to "L", 1.4f to "XL")
+                                .forEach { (scale, label) ->
+                                    Text(label,
+                                        color = if (lyricFontScale == scale) scheme.primary
+                                            else scheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable {
+                                            onSetLyricFontScale(scale)
+                                        }.padding(horizontal = 10.dp, vertical = 8.dp))
+                                }
+                        }
                         SettingsHonestRow("Fuente de la letra", "Fuente y detalle de la letra guardada")
                         SettingsHonestRow("Traducción automática", "Al abrir una letra, si hay traducción")
-                        SettingsHonestRow("Significado", "Dentro de Aural, citando la fuente")
+                        SettingsNote("Significado y traducción viven en Now Playing, dentro de Aural y citando la fuente.")
                         SettingsHonestRow("Resolución de Aural Shorts", "Compacta, WhatsApp o HD")
                     }
                     "Apariencia" -> {

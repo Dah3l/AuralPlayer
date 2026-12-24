@@ -68,6 +68,13 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -128,6 +135,12 @@ private fun NowPlayingContent(
     var searchingLyrics by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
     var lyricsReload by remember { mutableStateOf(0) }
+    var showTranslation by remember { mutableStateOf(false) }
+    var translationLines by remember(song.filePath) { mutableStateOf<List<String>?>(null) }
+    var translating by remember { mutableStateOf(false) }
+    var showMeaning by remember { mutableStateOf(false) }
+    var meaningText by remember(song.filePath) { mutableStateOf<String?>(null) }
+    var meaningLoading by remember { mutableStateOf(false) }
 
     val coverBitmap = rememberCoverImage(song, actions::loadCoverBytes)
     val palette = remember(coverBitmap) { extractPalette(coverBitmap, scheme.primary) }
@@ -354,21 +367,64 @@ private fun NowPlayingContent(
             ) {
                 itemsIndexed(lrcLines, key = { index, line -> "$index-${line.timeMs}" }) { index, line ->
                     val isCurrent = index == currentLineIndex
-                    Text(
-                        text = line.text,
-                        style = if (isCurrent) MaterialTheme.typography.titleLarge
-                        else MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                        color = when {
-                            isCurrent && lyricsDark -> scheme.primary
-                            isCurrent -> scheme.onBackground
-                            lyricsDark -> Color.White.copy(alpha = 0.75f)
-                            else -> Color.Black.copy(alpha = 0.75f)
-                        },
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(vertical = 8.dp, horizontal = 16.dp)
-                    )
+                    val baseColor = when {
+                        isCurrent && lyricsDark -> scheme.primary
+                        isCurrent -> scheme.onBackground
+                        lyricsDark -> Color.White.copy(alpha = 0.75f)
+                        else -> Color.Black.copy(alpha = 0.75f)
+                    }
+                    val dimColor = baseColor.copy(alpha = 0.38f)
+                    // Destello palabra por palabra: el real (unidades
+                    // con tiempo) siempre gana; sin él, reparto
+                    // aproximado marcado en la cabecera.
+                    val annotated = if (isCurrent && lyricsSynced) {
+                        val pos = state.positionMs + lyricOffsetMs
+                        val words = if (line.hasRealWordSync) {
+                            line.units.map {
+                                InterpolatedLyricWord(it.text, it.startMs,
+                                    it.endMs ?: (it.startMs + 400L), it.spaceAfter)
+                            }
+                        } else {
+                            LyricInterpolation.words(line.text, line.timeMs,
+                                lrcLines.getOrNull(index + 1)?.timeMs)
+                        }
+                        buildAnnotatedString {
+                            words.forEach { w ->
+                                val sung = pos >= w.startMs
+                                withStyle(SpanStyle(
+                                    color = if (sung) baseColor else dimColor,
+                                    fontWeight = if (pos in w.startMs until w.endMs)
+                                        FontWeight.ExtraBold else FontWeight.Bold
+                                )) { append(w.text) }
+                                if (w.spaceAfter) append(" ")
+                            }
+                        }
+                    } else null
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = annotated ?: buildAnnotatedString { append(line.text) },
+                            fontSize = (if (isCurrent) 26f else 19f).sp *
+                                state.lyricFontScale,
+                            lineHeight = (if (isCurrent) 34f else 27f).sp *
+                                state.lyricFontScale,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            color = baseColor,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(vertical = 7.dp, horizontal = 12.dp)
+                        )
+                        if (showTranslation) {
+                            translationLines?.getOrNull(index)?.takeIf { it.isNotBlank() }
+                                ?.let { tr ->
+                                    Text(tr,
+                                        fontSize = 15.sp * state.lyricFontScale,
+                                        color = scheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(bottom = 6.dp, start = 16.dp, end = 16.dp))
+                                }
+                        }
+                    }
                 }
             }
         }
@@ -536,14 +592,22 @@ private fun NowPlayingContent(
                     modifier = Modifier.size(36.dp)
                 )
             }
-            IconButton(onClick = { showQueue = true }) {
-                AuralIcon(
-                    imageVector = AuralIcons.QueueMusic,
-                    contentDescription = "Cola",
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
+            // La cola vive fija a la derecha: aquí manda aA.
+            Text(
+                text = "aA",
+                color = scheme.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp,
+                modifier = Modifier.clickable {
+                    val next = when {
+                        state.lyricFontScale < 0.95f -> 1f
+                        state.lyricFontScale < 1.15f -> 1.2f
+                        state.lyricFontScale < 1.35f -> 1.4f
+                        else -> 0.85f
+                    }
+                    actions.setLyricFontScale(next)
+                }.padding(horizontal = 10.dp, vertical = 8.dp)
+            )
         }
     }
     val volumeBlock: @Composable () -> Unit = {
@@ -629,12 +693,12 @@ private fun NowPlayingContent(
         // implícito tapa el de BoxWithConstraints y maxWidth
         // deja de resolver (Windows #53).
         val windowWidth = maxWidth
-        val contentWidth = minOf(windowWidth, 1400.dp)
-        val coverSize = minOf(maxHeight * 0.42f, contentWidth * 0.30f)
-            .coerceIn(200.dp, 420.dp)
+        val contentWidth = minOf(windowWidth, 1680.dp)
+        val coverSize = minOf(maxHeight * 0.54f, contentWidth * 0.32f)
+            .coerceIn(220.dp, 540.dp)
         Column(
             modifier = Modifier
-                .widthIn(max = 1400.dp)
+                .widthIn(max = 1680.dp)
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .align(Alignment.Center)
@@ -655,7 +719,11 @@ private fun NowPlayingContent(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "REPRODUCIENDO AHORA",
+                    text = when {
+                        state.onlineLoading -> "CARGANDO EN LÍNEA…"
+                        state.streamLabel != null -> "REPRODUCIENDO AHORA · ${state.streamLabel}"
+                        else -> "REPRODUCIENDO AHORA"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant
                 )
@@ -751,7 +819,7 @@ private fun NowPlayingContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
-                    modifier = Modifier.weight(if (windowWidth >= 1100.dp) 0.34f else 0.42f).fillMaxHeight(),
+                    modifier = Modifier.weight(if (windowWidth >= 1100.dp) 0.36f else 0.42f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -765,9 +833,9 @@ private fun NowPlayingContent(
                     Spacer(Modifier.height(16.dp))
                     volumeBlock()
                 }
-                Spacer(Modifier.width(32.dp))
+                Spacer(Modifier.width(24.dp))
                 Column(
-                    modifier = Modifier.weight(if (windowWidth >= 1100.dp) 0.38f else 0.58f).fillMaxHeight(),
+                    modifier = Modifier.weight(if (windowWidth >= 1100.dp) 0.43f else 0.58f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // Cabecera de la letra: pantalla completa (ahí vive
@@ -784,6 +852,60 @@ private fun NowPlayingContent(
                             modifier = Modifier.weight(1f)
                         )
                         if (lrcLines.isNotEmpty()) {
+                            val cur = lrcLines.getOrNull(currentLineIndex)
+                            Text(
+                                text = when {
+                                    cur?.hasRealWordSync == true -> "Destello real"
+                                    lyricsSynced -> "Destello aproximado"
+                                    else -> ""
+                                },
+                                color = scheme.onSurfaceVariant, fontSize = 12.sp,
+                                modifier = Modifier.padding(end = 10.dp)
+                            )
+                            Text(
+                                text = if (translating) "Traduciendo…"
+                                    else if (showTranslation) "Ocultar traducción"
+                                    else "Traducir",
+                                color = scheme.primary, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    if (showTranslation) {
+                                        showTranslation = false
+                                    } else if (translationLines != null) {
+                                        showTranslation = true
+                                    } else if (!translating) {
+                                        translating = true
+                                        scope.launch {
+                                            val result = OnlineLyricsTranslator.translate(
+                                                song.filePath, lrcLines.map { it.text })
+                                            translating = false
+                                            when (result) {
+                                                is LyricsTranslationResult.Success -> {
+                                                    translationLines = result.translation.lines
+                                                    showTranslation = true
+                                                }
+                                                is LyricsTranslationResult.Failure ->
+                                                    onNotice("No se pudo traducir ahora.")
+                                            }
+                                        }
+                                    }
+                                }.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                            Text(
+                                text = "Significado",
+                                color = scheme.primary, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    showMeaning = true
+                                    if (meaningText == null && !meaningLoading) {
+                                        meaningLoading = true
+                                        scope.launch {
+                                            meaningText = actions.loadMeaning(song)
+                                            meaningLoading = false
+                                        }
+                                    }
+                                }.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
                             Text(
                                 text = "Pantalla completa",
                                 color = scheme.primary,
@@ -798,9 +920,9 @@ private fun NowPlayingContent(
                     lyricsBlock(Modifier.weight(1f))
                 }
                 if (windowWidth >= 1100.dp) {
-                    Spacer(Modifier.width(24.dp))
+                    Spacer(Modifier.width(18.dp))
                     Column(
-                        modifier = Modifier.weight(0.28f).fillMaxHeight()
+                        modifier = Modifier.weight(0.21f).fillMaxHeight()
                             .clip(RoundedCornerShape(20.dp))
                             .background(scheme.surface.copy(alpha = 0.72f))
                             .padding(14.dp)
@@ -852,7 +974,31 @@ private fun NowPlayingContent(
                 style = MaterialTheme.typography.bodySmall)
         }
 
-        // ---- Cola ----
+        if (showMeaning) {
+            AlertDialog(
+                onDismissRequest = { showMeaning = false },
+                title = { Text("Significado") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            when {
+                                meaningLoading -> "Buscando el significado…"
+                                meaningText != null -> meaningText!!
+                                else -> "No se encontró el significado de esta canción. " +
+                                    "Para mejores resultados, la canción debe tener " +
+                                    "artista y título correctos.\n\nFuente: Letras.com"
+                            },
+                            fontSize = 15.sp * state.lyricFontScale
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showMeaning = false }) { Text("Cerrar") }
+                }
+            )
+        }
+
+        // ---- Cola (solo ventana estrecha; en ancha vive fija) ----
         if (showQueue) {
             QueueSheet(
                 queue = state.queue,

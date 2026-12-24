@@ -44,13 +44,13 @@ data class PlaybackState(
     val eqAmps: List<Float> = emptyList(),
     /** Frecuencias centrales de las bandas (Hz), las reporta VLC. */
     val eqBandFrequencies: List<Float> = emptyList(),
-    /** Descargas de YouTube: resultados de la última búsqueda. */
+    /** Descargas del catálogo: resultados de la última búsqueda. */
     val youTubeResults: List<YoutubeResult> = emptyList(),
-    /** Búsqueda de YouTube en curso. */
+    /** Búsqueda en el catálogo en curso. */
     val youTubeSearching: Boolean = false,
-    /** Error de búsqueda o descarga de YouTube. */
+    /** Error de búsqueda o descarga en línea. */
     val youTubeError: String? = null,
-    /** Descargas de YouTube en curso o terminadas. */
+    /** Descargas del catálogo en curso o terminadas. */
     val downloads: List<YoutubeDownload> = emptyList(),
     /** Isla flotante: visible. */
     val islandEnabled: Boolean = true,
@@ -71,7 +71,17 @@ data class PlaybackState(
     /** Fundido visual de la portada: encendido por defecto. */
     val visualCrossfadeEnabled: Boolean = true,
     /** Fundido de audio corriendo ahora mismo (null si no hay). */
-    val crossfadeVisual: CrossfadeVisualState? = null
+    val crossfadeVisual: CrossfadeVisualState? = null,
+    /** Ahorro de datos en línea (gana a la velocidad). */
+    val dataSaver: Boolean = true,
+    /** Formato/bitrate real de lo que suena en línea. */
+    val streamLabel: String? = null,
+    /** Resolviendo la pista en línea tocada. */
+    val onlineLoading: Boolean = false,
+    /** Aurelio ya se presentó en esta PC. */
+    val auriSeen: Boolean = false,
+    /** Tamaño de letra elegido (aA), 0.85..1.4. */
+    val lyricFontScale: Float = 1f
 ) {
     val currentSong: Song? get() = queue.getOrNull(currentIndex)
 }

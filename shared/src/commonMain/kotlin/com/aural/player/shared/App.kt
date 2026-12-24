@@ -128,26 +128,40 @@ private sealed interface Drill {
 private enum class Overlay { THEMES, TOP10, DONATE, CONTACT, SETTINGS, RADIO_JAM }
 
 /**
- * Puente Jam de PC: la PC aún no reproduce online por videoId
- * (su motor es de archivos/descargas), así que es honesto:
- * canPlayOnline false, la sala y el chat funcionan y la pantalla
- * avisa de que el audio en vivo hoy es del teléfono.
+ * Puente Jam de PC (bloque 4): mismo método del teléfono
+ * adaptado a PC. Local primero si la pista está en la
+ * biblioteca (cero datos); si no, stream resuelto con
+ * headers de navegador Windows y ahorro. Sin crossfade
+ * en sesión: el avance es corte seco, como en el móvil.
  */
-private object DesktopJamBridge : JamPlaybackBridge {
-    override val canPlayOnline: Boolean = false
+private class DesktopJamBridge(
+    private val actions: PlayerActions
+) : JamPlaybackBridge {
+    override val canPlayOnline: Boolean = true
     override suspend fun playTracks(
-        tracks: List<JamTrack>,
-        startIndex: Int,
-        positionMs: Long,
-        playing: Boolean
-    ) = Unit
-    override suspend fun replaceUpcoming(tracks: List<JamTrack>) = Unit
-    override fun setPlaying(playing: Boolean) = Unit
-    override fun seekTo(positionMs: Long) = Unit
-    override fun currentVideoId(): String? = null
-    override fun currentPositionMs(): Long = 0L
-    override fun isPlaying(): Boolean = false
-    override fun isBuffering(): Boolean = false
+        tracks: List<JamTrack>, startIndex: Int,
+        positionMs: Long, playing: Boolean
+    ) {
+        actions.playOnlineQueue(tracks.map {
+            OnlineTrack(it.id, it.title, it.artist, it.coverUrl,
+                it.durationMs, it.streamUrl)
+        }, startIndex, positionMs, playing)
+    }
+    override suspend fun replaceUpcoming(tracks: List<JamTrack>) {
+        actions.replaceOnlineUpcoming(tracks.map {
+            OnlineTrack(it.id, it.title, it.artist, it.coverUrl,
+                it.durationMs, it.streamUrl)
+        })
+    }
+    override fun setPlaying(playing: Boolean) = actions.setOnlinePlaying(playing)
+    override fun seekTo(positionMs: Long) = actions.seekOnlineMs(positionMs)
+    override fun setSyncSpeed(speed: Float) = actions.setSyncSpeed(speed)
+    override fun currentVideoId(): String? = actions.onlineCurrentId()
+    override fun currentPositionMs(): Long = actions.onlinePositionMs()
+    override fun isPlaying(): Boolean = actions.onlineIsPlaying()
+    override fun isBuffering(): Boolean = actions.onlineIsBuffering()
+    override fun bufferedPositionMs(): Long = actions.onlineBufferedMs()
+    override fun failedVideoId(): String? = actions.onlineFailedId()
 }
 
 private data class AlbumGroup(
@@ -222,7 +236,7 @@ fun App(
         var showDeleteSelection by remember { mutableStateOf(false) }
         var top50 by remember { mutableStateOf<List<TopSong>?>(null) }
         var homeStats by remember { mutableStateOf<HomeStats?>(null) }
-        val radioJam = remember { RadioJamController(DesktopJamBridge) }
+        val radioJam = remember { RadioJamController(DesktopJamBridge(actions)) }
 
         val selectionMode = selectionModeActive || selectedSongs.isNotEmpty()
         val focusRequester = remember { FocusRequester() }
@@ -1090,7 +1104,7 @@ fun App(
                                 showNotice("Invitación copiada")
                             },
                             onCopy = { actions.copyText(it) },
-                            playbackSupported = false
+                            playbackSupported = true
                         )
                         Overlay.DONATE -> DonateScreen(
                             onBack = { overlay = null },
@@ -1131,7 +1145,11 @@ fun App(
                             onCheckUpdates = { showUpdateDialog = true },
                             onDonate = { overlay = Overlay.DONATE },
                             onContact = { overlay = Overlay.CONTACT },
-                            onSetIconStyle = { actions.setIconStyle(it) }
+                            onSetIconStyle = { actions.setIconStyle(it) },
+                            dataSaver = state.dataSaver,
+                            onSetDataSaver = { actions.setDataSaver(it) },
+                            lyricFontScale = state.lyricFontScale,
+                            onSetLyricFontScale = { actions.setLyricFontScale(it) }
                         )
                         null -> {
                             val data = drillData
@@ -1200,16 +1218,22 @@ fun App(
                                     LibraryTab.PLAYLISTS, LibraryTab.RADIO, LibraryTab.PODCASTS
                                 )
                             ) {
-                                // Base espejo: la vista En línea existe con
-                                // su sitio exacto; el motor llega en el
-                                // bloque online. Nada de botones mudos.
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    EmptyTabMessage(
-                                        "En línea llega a PC en un bloque siguiente. " +
-                                            "Mientras, tu música local sigue aquí en Locales."
+                                // En línea (bloque 4): catálogo perezoso,
+                                // solo busca/resuelve al tocar.
+                                when (tab) {
+                                    LibraryTab.RADIO -> StationsPc(
+                                        actions = actions,
+                                        onOpenRadioAural = { overlay = Overlay.RADIO_JAM },
+                                        onNotice = { showNotice(it) }
+                                    )
+                                    LibraryTab.PODCASTS -> PodcastsPc(
+                                        actions = actions,
+                                        onNotice = { showNotice(it) }
+                                    )
+                                    else -> OnlineCatalogPc(
+                                        state = state, actions = actions,
+                                        initialQuery = query,
+                                        onNotice = { showNotice(it) }
                                     )
                                 }
                             } else when (tab) {
@@ -1659,45 +1683,15 @@ fun App(
                                         }
                                     }
                                 }
-                                LibraryTab.RADIO -> {
-                                    // Espejo móvil: Emisoras con su pestaña y
-                                    // acceso a Radio Aural/Party ya funcional.
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        AuralIcon(
-                                            LucideIcons.Radio,
-                                            contentDescription = "Emisoras",
-                                            tint = scheme.primary,
-                                            modifier = Modifier.size(44.dp)
-                                        )
-                                        Spacer(Modifier.height(12.dp))
-                                        EmptyTabMessage(
-                                            "Las emisoras llegan a PC en un bloque siguiente. " +
-                                                "Radio Aural y Aural Party ya están en el icono de personas de arriba."
-                                        )
-                                    }
-                                }
-                                LibraryTab.PODCASTS -> {
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        AuralIcon(
-                                            LucideIcons.Mic,
-                                            contentDescription = "Podcasts",
-                                            tint = scheme.primary,
-                                            modifier = Modifier.size(44.dp)
-                                        )
-                                        Spacer(Modifier.height(12.dp))
-                                        EmptyTabMessage(
-                                            "Los podcasts llegan a PC en un bloque siguiente."
-                                        )
-                                    }
-                                }
+                                LibraryTab.RADIO -> StationsPc(
+                                    actions = actions,
+                                    onOpenRadioAural = { overlay = Overlay.RADIO_JAM },
+                                    onNotice = { showNotice(it) }
+                                )
+                                LibraryTab.PODCASTS -> PodcastsPc(
+                                    actions = actions,
+                                    onNotice = { showNotice(it) }
+                                )
                                 LibraryTab.DOWNLOADS -> {
                                     DownloadsScreen(state = state, actions = actions)
                                 }
@@ -2080,6 +2074,10 @@ fun App(
                     },
                     onDelete = { showDeleteSelection = true }
                 )
+            }
+
+            if (!state.auriSeen && !state.scanning) {
+                AuriOnboardingPc(onDone = { actions.markAuriSeen() })
             }
 
             // ---- Now Playing completo ----

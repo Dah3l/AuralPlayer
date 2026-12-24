@@ -35,7 +35,10 @@ data class DesktopPrefs(
     val crossfadeSeconds: Int = 5,
     val skipFadeEnabled: Boolean = true,
     val visualCrossfadeEnabled: Boolean = true,
-    val iconStyle: String = "lucide"
+    val iconStyle: String = "lucide",
+    val dataSaver: Boolean = true,
+    val auriSeen: Boolean = false,
+    val lyricFontScale: Float = 1f
 )
 
 class PrefsStore(private val directory: String) {
@@ -71,7 +74,11 @@ class PrefsStore(private val directory: String) {
                 skipFadeEnabled = (obj["skipFadeEnabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
                 visualCrossfadeEnabled =
                     (obj["visualCrossfadeEnabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
-                iconStyle = (obj["iconStyle"] as? JsonPrimitive)?.contentOrNull ?: "lucide"
+                iconStyle = (obj["iconStyle"] as? JsonPrimitive)?.contentOrNull ?: "lucide",
+                dataSaver = (obj["dataSaver"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                auriSeen = (obj["auriSeen"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                lyricFontScale = ((obj["lyricFontScale"] as? JsonPrimitive)?.floatOrNull ?: 1f)
+                    .coerceIn(0.85f, 1.4f)
             )
         } catch (e: Exception) {
             null
@@ -101,6 +108,9 @@ class PrefsStore(private val directory: String) {
                 put("skipFadeEnabled", prefs.skipFadeEnabled)
                 put("visualCrossfadeEnabled", prefs.visualCrossfadeEnabled)
                 put("iconStyle", prefs.iconStyle)
+                put("dataSaver", prefs.dataSaver)
+                put("auriSeen", prefs.auriSeen)
+                put("lyricFontScale", prefs.lyricFontScale.coerceIn(0.85f, 1.4f))
             }
             LocalFiles.writeText(
                 "$directory/prefs.json",

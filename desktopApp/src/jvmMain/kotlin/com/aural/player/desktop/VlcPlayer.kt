@@ -249,6 +249,41 @@ class VlcPlayer(
         }
     }
 
+    /**
+     * Reproduce una URL en línea con los headers del método
+     * del teléfono adaptados a PC (User-Agent de navegador
+     * Windows, idioma español) y caché de red corta con
+     * ahorro: arranca antes y gasta menos si se salta.
+     */
+    fun playUrl(url: String, dataSaver: Boolean): Boolean {
+        lastPath = "en línea"
+        val mediaPlayer = player ?: return false
+        return try {
+            mainFadeFactor = 1f
+            try { mediaPlayer.controls().stop() } catch (_: Throwable) {}
+            mediaPlayer.media().play(
+                url,
+                ":http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                ":http-referrer=https://www.youtube.com/",
+                if (dataSaver) ":network-caching=1500" else ":network-caching=3000",
+                ":no-video"
+            )
+        } catch (_: Throwable) { false }
+    }
+
+    fun seekMs(positionMs: Long) {
+        try { player?.controls()?.setTime(positionMs.coerceAtLeast(0L)) }
+        catch (_: Throwable) {}
+    }
+
+    fun setPlaying(playing: Boolean) {
+        try {
+            if (playing) player?.controls()?.play()
+            else player?.controls()?.pause()
+        } catch (_: Throwable) {}
+    }
+
     fun toggle() {
         val mediaPlayer = player ?: return
         try {

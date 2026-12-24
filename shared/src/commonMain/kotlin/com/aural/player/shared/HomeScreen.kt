@@ -1190,14 +1190,14 @@ private fun AfiliadosCard(onOpenUrl: (String) -> Unit) {
 private fun AurelioCard(stats: HomeStats?) {
     val scheme = MaterialTheme.colorScheme
     DashboardCard {
-        AuralIcon(LucideIcons.Headphones, null, tint = scheme.primary, modifier = Modifier.size(34.dp))
+        AurelioPc(Modifier.size(92.dp))
         Spacer(Modifier.height(10.dp))
         Text("Aurelio", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = scheme.onSurface)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (stats?.listenedToday == true) "Auri llega a PC en un bloque siguiente. Hoy ya escuchaste: racha cuidada."
-            else "Auri llega a PC en un bloque siguiente. Sin culpa si hoy no escuchas.",
+            if (stats?.listenedToday == true) "Hoy ya escuchaste: racha cuidada. 🎧"
+            else "Sin culpa si hoy no escuchas. Yo te guardo el punto 🌙",
             color = scheme.onSurfaceVariant
         )
     }
