@@ -569,98 +569,12 @@ fun App(
             }
         }
 
-        Box(
-            modifier = Modifier.fillMaxSize()
-                .focusRequester(focusRequester)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    when (event.key) {
-                        Key.CtrlLeft, Key.CtrlRight ->
-                            ctrlDown = event.type == KeyEventType.KeyDown
-                        Key.ShiftLeft, Key.ShiftRight ->
-                            shiftDown = event.type == KeyEventType.KeyDown
-                        else -> Unit
-                    }
-                    if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
-                        when (event.key) {
-                            Key.K -> { searchFocusRequester.requestFocus(); true }
-                            Key.Q -> { rightPanelOpen = !rightPanelOpen; true }
-                            Key.L -> {
-                                rightPanelOpen = true
-                                rightPanelTab = "Letra"
-                                true
-                            }
-                            Key.A -> {
-                                if (!searchFocused && selectionScope.isNotEmpty()) {
-                                    selectedSongs = selectionScope.map { it.filePath }.toSet()
-                                    true
-                                } else false
-                            }
-                            Key.B -> { sidebarCollapsed = !sidebarCollapsed; true }
-                            Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
-                            Key.Six, Key.Seven, Key.Eight, Key.Nine -> {
-                                val index = listOf(
-                                    Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
-                                    Key.Six, Key.Seven, Key.Eight, Key.Nine
-                                ).indexOf(event.key)
-                                overlay = null
-                                openTab(LibraryTab.entries[index])
-                                true
-                            }
-                            else -> false
-                        }
-                    } else if (event.type == KeyEventType.KeyDown &&
-                        event.key == Key.Delete && selectionMode
-                    ) {
-                        showDeleteSelection = true
-                        true
-                    } else if (event.type == KeyEventType.KeyDown &&
-                        event.key == Key.Enter && selectionMode &&
-                        selectionScope.isNotEmpty() && !searchFocused
-                    ) {
-                        val first = selectionScope.firstOrNull {
-                            it.filePath in selectedSongs
-                        }
-                        if (first != null) {
-                            actions.playFrom(
-                                selectionScope,
-                                selectionScope.indexOf(first)
-                            )
-                            true
-                        } else false
-                    } else if (event.type == KeyEventType.KeyDown &&
-                        event.key == Key.Spacebar && !searchFocused &&
-                        overlay == null && menuSong == null &&
-                        !showCreatePlaylist && renameTarget == null
-                    ) {
-                        actions.togglePlay()
-                        true
-                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                        when {
-                            selectionMode -> {
-                                clearSelection()
-                                true
-                            }
-                            showNowPlaying -> {
-                                showNowPlaying = false
-                                true
-                            }
-                            drill != null -> {
-                                drill = null
-                                true
-                            }
-                            overlay != null -> {
-                                overlay = null
-                                true
-                            }
-                            else -> false
-                        }
-                    } else false
-                }
-        ) {
-            Column(modifier = Modifier.fillMaxSize().background(scheme.background)) {
-                val inDetailPage = drill != null || overlay != null
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        // Secciones del shell extraídas a composables locales:
+        // App() superaba el límite de tamaño de método JVM
+        // (Method too large) tras el bloque 2 PC. Mismo diseño
+        // y comportamiento, solo cambia dónde vive el código.
+        @Composable
+        fun PcSidebar() {
                     // ---------- Sidebar PC colapsable ----------
                     Column(
                         modifier = Modifier
@@ -845,9 +759,10 @@ fun App(
                         Modifier.width(1.dp).fillMaxHeight()
                             .background(scheme.outlineVariant)
                     )
+        }
 
-                    // ---------- Centro ancho ----------
-                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        @Composable
+        fun PcCenterHeader(inDetailPage: Boolean) {
                         if (!inDetailPage) {
                             Row(
                                 modifier = Modifier.fillMaxWidth()
@@ -1072,7 +987,11 @@ fun App(
                                 )
                             }
                         }
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        }
+
+        @Composable
+        fun PcCenterContent(modifier: Modifier) {
+                Box(modifier = modifier.fillMaxWidth()) {
                     when (overlay) {
                         Overlay.THEMES -> ThemesScreen(
                             currentTheme = state.theme,
@@ -1768,8 +1687,10 @@ fun App(
                                 }
                             }
                         }
-                    }
+        }
 
+        @Composable
+        fun PcRightPanel() {
                     // ---------- Panel derecho: Ahora suena ----------
                     if (rightPanelOpen) {
                         Box(
@@ -2015,8 +1936,10 @@ fun App(
                             }
                         }
                     }
-                }
+        }
 
+        @Composable
+        fun PcTransport() {
                 // ---------- Transporte inferior fijo ----------
                 Box(
                     Modifier.fillMaxWidth().height(1.dp)
@@ -2069,8 +1992,10 @@ fun App(
                         }
                     }
                 }
-            }
+        }
 
+        @Composable
+        fun androidx.compose.foundation.layout.BoxScope.PcOverlays() {
             // ---- Barras de multiselección (deslizan desde arriba/abajo) ----
             AnimatedVisibility(
                 visible = selectionMode,
@@ -2375,6 +2300,115 @@ fun App(
                     TextButton(onClick = { showUpdateDialog = false }) { Text("Cerrar") }
                 }
             )
+        }
+
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    when (event.key) {
+                        Key.CtrlLeft, Key.CtrlRight ->
+                            ctrlDown = event.type == KeyEventType.KeyDown
+                        Key.ShiftLeft, Key.ShiftRight ->
+                            shiftDown = event.type == KeyEventType.KeyDown
+                        else -> Unit
+                    }
+                    if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
+                        when (event.key) {
+                            Key.K -> { searchFocusRequester.requestFocus(); true }
+                            Key.Q -> { rightPanelOpen = !rightPanelOpen; true }
+                            Key.L -> {
+                                rightPanelOpen = true
+                                rightPanelTab = "Letra"
+                                true
+                            }
+                            Key.A -> {
+                                if (!searchFocused && selectionScope.isNotEmpty()) {
+                                    selectedSongs = selectionScope.map { it.filePath }.toSet()
+                                    true
+                                } else false
+                            }
+                            Key.B -> { sidebarCollapsed = !sidebarCollapsed; true }
+                            Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
+                            Key.Six, Key.Seven, Key.Eight, Key.Nine -> {
+                                val index = listOf(
+                                    Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
+                                    Key.Six, Key.Seven, Key.Eight, Key.Nine
+                                ).indexOf(event.key)
+                                overlay = null
+                                openTab(LibraryTab.entries[index])
+                                true
+                            }
+                            else -> false
+                        }
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Delete && selectionMode
+                    ) {
+                        showDeleteSelection = true
+                        true
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Enter && selectionMode &&
+                        selectionScope.isNotEmpty() && !searchFocused
+                    ) {
+                        val first = selectionScope.firstOrNull {
+                            it.filePath in selectedSongs
+                        }
+                        if (first != null) {
+                            actions.playFrom(
+                                selectionScope,
+                                selectionScope.indexOf(first)
+                            )
+                            true
+                        } else false
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Spacebar && !searchFocused &&
+                        overlay == null && menuSong == null &&
+                        !showCreatePlaylist && renameTarget == null
+                    ) {
+                        actions.togglePlay()
+                        true
+                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                        when {
+                            selectionMode -> {
+                                clearSelection()
+                                true
+                            }
+                            showNowPlaying -> {
+                                showNowPlaying = false
+                                true
+                            }
+                            drill != null -> {
+                                drill = null
+                                true
+                            }
+                            overlay != null -> {
+                                overlay = null
+                                true
+                            }
+                            else -> false
+                        }
+                    } else false
+                }
+        ) {
+            Column(modifier = Modifier.fillMaxSize().background(scheme.background)) {
+                val inDetailPage = drill != null || overlay != null
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    PcSidebar()
+
+                    // ---------- Centro ancho ----------
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        PcCenterHeader(inDetailPage)
+                        PcCenterContent(Modifier.weight(1f))
+                    }
+
+                    PcRightPanel()
+                }
+
+                PcTransport()
+            }
+
+            PcOverlays()
         }
     }
 }
