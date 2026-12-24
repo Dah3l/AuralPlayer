@@ -1543,3 +1543,10 @@ cuanto las veas.
 - Causa: los 6 `ic_notif_lucide_*` nuevos iban a sangre completa (glifo de 2 a 22 sobre viewport 24) mientras el transporte de Media3 lleva aire; los iconos pre-estilo ya iban escalados al 70% por esto mismo (2026-12-05).
 - Arreglo: grupo con pivot 12,12 y scale 0.7 en los 6 drawables (shuffle/repeat/repeat_one/repeat_off/favorite/favorite_border); mismo glifo y trazo proporcional. Solo drawables de notificación, resto intacto.
 - Archivos: 6 drawables `ic_notif_lucide_*`, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: favorita/repetir del mismo tamaño visual que el transporte.
+
+### 2026-12-24 — URGENTE: app en gris al abrir + iconos de notificación (Codi)
+- Reporte Dahel tras el head `3a50afa`: la app no abre, se queda en gris, y no se ven los iconos nuevos de la notificación push.
+- Diagnóstico frío: la única pantalla gris posible del arranque es la caja de espera `showOnboarding == null` (fondo del tema) mientras DataStore emite `seenFeatures`: sin salida si esa emisión no llega. Sumado: `SettingsStore` se recreaba en cada recomposición del `setContent` (reiniciando los `collectAsState` de tema/estilo/vistos) y `AuralIconStyleState.current` se escribía durante la composición, reiniciando el primer pintado que lee los iconos.
+- Arreglo arranque: `settingsStore` con `remember`, estilo aplicado en `SideEffect`, y red de seguridad: si a los 1,5 s `seenFeatures` no emitió, se entra a la app (`showOnboarding = false`) en vez de quedarse en gris para siempre.
+- Notificación: fuera el `<group>` escalado de los 6 `ic_notif_lucide_*`; el 70% va horneado en las coordenadas del path (glifo de 5 a 19 sobre viewport 24, trazo 1.4), sin depender de cómo el sistema infle el vector en la push. Mismo tamaño visual que el transporte de Media3, siempre Lucide.
+- Archivos: MainActivity.kt, 6 drawables `ic_notif_lucide_*`, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: abrir en frío entra sí o sí; favorita/repetir visibles y al tamaño del transporte.

@@ -68,6 +68,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -234,10 +235,23 @@ class AuralMainActivity : ComponentActivity() {
         }
 
         setContent {
-            val settingsStore = SettingsStore(this@AuralMainActivity)
+            // Una sola instancia: recrear el store en cada
+            // recomposicion reiniciaba los collectAsState de
+            // tema/estilo/vistos y podia dejar el arranque
+            // esperando una emision que nunca llegaba (pantalla
+            // gris, 2026-12-24).
+            val settingsStore = remember {
+                SettingsStore(this@AuralMainActivity)
+            }
             val themeName by settingsStore.appTheme.collectAsState(initial = "BOSQUE")
             val iconStyleId by settingsStore.iconStyle.collectAsState(initial = "lucide")
-            AuralIconStyleState.current = AuralIconStyle.fromId(iconStyleId)
+            // Escribir estado global fuera de la composicion:
+            // hacerlo dentro reinicia la composicion que lee
+            // los iconos y puede ciclar el primer pintado.
+            SideEffect {
+                AuralIconStyleState.current =
+                    AuralIconStyle.fromId(iconStyleId)
+            }
             val appTheme = try {
                 AppTheme.valueOf(themeName)
             } catch (e: Exception) {
@@ -283,6 +297,32 @@ class AuralMainActivity : ComponentActivity() {
                             com.aural.player.ui.components
                                 .FeatureKeys.AURI !in
                                 seenFeatures.orEmpty()
+                    }
+                }
+                // Red de seguridad del arranque en frio: si
+                // DataStore no emite (corrupcion, bloqueo o
+                // proceso despertado tras actualizar), nunca
+                // quedarse en el fondo gris de espera. A los
+                // 1,5 s se entra a la app; la presentacion de
+                // Aurelio ya se vio en este telefono y, si no,
+                // saldra en el proximo arranque sano.
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(1500L)
+                    if (showOnboarding == null) {
+                        showOnboarding = false
+                    }
+                }
+                // Red de seguridad del arranque en frio: si
+                // DataStore no emite (corrupcion, bloqueo o
+                // proceso despertado tras actualizar), nunca
+                // quedarse en el fondo gris de espera. A los
+                // 1,5 s se entra a la app; la presentacion de
+                // Aurelio ya se vio en este telefono y, si no,
+                // saldra en el proximo arranque sano.
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(1500L)
+                    if (showOnboarding == null) {
+                        showOnboarding = false
                     }
                 }
                 if (showOnboarding == null) {
