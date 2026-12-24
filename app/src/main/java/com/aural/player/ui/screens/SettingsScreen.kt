@@ -3290,7 +3290,8 @@ private fun normalizeSettingsSearch(value: String): String =
         java.text.Normalizer.Form.NFD
     ).replace(Regex("\\p{Mn}+"), "")
 
-private val settingsSearchIndex = listOf(
+private val settingsSearchIndex
+    get() = listOf(
     SettingsSearchEntry(LucideIcons.User, "Foto de perfil", "Tu perfil", SettingsSection.PROFILE, "foto imagen avatar radio party"),
     SettingsSearchEntry(LucideIcons.User, "Nombre y cumpleaños", "Tu perfil", SettingsSection.PROFILE, "nombre cumpleanos saludo"),
     SettingsSearchEntry(LucideIcons.AudioLines, "Tu mood", "Tu perfil", SettingsSection.PROFILE, "mood animo estado feliz chill enfocado entrenamiento triste romantico fiesta"),

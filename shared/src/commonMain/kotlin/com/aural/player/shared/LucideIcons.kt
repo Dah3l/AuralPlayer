@@ -3611,4 +3611,735 @@ object LucideIcons {
             AuralIconStyle.SOLAR -> SolarIcons.BookmarkFilled
             AuralIconStyle.STICKER -> StickerIcons.BookmarkFilled
         }
+
+    private val lucidePlay: ImageVector =
+        ImageVector.Builder("Play", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 5f)
+                arcTo(2f, 2f, 0f, false, true, 8.01f, 3.27f)
+                lineTo(20f, 10.27f)
+                arcTo(2f, 2f, 0f, false, true, 20.01f, 13.73f)
+                lineTo(8.01f, 20.73f)
+                arcTo(2f, 2f, 0f, false, true, 5f, 19f)
+                close()
+            }
+        }.build()
+
+    val Play: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucidePlay
+            AuralIconStyle.PIXELART -> PixelartIcons.Play
+            AuralIconStyle.SOLAR -> SolarIcons.Play
+            AuralIconStyle.STICKER -> StickerIcons.Play
+        }
+
+    private val lucidePause: ImageVector =
+        ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(15f, 3f)
+                lineTo(18f, 3f)
+                arcTo(1f, 1f, 0f, false, true, 19f, 4f)
+                lineTo(19f, 20f)
+                arcTo(1f, 1f, 0f, false, true, 18f, 21f)
+                lineTo(15f, 21f)
+                arcTo(1f, 1f, 0f, false, true, 14f, 20f)
+                lineTo(14f, 4f)
+                arcTo(1f, 1f, 0f, false, true, 15f, 3f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6f, 3f)
+                lineTo(9f, 3f)
+                arcTo(1f, 1f, 0f, false, true, 10f, 4f)
+                lineTo(10f, 20f)
+                arcTo(1f, 1f, 0f, false, true, 9f, 21f)
+                lineTo(6f, 21f)
+                arcTo(1f, 1f, 0f, false, true, 5f, 20f)
+                lineTo(5f, 4f)
+                arcTo(1f, 1f, 0f, false, true, 6f, 3f)
+                close()
+            }
+        }.build()
+
+    val Pause: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucidePause
+            AuralIconStyle.PIXELART -> PixelartIcons.Pause
+            AuralIconStyle.SOLAR -> SolarIcons.Pause
+            AuralIconStyle.STICKER -> StickerIcons.Pause
+        }
+
+    private val lucideSkipForward: ImageVector =
+        ImageVector.Builder("SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 4f)
+                lineTo(21f, 20f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.03f, 4.29f)
+                arcTo(2f, 2f, 0f, false, false, 3f, 6f)
+                lineTo(3f, 18f)
+                arcTo(2f, 2f, 0f, false, false, 6.03f, 19.71f)
+                lineTo(16.03f, 13.72f)
+                arcTo(2f, 2f, 0f, false, false, 16.03f, 10.28f)
+                close()
+            }
+        }.build()
+
+    val SkipForward: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSkipForward
+            AuralIconStyle.PIXELART -> PixelartIcons.SkipForward
+            AuralIconStyle.SOLAR -> SolarIcons.SkipForward
+            AuralIconStyle.STICKER -> StickerIcons.SkipForward
+        }
+
+    private val lucideSkipBack: ImageVector =
+        ImageVector.Builder("SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17.97f, 4.29f)
+                arcTo(2f, 2f, 0f, false, true, 21f, 6f)
+                lineTo(21f, 18f)
+                arcTo(2f, 2f, 0f, false, true, 17.97f, 19.71f)
+                lineTo(7.97f, 13.72f)
+                arcTo(2f, 2f, 0f, false, true, 7.97f, 10.28f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3f, 20f)
+                lineTo(3f, 4f)
+            }
+        }.build()
+
+    val SkipBack: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSkipBack
+            AuralIconStyle.PIXELART -> PixelartIcons.SkipBack
+            AuralIconStyle.SOLAR -> SolarIcons.SkipBack
+            AuralIconStyle.STICKER -> StickerIcons.SkipBack
+        }
+
+    private val lucideVolume2: ImageVector =
+        ImageVector.Builder("Volume2", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11f, 4.7f)
+                arcTo(0.7f, 0.7f, 0f, false, false, 9.8f, 4.2f)
+                lineTo(6.41f, 7.59f)
+                arcTo(1.4f, 1.4f, 0f, false, true, 5.42f, 8f)
+                lineTo(3f, 8f)
+                arcTo(1f, 1f, 0f, false, false, 2f, 9f)
+                lineTo(2f, 15f)
+                arcTo(1f, 1f, 0f, false, false, 3f, 16f)
+                lineTo(5.42f, 16f)
+                arcTo(1.4f, 1.4f, 0f, false, true, 6.41f, 16.41f)
+                lineTo(9.8f, 19.8f)
+                arcTo(0.7f, 0.7f, 0f, false, false, 11f, 19.3f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16f, 9f)
+                arcTo(5f, 5f, 0f, false, true, 16f, 15f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.36f, 18.36f)
+                arcTo(9f, 9f, 0f, false, false, 19.36f, 5.64f)
+            }
+        }.build()
+
+    val Volume2: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideVolume2
+            AuralIconStyle.PIXELART -> PixelartIcons.Volume2
+            AuralIconStyle.SOLAR -> SolarIcons.Volume2
+            AuralIconStyle.STICKER -> StickerIcons.Volume2
+        }
+
+    private val lucideVolumeX: ImageVector =
+        ImageVector.Builder("VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11f, 4.7f)
+                arcTo(0.7f, 0.7f, 0f, false, false, 9.8f, 4.2f)
+                lineTo(6.41f, 7.59f)
+                arcTo(1.4f, 1.4f, 0f, false, true, 5.42f, 8f)
+                lineTo(3f, 8f)
+                arcTo(1f, 1f, 0f, false, false, 2f, 9f)
+                lineTo(2f, 15f)
+                arcTo(1f, 1f, 0f, false, false, 3f, 16f)
+                lineTo(5.42f, 16f)
+                arcTo(1.4f, 1.4f, 0f, false, true, 6.41f, 16.41f)
+                lineTo(9.8f, 19.8f)
+                arcTo(0.7f, 0.7f, 0f, false, false, 11f, 19.3f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16.5f, 14.5f)
+                lineTo(21.5f, 9.5f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16.5f, 9.5f)
+                lineTo(21.5f, 14.5f)
+            }
+        }.build()
+
+    val VolumeX: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideVolumeX
+            AuralIconStyle.PIXELART -> PixelartIcons.VolumeX
+            AuralIconStyle.SOLAR -> SolarIcons.VolumeX
+            AuralIconStyle.STICKER -> StickerIcons.VolumeX
+        }
+
+    private val lucideArrowUp: ImageVector =
+        ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 12f)
+                lineTo(12f, 5f)
+                lineTo(19f, 12f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 19f)
+                lineTo(12f, 5f)
+            }
+        }.build()
+
+    val ArrowUp: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideArrowUp
+            AuralIconStyle.PIXELART -> PixelartIcons.ArrowUp
+            AuralIconStyle.SOLAR -> SolarIcons.ArrowUp
+            AuralIconStyle.STICKER -> StickerIcons.ArrowUp
+        }
+
+    private val lucideArrowDown: ImageVector =
+        ImageVector.Builder("ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 5f)
+                lineTo(12f, 19f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19f, 12f)
+                lineTo(12f, 19f)
+                lineTo(5f, 12f)
+            }
+        }.build()
+
+    val ArrowDown: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideArrowDown
+            AuralIconStyle.PIXELART -> PixelartIcons.ArrowDown
+            AuralIconStyle.SOLAR -> SolarIcons.ArrowDown
+            AuralIconStyle.STICKER -> StickerIcons.ArrowDown
+        }
+
+    private val lucideQrCode: ImageVector =
+        ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 3f)
+                lineTo(7f, 3f)
+                arcTo(1f, 1f, 0f, false, true, 8f, 4f)
+                lineTo(8f, 7f)
+                arcTo(1f, 1f, 0f, false, true, 7f, 8f)
+                lineTo(4f, 8f)
+                arcTo(1f, 1f, 0f, false, true, 3f, 7f)
+                lineTo(3f, 4f)
+                arcTo(1f, 1f, 0f, false, true, 4f, 3f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17f, 3f)
+                lineTo(20f, 3f)
+                arcTo(1f, 1f, 0f, false, true, 21f, 4f)
+                lineTo(21f, 7f)
+                arcTo(1f, 1f, 0f, false, true, 20f, 8f)
+                lineTo(17f, 8f)
+                arcTo(1f, 1f, 0f, false, true, 16f, 7f)
+                lineTo(16f, 4f)
+                arcTo(1f, 1f, 0f, false, true, 17f, 3f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 16f)
+                lineTo(7f, 16f)
+                arcTo(1f, 1f, 0f, false, true, 8f, 17f)
+                lineTo(8f, 20f)
+                arcTo(1f, 1f, 0f, false, true, 7f, 21f)
+                lineTo(4f, 21f)
+                arcTo(1f, 1f, 0f, false, true, 3f, 20f)
+                lineTo(3f, 17f)
+                arcTo(1f, 1f, 0f, false, true, 4f, 16f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 16f)
+                lineTo(18f, 16f)
+                arcTo(2f, 2f, 0f, false, false, 16f, 18f)
+                lineTo(16f, 21f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 21f)
+                lineTo(21f, 21.01f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 7f)
+                lineTo(12f, 10f)
+                arcTo(2f, 2f, 0f, false, true, 10f, 12f)
+                lineTo(7f, 12f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3f, 12f)
+                lineTo(3.01f, 12f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3f)
+                lineTo(12.01f, 3f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 16f)
+                lineTo(12f, 16.01f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16f, 12f)
+                lineTo(17f, 12f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 12f)
+                lineTo(21f, 12.01f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 21f)
+                lineTo(12f, 20f)
+            }
+        }.build()
+
+    val QrCode: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideQrCode
+            AuralIconStyle.PIXELART -> PixelartIcons.QrCode
+            AuralIconStyle.SOLAR -> SolarIcons.QrCode
+            AuralIconStyle.STICKER -> StickerIcons.QrCode
+        }
+
+    private val lucideSend: ImageVector =
+        ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10.03f, 15.76f)
+                arcTo(3f, 3f, 0f, false, false, 8.23f, 13.96f)
+                lineTo(2.52f, 11.88f)
+                arcTo(1f, 1f, 0f, false, true, 2.62f, 10.08f)
+                lineTo(19.62f, 3.08f)
+                arcTo(1f, 1f, 0f, false, true, 20.92f, 4.38f)
+                lineTo(13.92f, 21.38f)
+                arcTo(1f, 1f, 0f, false, true, 12.06f, 21.34f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20.7f, 3.3f)
+                lineTo(9.34f, 14.66f)
+            }
+        }.build()
+
+    val Send: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSend
+            AuralIconStyle.PIXELART -> PixelartIcons.Send
+            AuralIconStyle.SOLAR -> SolarIcons.Send
+            AuralIconStyle.STICKER -> StickerIcons.Send
+        }
+
+    private val lucideLogOut: ImageVector =
+        ImageVector.Builder("LogOut", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16f, 17f)
+                lineTo(21f, 12f)
+                lineTo(16f, 7f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(21f, 12f)
+                lineTo(9f, 12f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 21f)
+                lineTo(5f, 21f)
+                arcTo(2f, 2f, 0f, false, true, 3f, 19f)
+                lineTo(3f, 5f)
+                arcTo(2f, 2f, 0f, false, true, 5f, 3f)
+                lineTo(9f, 3f)
+            }
+        }.build()
+
+    val LogOut: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideLogOut
+            AuralIconStyle.PIXELART -> PixelartIcons.LogOut
+            AuralIconStyle.SOLAR -> SolarIcons.LogOut
+            AuralIconStyle.STICKER -> StickerIcons.LogOut
+        }
+
+    private val lucideReply: ImageVector =
+        ImageVector.Builder("Reply", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20f, 18f)
+                lineTo(20f, 16f)
+                arcTo(4f, 4f, 0f, false, false, 16f, 12f)
+                lineTo(4f, 12f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 17f)
+                lineTo(4f, 12f)
+                lineTo(9f, 7f)
+            }
+        }.build()
+
+    val Reply: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideReply
+            AuralIconStyle.PIXELART -> PixelartIcons.Reply
+            AuralIconStyle.SOLAR -> SolarIcons.Reply
+            AuralIconStyle.STICKER -> StickerIcons.Reply
+        }
+
+    private val lucideCrown: ImageVector =
+        ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.56f, 3.27f)
+                arcTo(0.5f, 0.5f, 0f, false, true, 12.44f, 3.27f)
+                lineTo(15.39f, 8.87f)
+                arcTo(1f, 1f, 0f, false, false, 16.91f, 9.16f)
+                lineTo(21.18f, 5.5f)
+                arcTo(0.5f, 0.5f, 0f, false, true, 21.98f, 6.02f)
+                lineTo(19.15f, 16.27f)
+                arcTo(1f, 1f, 0f, false, true, 18.19f, 17f)
+                lineTo(5.81f, 17f)
+                arcTo(1f, 1f, 0f, false, true, 4.85f, 16.27f)
+                lineTo(2.02f, 6.02f)
+                arcTo(0.5f, 0.5f, 0f, false, true, 2.82f, 5.5f)
+                lineTo(7.09f, 9.16f)
+                arcTo(1f, 1f, 0f, false, false, 8.61f, 8.87f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 21f)
+                lineTo(19f, 21f)
+            }
+        }.build()
+
+    val Crown: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCrown
+            AuralIconStyle.PIXELART -> PixelartIcons.Crown
+            AuralIconStyle.SOLAR -> SolarIcons.Crown
+            AuralIconStyle.STICKER -> StickerIcons.Crown
+        }
+
+    private val lucideFastForward: ImageVector =
+        ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 6f)
+                arcTo(2f, 2f, 0f, false, true, 15.41f, 4.59f)
+                lineTo(21.41f, 10.59f)
+                arcTo(2f, 2f, 0f, false, true, 21.41f, 13.41f)
+                lineTo(15.41f, 19.41f)
+                arcTo(2f, 2f, 0f, false, true, 12f, 18f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2f, 6f)
+                arcTo(2f, 2f, 0f, false, true, 5.41f, 4.59f)
+                lineTo(11.41f, 10.59f)
+                arcTo(2f, 2f, 0f, false, true, 11.41f, 13.41f)
+                lineTo(5.41f, 19.41f)
+                arcTo(2f, 2f, 0f, false, true, 2f, 18f)
+                close()
+            }
+        }.build()
+
+    val FastForward: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideFastForward
+            AuralIconStyle.PIXELART -> PixelartIcons.FastForward
+            AuralIconStyle.SOLAR -> SolarIcons.FastForward
+            AuralIconStyle.STICKER -> StickerIcons.FastForward
+        }
+
+    private val lucideRewind: ImageVector =
+        ImageVector.Builder("Rewind", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 6f)
+                arcTo(2f, 2f, 0f, false, false, 8.59f, 4.59f)
+                lineTo(2.59f, 10.59f)
+                arcTo(2f, 2f, 0f, false, false, 2.59f, 13.41f)
+                lineTo(8.59f, 19.41f)
+                arcTo(2f, 2f, 0f, false, false, 12f, 18f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22f, 6f)
+                arcTo(2f, 2f, 0f, false, false, 18.59f, 4.59f)
+                lineTo(12.59f, 10.59f)
+                arcTo(2f, 2f, 0f, false, false, 12.59f, 13.41f)
+                lineTo(18.59f, 19.41f)
+                arcTo(2f, 2f, 0f, false, false, 22f, 18f)
+                close()
+            }
+        }.build()
+
+    val Rewind: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideRewind
+            AuralIconStyle.PIXELART -> PixelartIcons.Rewind
+            AuralIconStyle.SOLAR -> SolarIcons.Rewind
+            AuralIconStyle.STICKER -> StickerIcons.Rewind
+        }
 }

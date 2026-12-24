@@ -12177,4 +12177,2684 @@ object StickerIcons {
             }
         }.build()
     }
+
+    val Play: ImageVector by lazy {
+        ImageVector.Builder("sticker:Play", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(8.9f, 4.1f)
+                quadTo(8.4f, 4.1f, 7.8f, 4.3f)
+                quadTo(7.2f, 4.5f, 6.8f, 4.7f)
+                quadTo(6.4f, 5f, 6f, 5.4f)
+                quadTo(5.7f, 5.8f, 5.5f, 6.4f)
+                quadTo(5.2f, 7f, 5.2f, 7.4f)
+                quadTo(5.1f, 7.8f, 5.1f, 12.6f)
+                quadTo(5.1f, 17.3f, 5.3f, 18f)
+                quadTo(5.5f, 18.6f, 5.7f, 19f)
+                quadTo(5.9f, 19.4f, 6.2f, 19.6f)
+                quadTo(6.4f, 19.9f, 7f, 20.3f)
+                quadTo(7.7f, 20.7f, 8.4f, 20.8f)
+                quadTo(9.1f, 20.9f, 9.5f, 20.8f)
+                lineTo(10.3f, 20.6f)
+                quadTo(10.7f, 20.4f, 14.8f, 17.9f)
+                quadTo(19f, 15.4f, 19.3f, 15.1f)
+                quadTo(19.6f, 14.8f, 19.8f, 14.4f)
+                quadTo(20.1f, 14.1f, 20.2f, 13.7f)
+                quadTo(20.3f, 13.3f, 20.4f, 12.8f)
+                lineTo(20.4f, 11.9f)
+                lineTo(20.2f, 11.1f)
+                quadTo(20f, 10.7f, 19.8f, 10.4f)
+                quadTo(19.6f, 10.1f, 19.2f, 9.7f)
+                quadTo(18.8f, 9.4f, 14.7f, 6.9f)
+                quadTo(10.6f, 4.4f, 10f, 4.2f)
+                quadTo(9.4f, 4.1f, 8.9f, 4.1f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.4f, 3.3f)
+                quadTo(7.8f, 3.3f, 7.2f, 3.5f)
+                quadTo(6.6f, 3.7f, 6.2f, 3.9f)
+                quadTo(5.8f, 4.2f, 5.5f, 4.6f)
+                quadTo(5.1f, 5f, 4.9f, 5.6f)
+                quadTo(4.7f, 6.2f, 4.6f, 6.6f)
+                lineTo(4.6f, 11.8f)
+                quadTo(4.6f, 16.5f, 4.7f, 17.2f)
+                quadTo(4.9f, 17.8f, 5.1f, 18.2f)
+                quadTo(5.3f, 18.6f, 5.6f, 18.8f)
+                quadTo(5.9f, 19.1f, 6.5f, 19.5f)
+                quadTo(7.1f, 19.9f, 7.8f, 20f)
+                quadTo(8.6f, 20.1f, 9f, 20f)
+                lineTo(9.8f, 19.8f)
+                quadTo(10.2f, 19.6f, 14.3f, 17.1f)
+                quadTo(18.4f, 14.6f, 18.7f, 14.3f)
+                quadTo(19.1f, 14f, 19.3f, 13.6f)
+                quadTo(19.5f, 13.3f, 19.6f, 12.9f)
+                quadTo(19.8f, 12.5f, 19.8f, 12f)
+                quadTo(19.9f, 11.5f, 19.8f, 11.1f)
+                quadTo(19.8f, 10.7f, 19.6f, 10.3f)
+                quadTo(19.5f, 9.9f, 19.2f, 9.6f)
+                quadTo(19f, 9.3f, 18.7f, 8.9f)
+                quadTo(18.3f, 8.6f, 14.2f, 6.1f)
+                quadTo(10.1f, 3.6f, 9.5f, 3.4f)
+                quadTo(8.9f, 3.3f, 8.4f, 3.3f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF9563)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(6.71f, 7.06f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 9.26f, 5.62f)
+                lineTo(16.91f, 10.21f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 16.91f, 13.09f)
+                lineTo(9.26f, 17.68f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 6.71f, 16.24f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.71f, 7.06f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 9.26f, 5.62f)
+                lineTo(16.91f, 10.21f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 16.91f, 13.09f)
+                lineTo(9.26f, 17.68f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 6.71f, 16.24f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.62f, 7.16f)
+                lineTo(8.5f, 7.16f)
+                lineTo(8.42f, 7.21f)
+                lineTo(8.36f, 7.42f)
+                lineTo(8.35f, 9.8f)
+                moveTo(8.35f, 11.31f)
+                lineTo(8.36f, 11.31f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(12.99f, 4.14f)
+                curveTo(12.39f, 3.63f, 11.29f, 2.95f, 11.29f, 2.1f)
+                curveTo(11.29f, 0.91f, 12.65f, 0.74f, 12.99f, 1.67f)
+                curveTo(13.33f, 0.74f, 14.69f, 0.91f, 14.69f, 2.1f)
+                curveTo(14.69f, 2.95f, 13.59f, 3.63f, 12.99f, 4.14f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFA98BFF))
+            ) {
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val Pause: ImageVector by lazy {
+        ImageVector.Builder("sticker:Pause", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(9f, 3.6f)
+                quadTo(7.8f, 3.6f, 7.3f, 3.7f)
+                quadTo(6.8f, 3.8f, 6.3f, 4.2f)
+                quadTo(5.8f, 4.5f, 5.4f, 4.9f)
+                quadTo(5.1f, 5.4f, 4.9f, 5.9f)
+                quadTo(4.7f, 6.4f, 4.7f, 12.2f)
+                quadTo(4.7f, 18f, 4.8f, 18.4f)
+                quadTo(4.8f, 18.8f, 5f, 19.2f)
+                quadTo(5.2f, 19.7f, 5.4f, 20f)
+                quadTo(5.7f, 20.3f, 6f, 20.5f)
+                quadTo(6.3f, 20.8f, 7f, 21f)
+                quadTo(7.7f, 21.3f, 8.9f, 21.3f)
+                quadTo(10.2f, 21.2f, 10.5f, 21.1f)
+                quadTo(10.8f, 21f, 11.3f, 20.7f)
+                quadTo(11.8f, 20.4f, 12f, 20.4f)
+                quadTo(12.2f, 20.3f, 12.5f, 20.4f)
+                quadTo(12.8f, 20.4f, 13.3f, 20.7f)
+                lineTo(14.3f, 21.2f)
+                quadTo(14.8f, 21.3f, 15.9f, 21.3f)
+                quadTo(17f, 21.3f, 17.6f, 21.1f)
+                lineTo(18.6f, 20.6f)
+                quadTo(18.9f, 20.4f, 19.1f, 20.1f)
+                quadTo(19.4f, 19.8f, 19.5f, 19.4f)
+                quadTo(19.7f, 19f, 19.8f, 18.6f)
+                quadTo(19.9f, 18.2f, 19.9f, 12.6f)
+                quadTo(19.9f, 6.9f, 19.8f, 6.5f)
+                quadTo(19.8f, 6.1f, 19.6f, 5.7f)
+                quadTo(19.4f, 5.3f, 19f, 4.7f)
+                quadTo(18.5f, 4.2f, 18.1f, 4f)
+                quadTo(17.8f, 3.8f, 17.4f, 3.7f)
+                quadTo(17f, 3.6f, 15.8f, 3.6f)
+                quadTo(14.6f, 3.7f, 14.2f, 3.8f)
+                quadTo(13.8f, 3.9f, 13.3f, 4.2f)
+                quadTo(12.9f, 4.5f, 12.6f, 4.5f)
+                quadTo(12.3f, 4.6f, 12f, 4.5f)
+                quadTo(11.8f, 4.5f, 11.4f, 4.2f)
+                lineTo(10.6f, 3.8f)
+                quadTo(10.2f, 3.7f, 9f, 3.6f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.4f, 2.8f)
+                quadTo(7.3f, 2.8f, 6.8f, 2.9f)
+                quadTo(6.2f, 3f, 5.7f, 3.4f)
+                quadTo(5.2f, 3.7f, 4.9f, 4.1f)
+                quadTo(4.6f, 4.6f, 4.4f, 5.1f)
+                quadTo(4.2f, 5.6f, 4.2f, 11.4f)
+                quadTo(4.1f, 17.2f, 4.2f, 17.6f)
+                lineTo(4.4f, 18.4f)
+                quadTo(4.6f, 18.9f, 4.9f, 19.2f)
+                quadTo(5.1f, 19.5f, 5.4f, 19.7f)
+                quadTo(5.7f, 20f, 6.4f, 20.2f)
+                quadTo(7.1f, 20.5f, 8.4f, 20.5f)
+                quadTo(9.6f, 20.4f, 9.9f, 20.3f)
+                quadTo(10.2f, 20.2f, 10.7f, 19.9f)
+                quadTo(11.2f, 19.6f, 11.4f, 19.6f)
+                quadTo(11.7f, 19.5f, 12f, 19.6f)
+                quadTo(12.2f, 19.6f, 12.8f, 19.9f)
+                quadTo(13.3f, 20.2f, 13.8f, 20.4f)
+                quadTo(14.2f, 20.5f, 15.3f, 20.5f)
+                quadTo(16.4f, 20.5f, 17f, 20.3f)
+                quadTo(17.7f, 20f, 18f, 19.8f)
+                quadTo(18.3f, 19.6f, 18.6f, 19.3f)
+                quadTo(18.8f, 19f, 19f, 18.6f)
+                quadTo(19.2f, 18.2f, 19.3f, 17.8f)
+                lineTo(19.3f, 11.8f)
+                quadTo(19.4f, 6.1f, 19.3f, 5.7f)
+                lineTo(19.1f, 4.9f)
+                quadTo(18.9f, 4.5f, 18.4f, 3.9f)
+                quadTo(17.9f, 3.4f, 17.6f, 3.2f)
+                quadTo(17.2f, 3f, 16.9f, 2.9f)
+                quadTo(16.5f, 2.8f, 15.2f, 2.8f)
+                quadTo(14f, 2.9f, 13.6f, 3f)
+                quadTo(13.2f, 3.1f, 12.8f, 3.4f)
+                quadTo(12.3f, 3.7f, 12f, 3.7f)
+                quadTo(11.8f, 3.8f, 11.5f, 3.7f)
+                quadTo(11.2f, 3.7f, 10.8f, 3.4f)
+                lineTo(10f, 3f)
+                quadTo(9.6f, 2.9f, 8.4f, 2.8f)
+            }
+            path(
+                fill = SolidColor(Color(0xFF5BC6FF)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(7.55f, 4.93f)
+                lineTo(8.81f, 4.93f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 10.07f, 6.19f)
+                lineTo(10.07f, 17.11f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 8.81f, 18.37f)
+                lineTo(7.55f, 18.37f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 6.29f, 17.11f)
+                lineTo(6.29f, 6.19f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 7.55f, 4.93f)
+                moveTo(14.69f, 4.93f)
+                lineTo(15.95f, 4.93f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 17.21f, 6.19f)
+                lineTo(17.21f, 17.11f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 15.95f, 18.37f)
+                lineTo(14.69f, 18.37f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 13.43f, 17.11f)
+                lineTo(13.43f, 6.19f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 14.69f, 4.93f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.55f, 4.93f)
+                lineTo(8.81f, 4.93f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 10.07f, 6.19f)
+                lineTo(10.07f, 17.11f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 8.81f, 18.37f)
+                lineTo(7.55f, 18.37f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 6.29f, 17.11f)
+                lineTo(6.29f, 6.19f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 7.55f, 4.93f)
+                moveTo(14.69f, 4.93f)
+                lineTo(15.95f, 4.93f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 17.21f, 6.19f)
+                lineTo(17.21f, 17.11f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 15.95f, 18.37f)
+                lineTo(14.69f, 18.37f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 13.43f, 17.11f)
+                lineTo(13.43f, 6.19f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 14.69f, 4.93f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.09f, 6.6f)
+                lineTo(7.94f, 6.94f)
+                lineTo(7.93f, 7.63f)
+                moveTo(7.93f, 9.14f)
+                lineTo(7.94f, 9.14f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(20.35f, 0.58f)
+                quadTo(20.72f, 2.06f, 22.2f, 2.43f)
+                quadTo(20.72f, 2.8f, 20.35f, 4.28f)
+                quadTo(19.98f, 2.8f, 18.5f, 2.43f)
+                quadTo(19.98f, 2.06f, 20.35f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val SkipForward: ImageVector by lazy {
+        ImageVector.Builder("sticker:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFFFD43B))
+            ) {
+                moveTo(5.45f, 8.06f)
+                arcTo(1.47f, 1.47f, 0f, false, true, 7.73f, 6.83f)
+                lineTo(13.22f, 10.42f)
+                arcTo(1.47f, 1.47f, 0f, false, true, 13.22f, 12.88f)
+                lineTo(7.73f, 16.47f)
+                arcTo(1.47f, 1.47f, 0f, false, true, 5.45f, 15.24f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(18.6f, 3.7f)
+                quadTo(18.1f, 3.7f, 17.6f, 3.9f)
+                quadTo(17f, 4.1f, 16.6f, 4.4f)
+                quadTo(16.2f, 4.8f, 16f, 5.3f)
+                quadTo(15.7f, 5.8f, 15.6f, 6.8f)
+                quadTo(15.5f, 7.8f, 15.3f, 8.1f)
+                quadTo(15.1f, 8.4f, 14.8f, 8.5f)
+                quadTo(14.6f, 8.6f, 14.3f, 8.7f)
+                quadTo(14.1f, 8.7f, 13.8f, 8.6f)
+                quadTo(13.6f, 8.5f, 11.4f, 7.1f)
+                quadTo(9.3f, 5.7f, 8.8f, 5.5f)
+                quadTo(8.3f, 5.3f, 7.9f, 5.3f)
+                quadTo(7.4f, 5.2f, 6.9f, 5.3f)
+                quadTo(6.4f, 5.4f, 6f, 5.6f)
+                quadTo(5.6f, 5.8f, 5.2f, 6.1f)
+                quadTo(4.8f, 6.4f, 4.5f, 7f)
+                quadTo(4.1f, 7.5f, 4f, 8.1f)
+                quadTo(3.9f, 8.6f, 3.9f, 12.4f)
+                quadTo(3.9f, 16.2f, 4f, 16.8f)
+                quadTo(4.1f, 17.4f, 4.3f, 17.8f)
+                quadTo(4.5f, 18.1f, 4.8f, 18.4f)
+                quadTo(5f, 18.7f, 5.4f, 19f)
+                quadTo(5.8f, 19.3f, 6.2f, 19.4f)
+                quadTo(6.6f, 19.6f, 7.1f, 19.6f)
+                quadTo(7.5f, 19.7f, 7.9f, 19.6f)
+                quadTo(8.3f, 19.6f, 8.8f, 19.4f)
+                quadTo(9.2f, 19.2f, 11.4f, 17.8f)
+                quadTo(13.5f, 16.4f, 14f, 16.3f)
+                quadTo(14.4f, 16.2f, 14.7f, 16.4f)
+                quadTo(15f, 16.5f, 15.2f, 16.7f)
+                quadTo(15.5f, 17f, 15.5f, 17.2f)
+                quadTo(15.6f, 17.4f, 15.6f, 18f)
+                quadTo(15.7f, 18.6f, 15.7f, 19f)
+                quadTo(15.8f, 19.4f, 16.1f, 19.8f)
+                quadTo(16.3f, 20.2f, 16.6f, 20.5f)
+                quadTo(17f, 20.8f, 17.5f, 21f)
+                quadTo(17.9f, 21.2f, 18.5f, 21.2f)
+                quadTo(19f, 21.2f, 19.6f, 21.1f)
+                quadTo(20.1f, 20.9f, 20.4f, 20.6f)
+                quadTo(20.8f, 20.3f, 21.1f, 19.8f)
+                quadTo(21.4f, 19.4f, 21.4f, 18.9f)
+                quadTo(21.5f, 18.5f, 21.5f, 12.3f)
+                quadTo(21.5f, 6.1f, 21.3f, 5.6f)
+                quadTo(21.1f, 5f, 20.7f, 4.6f)
+                quadTo(20.3f, 4.2f, 19.7f, 3.9f)
+                quadTo(19.2f, 3.7f, 18.6f, 3.7f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.1f, 2.9f)
+                quadTo(17.5f, 2.9f, 17f, 3.1f)
+                quadTo(16.5f, 3.3f, 16.1f, 3.6f)
+                quadTo(15.7f, 4f, 15.4f, 4.5f)
+                quadTo(15.2f, 5f, 15.1f, 6f)
+                quadTo(15f, 7f, 14.8f, 7.3f)
+                quadTo(14.6f, 7.6f, 14.3f, 7.7f)
+                quadTo(14f, 7.8f, 13.8f, 7.9f)
+                quadTo(13.5f, 7.9f, 13.3f, 7.8f)
+                quadTo(13f, 7.7f, 10.9f, 6.3f)
+                quadTo(8.7f, 4.9f, 8.2f, 4.7f)
+                quadTo(7.8f, 4.5f, 7.3f, 4.5f)
+                quadTo(6.9f, 4.4f, 6.4f, 4.5f)
+                quadTo(5.8f, 4.6f, 5.4f, 4.8f)
+                quadTo(5f, 5f, 4.7f, 5.3f)
+                quadTo(4.3f, 5.6f, 3.9f, 6.2f)
+                quadTo(3.6f, 6.7f, 3.4f, 7.3f)
+                quadTo(3.3f, 7.8f, 3.3f, 11.6f)
+                quadTo(3.3f, 15.4f, 3.4f, 16f)
+                quadTo(3.6f, 16.6f, 3.8f, 17f)
+                quadTo(3.9f, 17.3f, 4.2f, 17.6f)
+                quadTo(4.5f, 17.9f, 4.9f, 18.2f)
+                quadTo(5.3f, 18.5f, 5.7f, 18.6f)
+                quadTo(6.1f, 18.8f, 6.5f, 18.8f)
+                quadTo(7f, 18.9f, 7.4f, 18.8f)
+                quadTo(7.8f, 18.8f, 8.2f, 18.6f)
+                quadTo(8.7f, 18.4f, 10.8f, 17f)
+                quadTo(13f, 15.6f, 13.4f, 15.5f)
+                quadTo(13.8f, 15.4f, 14.2f, 15.6f)
+                quadTo(14.5f, 15.7f, 14.7f, 15.9f)
+                quadTo(14.9f, 16.2f, 15f, 16.4f)
+                quadTo(15.1f, 16.6f, 15.1f, 17.2f)
+                quadTo(15.1f, 17.8f, 15.2f, 18.2f)
+                quadTo(15.3f, 18.6f, 15.5f, 19f)
+                quadTo(15.7f, 19.4f, 16.1f, 19.7f)
+                quadTo(16.4f, 20f, 16.9f, 20.2f)
+                quadTo(17.4f, 20.4f, 17.9f, 20.4f)
+                quadTo(18.5f, 20.4f, 19f, 20.3f)
+                quadTo(19.5f, 20.1f, 19.9f, 19.8f)
+                quadTo(20.2f, 19.5f, 20.5f, 19f)
+                quadTo(20.8f, 18.6f, 20.9f, 18.1f)
+                quadTo(21f, 17.7f, 21f, 11.5f)
+                quadTo(21f, 5.3f, 20.8f, 4.8f)
+                quadTo(20.6f, 4.2f, 20.2f, 3.8f)
+                quadTo(19.7f, 3.4f, 19.2f, 3.1f)
+                quadTo(18.6f, 2.9f, 18.1f, 2.9f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.05f, 5.77f)
+                lineTo(18.05f, 17.53f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFFF6FB5)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.05f, 5.77f)
+                lineTo(18.05f, 17.53f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.45f, 8.06f)
+                arcTo(1.47f, 1.47f, 0f, false, true, 7.73f, 6.83f)
+                lineTo(13.22f, 10.42f)
+                arcTo(1.47f, 1.47f, 0f, false, true, 13.22f, 12.88f)
+                lineTo(7.73f, 16.47f)
+                arcTo(1.47f, 1.47f, 0f, false, true, 5.45f, 15.24f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.49f, 8.64f)
+                lineTo(7.38f, 8.59f)
+                lineTo(7.22f, 8.58f)
+                lineTo(7.11f, 8.72f)
+                lineTo(7.09f, 10.09f)
+                moveTo(7.09f, 11.6f)
+                lineTo(7.1f, 11.6f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(12.03f, 4.14f)
+                curveTo(11.43f, 3.63f, 10.33f, 2.95f, 10.33f, 2.1f)
+                curveTo(10.33f, 0.91f, 11.69f, 0.74f, 12.03f, 1.67f)
+                curveTo(12.37f, 0.74f, 13.73f, 0.91f, 13.73f, 2.1f)
+                curveTo(13.73f, 2.95f, 12.63f, 3.63f, 12.03f, 4.14f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val SkipBack: ImageVector by lazy {
+        ImageVector.Builder("sticker:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFA98BFF))
+            ) {
+                moveTo(18.05f, 8.06f)
+                arcTo(1.47f, 1.47f, 0f, false, false, 15.77f, 6.83f)
+                lineTo(10.28f, 10.42f)
+                arcTo(1.47f, 1.47f, 0f, false, false, 10.28f, 12.88f)
+                lineTo(15.77f, 16.47f)
+                arcTo(1.47f, 1.47f, 0f, false, false, 18.05f, 15.24f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(5.8f, 3.7f)
+                quadTo(5.4f, 3.7f, 5f, 3.8f)
+                quadTo(4.6f, 4f, 4.2f, 4.3f)
+                quadTo(3.8f, 4.6f, 3.6f, 5f)
+                quadTo(3.3f, 5.4f, 3.2f, 5.9f)
+                quadTo(3.1f, 6.3f, 3.1f, 12.4f)
+                quadTo(3.1f, 18.6f, 3.2f, 19f)
+                quadTo(3.3f, 19.4f, 3.5f, 19.9f)
+                quadTo(3.8f, 20.3f, 4.2f, 20.6f)
+                quadTo(4.7f, 21f, 5.1f, 21.1f)
+                quadTo(5.6f, 21.2f, 6.1f, 21.2f)
+                quadTo(6.6f, 21.2f, 7.1f, 21f)
+                quadTo(7.6f, 20.8f, 8f, 20.5f)
+                quadTo(8.3f, 20.2f, 8.5f, 19.8f)
+                quadTo(8.8f, 19.4f, 8.8f, 19f)
+                quadTo(8.9f, 18.7f, 8.9f, 18.1f)
+                quadTo(9f, 17.4f, 9.1f, 17.2f)
+                quadTo(9.2f, 17f, 9.4f, 16.7f)
+                quadTo(9.6f, 16.5f, 9.9f, 16.4f)
+                quadTo(10.2f, 16.2f, 10.6f, 16.3f)
+                quadTo(11f, 16.4f, 13.2f, 17.8f)
+                quadTo(15.4f, 19.2f, 15.8f, 19.4f)
+                quadTo(16.3f, 19.6f, 16.7f, 19.6f)
+                quadTo(17.1f, 19.7f, 17.6f, 19.6f)
+                quadTo(18.1f, 19.5f, 18.5f, 19.4f)
+                quadTo(18.9f, 19.2f, 19.3f, 18.9f)
+                quadTo(19.7f, 18.6f, 20.1f, 18f)
+                quadTo(20.5f, 17.4f, 20.6f, 16.8f)
+                quadTo(20.7f, 16.2f, 20.7f, 12.4f)
+                quadTo(20.7f, 8.6f, 20.6f, 8.1f)
+                quadTo(20.5f, 7.5f, 20.1f, 6.9f)
+                quadTo(19.7f, 6.3f, 19.4f, 6f)
+                lineTo(18.6f, 5.6f)
+                quadTo(18.2f, 5.4f, 17.8f, 5.3f)
+                quadTo(17.4f, 5.2f, 16.8f, 5.3f)
+                quadTo(16.3f, 5.3f, 15.8f, 5.5f)
+                quadTo(15.4f, 5.7f, 13.2f, 7.1f)
+                quadTo(11f, 8.5f, 10.6f, 8.6f)
+                quadTo(10.2f, 8.6f, 9.8f, 8.5f)
+                quadTo(9.5f, 8.4f, 9.3f, 8.1f)
+                quadTo(9.1f, 7.8f, 9f, 7.6f)
+                quadTo(9f, 7.4f, 8.9f, 6.6f)
+                quadTo(8.8f, 5.8f, 8.7f, 5.4f)
+                quadTo(8.6f, 5.1f, 8.4f, 4.8f)
+                lineTo(7.9f, 4.3f)
+                quadTo(7.6f, 4.1f, 7.2f, 3.9f)
+                quadTo(6.9f, 3.8f, 6.5f, 3.7f)
+                quadTo(6.2f, 3.6f, 5.8f, 3.7f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.2f, 2.9f)
+                quadTo(4.9f, 2.9f, 4.4f, 3f)
+                quadTo(4f, 3.2f, 3.6f, 3.5f)
+                quadTo(3.3f, 3.8f, 3f, 4.2f)
+                quadTo(2.7f, 4.6f, 2.6f, 5.1f)
+                quadTo(2.5f, 5.5f, 2.5f, 11.6f)
+                quadTo(2.5f, 17.8f, 2.6f, 18.2f)
+                quadTo(2.7f, 18.6f, 3f, 19.1f)
+                quadTo(3.3f, 19.5f, 3.7f, 19.8f)
+                quadTo(4.1f, 20.2f, 4.6f, 20.3f)
+                quadTo(5f, 20.4f, 5.5f, 20.4f)
+                quadTo(6f, 20.4f, 6.5f, 20.2f)
+                quadTo(7f, 20f, 7.4f, 19.7f)
+                quadTo(7.8f, 19.4f, 8f, 19f)
+                quadTo(8.2f, 18.6f, 8.3f, 18.2f)
+                quadTo(8.4f, 17.9f, 8.4f, 17.3f)
+                quadTo(8.4f, 16.6f, 8.5f, 16.4f)
+                quadTo(8.6f, 16.2f, 8.8f, 15.9f)
+                quadTo(9f, 15.7f, 9.4f, 15.6f)
+                quadTo(9.7f, 15.4f, 10.1f, 15.5f)
+                quadTo(10.5f, 15.6f, 12.7f, 17f)
+                quadTo(14.8f, 18.4f, 15.3f, 18.6f)
+                quadTo(15.8f, 18.8f, 16.2f, 18.8f)
+                quadTo(16.6f, 18.9f, 17f, 18.8f)
+                quadTo(17.5f, 18.7f, 17.9f, 18.6f)
+                quadTo(18.3f, 18.4f, 18.7f, 18.1f)
+                quadTo(19.1f, 17.8f, 19.5f, 17.2f)
+                quadTo(19.9f, 16.6f, 20.1f, 16f)
+                quadTo(20.2f, 15.4f, 20.2f, 11.6f)
+                quadTo(20.2f, 7.8f, 20.1f, 7.3f)
+                quadTo(19.9f, 6.7f, 19.5f, 6.1f)
+                quadTo(19.2f, 5.5f, 18.8f, 5.2f)
+                quadTo(18.5f, 5f, 18f, 4.8f)
+                quadTo(17.6f, 4.6f, 17.2f, 4.5f)
+                quadTo(16.8f, 4.4f, 16.3f, 4.5f)
+                quadTo(15.8f, 4.5f, 15.3f, 4.7f)
+                quadTo(14.8f, 4.9f, 12.6f, 6.3f)
+                quadTo(10.5f, 7.7f, 10f, 7.8f)
+                quadTo(9.6f, 7.8f, 9.3f, 7.7f)
+                quadTo(9f, 7.6f, 8.8f, 7.3f)
+                quadTo(8.6f, 7f, 8.5f, 6.8f)
+                quadTo(8.4f, 6.6f, 8.3f, 5.8f)
+                quadTo(8.3f, 5f, 8.2f, 4.6f)
+                lineTo(7.8f, 4f)
+                lineTo(7.3f, 3.5f)
+                lineTo(6.7f, 3.1f)
+                quadTo(6.3f, 3f, 6f, 2.9f)
+                quadTo(5.6f, 2.8f, 5.2f, 2.9f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.45f, 5.77f)
+                lineTo(5.45f, 17.53f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF3FDDA4)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.45f, 5.77f)
+                lineTo(5.45f, 17.53f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.05f, 8.06f)
+                arcTo(1.47f, 1.47f, 0f, false, false, 15.77f, 6.83f)
+                lineTo(10.28f, 10.42f)
+                arcTo(1.47f, 1.47f, 0f, false, false, 10.28f, 12.88f)
+                lineTo(15.77f, 16.47f)
+                arcTo(1.47f, 1.47f, 0f, false, false, 18.05f, 15.24f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(13.79f, 10.09f)
+                lineTo(12.05f, 11.23f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF9563))
+            ) {
+                moveTo(12.03f, 0.58f)
+                quadTo(12.4f, 2.06f, 13.88f, 2.43f)
+                quadTo(12.4f, 2.8f, 12.03f, 4.28f)
+                quadTo(11.66f, 2.8f, 10.18f, 2.43f)
+                quadTo(11.66f, 2.06f, 12.03f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val Volume2: ImageVector by lazy {
+        ImageVector.Builder("sticker:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFFFD43B))
+            ) {
+                moveTo(9.94f, 6.59f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 11.33f, 7.22f)
+                lineTo(11.33f, 16.08f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 9.94f, 16.71f)
+                lineTo(7.55f, 14.59f)
+                lineTo(5.45f, 14.59f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 13.33f)
+                lineTo(4.19f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 8.71f)
+                lineTo(7.55f, 8.71f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(11.4f, 5.1f)
+                quadTo(11f, 5f, 10.6f, 5.1f)
+                quadTo(10.2f, 5.1f, 9.9f, 5.3f)
+                quadTo(9.5f, 5.4f, 8.4f, 6.3f)
+                quadTo(7.3f, 7.2f, 6.2f, 7.4f)
+                quadTo(5f, 7.5f, 4.6f, 7.7f)
+                quadTo(4.2f, 7.9f, 3.9f, 8.1f)
+                quadTo(3.6f, 8.4f, 3.3f, 8.8f)
+                quadTo(3f, 9.2f, 2.8f, 9.7f)
+                quadTo(2.6f, 10.2f, 2.6f, 12.2f)
+                lineTo(2.6f, 14.6f)
+                quadTo(2.7f, 15f, 2.9f, 15.4f)
+                quadTo(3f, 15.8f, 3.3f, 16.1f)
+                quadTo(3.5f, 16.5f, 3.8f, 16.7f)
+                quadTo(4.2f, 17f, 4.7f, 17.2f)
+                quadTo(5.2f, 17.4f, 6.2f, 17.5f)
+                quadTo(7.3f, 17.7f, 8.4f, 18.5f)
+                quadTo(9.5f, 19.4f, 9.9f, 19.6f)
+                quadTo(10.2f, 19.7f, 10.7f, 19.8f)
+                quadTo(11.1f, 19.9f, 11.5f, 19.8f)
+                quadTo(11.8f, 19.8f, 12.2f, 19.6f)
+                quadTo(12.6f, 19.4f, 13.4f, 18.7f)
+                quadTo(14.2f, 18f, 15.1f, 17.9f)
+                quadTo(16.1f, 17.8f, 16.4f, 17.7f)
+                lineTo(17f, 17.3f)
+                quadTo(17.3f, 17.1f, 17.6f, 16.6f)
+                quadTo(18f, 16.1f, 18.3f, 15.5f)
+                quadTo(18.6f, 15f, 18.8f, 14.3f)
+                quadTo(18.9f, 13.6f, 19f, 13f)
+                lineTo(19f, 11.8f)
+                quadTo(18.9f, 11.1f, 18.7f, 10.4f)
+                quadTo(18.5f, 9.7f, 18.2f, 9.1f)
+                quadTo(17.9f, 8.6f, 17.5f, 8.1f)
+                quadTo(17.2f, 7.7f, 16.6f, 7.4f)
+                quadTo(16f, 7.1f, 15.1f, 7f)
+                quadTo(14.2f, 6.9f, 13.4f, 6.2f)
+                quadTo(12.6f, 5.5f, 12.2f, 5.3f)
+                quadTo(11.8f, 5.1f, 11.4f, 5.1f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10.9f, 4.3f)
+                quadTo(10.5f, 4.2f, 10.1f, 4.3f)
+                quadTo(9.7f, 4.3f, 9.3f, 4.5f)
+                quadTo(9f, 4.6f, 7.9f, 5.5f)
+                quadTo(6.7f, 6.4f, 5.6f, 6.6f)
+                quadTo(4.5f, 6.7f, 4.1f, 6.9f)
+                lineTo(3.3f, 7.3f)
+                quadTo(3f, 7.6f, 2.7f, 8f)
+                quadTo(2.4f, 8.4f, 2.3f, 8.9f)
+                quadTo(2.1f, 9.4f, 2.1f, 11.4f)
+                quadTo(2f, 13.4f, 2.1f, 13.8f)
+                quadTo(2.1f, 14.2f, 2.3f, 14.6f)
+                quadTo(2.5f, 15f, 2.7f, 15.3f)
+                quadTo(3f, 15.7f, 3.3f, 15.9f)
+                quadTo(3.6f, 16.2f, 4.1f, 16.4f)
+                quadTo(4.6f, 16.6f, 5.7f, 16.7f)
+                quadTo(6.7f, 16.9f, 7.8f, 17.7f)
+                quadTo(9f, 18.6f, 9.3f, 18.8f)
+                lineTo(10.1f, 19f)
+                quadTo(10.6f, 19.1f, 10.9f, 19f)
+                quadTo(11.3f, 19f, 11.7f, 18.8f)
+                quadTo(12.1f, 18.6f, 12.8f, 17.9f)
+                quadTo(13.6f, 17.2f, 14.6f, 17.1f)
+                quadTo(15.5f, 17f, 15.8f, 16.9f)
+                quadTo(16.2f, 16.7f, 16.4f, 16.5f)
+                quadTo(16.7f, 16.3f, 17.1f, 15.8f)
+                quadTo(17.5f, 15.3f, 17.8f, 14.7f)
+                quadTo(18f, 14.2f, 18.2f, 13.5f)
+                quadTo(18.4f, 12.8f, 18.4f, 12.2f)
+                quadTo(18.5f, 11.6f, 18.4f, 11f)
+                quadTo(18.4f, 10.3f, 18.1f, 9.6f)
+                quadTo(17.9f, 8.9f, 17.6f, 8.3f)
+                lineTo(17f, 7.3f)
+                quadTo(16.6f, 6.9f, 16f, 6.6f)
+                quadTo(15.4f, 6.3f, 14.5f, 6.2f)
+                quadTo(13.6f, 6.1f, 12.8f, 5.4f)
+                quadTo(12.1f, 4.7f, 11.7f, 4.5f)
+                quadTo(11.3f, 4.3f, 10.9f, 4.3f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.68f, 9.12f)
+                arcTo(4.2f, 4.2f, 0f, false, true, 14.68f, 14.18f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFFF6FB5)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.68f, 9.12f)
+                arcTo(4.2f, 4.2f, 0f, false, true, 14.68f, 14.18f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.94f, 6.59f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 11.33f, 7.22f)
+                lineTo(11.33f, 16.08f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 9.94f, 16.71f)
+                lineTo(7.55f, 14.59f)
+                lineTo(5.45f, 14.59f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 13.33f)
+                lineTo(4.19f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 8.71f)
+                lineTo(7.55f, 8.71f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.44f, 9.22f)
+                lineTo(8.62f, 9.94f)
+                lineTo(8.03f, 10.27f)
+                moveTo(6.53f, 10.35f)
+                lineTo(6.54f, 10.35f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(12.99f, 0.58f)
+                quadTo(13.36f, 2.06f, 14.84f, 2.43f)
+                quadTo(13.36f, 2.8f, 12.99f, 4.28f)
+                quadTo(12.62f, 2.8f, 11.14f, 2.43f)
+                quadTo(12.62f, 2.06f, 12.99f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val VolumeX: ImageVector by lazy {
+        ImageVector.Builder("sticker:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(11.6f, 5.2f)
+                quadTo(11f, 5f, 10.6f, 5.1f)
+                quadTo(10.2f, 5.1f, 9.9f, 5.3f)
+                quadTo(9.5f, 5.5f, 8.4f, 6.4f)
+                quadTo(7.3f, 7.2f, 6.4f, 7.3f)
+                quadTo(5.5f, 7.4f, 5.1f, 7.5f)
+                quadTo(4.6f, 7.6f, 4.2f, 7.9f)
+                quadTo(3.8f, 8.1f, 3.5f, 8.5f)
+                quadTo(3.2f, 8.8f, 3f, 9.2f)
+                quadTo(2.8f, 9.5f, 2.7f, 10f)
+                quadTo(2.6f, 10.4f, 2.6f, 12.3f)
+                quadTo(2.6f, 14.2f, 2.7f, 14.8f)
+                quadTo(2.9f, 15.4f, 3.2f, 15.9f)
+                quadTo(3.5f, 16.5f, 3.9f, 16.7f)
+                quadTo(4.2f, 17f, 4.6f, 17.2f)
+                quadTo(5f, 17.4f, 6.2f, 17.5f)
+                quadTo(7.4f, 17.7f, 8.4f, 18.6f)
+                quadTo(9.5f, 19.4f, 9.8f, 19.6f)
+                lineTo(10.6f, 19.8f)
+                quadTo(11f, 19.9f, 11.3f, 19.8f)
+                quadTo(11.7f, 19.8f, 12f, 19.7f)
+                quadTo(12.3f, 19.6f, 12.9f, 19.1f)
+                quadTo(13.5f, 18.7f, 13.8f, 18.6f)
+                quadTo(14f, 18.5f, 14.8f, 18.4f)
+                quadTo(15.6f, 18.4f, 16.5f, 18.2f)
+                quadTo(17.4f, 17.9f, 18.2f, 18.2f)
+                quadTo(19f, 18.4f, 19.6f, 18.4f)
+                quadTo(20.2f, 18.4f, 20.7f, 18.3f)
+                quadTo(21.2f, 18.1f, 21.7f, 17.8f)
+                quadTo(22.2f, 17.5f, 22.5f, 17f)
+                quadTo(22.9f, 16.6f, 23f, 16.3f)
+                quadTo(23.1f, 16.1f, 23.1f, 15.9f)
+                lineTo(23.1f, 14.6f)
+                quadTo(23.1f, 13.5f, 23f, 13f)
+                quadTo(22.8f, 12.5f, 23f, 12f)
+                quadTo(23.1f, 11.4f, 23.1f, 10.2f)
+                quadTo(23.1f, 8.9f, 23f, 8.6f)
+                quadTo(22.8f, 8.2f, 22.6f, 7.9f)
+                quadTo(22.3f, 7.6f, 21.8f, 7.2f)
+                quadTo(21.4f, 6.9f, 20.8f, 6.7f)
+                quadTo(20.2f, 6.5f, 19.6f, 6.5f)
+                quadTo(19f, 6.5f, 18.2f, 6.7f)
+                quadTo(17.4f, 7f, 16.5f, 6.7f)
+                quadTo(15.6f, 6.5f, 14.8f, 6.5f)
+                quadTo(14f, 6.4f, 13.8f, 6.3f)
+                quadTo(13.5f, 6.2f, 12.9f, 5.8f)
+                quadTo(12.2f, 5.3f, 11.6f, 5.2f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11f, 4.4f)
+                quadTo(10.4f, 4.2f, 10f, 4.3f)
+                quadTo(9.7f, 4.3f, 9.3f, 4.5f)
+                quadTo(9f, 4.7f, 7.8f, 5.6f)
+                quadTo(6.7f, 6.4f, 5.8f, 6.5f)
+                quadTo(5f, 6.6f, 4.5f, 6.7f)
+                quadTo(4.1f, 6.8f, 3.7f, 7.1f)
+                quadTo(3.3f, 7.3f, 3f, 7.7f)
+                quadTo(2.6f, 8f, 2.5f, 8.4f)
+                quadTo(2.3f, 8.7f, 2.2f, 9.2f)
+                quadTo(2.1f, 9.6f, 2.1f, 11.5f)
+                quadTo(2f, 13.4f, 2.2f, 14f)
+                quadTo(2.3f, 14.6f, 2.6f, 15.1f)
+                quadTo(3f, 15.7f, 3.3f, 15.9f)
+                quadTo(3.7f, 16.2f, 4f, 16.4f)
+                quadTo(4.4f, 16.6f, 5.6f, 16.7f)
+                quadTo(6.8f, 16.9f, 7.9f, 17.8f)
+                quadTo(9f, 18.6f, 9.3f, 18.8f)
+                quadTo(9.6f, 18.9f, 10f, 19f)
+                quadTo(10.4f, 19.1f, 10.8f, 19f)
+                quadTo(11.1f, 19f, 11.4f, 18.9f)
+                quadTo(11.8f, 18.8f, 12.4f, 18.3f)
+                quadTo(13f, 17.9f, 13.2f, 17.8f)
+                quadTo(13.4f, 17.7f, 14.2f, 17.6f)
+                quadTo(15f, 17.6f, 15.9f, 17.4f)
+                quadTo(16.8f, 17.1f, 17.6f, 17.4f)
+                quadTo(18.5f, 17.6f, 19f, 17.6f)
+                quadTo(19.6f, 17.6f, 20.1f, 17.5f)
+                quadTo(20.6f, 17.3f, 21.1f, 17f)
+                quadTo(21.6f, 16.7f, 22f, 16.2f)
+                quadTo(22.3f, 15.8f, 22.4f, 15.5f)
+                quadTo(22.6f, 15.3f, 22.6f, 15.1f)
+                lineTo(22.6f, 13.8f)
+                quadTo(22.6f, 12.7f, 22.4f, 12.2f)
+                quadTo(22.3f, 11.7f, 22.4f, 11.2f)
+                quadTo(22.6f, 10.6f, 22.6f, 9.4f)
+                quadTo(22.6f, 8.1f, 22.4f, 7.8f)
+                quadTo(22.3f, 7.4f, 22f, 7.1f)
+                quadTo(21.8f, 6.8f, 21.3f, 6.4f)
+                quadTo(20.8f, 6.1f, 20.2f, 5.9f)
+                quadTo(19.6f, 5.7f, 19f, 5.7f)
+                quadTo(18.4f, 5.7f, 17.6f, 5.9f)
+                quadTo(16.8f, 6.2f, 15.9f, 5.9f)
+                quadTo(15f, 5.7f, 14.2f, 5.7f)
+                quadTo(13.4f, 5.6f, 13.2f, 5.5f)
+                quadTo(13f, 5.4f, 12.3f, 5f)
+                quadTo(11.7f, 4.5f, 11f, 4.4f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFA98BFF)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(9.94f, 6.59f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 11.33f, 7.22f)
+                lineTo(11.33f, 16.08f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 9.94f, 16.71f)
+                lineTo(7.55f, 14.59f)
+                lineTo(5.45f, 14.59f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 13.33f)
+                lineTo(4.19f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 8.71f)
+                lineTo(7.55f, 8.71f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.94f, 6.59f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 11.33f, 7.22f)
+                lineTo(11.33f, 16.08f)
+                arcTo(0.84f, 0.84f, 0f, false, true, 9.94f, 16.71f)
+                lineTo(7.55f, 14.59f)
+                lineTo(5.45f, 14.59f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 13.33f)
+                lineTo(4.19f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 8.71f)
+                lineTo(7.55f, 8.71f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.44f, 9.22f)
+                lineTo(8.62f, 9.94f)
+                lineTo(8.03f, 10.27f)
+                moveTo(6.53f, 10.35f)
+                lineTo(6.54f, 10.35f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFFFFFFF)),
+                strokeLineWidth = 4.6f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.48f, 9.34f)
+                lineTo(19.1f, 13.96f)
+                moveTo(19.1f, 9.34f)
+                lineTo(14.48f, 13.96f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.48f, 9.34f)
+                lineTo(19.1f, 13.96f)
+                moveTo(19.1f, 9.34f)
+                lineTo(14.48f, 13.96f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFFF9563)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.48f, 9.34f)
+                lineTo(19.1f, 13.96f)
+                moveTo(19.1f, 9.34f)
+                lineTo(14.48f, 13.96f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF9563))
+            ) {
+                moveTo(12.99f, 0.58f)
+                quadTo(13.36f, 2.06f, 14.84f, 2.43f)
+                quadTo(13.36f, 2.8f, 12.99f, 4.28f)
+                quadTo(12.62f, 2.8f, 11.14f, 2.43f)
+                quadTo(12.62f, 2.06f, 12.99f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val ArrowUp: ImageVector by lazy {
+        ImageVector.Builder("sticker:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(12.6f, 2.9f)
+                quadTo(12f, 2.8f, 11.6f, 2.9f)
+                quadTo(11.1f, 3f, 10.7f, 3.3f)
+                quadTo(10.3f, 3.5f, 7.5f, 6.4f)
+                quadTo(4.7f, 9.2f, 4.4f, 9.7f)
+                quadTo(4.1f, 10.2f, 4f, 10.7f)
+                quadTo(3.9f, 11.3f, 3.9f, 11.6f)
+                quadTo(4f, 12f, 4.2f, 12.4f)
+                quadTo(4.3f, 12.7f, 4.5f, 13f)
+                lineTo(5f, 13.5f)
+                quadTo(5.3f, 13.7f, 5.9f, 13.9f)
+                quadTo(6.5f, 14.1f, 7.4f, 14.1f)
+                quadTo(8.2f, 14f, 8.6f, 14.3f)
+                quadTo(9f, 14.6f, 9.2f, 14.9f)
+                quadTo(9.3f, 15.3f, 9.3f, 17.3f)
+                quadTo(9.4f, 19.4f, 9.5f, 19.9f)
+                quadTo(9.6f, 20.4f, 9.9f, 20.8f)
+                quadTo(10.1f, 21.1f, 10.4f, 21.4f)
+                quadTo(10.8f, 21.7f, 11.1f, 21.8f)
+                quadTo(11.5f, 22f, 12f, 22.1f)
+                quadTo(12.4f, 22.1f, 12.8f, 22f)
+                quadTo(13.2f, 22f, 13.6f, 21.8f)
+                quadTo(14f, 21.6f, 14.3f, 21.3f)
+                quadTo(14.6f, 21f, 14.8f, 20.7f)
+                quadTo(15f, 20.3f, 15.1f, 19.8f)
+                quadTo(15.2f, 19.4f, 15.3f, 17.4f)
+                quadTo(15.3f, 15.4f, 15.4f, 15f)
+                quadTo(15.6f, 14.6f, 16f, 14.3f)
+                quadTo(16.4f, 14f, 17.2f, 14.1f)
+                quadTo(18.1f, 14.1f, 18.7f, 13.9f)
+                quadTo(19.4f, 13.7f, 19.6f, 13.4f)
+                quadTo(19.9f, 13.2f, 20.1f, 12.9f)
+                quadTo(20.4f, 12.6f, 20.5f, 12.2f)
+                quadTo(20.6f, 11.9f, 20.7f, 11.5f)
+                quadTo(20.7f, 11.1f, 20.6f, 10.6f)
+                quadTo(20.5f, 10.2f, 20.3f, 9.8f)
+                quadTo(20.1f, 9.4f, 17.2f, 6.5f)
+                quadTo(14.3f, 3.6f, 13.8f, 3.2f)
+                quadTo(13.2f, 2.9f, 12.6f, 2.9f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 2.1f)
+                quadTo(11.4f, 2f, 11f, 2.1f)
+                quadTo(10.6f, 2.2f, 10.2f, 2.5f)
+                quadTo(9.8f, 2.7f, 7f, 5.6f)
+                quadTo(4.1f, 8.4f, 3.8f, 8.9f)
+                quadTo(3.5f, 9.4f, 3.4f, 9.9f)
+                quadTo(3.3f, 10.5f, 3.4f, 10.8f)
+                lineTo(3.6f, 11.6f)
+                lineTo(4f, 12.2f)
+                quadTo(4.2f, 12.4f, 4.4f, 12.7f)
+                quadTo(4.7f, 12.9f, 5.3f, 13.1f)
+                quadTo(5.9f, 13.3f, 6.8f, 13.3f)
+                quadTo(7.7f, 13.2f, 8.1f, 13.5f)
+                quadTo(8.5f, 13.8f, 8.6f, 14.1f)
+                quadTo(8.8f, 14.5f, 8.8f, 16.5f)
+                quadTo(8.8f, 18.6f, 8.9f, 19.1f)
+                quadTo(9.1f, 19.6f, 9.3f, 20f)
+                quadTo(9.5f, 20.3f, 9.9f, 20.6f)
+                quadTo(10.2f, 20.9f, 10.6f, 21f)
+                quadTo(11f, 21.2f, 11.4f, 21.3f)
+                quadTo(11.8f, 21.3f, 12.2f, 21.2f)
+                quadTo(12.6f, 21.2f, 13f, 21f)
+                quadTo(13.4f, 20.8f, 13.7f, 20.5f)
+                lineTo(14.3f, 19.9f)
+                quadTo(14.5f, 19.5f, 14.6f, 19f)
+                quadTo(14.7f, 18.6f, 14.7f, 16.6f)
+                quadTo(14.7f, 14.6f, 14.9f, 14.2f)
+                quadTo(15f, 13.8f, 15.4f, 13.5f)
+                quadTo(15.8f, 13.2f, 16.7f, 13.3f)
+                quadTo(17.5f, 13.3f, 18.2f, 13.1f)
+                quadTo(18.8f, 12.9f, 19.1f, 12.6f)
+                quadTo(19.4f, 12.4f, 19.6f, 12.1f)
+                quadTo(19.8f, 11.8f, 20f, 11.4f)
+                quadTo(20.1f, 11.1f, 20.1f, 10.7f)
+                quadTo(20.2f, 10.3f, 20.1f, 9.8f)
+                quadTo(20f, 9.4f, 19.7f, 9f)
+                quadTo(19.5f, 8.6f, 16.6f, 5.7f)
+                quadTo(13.8f, 2.8f, 13.2f, 2.4f)
+                quadTo(12.6f, 2.1f, 12f, 2.1f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.75f, 18.37f)
+                lineTo(11.75f, 4.93f)
+                moveTo(6.29f, 10.39f)
+                lineTo(11.75f, 4.93f)
+                lineTo(17.21f, 10.39f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF3FDDA4)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.75f, 18.37f)
+                lineTo(11.75f, 4.93f)
+                moveTo(6.29f, 10.39f)
+                lineTo(11.75f, 4.93f)
+                lineTo(17.21f, 10.39f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 0.64f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.41f, 4.53f)
+                lineTo(9.79f, 6.13f)
+                moveTo(8.93f, 6.99f)
+                lineTo(8.94f, 6.99f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(16.83f, 0.58f)
+                quadTo(17.2f, 2.06f, 18.68f, 2.43f)
+                quadTo(17.2f, 2.8f, 16.83f, 4.28f)
+                quadTo(16.46f, 2.8f, 14.98f, 2.43f)
+                quadTo(16.46f, 2.06f, 16.83f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val ArrowDown: ImageVector by lazy {
+        ImageVector.Builder("sticker:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(12.5f, 2.8f)
+                quadTo(12f, 2.8f, 11.6f, 2.9f)
+                quadTo(11.3f, 3f, 10.9f, 3.2f)
+                quadTo(10.5f, 3.4f, 10.3f, 3.6f)
+                quadTo(10f, 3.9f, 9.8f, 4.3f)
+                quadTo(9.5f, 4.7f, 9.4f, 5.1f)
+                lineTo(9.4f, 7.5f)
+                quadTo(9.3f, 9.5f, 9.2f, 9.9f)
+                quadTo(9.1f, 10.2f, 8.9f, 10.4f)
+                quadTo(8.7f, 10.6f, 8.5f, 10.7f)
+                quadTo(8.2f, 10.9f, 7.4f, 10.8f)
+                quadTo(6.5f, 10.8f, 6.2f, 10.9f)
+                quadTo(5.8f, 10.9f, 5.5f, 11.1f)
+                lineTo(4.9f, 11.5f)
+                lineTo(4.4f, 12f)
+                quadTo(4.2f, 12.3f, 4.1f, 12.7f)
+                lineTo(3.9f, 13.5f)
+                quadTo(3.9f, 13.8f, 4f, 14.3f)
+                quadTo(4.1f, 14.8f, 4.3f, 15.2f)
+                quadTo(4.6f, 15.6f, 7.4f, 18.4f)
+                quadTo(10.2f, 21.3f, 10.8f, 21.6f)
+                quadTo(11.3f, 21.9f, 11.8f, 22f)
+                quadTo(12.4f, 22.1f, 12.9f, 22f)
+                quadTo(13.4f, 21.9f, 13.8f, 21.7f)
+                quadTo(14.2f, 21.4f, 17f, 18.6f)
+                quadTo(19.9f, 15.8f, 20.2f, 15.3f)
+                quadTo(20.5f, 14.8f, 20.6f, 14.2f)
+                quadTo(20.7f, 13.6f, 20.6f, 13.2f)
+                quadTo(20.6f, 12.9f, 20.5f, 12.6f)
+                quadTo(20.3f, 12.2f, 20.1f, 12f)
+                quadTo(19.9f, 11.7f, 19.6f, 11.5f)
+                quadTo(19.4f, 11.2f, 18.8f, 11f)
+                quadTo(18.2f, 10.8f, 17.3f, 10.8f)
+                quadTo(16.4f, 10.9f, 16.2f, 10.7f)
+                quadTo(15.9f, 10.6f, 15.7f, 10.5f)
+                quadTo(15.6f, 10.3f, 15.4f, 10f)
+                quadTo(15.3f, 9.6f, 15.3f, 7.6f)
+                quadTo(15.2f, 5.5f, 15.1f, 5f)
+                quadTo(15f, 4.5f, 14.7f, 4.1f)
+                quadTo(14.5f, 3.8f, 14.2f, 3.5f)
+                quadTo(13.8f, 3.2f, 13.4f, 3f)
+                quadTo(13f, 2.9f, 12.5f, 2.8f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.9f, 2f)
+                quadTo(11.4f, 2f, 11.1f, 2.1f)
+                quadTo(10.7f, 2.2f, 10.4f, 2.4f)
+                quadTo(10f, 2.6f, 9.7f, 2.8f)
+                quadTo(9.4f, 3.1f, 9.2f, 3.5f)
+                quadTo(9f, 3.9f, 8.9f, 4.3f)
+                quadTo(8.8f, 4.7f, 8.8f, 6.7f)
+                quadTo(8.8f, 8.7f, 8.7f, 9.1f)
+                quadTo(8.5f, 9.4f, 8.4f, 9.6f)
+                quadTo(8.2f, 9.8f, 7.9f, 9.9f)
+                quadTo(7.7f, 10.1f, 6.8f, 10f)
+                quadTo(5.9f, 10f, 5.6f, 10.1f)
+                quadTo(5.3f, 10.1f, 5f, 10.3f)
+                quadTo(4.6f, 10.5f, 4.4f, 10.7f)
+                lineTo(3.9f, 11.2f)
+                quadTo(3.7f, 11.5f, 3.5f, 11.9f)
+                quadTo(3.4f, 12.3f, 3.4f, 12.7f)
+                quadTo(3.3f, 13f, 3.4f, 13.5f)
+                quadTo(3.6f, 14f, 3.8f, 14.4f)
+                quadTo(4f, 14.8f, 6.9f, 17.6f)
+                quadTo(9.7f, 20.5f, 10.2f, 20.8f)
+                quadTo(10.7f, 21.1f, 11.3f, 21.2f)
+                quadTo(11.8f, 21.3f, 12.3f, 21.2f)
+                quadTo(12.8f, 21.1f, 13.2f, 20.9f)
+                quadTo(13.6f, 20.6f, 16.5f, 17.8f)
+                quadTo(19.3f, 15f, 19.6f, 14.5f)
+                quadTo(19.9f, 14f, 20.1f, 13.4f)
+                quadTo(20.2f, 12.8f, 20.1f, 12.4f)
+                lineTo(19.9f, 11.8f)
+                quadTo(19.8f, 11.4f, 19.6f, 11.2f)
+                lineTo(19.1f, 10.7f)
+                quadTo(18.8f, 10.4f, 18.2f, 10.2f)
+                quadTo(17.6f, 10f, 16.7f, 10f)
+                quadTo(15.8f, 10.1f, 15.6f, 9.9f)
+                lineTo(15.2f, 9.7f)
+                quadTo(15f, 9.5f, 14.9f, 9.2f)
+                quadTo(14.7f, 8.8f, 14.7f, 6.8f)
+                quadTo(14.7f, 4.7f, 14.6f, 4.2f)
+                quadTo(14.4f, 3.7f, 14.2f, 3.3f)
+                lineTo(13.6f, 2.7f)
+                quadTo(13.3f, 2.4f, 12.8f, 2.2f)
+                quadTo(12.4f, 2.1f, 11.9f, 2f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.75f, 4.93f)
+                lineTo(11.75f, 18.37f)
+                moveTo(17.21f, 12.91f)
+                lineTo(11.75f, 18.37f)
+                lineTo(6.29f, 12.91f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFA98BFF)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.75f, 4.93f)
+                lineTo(11.75f, 18.37f)
+                moveTo(17.21f, 12.91f)
+                lineTo(11.75f, 18.37f)
+                lineTo(6.29f, 12.91f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 0.64f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16.89f, 12.49f)
+                lineTo(15.27f, 14.09f)
+                moveTo(14.41f, 14.94f)
+                lineTo(14.42f, 14.94f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(16.51f, 4.14f)
+                curveTo(15.91f, 3.63f, 14.81f, 2.95f, 14.81f, 2.1f)
+                curveTo(14.81f, 0.91f, 16.17f, 0.74f, 16.51f, 1.67f)
+                curveTo(16.85f, 0.74f, 18.21f, 0.91f, 18.21f, 2.1f)
+                curveTo(18.21f, 2.95f, 17.11f, 3.63f, 16.51f, 4.14f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF9563))
+            ) {
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val QrCode: ImageVector by lazy {
+        ImageVector.Builder("sticker:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(7.6f, 2.8f)
+                quadTo(5.4f, 2.8f, 4.9f, 3f)
+                quadTo(4.4f, 3.1f, 4f, 3.5f)
+                quadTo(3.5f, 3.8f, 3.2f, 4.3f)
+                quadTo(2.9f, 4.8f, 2.7f, 5.3f)
+                quadTo(2.6f, 5.8f, 2.6f, 7.9f)
+                quadTo(2.6f, 10f, 2.8f, 10.4f)
+                quadTo(2.9f, 10.9f, 3.2f, 11.4f)
+                quadTo(3.5f, 11.9f, 3.5f, 12.2f)
+                quadTo(3.6f, 12.5f, 3.5f, 12.8f)
+                quadTo(3.5f, 13f, 3.2f, 13.6f)
+                quadTo(2.9f, 14.1f, 2.7f, 14.5f)
+                quadTo(2.6f, 15f, 2.6f, 16.9f)
+                quadTo(2.6f, 18.9f, 2.7f, 19.4f)
+                quadTo(2.8f, 20f, 3.1f, 20.4f)
+                quadTo(3.4f, 20.9f, 3.9f, 21.3f)
+                quadTo(4.4f, 21.8f, 4.8f, 21.9f)
+                quadTo(5.1f, 22f, 5.5f, 22.1f)
+                quadTo(5.8f, 22.2f, 7.8f, 22.1f)
+                quadTo(9.8f, 22.1f, 10.8f, 21.8f)
+                quadTo(11.8f, 21.5f, 12.1f, 21.5f)
+                lineTo(13f, 21.8f)
+                quadTo(13.5f, 22.1f, 14f, 22.1f)
+                quadTo(14.6f, 22.2f, 14.9f, 22.1f)
+                quadTo(15.3f, 22f, 15.8f, 21.6f)
+                quadTo(16.2f, 21.3f, 16.6f, 21.2f)
+                quadTo(16.9f, 21.1f, 17.2f, 21.2f)
+                quadTo(17.5f, 21.3f, 18f, 21.6f)
+                quadTo(18.5f, 21.9f, 18.8f, 22f)
+                quadTo(19.2f, 22.1f, 19.8f, 22.1f)
+                quadTo(20.4f, 22.1f, 20.8f, 21.9f)
+                quadTo(21.3f, 21.6f, 21.5f, 21.3f)
+                quadTo(21.8f, 21f, 21.9f, 20.5f)
+                quadTo(22f, 20.1f, 21.9f, 19.5f)
+                quadTo(21.9f, 18.9f, 21.5f, 18.3f)
+                quadTo(21.2f, 17.8f, 21.1f, 17.4f)
+                quadTo(21f, 17f, 21.1f, 16.7f)
+                quadTo(21.1f, 16.4f, 21.5f, 15.9f)
+                quadTo(21.8f, 15.4f, 21.9f, 15.1f)
+                quadTo(22f, 14.7f, 22f, 14.2f)
+                quadTo(21.9f, 13.6f, 21.7f, 13f)
+                quadTo(21.4f, 12.5f, 21.4f, 12.2f)
+                quadTo(21.3f, 12f, 21.6f, 11f)
+                quadTo(22f, 9.9f, 22f, 8.1f)
+                quadTo(22f, 6.2f, 21.9f, 5.6f)
+                quadTo(21.8f, 5f, 21.5f, 4.5f)
+                quadTo(21.2f, 4f, 20.7f, 3.6f)
+                quadTo(20.2f, 3.2f, 19.9f, 3f)
+                quadTo(19.5f, 2.9f, 19.2f, 2.8f)
+                quadTo(18.8f, 2.7f, 16.8f, 2.8f)
+                quadTo(14.7f, 2.8f, 14.3f, 2.9f)
+                quadTo(13.9f, 3f, 13.4f, 3.3f)
+                quadTo(12.8f, 3.7f, 12.6f, 3.7f)
+                lineTo(12.1f, 3.7f)
+                quadTo(11.8f, 3.7f, 11.3f, 3.3f)
+                quadTo(10.7f, 3f, 10.3f, 2.9f)
+                quadTo(9.8f, 2.8f, 7.6f, 2.8f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.1f, 2f)
+                quadTo(4.9f, 2f, 4.4f, 2.2f)
+                quadTo(3.8f, 2.3f, 3.4f, 2.7f)
+                quadTo(3f, 3f, 2.6f, 3.5f)
+                quadTo(2.3f, 4f, 2.2f, 4.5f)
+                quadTo(2.1f, 5f, 2.1f, 7.1f)
+                quadTo(2.1f, 9.2f, 2.2f, 9.6f)
+                quadTo(2.3f, 10.1f, 2.6f, 10.6f)
+                quadTo(2.9f, 11.1f, 3f, 11.4f)
+                lineTo(3f, 12f)
+                lineTo(2.6f, 12.8f)
+                quadTo(2.3f, 13.3f, 2.2f, 13.7f)
+                quadTo(2.1f, 14.2f, 2.1f, 16.1f)
+                quadTo(2f, 18.1f, 2.2f, 18.6f)
+                quadTo(2.3f, 19.2f, 2.5f, 19.6f)
+                quadTo(2.8f, 20.1f, 3.3f, 20.5f)
+                quadTo(3.8f, 21f, 4.2f, 21.1f)
+                quadTo(4.6f, 21.2f, 4.9f, 21.3f)
+                quadTo(5.3f, 21.4f, 7.2f, 21.3f)
+                quadTo(9.2f, 21.3f, 10.2f, 21f)
+                quadTo(11.3f, 20.7f, 11.6f, 20.7f)
+                quadTo(11.8f, 20.8f, 12.4f, 21f)
+                quadTo(13f, 21.3f, 13.5f, 21.3f)
+                quadTo(14f, 21.4f, 14.4f, 21.3f)
+                quadTo(14.7f, 21.2f, 15.2f, 20.8f)
+                quadTo(15.7f, 20.5f, 16f, 20.4f)
+                quadTo(16.3f, 20.3f, 16.6f, 20.4f)
+                quadTo(17f, 20.5f, 17.4f, 20.8f)
+                quadTo(17.9f, 21.1f, 18.3f, 21.2f)
+                quadTo(18.6f, 21.3f, 19.2f, 21.3f)
+                quadTo(19.8f, 21.3f, 20.3f, 21.1f)
+                quadTo(20.7f, 20.8f, 21f, 20.5f)
+                quadTo(21.2f, 20.2f, 21.3f, 19.7f)
+                quadTo(21.5f, 19.3f, 21.4f, 18.7f)
+                quadTo(21.3f, 18.1f, 21f, 17.5f)
+                quadTo(20.6f, 17f, 20.5f, 16.6f)
+                quadTo(20.4f, 16.2f, 20.5f, 15.9f)
+                quadTo(20.6f, 15.6f, 20.9f, 15.1f)
+                quadTo(21.3f, 14.6f, 21.4f, 14.3f)
+                quadTo(21.5f, 13.9f, 21.4f, 13.4f)
+                quadTo(21.4f, 12.8f, 21.1f, 12.2f)
+                quadTo(20.8f, 11.7f, 20.8f, 11.4f)
+                quadTo(20.8f, 11.2f, 21.1f, 10.2f)
+                quadTo(21.4f, 9.1f, 21.4f, 7.3f)
+                quadTo(21.5f, 5.4f, 21.4f, 4.8f)
+                quadTo(21.2f, 4.2f, 21f, 3.7f)
+                quadTo(20.7f, 3.2f, 20.2f, 2.8f)
+                quadTo(19.7f, 2.4f, 19.3f, 2.2f)
+                quadTo(19f, 2.1f, 18.6f, 2f)
+                quadTo(18.2f, 1.9f, 16.2f, 2f)
+                quadTo(14.2f, 2f, 13.8f, 2.1f)
+                quadTo(13.4f, 2.2f, 12.8f, 2.5f)
+                quadTo(12.2f, 2.9f, 12f, 2.9f)
+                lineTo(11.5f, 2.9f)
+                quadTo(11.3f, 2.9f, 10.7f, 2.5f)
+                quadTo(10.2f, 2.2f, 9.7f, 2.1f)
+                quadTo(9.3f, 2f, 7.1f, 2f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(5.45f, 4.09f)
+                lineTo(8.81f, 4.09f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 10.07f, 5.35f)
+                lineTo(10.07f, 8.71f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 8.81f, 9.97f)
+                lineTo(5.45f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 8.71f)
+                lineTo(4.19f, 5.35f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 4.09f)
+                moveTo(14.69f, 4.09f)
+                lineTo(18.05f, 4.09f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 19.31f, 5.35f)
+                lineTo(19.31f, 8.71f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 18.05f, 9.97f)
+                lineTo(14.69f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 13.43f, 8.71f)
+                lineTo(13.43f, 5.35f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 14.69f, 4.09f)
+                moveTo(5.45f, 13.33f)
+                lineTo(8.81f, 13.33f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 10.07f, 14.59f)
+                lineTo(10.07f, 17.95f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 8.81f, 19.21f)
+                lineTo(5.45f, 19.21f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 17.95f)
+                lineTo(4.19f, 14.59f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 13.33f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFD43B)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(5.45f, 4.72f)
+                lineTo(8.81f, 4.72f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 9.44f, 5.35f)
+                lineTo(9.44f, 8.71f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 8.81f, 9.34f)
+                lineTo(5.45f, 9.34f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 4.82f, 8.71f)
+                lineTo(4.82f, 5.35f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 5.45f, 4.72f)
+                moveTo(6.5f, 5.98f)
+                lineTo(7.76f, 5.98f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 8.18f, 6.4f)
+                lineTo(8.18f, 7.66f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 7.76f, 8.08f)
+                lineTo(6.5f, 8.08f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 6.08f, 7.66f)
+                lineTo(6.08f, 6.4f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 6.5f, 5.98f)
+                moveTo(14.69f, 4.72f)
+                lineTo(18.05f, 4.72f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 18.68f, 5.35f)
+                lineTo(18.68f, 8.71f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 18.05f, 9.34f)
+                lineTo(14.69f, 9.34f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 14.06f, 8.71f)
+                lineTo(14.06f, 5.35f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 14.69f, 4.72f)
+                moveTo(15.74f, 5.98f)
+                lineTo(17f, 5.98f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 17.42f, 6.4f)
+                lineTo(17.42f, 7.66f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 17f, 8.08f)
+                lineTo(15.74f, 8.08f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 15.32f, 7.66f)
+                lineTo(15.32f, 6.4f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 15.74f, 5.98f)
+                moveTo(5.45f, 13.96f)
+                lineTo(8.81f, 13.96f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 9.44f, 14.59f)
+                lineTo(9.44f, 17.95f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 8.81f, 18.58f)
+                lineTo(5.45f, 18.58f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 4.82f, 17.95f)
+                lineTo(4.82f, 14.59f)
+                arcTo(0.63f, 0.63f, 0f, false, true, 5.45f, 13.96f)
+                moveTo(6.5f, 15.22f)
+                lineTo(7.76f, 15.22f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 8.18f, 15.64f)
+                lineTo(8.18f, 16.9f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 7.76f, 17.32f)
+                lineTo(6.5f, 17.32f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 6.08f, 16.9f)
+                lineTo(6.08f, 15.64f)
+                arcTo(0.42f, 0.42f, 0f, false, true, 6.5f, 15.22f)
+            }
+            path(
+                fill = SolidColor(Color(0xFF1D1530)),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.71f, 6.61f)
+                lineTo(7.55f, 6.61f)
+                lineTo(7.55f, 7.45f)
+                lineTo(6.71f, 7.45f)
+                close()
+                moveTo(15.95f, 6.61f)
+                lineTo(16.79f, 6.61f)
+                lineTo(16.79f, 7.45f)
+                lineTo(15.95f, 7.45f)
+                close()
+                moveTo(6.71f, 15.85f)
+                lineTo(7.55f, 15.85f)
+                lineTo(7.55f, 16.69f)
+                lineTo(6.71f, 16.69f)
+                close()
+                moveTo(13.43f, 13.33f)
+                lineTo(13.85f, 13.33f)
+                lineTo(13.85f, 13.75f)
+                lineTo(13.43f, 13.75f)
+                close()
+                moveTo(18.89f, 13.33f)
+                lineTo(19.31f, 13.33f)
+                lineTo(19.31f, 13.75f)
+                lineTo(18.89f, 13.75f)
+                close()
+                moveTo(16.16f, 16.06f)
+                lineTo(16.58f, 16.06f)
+                lineTo(16.58f, 16.48f)
+                lineTo(16.16f, 16.48f)
+                close()
+                moveTo(13.43f, 18.79f)
+                lineTo(13.85f, 18.79f)
+                lineTo(13.85f, 19.21f)
+                lineTo(13.43f, 19.21f)
+                close()
+                moveTo(18.89f, 18.79f)
+                lineTo(19.31f, 18.79f)
+                lineTo(19.31f, 19.21f)
+                lineTo(18.89f, 19.21f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFD43B)),
+                stroke = SolidColor(Color(0xFFFFD43B)),
+                strokeLineWidth = 0.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.71f, 6.61f)
+                lineTo(7.55f, 6.61f)
+                lineTo(7.55f, 7.45f)
+                lineTo(6.71f, 7.45f)
+                close()
+                moveTo(15.95f, 6.61f)
+                lineTo(16.79f, 6.61f)
+                lineTo(16.79f, 7.45f)
+                lineTo(15.95f, 7.45f)
+                close()
+                moveTo(6.71f, 15.85f)
+                lineTo(7.55f, 15.85f)
+                lineTo(7.55f, 16.69f)
+                lineTo(6.71f, 16.69f)
+                close()
+                moveTo(13.43f, 13.33f)
+                lineTo(13.85f, 13.33f)
+                lineTo(13.85f, 13.75f)
+                lineTo(13.43f, 13.75f)
+                close()
+                moveTo(18.89f, 13.33f)
+                lineTo(19.31f, 13.33f)
+                lineTo(19.31f, 13.75f)
+                lineTo(18.89f, 13.75f)
+                close()
+                moveTo(16.16f, 16.06f)
+                lineTo(16.58f, 16.06f)
+                lineTo(16.58f, 16.48f)
+                lineTo(16.16f, 16.48f)
+                close()
+                moveTo(13.43f, 18.79f)
+                lineTo(13.85f, 18.79f)
+                lineTo(13.85f, 19.21f)
+                lineTo(13.43f, 19.21f)
+                close()
+                moveTo(18.89f, 18.79f)
+                lineTo(19.31f, 18.79f)
+                lineTo(19.31f, 19.21f)
+                lineTo(18.89f, 19.21f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.45f, 4.09f)
+                lineTo(8.81f, 4.09f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 10.07f, 5.35f)
+                lineTo(10.07f, 8.71f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 8.81f, 9.97f)
+                lineTo(5.45f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 8.71f)
+                lineTo(4.19f, 5.35f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 4.09f)
+                moveTo(14.69f, 4.09f)
+                lineTo(18.05f, 4.09f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 19.31f, 5.35f)
+                lineTo(19.31f, 8.71f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 18.05f, 9.97f)
+                lineTo(14.69f, 9.97f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 13.43f, 8.71f)
+                lineTo(13.43f, 5.35f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 14.69f, 4.09f)
+                moveTo(5.45f, 13.33f)
+                lineTo(8.81f, 13.33f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 10.07f, 14.59f)
+                lineTo(10.07f, 17.95f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 8.81f, 19.21f)
+                lineTo(5.45f, 19.21f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 4.19f, 17.95f)
+                lineTo(4.19f, 14.59f)
+                arcTo(1.26f, 1.26f, 0f, false, true, 5.45f, 13.33f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(21.95f, 3.03f)
+                curveTo(21.52f, 2.66f, 20.72f, 2.16f, 20.72f, 1.55f)
+                curveTo(20.72f, 0.69f, 21.7f, 0.56f, 21.95f, 1.24f)
+                curveTo(22.2f, 0.56f, 23.18f, 0.69f, 23.18f, 1.55f)
+                curveTo(23.18f, 2.16f, 22.38f, 2.66f, 21.95f, 3.03f)
+            }
+            path(
+                fill = SolidColor(Color(0xFF5BC6FF))
+            ) {
+                moveTo(1.47f, 21.27f)
+                quadTo(1.69f, 22.05f, 2.47f, 22.27f)
+                quadTo(1.69f, 22.49f, 1.47f, 23.27f)
+                quadTo(1.25f, 22.49f, 0.47f, 22.27f)
+                quadTo(1.25f, 22.05f, 1.47f, 21.27f)
+            }
+        }.build()
+    }
+
+    val Send: ImageVector by lazy {
+        ImageVector.Builder("sticker:Send", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(20f, 2.8f)
+                quadTo(19.4f, 2.8f, 11.6f, 5.8f)
+                quadTo(3.8f, 8.8f, 3.5f, 9.1f)
+                quadTo(3.1f, 9.4f, 2.9f, 9.8f)
+                quadTo(2.7f, 10.2f, 2.6f, 10.5f)
+                lineTo(2.6f, 11.1f)
+                lineTo(2.8f, 11.7f)
+                quadTo(3f, 12f, 3.2f, 12.2f)
+                quadTo(3.4f, 12.5f, 6.2f, 13.8f)
+                quadTo(9f, 15.1f, 9.2f, 15.3f)
+                quadTo(9.4f, 15.5f, 10.8f, 18.3f)
+                quadTo(12.1f, 21.1f, 12.4f, 21.4f)
+                quadTo(12.7f, 21.7f, 13f, 21.9f)
+                quadTo(13.4f, 22.1f, 13.7f, 22.1f)
+                quadTo(14.1f, 22.2f, 14.4f, 22.1f)
+                quadTo(14.8f, 22f, 15.1f, 21.8f)
+                quadTo(15.4f, 21.6f, 15.6f, 21.3f)
+                quadTo(15.9f, 21f, 18.9f, 13.3f)
+                quadTo(21.9f, 5.5f, 21.9f, 5f)
+                quadTo(22f, 4.5f, 21.7f, 4f)
+                quadTo(21.4f, 3.4f, 21f, 3.1f)
+                quadTo(20.6f, 2.9f, 20f, 2.8f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.4f, 2f)
+                quadTo(18.9f, 2f, 11.1f, 5f)
+                quadTo(3.3f, 8f, 2.9f, 8.3f)
+                quadTo(2.6f, 8.6f, 2.3f, 9f)
+                quadTo(2.1f, 9.4f, 2.1f, 9.7f)
+                quadTo(2f, 10f, 2.1f, 10.3f)
+                quadTo(2.1f, 10.6f, 2.3f, 10.9f)
+                quadTo(2.4f, 11.2f, 2.7f, 11.4f)
+                quadTo(2.9f, 11.7f, 5.6f, 13f)
+                quadTo(8.4f, 14.3f, 8.6f, 14.5f)
+                quadTo(8.9f, 14.7f, 10.2f, 17.5f)
+                quadTo(11.6f, 20.3f, 11.9f, 20.6f)
+                quadTo(12.2f, 20.9f, 12.5f, 21.1f)
+                quadTo(12.8f, 21.3f, 13.2f, 21.3f)
+                quadTo(13.5f, 21.4f, 13.9f, 21.3f)
+                quadTo(14.2f, 21.2f, 14.6f, 21f)
+                quadTo(14.9f, 20.8f, 15.1f, 20.5f)
+                quadTo(15.3f, 20.2f, 18.3f, 12.5f)
+                quadTo(21.4f, 4.7f, 21.4f, 4.2f)
+                quadTo(21.4f, 3.7f, 21.2f, 3.2f)
+                quadTo(20.9f, 2.6f, 20.4f, 2.3f)
+                quadTo(20f, 2.1f, 19.4f, 2f)
+            }
+            path(
+                fill = SolidColor(Color(0xFF5BC6FF)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(19.31f, 4.09f)
+                lineTo(4.19f, 9.97f)
+                lineTo(10.49f, 12.91f)
+                lineTo(13.43f, 19.21f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.31f, 4.09f)
+                lineTo(4.19f, 9.97f)
+                lineTo(10.49f, 12.91f)
+                lineTo(13.43f, 19.21f)
+                close()
+                moveTo(10.49f, 12.91f)
+                lineTo(19.31f, 4.09f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.69f, 9.59f)
+                lineTo(8.78f, 9.95f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(12.03f, 0.45f)
+                quadTo(12.36f, 1.78f, 13.69f, 2.11f)
+                quadTo(12.36f, 2.44f, 12.03f, 3.77f)
+                quadTo(11.7f, 2.44f, 10.37f, 2.11f)
+                quadTo(11.7f, 1.78f, 12.03f, 0.45f)
+                moveTo(1.79f, 21.17f)
+                quadTo(2.03f, 22.03f, 2.89f, 22.27f)
+                quadTo(2.03f, 22.51f, 1.79f, 23.37f)
+                quadTo(1.55f, 22.51f, 0.69f, 22.27f)
+                quadTo(1.55f, 22.03f, 1.79f, 21.17f)
+            }
+        }.build()
+    }
+
+    val LogOut: ImageVector by lazy {
+        ImageVector.Builder("sticker:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFA98BFF))
+            ) {
+                moveTo(9.65f, 4.51f)
+                lineTo(6.29f, 4.51f)
+                arcTo(1.68f, 1.68f, 0f, false, false, 4.61f, 6.19f)
+                lineTo(4.61f, 17.11f)
+                arcTo(1.68f, 1.68f, 0f, false, false, 6.29f, 18.79f)
+                lineTo(9.65f, 18.79f)
+                lineTo(9.65f, 13.33f)
+                lineTo(7.97f, 13.33f)
+                arcTo(1.68f, 1.68f, 0f, false, true, 7.97f, 9.97f)
+                lineTo(9.65f, 9.97f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(8.6f, 3.2f)
+                quadTo(6.4f, 3.2f, 5.8f, 3.4f)
+                quadTo(5.2f, 3.5f, 4.7f, 3.8f)
+                quadTo(4.3f, 4.2f, 3.9f, 4.7f)
+                quadTo(3.5f, 5.2f, 3.3f, 5.8f)
+                quadTo(3.1f, 6.4f, 3.1f, 12.4f)
+                quadTo(3f, 18.4f, 3.3f, 19.1f)
+                quadTo(3.5f, 19.8f, 3.7f, 20.1f)
+                quadTo(3.9f, 20.4f, 4.2f, 20.7f)
+                quadTo(4.6f, 21f, 5.1f, 21.2f)
+                quadTo(5.6f, 21.5f, 5.9f, 21.6f)
+                quadTo(6.3f, 21.7f, 8.4f, 21.7f)
+                quadTo(10.5f, 21.7f, 10.8f, 21.6f)
+                quadTo(11.1f, 21.5f, 11.4f, 21.3f)
+                quadTo(11.7f, 21.2f, 11.9f, 20.9f)
+                quadTo(12.1f, 20.6f, 12.3f, 20.2f)
+                quadTo(12.5f, 19.7f, 12.9f, 19.4f)
+                quadTo(13.2f, 19.2f, 13.6f, 19.2f)
+                quadTo(13.9f, 19.1f, 14.7f, 19.4f)
+                quadTo(15.5f, 19.6f, 16.1f, 19.5f)
+                quadTo(16.7f, 19.4f, 17.2f, 19.1f)
+                quadTo(17.8f, 18.7f, 20f, 16.4f)
+                quadTo(22.3f, 14.1f, 22.5f, 13.7f)
+                quadTo(22.7f, 13.4f, 22.7f, 12.9f)
+                quadTo(22.8f, 12.5f, 22.8f, 12.1f)
+                quadTo(22.7f, 11.7f, 22.5f, 11.3f)
+                quadTo(22.4f, 10.9f, 19.8f, 8.3f)
+                quadTo(17.3f, 5.8f, 17f, 5.6f)
+                lineTo(16.2f, 5.4f)
+                quadTo(15.8f, 5.3f, 15.4f, 5.3f)
+                quadTo(15f, 5.4f, 14.5f, 5.6f)
+                quadTo(13.9f, 5.8f, 13.6f, 5.7f)
+                quadTo(13.2f, 5.7f, 12.9f, 5.4f)
+                quadTo(12.5f, 5.2f, 12.3f, 4.7f)
+                quadTo(12.1f, 4.2f, 11.9f, 4f)
+                quadTo(11.7f, 3.8f, 11.2f, 3.5f)
+                quadTo(10.7f, 3.2f, 8.6f, 3.2f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8f, 2.4f)
+                quadTo(5.8f, 2.4f, 5.2f, 2.6f)
+                quadTo(4.6f, 2.7f, 4.2f, 3f)
+                quadTo(3.7f, 3.4f, 3.3f, 3.9f)
+                quadTo(2.9f, 4.4f, 2.7f, 5f)
+                quadTo(2.5f, 5.6f, 2.5f, 11.6f)
+                quadTo(2.5f, 17.6f, 2.7f, 18.3f)
+                quadTo(2.9f, 19f, 3.2f, 19.3f)
+                quadTo(3.4f, 19.6f, 3.7f, 19.9f)
+                quadTo(4f, 20.2f, 4.5f, 20.4f)
+                quadTo(5f, 20.7f, 5.4f, 20.8f)
+                quadTo(5.8f, 20.9f, 7.8f, 20.9f)
+                quadTo(9.9f, 20.9f, 10.2f, 20.8f)
+                quadTo(10.6f, 20.7f, 10.8f, 20.5f)
+                quadTo(11.1f, 20.4f, 11.3f, 20.1f)
+                quadTo(11.5f, 19.8f, 11.8f, 19.4f)
+                quadTo(12f, 18.9f, 12.3f, 18.6f)
+                quadTo(12.6f, 18.4f, 13f, 18.4f)
+                quadTo(13.4f, 18.3f, 14.2f, 18.6f)
+                quadTo(15f, 18.8f, 15.6f, 18.7f)
+                quadTo(16.2f, 18.6f, 16.7f, 18.3f)
+                quadTo(17.2f, 17.9f, 19.5f, 15.6f)
+                quadTo(21.8f, 13.3f, 21.9f, 12.9f)
+                quadTo(22.1f, 12.6f, 22.2f, 12.1f)
+                quadTo(22.3f, 11.7f, 22.2f, 11.3f)
+                quadTo(22.2f, 10.9f, 22f, 10.5f)
+                quadTo(21.8f, 10.1f, 19.3f, 7.5f)
+                quadTo(16.7f, 5f, 16.4f, 4.8f)
+                quadTo(16.1f, 4.7f, 15.6f, 4.6f)
+                quadTo(15.2f, 4.5f, 14.8f, 4.5f)
+                lineTo(13.9f, 4.8f)
+                quadTo(13.4f, 5f, 13f, 4.9f)
+                quadTo(12.6f, 4.9f, 12.3f, 4.6f)
+                quadTo(12f, 4.4f, 11.7f, 3.9f)
+                quadTo(11.5f, 3.4f, 11.3f, 3.2f)
+                quadTo(11.1f, 3f, 10.6f, 2.7f)
+                quadTo(10.2f, 2.4f, 8f, 2.4f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.97f, 11.65f)
+                lineTo(19.31f, 11.65f)
+                moveTo(15.11f, 7.45f)
+                lineTo(19.31f, 11.65f)
+                lineTo(15.11f, 15.85f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF3FDDA4)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.97f, 11.65f)
+                lineTo(19.31f, 11.65f)
+                moveTo(15.11f, 7.45f)
+                lineTo(19.31f, 11.65f)
+                lineTo(15.11f, 15.85f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.65f, 4.51f)
+                lineTo(6.29f, 4.51f)
+                arcTo(1.68f, 1.68f, 0f, false, false, 4.61f, 6.19f)
+                lineTo(4.61f, 17.11f)
+                arcTo(1.68f, 1.68f, 0f, false, false, 6.29f, 18.79f)
+                lineTo(9.65f, 18.79f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.71f, 6.15f)
+                lineTo(6.62f, 6.16f)
+                lineTo(6.28f, 6.33f)
+                moveTo(6.25f, 7.83f)
+                lineTo(6.26f, 7.83f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(17.15f, 4.14f)
+                curveTo(16.55f, 3.63f, 15.45f, 2.95f, 15.45f, 2.1f)
+                curveTo(15.45f, 0.91f, 16.81f, 0.74f, 17.15f, 1.67f)
+                curveTo(17.49f, 0.74f, 18.85f, 0.91f, 18.85f, 2.1f)
+                curveTo(18.85f, 2.95f, 17.75f, 3.63f, 17.15f, 4.14f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF9563))
+            ) {
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val Reply: ImageVector by lazy {
+        ImageVector.Builder("sticker:Reply", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(9.3f, 3.3f)
+                quadTo(8.7f, 3.3f, 8.4f, 3.4f)
+                quadTo(8f, 3.5f, 7.7f, 3.7f)
+                quadTo(7.4f, 3.9f, 5.1f, 6.3f)
+                quadTo(2.8f, 8.6f, 2.6f, 9f)
+                quadTo(2.4f, 9.4f, 2.3f, 9.9f)
+                quadTo(2.2f, 10.3f, 2.3f, 10.8f)
+                quadTo(2.3f, 11.2f, 2.5f, 11.6f)
+                quadTo(2.7f, 12f, 5.1f, 14.4f)
+                quadTo(7.4f, 16.8f, 7.8f, 17f)
+                lineTo(8.6f, 17.4f)
+                quadTo(9f, 17.5f, 9.6f, 17.4f)
+                quadTo(10.2f, 17.4f, 10.8f, 17f)
+                quadTo(11.4f, 16.7f, 11.7f, 16.2f)
+                quadTo(12f, 15.8f, 12.3f, 15f)
+                quadTo(12.5f, 14.2f, 12.7f, 14f)
+                quadTo(13f, 13.7f, 13.3f, 13.6f)
+                quadTo(13.7f, 13.4f, 14.1f, 13.5f)
+                quadTo(14.5f, 13.6f, 14.9f, 14f)
+                quadTo(15.4f, 14.4f, 15.7f, 14.9f)
+                quadTo(15.9f, 15.4f, 16f, 15.8f)
+                quadTo(16.1f, 16.2f, 16.1f, 17.7f)
+                quadTo(16.1f, 19.2f, 16.2f, 19.6f)
+                quadTo(16.3f, 19.9f, 16.5f, 20.3f)
+                quadTo(16.8f, 20.6f, 17.1f, 21f)
+                quadTo(17.5f, 21.3f, 18.1f, 21.5f)
+                quadTo(18.6f, 21.7f, 19.2f, 21.6f)
+                quadTo(19.8f, 21.6f, 20.2f, 21.4f)
+                quadTo(20.7f, 21.2f, 21.1f, 20.8f)
+                quadTo(21.5f, 20.4f, 21.7f, 19.9f)
+                quadTo(21.9f, 19.4f, 21.9f, 17.8f)
+                quadTo(22f, 16.1f, 21.9f, 15.4f)
+                quadTo(21.8f, 14.7f, 21.7f, 14.1f)
+                lineTo(21.3f, 12.9f)
+                quadTo(21.1f, 12.3f, 20.7f, 11.7f)
+                quadTo(20.3f, 11.1f, 19.6f, 10.4f)
+                quadTo(19f, 9.6f, 18.2f, 9.1f)
+                quadTo(17.5f, 8.6f, 16.7f, 8.2f)
+                quadTo(15.8f, 7.8f, 14.6f, 7.6f)
+                quadTo(13.4f, 7.4f, 13.2f, 7.2f)
+                quadTo(12.9f, 7.1f, 12.6f, 6.8f)
+                quadTo(12.4f, 6.5f, 12.2f, 5.6f)
+                quadTo(12f, 4.8f, 11.8f, 4.5f)
+                quadTo(11.6f, 4.2f, 11.3f, 4f)
+                quadTo(11f, 3.7f, 10.5f, 3.5f)
+                quadTo(9.9f, 3.3f, 9.3f, 3.3f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.8f, 2.5f)
+                quadTo(8.2f, 2.5f, 7.8f, 2.6f)
+                quadTo(7.4f, 2.7f, 7.2f, 2.9f)
+                quadTo(6.9f, 3.1f, 4.5f, 5.5f)
+                quadTo(2.2f, 7.8f, 2f, 8.2f)
+                quadTo(1.8f, 8.6f, 1.7f, 9.1f)
+                lineTo(1.7f, 10f)
+                quadTo(1.8f, 10.4f, 2f, 10.8f)
+                quadTo(2.2f, 11.2f, 4.5f, 13.6f)
+                quadTo(6.9f, 16f, 7.2f, 16.2f)
+                lineTo(8f, 16.6f)
+                quadTo(8.4f, 16.7f, 9f, 16.6f)
+                quadTo(9.7f, 16.6f, 10.2f, 16.2f)
+                quadTo(10.8f, 15.9f, 11.2f, 15.4f)
+                quadTo(11.5f, 15f, 11.7f, 14.2f)
+                quadTo(11.9f, 13.4f, 12.2f, 13.2f)
+                quadTo(12.4f, 12.9f, 12.8f, 12.8f)
+                quadTo(13.1f, 12.6f, 13.5f, 12.7f)
+                quadTo(13.9f, 12.8f, 14.4f, 13.2f)
+                quadTo(14.9f, 13.6f, 15.1f, 14.1f)
+                quadTo(15.4f, 14.6f, 15.5f, 15f)
+                lineTo(15.5f, 16.9f)
+                quadTo(15.6f, 18.4f, 15.7f, 18.8f)
+                quadTo(15.8f, 19.1f, 16f, 19.5f)
+                quadTo(16.2f, 19.8f, 16.6f, 20.2f)
+                quadTo(17f, 20.5f, 17.5f, 20.7f)
+                quadTo(18.1f, 20.9f, 18.6f, 20.8f)
+                quadTo(19.2f, 20.8f, 19.7f, 20.6f)
+                quadTo(20.2f, 20.4f, 20.5f, 20f)
+                quadTo(20.9f, 19.6f, 21.1f, 19.1f)
+                quadTo(21.3f, 18.6f, 21.4f, 17f)
+                lineTo(21.4f, 14.6f)
+                quadTo(21.3f, 13.9f, 21.1f, 13.3f)
+                quadTo(21f, 12.7f, 20.7f, 12.1f)
+                quadTo(20.5f, 11.5f, 20.1f, 10.9f)
+                quadTo(19.8f, 10.3f, 19.1f, 9.6f)
+                quadTo(18.4f, 8.8f, 17.7f, 8.3f)
+                quadTo(17f, 7.8f, 16.1f, 7.4f)
+                quadTo(15.3f, 7f, 14.1f, 6.8f)
+                quadTo(12.9f, 6.6f, 12.6f, 6.4f)
+                quadTo(12.3f, 6.3f, 12.1f, 6f)
+                quadTo(11.9f, 5.7f, 11.6f, 4.8f)
+                quadTo(11.4f, 4f, 11.2f, 3.7f)
+                quadTo(11f, 3.4f, 10.8f, 3.2f)
+                quadTo(10.5f, 2.9f, 9.9f, 2.7f)
+                quadTo(9.4f, 2.5f, 8.8f, 2.5f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.61f, 9.55f)
+                lineTo(12.59f, 9.55f)
+                arcTo(5.88f, 5.88f, 0f, false, true, 18.47f, 15.43f)
+                lineTo(18.47f, 17.95f)
+                moveTo(8.81f, 5.35f)
+                lineTo(4.61f, 9.55f)
+                lineTo(8.81f, 13.75f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFFF9563)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.61f, 9.55f)
+                lineTo(12.59f, 9.55f)
+                arcTo(5.88f, 5.88f, 0f, false, true, 18.47f, 15.43f)
+                lineTo(18.47f, 17.95f)
+                moveTo(8.81f, 5.35f)
+                lineTo(4.61f, 9.55f)
+                lineTo(8.81f, 13.75f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 0.64f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.47f, 4.94f)
+                lineTo(6.85f, 6.54f)
+                moveTo(6f, 7.4f)
+                lineTo(6.01f, 7.4f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(13.31f, 4.14f)
+                curveTo(12.71f, 3.63f, 11.61f, 2.95f, 11.61f, 2.1f)
+                curveTo(11.61f, 0.91f, 12.97f, 0.74f, 13.31f, 1.67f)
+                curveTo(13.65f, 0.74f, 15.01f, 0.91f, 15.01f, 2.1f)
+                curveTo(15.01f, 2.95f, 13.91f, 3.63f, 13.31f, 4.14f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFA98BFF))
+            ) {
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val Crown: ImageVector by lazy {
+        ImageVector.Builder("sticker:Crown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFFFD43B))
+            ) {
+                moveTo(5.87f, 15.01f)
+                lineTo(4.19f, 7.45f)
+                lineTo(8.39f, 10.39f)
+                lineTo(11.75f, 4.93f)
+                lineTo(15.11f, 10.39f)
+                lineTo(19.31f, 7.45f)
+                lineTo(17.63f, 15.01f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(12.6f, 3.7f)
+                quadTo(12.1f, 3.6f, 11.7f, 3.7f)
+                quadTo(11.4f, 3.8f, 11.1f, 4f)
+                quadTo(10.8f, 4.2f, 9.9f, 5.6f)
+                quadTo(9f, 6.9f, 8.7f, 7.2f)
+                quadTo(8.4f, 7.4f, 8.2f, 7.4f)
+                quadTo(7.9f, 7.5f, 7.6f, 7.4f)
+                quadTo(7.4f, 7.4f, 6.5f, 6.9f)
+                quadTo(5.7f, 6.3f, 5.2f, 6.2f)
+                quadTo(4.8f, 6.1f, 4.5f, 6.1f)
+                lineTo(3.9f, 6.3f)
+                quadTo(3.6f, 6.4f, 3.4f, 6.6f)
+                lineTo(3f, 7f)
+                quadTo(2.8f, 7.3f, 2.7f, 7.6f)
+                quadTo(2.6f, 7.9f, 2.6f, 8.2f)
+                quadTo(2.6f, 8.6f, 3.5f, 12.5f)
+                quadTo(4.3f, 16.5f, 4.3f, 16.8f)
+                quadTo(4.3f, 17f, 4f, 17.5f)
+                quadTo(3.7f, 18f, 3.6f, 18.4f)
+                quadTo(3.5f, 18.7f, 3.5f, 19.1f)
+                quadTo(3.5f, 19.5f, 3.6f, 19.9f)
+                quadTo(3.7f, 20.2f, 3.9f, 20.6f)
+                quadTo(4.1f, 20.9f, 4.4f, 21.2f)
+                quadTo(4.6f, 21.5f, 5f, 21.7f)
+                quadTo(5.4f, 21.9f, 5.8f, 22f)
+                quadTo(6.2f, 22.1f, 12.2f, 22.1f)
+                quadTo(18.2f, 22.1f, 18.8f, 22f)
+                quadTo(19.3f, 21.9f, 19.6f, 21.7f)
+                quadTo(19.9f, 21.6f, 20.2f, 21.3f)
+                quadTo(20.5f, 21f, 20.7f, 20.7f)
+                quadTo(20.9f, 20.4f, 21f, 20f)
+                quadTo(21.1f, 19.7f, 21.1f, 19f)
+                quadTo(21f, 18.4f, 20.7f, 17.7f)
+                quadTo(20.3f, 17f, 20.3f, 16.8f)
+                quadTo(20.3f, 16.5f, 21.1f, 12.6f)
+                quadTo(22f, 8.6f, 21.9f, 8.1f)
+                quadTo(21.9f, 7.5f, 21.7f, 7.2f)
+                quadTo(21.6f, 7f, 21.3f, 6.7f)
+                quadTo(21.1f, 6.5f, 20.8f, 6.4f)
+                quadTo(20.6f, 6.2f, 20.2f, 6.2f)
+                quadTo(19.9f, 6.1f, 19.4f, 6.2f)
+                quadTo(18.9f, 6.3f, 18.1f, 6.9f)
+                quadTo(17.2f, 7.4f, 17f, 7.5f)
+                lineTo(16.5f, 7.5f)
+                quadTo(16.2f, 7.4f, 15.9f, 7.2f)
+                quadTo(15.6f, 7f, 14.7f, 5.6f)
+                quadTo(13.8f, 4.2f, 13.4f, 3.9f)
+                quadTo(13f, 3.7f, 12.6f, 3.7f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 2.9f)
+                quadTo(11.5f, 2.8f, 11.2f, 2.9f)
+                quadTo(10.8f, 3f, 10.5f, 3.2f)
+                quadTo(10.2f, 3.4f, 9.3f, 4.8f)
+                quadTo(8.5f, 6.1f, 8.2f, 6.4f)
+                quadTo(7.8f, 6.6f, 7.6f, 6.6f)
+                quadTo(7.4f, 6.7f, 7.1f, 6.6f)
+                quadTo(6.8f, 6.6f, 6f, 6.1f)
+                quadTo(5.1f, 5.5f, 4.7f, 5.4f)
+                quadTo(4.2f, 5.3f, 3.9f, 5.3f)
+                lineTo(3.3f, 5.5f)
+                quadTo(3.1f, 5.6f, 2.9f, 5.8f)
+                quadTo(2.6f, 6f, 2.5f, 6.2f)
+                quadTo(2.3f, 6.5f, 2.2f, 6.8f)
+                quadTo(2.1f, 7.1f, 2.1f, 7.4f)
+                quadTo(2.1f, 7.8f, 2.9f, 11.7f)
+                quadTo(3.8f, 15.7f, 3.7f, 16f)
+                quadTo(3.7f, 16.2f, 3.4f, 16.7f)
+                quadTo(3.2f, 17.2f, 3.1f, 17.6f)
+                quadTo(3f, 17.9f, 2.9f, 18.3f)
+                quadTo(2.9f, 18.7f, 3f, 19.1f)
+                quadTo(3.1f, 19.4f, 3.3f, 19.8f)
+                quadTo(3.5f, 20.1f, 3.8f, 20.4f)
+                quadTo(4.1f, 20.7f, 4.4f, 20.9f)
+                quadTo(4.8f, 21.1f, 5.2f, 21.2f)
+                quadTo(5.6f, 21.3f, 11.6f, 21.3f)
+                quadTo(17.7f, 21.3f, 18.2f, 21.2f)
+                quadTo(18.7f, 21.1f, 19f, 20.9f)
+                quadTo(19.4f, 20.8f, 19.6f, 20.5f)
+                quadTo(19.9f, 20.2f, 20.1f, 19.9f)
+                quadTo(20.3f, 19.6f, 20.4f, 19.2f)
+                quadTo(20.5f, 18.9f, 20.5f, 18.2f)
+                quadTo(20.5f, 17.6f, 20.1f, 16.9f)
+                quadTo(19.8f, 16.2f, 19.8f, 16f)
+                quadTo(19.7f, 15.7f, 20.6f, 11.8f)
+                quadTo(21.4f, 7.8f, 21.4f, 7.3f)
+                quadTo(21.3f, 6.7f, 21.2f, 6.4f)
+                quadTo(21f, 6.2f, 20.8f, 5.9f)
+                quadTo(20.6f, 5.7f, 20.3f, 5.6f)
+                quadTo(20f, 5.4f, 19.7f, 5.4f)
+                quadTo(19.4f, 5.3f, 18.9f, 5.4f)
+                quadTo(18.4f, 5.5f, 17.5f, 6.1f)
+                quadTo(16.6f, 6.6f, 16.4f, 6.7f)
+                lineTo(15.9f, 6.7f)
+                quadTo(15.7f, 6.6f, 15.4f, 6.4f)
+                quadTo(15f, 6.2f, 14.1f, 4.8f)
+                quadTo(13.2f, 3.4f, 12.8f, 3.1f)
+                quadTo(12.5f, 2.9f, 12f, 2.9f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 3.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.87f, 18.37f)
+                lineTo(17.63f, 18.37f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFFFF6FB5)),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.87f, 18.37f)
+                lineTo(17.63f, 18.37f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.87f, 15.01f)
+                lineTo(4.19f, 7.45f)
+                lineTo(8.39f, 10.39f)
+                lineTo(11.75f, 4.93f)
+                lineTo(15.11f, 10.39f)
+                lineTo(19.31f, 7.45f)
+                lineTo(17.63f, 15.01f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10.43f, 10.2f)
+                lineTo(9.62f, 11.45f)
+                lineTo(9.24f, 11.77f)
+                lineTo(8.8f, 11.97f)
+                moveTo(7.38f, 11.68f)
+                lineTo(7.39f, 11.68f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(15.55f, 0.58f)
+                quadTo(15.92f, 2.06f, 17.4f, 2.43f)
+                quadTo(15.92f, 2.8f, 15.55f, 4.28f)
+                quadTo(15.18f, 2.8f, 13.7f, 2.43f)
+                quadTo(15.18f, 2.06f, 15.55f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val FastForward: ImageVector by lazy {
+        ImageVector.Builder("sticker:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFFFD43B))
+            ) {
+                moveTo(12.59f, 6.19f)
+                lineTo(12.59f, 17.11f)
+                lineTo(19.73f, 11.65f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(4.3f, 4.9f)
+                quadTo(4f, 4.9f, 3.7f, 5f)
+                quadTo(3.4f, 5.1f, 3f, 5.3f)
+                quadTo(2.7f, 5.6f, 2.5f, 5.9f)
+                quadTo(2.3f, 6.2f, 2.3f, 6.5f)
+                quadTo(2.2f, 6.9f, 2.2f, 12.5f)
+                quadTo(2.2f, 18.1f, 2.4f, 18.6f)
+                quadTo(2.6f, 19.1f, 3f, 19.5f)
+                quadTo(3.4f, 19.9f, 3.9f, 20f)
+                quadTo(4.4f, 20.1f, 4.8f, 19.9f)
+                quadTo(5.3f, 19.8f, 7f, 18.5f)
+                quadTo(8.8f, 17.2f, 9.2f, 17.1f)
+                quadTo(9.6f, 17f, 9.9f, 17f)
+                quadTo(10.2f, 17.1f, 10.4f, 17.3f)
+                quadTo(10.7f, 17.4f, 10.8f, 17.6f)
+                quadTo(10.9f, 17.8f, 11.1f, 18.4f)
+                quadTo(11.3f, 19f, 11.6f, 19.3f)
+                quadTo(11.9f, 19.7f, 12.4f, 19.9f)
+                quadTo(12.9f, 20f, 13.4f, 20f)
+                lineTo(14.2f, 19.8f)
+                quadTo(14.5f, 19.6f, 18f, 16.9f)
+                quadTo(21.6f, 14.2f, 21.9f, 13.8f)
+                quadTo(22.2f, 13.4f, 22.3f, 13f)
+                quadTo(22.4f, 12.7f, 22.4f, 12.4f)
+                quadTo(22.4f, 12.1f, 22.3f, 11.8f)
+                quadTo(22.2f, 11.4f, 22f, 11.2f)
+                quadTo(21.8f, 11f, 17.9f, 8f)
+                quadTo(14.1f, 5.1f, 13.6f, 4.9f)
+                quadTo(13f, 4.8f, 12.5f, 5f)
+                quadTo(12f, 5.2f, 11.6f, 5.5f)
+                quadTo(11.3f, 5.9f, 11f, 6.7f)
+                quadTo(10.7f, 7.4f, 10.4f, 7.6f)
+                quadTo(10.2f, 7.8f, 9.9f, 7.9f)
+                quadTo(9.6f, 7.9f, 9.2f, 7.8f)
+                quadTo(8.8f, 7.7f, 7.1f, 6.4f)
+                quadTo(5.4f, 5.1f, 5f, 5f)
+                quadTo(4.6f, 4.9f, 4.3f, 4.9f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3.8f, 4.1f)
+                quadTo(3.4f, 4.1f, 3.1f, 4.2f)
+                quadTo(2.8f, 4.3f, 2.5f, 4.5f)
+                quadTo(2.2f, 4.8f, 2f, 5.1f)
+                quadTo(1.8f, 5.4f, 1.7f, 5.7f)
+                quadTo(1.6f, 6.1f, 1.6f, 11.7f)
+                quadTo(1.6f, 17.3f, 1.8f, 17.8f)
+                quadTo(2f, 18.3f, 2.4f, 18.7f)
+                quadTo(2.9f, 19.1f, 3.4f, 19.2f)
+                quadTo(3.8f, 19.3f, 4.3f, 19.1f)
+                quadTo(4.7f, 19f, 6.5f, 17.7f)
+                quadTo(8.2f, 16.4f, 8.6f, 16.3f)
+                quadTo(9f, 16.2f, 9.3f, 16.2f)
+                quadTo(9.6f, 16.3f, 9.9f, 16.5f)
+                quadTo(10.1f, 16.6f, 10.2f, 16.8f)
+                quadTo(10.4f, 17f, 10.5f, 17.6f)
+                quadTo(10.7f, 18.2f, 11f, 18.5f)
+                quadTo(11.4f, 18.9f, 11.8f, 19.1f)
+                quadTo(12.3f, 19.2f, 12.8f, 19.2f)
+                quadTo(13.3f, 19.1f, 13.6f, 19f)
+                quadTo(13.9f, 18.8f, 17.5f, 16.1f)
+                quadTo(21f, 13.4f, 21.4f, 13f)
+                quadTo(21.7f, 12.6f, 21.8f, 12.2f)
+                quadTo(21.9f, 11.9f, 21.9f, 11.6f)
+                lineTo(21.7f, 11f)
+                quadTo(21.6f, 10.6f, 21.5f, 10.4f)
+                quadTo(21.3f, 10.2f, 17.4f, 7.2f)
+                quadTo(13.5f, 4.3f, 13f, 4.1f)
+                quadTo(12.5f, 4f, 12f, 4.2f)
+                quadTo(11.4f, 4.4f, 11.1f, 4.7f)
+                quadTo(10.7f, 5.1f, 10.4f, 5.9f)
+                quadTo(10.1f, 6.6f, 9.9f, 6.8f)
+                quadTo(9.6f, 7f, 9.3f, 7.1f)
+                quadTo(9f, 7.1f, 8.6f, 7f)
+                quadTo(8.2f, 6.9f, 6.5f, 5.6f)
+                quadTo(4.8f, 4.3f, 4.4f, 4.2f)
+                quadTo(4.1f, 4.1f, 3.8f, 4.1f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(3.77f, 6.19f)
+                lineTo(3.77f, 17.11f)
+                lineTo(10.91f, 11.65f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3.77f, 6.19f)
+                lineTo(3.77f, 17.11f)
+                lineTo(10.91f, 11.65f)
+                close()
+                moveTo(12.59f, 6.19f)
+                lineTo(12.59f, 17.11f)
+                lineTo(19.73f, 11.65f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(14.49f, 9.71f)
+                lineTo(14.34f, 9.7f)
+                lineTo(14.24f, 9.84f)
+                lineTo(14.23f, 10.5f)
+                moveTo(14.23f, 12.01f)
+                lineTo(14.24f, 12.01f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(15.23f, 0.58f)
+                quadTo(15.6f, 2.06f, 17.08f, 2.43f)
+                quadTo(15.6f, 2.8f, 15.23f, 4.28f)
+                quadTo(14.86f, 2.8f, 13.38f, 2.43f)
+                quadTo(14.86f, 2.06f, 15.23f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
+
+    val Rewind: ImageVector by lazy {
+        ImageVector.Builder("sticker:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0x381D1530))
+            ) {
+                moveTo(10.6f, 5.9f)
+                quadTo(10.2f, 5.9f, 9.6f, 6.2f)
+                quadTo(9f, 6.5f, 6.6f, 8.2f)
+                quadTo(4.2f, 9.9f, 3.9f, 10.2f)
+                quadTo(3.5f, 10.6f, 3.3f, 11f)
+                quadTo(3.1f, 11.4f, 3f, 12f)
+                quadTo(2.9f, 12.5f, 3f, 13f)
+                quadTo(3.1f, 13.5f, 3.4f, 14f)
+                quadTo(3.6f, 14.5f, 3.9f, 14.8f)
+                quadTo(4.2f, 15f, 6.6f, 16.7f)
+                quadTo(9f, 18.4f, 9.5f, 18.7f)
+                quadTo(10.1f, 19f, 10.5f, 19f)
+                quadTo(11f, 19.1f, 11.4f, 19f)
+                quadTo(11.9f, 18.9f, 12.3f, 18.7f)
+                quadTo(12.7f, 18.4f, 13.2f, 18f)
+                quadTo(13.7f, 17.5f, 14.1f, 17.4f)
+                quadTo(14.4f, 17.3f, 14.8f, 17.4f)
+                quadTo(15.1f, 17.5f, 16f, 18f)
+                quadTo(16.8f, 18.6f, 17.4f, 18.8f)
+                quadTo(17.9f, 19f, 18.6f, 19f)
+                quadTo(19.3f, 18.9f, 19.8f, 18.6f)
+                quadTo(20.4f, 18.4f, 20.8f, 17.8f)
+                quadTo(21.3f, 17.3f, 21.4f, 16.6f)
+                quadTo(21.6f, 16f, 21.6f, 12.4f)
+                quadTo(21.6f, 8.8f, 21.5f, 8.4f)
+                quadTo(21.4f, 7.9f, 21.1f, 7.5f)
+                quadTo(20.9f, 7f, 20.6f, 6.8f)
+                quadTo(20.3f, 6.5f, 20f, 6.3f)
+                quadTo(19.7f, 6.1f, 19.3f, 6f)
+                quadTo(18.9f, 5.9f, 18.5f, 5.9f)
+                quadTo(18.1f, 5.9f, 17.5f, 6f)
+                quadTo(16.9f, 6.2f, 16f, 6.9f)
+                quadTo(15f, 7.5f, 14.7f, 7.5f)
+                quadTo(14.3f, 7.6f, 14f, 7.5f)
+                quadTo(13.7f, 7.4f, 13.2f, 6.9f)
+                quadTo(12.7f, 6.5f, 12.4f, 6.3f)
+                quadTo(12f, 6.1f, 11.5f, 6f)
+                quadTo(11f, 5.9f, 10.6f, 5.9f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF)),
+                stroke = SolidColor(Color(0x4C000000)),
+                strokeLineWidth = 0.32f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(10f, 5.1f)
+                quadTo(9.6f, 5.1f, 9f, 5.4f)
+                quadTo(8.4f, 5.7f, 6f, 7.4f)
+                quadTo(3.7f, 9.1f, 3.3f, 9.4f)
+                quadTo(3f, 9.8f, 2.8f, 10.2f)
+                quadTo(2.5f, 10.6f, 2.4f, 11.2f)
+                quadTo(2.4f, 11.7f, 2.5f, 12.2f)
+                quadTo(2.6f, 12.7f, 2.8f, 13.2f)
+                quadTo(3.1f, 13.7f, 3.4f, 14f)
+                quadTo(3.7f, 14.2f, 6f, 15.9f)
+                quadTo(8.4f, 17.6f, 9f, 17.9f)
+                quadTo(9.5f, 18.2f, 10f, 18.2f)
+                quadTo(10.4f, 18.3f, 10.9f, 18.2f)
+                quadTo(11.4f, 18.1f, 11.8f, 17.9f)
+                quadTo(12.2f, 17.6f, 12.7f, 17.2f)
+                quadTo(13.2f, 16.7f, 13.5f, 16.6f)
+                quadTo(13.8f, 16.5f, 14.2f, 16.6f)
+                quadTo(14.6f, 16.7f, 15.4f, 17.2f)
+                quadTo(16.3f, 17.8f, 16.8f, 18f)
+                quadTo(17.4f, 18.2f, 18f, 18.2f)
+                quadTo(18.7f, 18.1f, 19.3f, 17.8f)
+                quadTo(19.8f, 17.6f, 20.3f, 17f)
+                quadTo(20.7f, 16.5f, 20.9f, 15.8f)
+                quadTo(21f, 15.2f, 21f, 11.6f)
+                quadTo(21f, 8f, 20.9f, 7.6f)
+                quadTo(20.8f, 7.1f, 20.6f, 6.7f)
+                quadTo(20.3f, 6.2f, 20f, 6f)
+                quadTo(19.8f, 5.7f, 19.4f, 5.5f)
+                quadTo(19.1f, 5.3f, 18.7f, 5.2f)
+                quadTo(18.3f, 5.1f, 17.9f, 5.1f)
+                quadTo(17.5f, 5.1f, 16.9f, 5.2f)
+                quadTo(16.3f, 5.4f, 15.4f, 6.1f)
+                quadTo(14.5f, 6.7f, 14.1f, 6.7f)
+                quadTo(13.8f, 6.8f, 13.4f, 6.7f)
+                quadTo(13.1f, 6.6f, 12.7f, 6.1f)
+                quadTo(12.2f, 5.7f, 11.8f, 5.5f)
+                quadTo(11.4f, 5.3f, 11f, 5.2f)
+                quadTo(10.5f, 5.1f, 10f, 5.1f)
+            }
+            path(
+                fill = SolidColor(Color(0xFF5BC6FF)),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(4.95f, 12.5f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 4.95f, 10.8f)
+                lineTo(9.67f, 7.39f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 11.33f, 8.24f)
+                lineTo(11.33f, 15.06f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 9.67f, 15.91f)
+                close()
+                moveTo(12.51f, 12.5f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 12.51f, 10.8f)
+                lineTo(17.23f, 7.39f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 18.89f, 8.24f)
+                lineTo(18.89f, 15.06f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 17.23f, 15.91f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF1D1530)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.95f, 12.5f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 4.95f, 10.8f)
+                lineTo(9.67f, 7.39f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 11.33f, 8.24f)
+                lineTo(11.33f, 15.06f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 9.67f, 15.91f)
+                close()
+                moveTo(12.51f, 12.5f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 12.51f, 10.8f)
+                lineTo(17.23f, 7.39f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 18.89f, 8.24f)
+                lineTo(18.89f, 15.06f)
+                arcTo(1.05f, 1.05f, 0f, false, true, 17.23f, 15.91f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xEBFFFFFF)),
+                strokeLineWidth = 1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.1f, 9.83f)
+                lineTo(7.98f, 10.63f)
+                moveTo(6.75f, 11.52f)
+                lineTo(6.76f, 11.52f)
+            }
+            path(
+                fill = SolidColor(Color(0xFFFF6FB5))
+            ) {
+                moveTo(12.03f, 0.58f)
+                quadTo(12.4f, 2.06f, 13.88f, 2.43f)
+                quadTo(12.4f, 2.8f, 12.03f, 4.28f)
+                quadTo(11.66f, 2.8f, 10.18f, 2.43f)
+                quadTo(11.66f, 2.06f, 12.03f, 0.58f)
+                moveTo(1.79f, 21.05f)
+                quadTo(2.06f, 22f, 3.01f, 22.27f)
+                quadTo(2.06f, 22.54f, 1.79f, 23.49f)
+                quadTo(1.52f, 22.54f, 0.57f, 22.27f)
+                quadTo(1.52f, 22f, 1.79f, 21.05f)
+            }
+        }.build()
+    }
 }

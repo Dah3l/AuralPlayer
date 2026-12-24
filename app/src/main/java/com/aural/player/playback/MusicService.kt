@@ -1395,8 +1395,9 @@ class MusicService : MediaSessionService() {
         serviceScope.launch {
             combine(
                 app.playback.state,
-                app.settings.favorites
-            ) { playerState, favorites ->
+                app.settings.favorites,
+                app.settings.iconStyle
+            ) { playerState, favorites, iconStyle ->
                 // El layout solo depende de la canción, si es favorita y
                 // el modo de repetición: la posición (que cambia cada
                 // 500 ms) no lo mueve, así que se mapea a esos tres
@@ -1404,21 +1405,55 @@ class MusicService : MediaSessionService() {
                 Triple(
                     playerState.currentSong?.id,
                     playerState.currentSong?.id?.let { favorites.contains(it) } ?: false,
-                    playerState.repeatMode to playerState.shuffleEnabled
+                    Triple(playerState.repeatMode, playerState.shuffleEnabled, iconStyle)
                 )
             }
                 .distinctUntilChanged()
                 .collect { (songId, isFav, mode) ->
                     if (songId == null) return@collect
-                    val (repeatMode, shuffleEnabled) = mode
+                    val (repeatMode, shuffleEnabled, iconStyle) = mode
                     // Con aleatorio el botón muestra aleatorio, como
                     // en el Now Playing y la isla (antes enseñaba
                     // repetir-todo aunque sonara en aleatorio).
+                    fun notifIcon(name: String): Int = when (iconStyle) {
+                        "pixelart" -> when (name) {
+                            "shuffle" -> R.drawable.ic_notif_pixelart_shuffle
+                            "repeat_one" -> R.drawable.ic_notif_pixelart_repeat_one
+                            "repeat" -> R.drawable.ic_notif_pixelart_repeat
+                            "repeat_off" -> R.drawable.ic_notif_pixelart_repeat_off
+                            "favorite" -> R.drawable.ic_notif_pixelart_favorite
+                            else -> R.drawable.ic_notif_pixelart_favorite_border
+                        }
+                        "solar" -> when (name) {
+                            "shuffle" -> R.drawable.ic_notif_solar_shuffle
+                            "repeat_one" -> R.drawable.ic_notif_solar_repeat_one
+                            "repeat" -> R.drawable.ic_notif_solar_repeat
+                            "repeat_off" -> R.drawable.ic_notif_solar_repeat_off
+                            "favorite" -> R.drawable.ic_notif_solar_favorite
+                            else -> R.drawable.ic_notif_solar_favorite_border
+                        }
+                        "sticker" -> when (name) {
+                            "shuffle" -> R.drawable.ic_notif_sticker_shuffle
+                            "repeat_one" -> R.drawable.ic_notif_sticker_repeat_one
+                            "repeat" -> R.drawable.ic_notif_sticker_repeat
+                            "repeat_off" -> R.drawable.ic_notif_sticker_repeat_off
+                            "favorite" -> R.drawable.ic_notif_sticker_favorite
+                            else -> R.drawable.ic_notif_sticker_favorite_border
+                        }
+                        else -> when (name) {
+                            "shuffle" -> R.drawable.ic_notif_lucide_shuffle
+                            "repeat_one" -> R.drawable.ic_notif_lucide_repeat_one
+                            "repeat" -> R.drawable.ic_notif_lucide_repeat
+                            "repeat_off" -> R.drawable.ic_notif_lucide_repeat_off
+                            "favorite" -> R.drawable.ic_notif_lucide_favorite
+                            else -> R.drawable.ic_notif_lucide_favorite_border
+                        }
+                    }
                     val repeatIcon = when {
-                    shuffleEnabled -> R.drawable.ic_notif_shuffle
-                    repeatMode == RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
-                    repeatMode == RepeatMode.ALL -> R.drawable.ic_notif_repeat
-                    else -> R.drawable.ic_notif_repeat_off
+                    shuffleEnabled -> notifIcon("shuffle")
+                    repeatMode == RepeatMode.ONE -> notifIcon("repeat_one")
+                    repeatMode == RepeatMode.ALL -> notifIcon("repeat")
+                    else -> notifIcon("repeat_off")
                 }
                 val repeatName = when {
                     shuffleEnabled -> "Aleatorio"
@@ -1430,8 +1465,8 @@ class MusicService : MediaSessionService() {
                     listOf(
                         CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                             .setCustomIconResId(
-                                if (isFav) R.drawable.ic_notif_favorite
-                                else R.drawable.ic_notif_favorite_border
+                                if (isFav) notifIcon("favorite")
+                                else notifIcon("favorite_border")
                             )
                             .setDisplayName(if (isFav) "Quitar de favoritas" else "Marcar favorita")
                             .setSessionCommand(

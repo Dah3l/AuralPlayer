@@ -1519,3 +1519,10 @@ cuanto las veas.
 - Causa: reemplazo doble `AuralIcon` -> `AuralAuralIcon` en el paquete de estilo de iconos; 48 referencias sin resolver en ArtistProfile.kt, DetailScreen.kt y LibrarySections.kt (49 apariciones en total).
 - Arreglo: `AuralAuralIcon` -> `AuralIcon` en los tres archivos. Barrido de los 58 archivos del paquete: cero `AuralAural` en código (la única aparición restante está en este registro histórico de la corrección #2221).
 - Archivos: ArtistProfile.kt, DetailScreen.kt, LibrarySections.kt, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
+
+### 2026-12-24 — Barrido completo estilo de iconos (Codi)
+- Reporte Dahel: elegantes, pero algunos iconos sin aplicar, incluido NP play/pause/next/prev. Causa: todo `AuralIcons.*` (47 iconos, ~180 sitios: NP, miniplayer, isla, Radio/Party, biblioteca, descargas, menús shared) quedó fijo fuera del estilo.
+- Arreglo: `AuralIcons` delega por estilo (Lucide = sólido propio de siempre; Pixelart/Solar/Sticker = su set vía LucideIcons). 15 iconos nuevos en los 4 sets desde SVG oficiales: Play, Pause, SkipForward, SkipBack, Volume2, VolumeX, ArrowUp, ArrowDown, QrCode, Send, LogOut, Reply, Crown, FastForward, Rewind (Pixelart sin skip: chevron doble; Sticker lazy como el resto).
+- Índice de búsqueda de Ajustes pasa a getter: ya no congela iconos del estilo al cargar la clase.
+- Notificación: 24 drawables `ic_notif_<estilo>_*` (shuffle/repeat/repeat_one/repeat_off/favorite/favorite_border) generados de los SVG oficiales; MusicService lee `iconStyle` y reconstruye el layout al cambiar. Widget de Aurelio sin iconos de transporte, no aplica. Logo/mood/sociales quedan como assets propios.
+- Archivos: AuralIcons.kt, LucideIcons.kt, PixelartIcons.kt, SolarIcons.kt, StickerIcons.kt, IconStyle.kt, SettingsScreen.kt, MusicService.kt, 24 drawables, CHANGELOG.md, AGENTS.md. Build/Delta y teléfono pendientes al registrar.

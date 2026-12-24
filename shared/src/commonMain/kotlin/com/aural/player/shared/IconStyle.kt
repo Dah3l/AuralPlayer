@@ -3,8 +3,9 @@
 // fuera por ser casi identico a Lucide (decision de Dahel,
 // 2026-12-24). Los sitios de llamada siguen pidiendo
 // LucideIcons.X; el getter devuelve el vector del estilo
-// activo. El transporte solido propio (AuralIcons) no cambia
-// en ningun estilo. Sticker es multicolor y no se tine:
+// activo. AuralIcons delega igual: en Lucide conserva el
+// solido propio y en los demas estilos usa el set elegido,
+// transporte de Now Playing incluido. Sticker es multicolor y no se tine:
 // AuralIcon lo pinta sin tinte y el activo se marca por
 // fondo/escala en la navegacion y el selector.
 package com.aural.player.shared

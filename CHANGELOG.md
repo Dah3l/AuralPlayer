@@ -6,7 +6,7 @@ en GitHub salen de aquí.
 
 ## Sin publicar
 
-- Estilo de iconos en Apariencia: eliges entre Lucide, Pixelart, Solar y Sticker para toda la app, con muestra de cada estilo y aplicación al momento. El transporte sólido propio se queda en todos; Sticker conserva sus colores y el activo se marca por fondo y tamaño.
+- Estilo de iconos en Apariencia: eliges entre Lucide, Pixelart, Solar y Sticker para toda la app, con muestra de cada estilo y aplicación al momento. El estilo llega también al transporte de Now Playing, miniplayer, isla, Radio/Party y a los botones de la notificación; en Lucide el transporte conserva el sólido propio. Sticker conserva sus colores y el activo se marca por fondo y tamaño.
 
 ## v1.8.0 — 2026-12-23
 

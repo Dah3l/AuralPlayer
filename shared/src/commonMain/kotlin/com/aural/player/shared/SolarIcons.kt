@@ -3210,4 +3210,818 @@ object SolarIcons {
                 close()
             }
         }.build()
+
+    val Play: ImageVector =
+        ImageVector.Builder("solar:Play", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3f, 5.03f)
+                lineTo(3f, 18.97f)
+                curveTo(3f, 21.28f, 5.53f, 22.74f, 7.6f, 21.61f)
+                lineTo(20.41f, 14.65f)
+                curveTo(22.53f, 13.49f, 22.53f, 10.51f, 20.41f, 9.35f)
+                lineTo(7.6f, 2.39f)
+                curveTo(5.53f, 1.26f, 3f, 2.72f, 3f, 5.03f)
+                close()
+            }
+        }.build()
+
+    val Pause: ImageVector =
+        ImageVector.Builder("solar:Pause", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6f, 22f)
+                curveTo(4.11f, 22f, 3.17f, 22f, 2.59f, 21.41f)
+                curveTo(2f, 20.83f, 2f, 19.89f, 2f, 18f)
+                lineTo(2f, 6f)
+                curveTo(2f, 4.11f, 2f, 3.17f, 2.59f, 2.59f)
+                curveTo(3.17f, 2f, 4.11f, 2f, 6f, 2f)
+                curveTo(7.89f, 2f, 8.83f, 2f, 9.41f, 2.59f)
+                curveTo(10f, 3.17f, 10f, 4.11f, 10f, 6f)
+                lineTo(10f, 18f)
+                curveTo(10f, 19.89f, 10f, 20.83f, 9.41f, 21.41f)
+                curveTo(8.83f, 22f, 7.89f, 22f, 6f, 22f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18f, 22f)
+                curveTo(16.11f, 22f, 15.17f, 22f, 14.59f, 21.41f)
+                curveTo(14f, 20.83f, 14f, 19.89f, 14f, 18f)
+                lineTo(14f, 6f)
+                curveTo(14f, 4.11f, 14f, 3.17f, 14.59f, 2.59f)
+                curveTo(15.17f, 2f, 16.11f, 2f, 18f, 2f)
+                curveTo(19.89f, 2f, 20.83f, 2f, 21.41f, 2.59f)
+                curveTo(22f, 3.17f, 22f, 4.11f, 22f, 6f)
+                lineTo(22f, 18f)
+                curveTo(22f, 19.89f, 22f, 20.83f, 21.41f, 21.41f)
+                curveTo(20.83f, 22f, 19.89f, 22f, 18f, 22f)
+                close()
+            }
+        }.build()
+
+    val SkipForward: ImageVector =
+        ImageVector.Builder("solar:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2f, 5.03f)
+                lineTo(2f, 18.97f)
+                curveTo(2f, 21.28f, 4.13f, 22.74f, 5.87f, 21.61f)
+                lineTo(16.66f, 14.65f)
+                curveTo(18.45f, 13.49f, 18.45f, 10.51f, 16.66f, 9.35f)
+                lineTo(5.87f, 2.39f)
+                curveTo(4.13f, 1.26f, 2f, 2.72f, 2f, 5.03f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22f, 5f)
+                lineTo(22f, 19f)
+            }
+        }.build()
+
+    val SkipBack: ImageVector =
+        ImageVector.Builder("solar:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22f, 5.03f)
+                lineTo(22f, 18.97f)
+                curveTo(22f, 21.28f, 19.87f, 22.74f, 18.13f, 21.61f)
+                lineTo(7.34f, 14.65f)
+                curveTo(5.55f, 13.49f, 5.55f, 10.51f, 7.34f, 9.35f)
+                lineTo(18.13f, 2.39f)
+                curveTo(19.87f, 1.26f, 22f, 2.72f, 22f, 5.03f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(2f, 5f)
+                lineTo(2f, 19f)
+            }
+        }.build()
+
+    val Volume2: ImageVector =
+        ImageVector.Builder("solar:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(1.5f, 12f)
+                curveTo(1.5f, 12.32f, 1.51f, 12.67f, 1.53f, 13.03f)
+                curveTo(1.61f, 14.24f, 1.65f, 14.84f, 1.96f, 15.42f)
+                curveTo(2.24f, 15.95f, 2.79f, 16.47f, 3.34f, 16.72f)
+                curveTo(3.94f, 17f, 4.63f, 17f, 6f, 17f)
+                curveTo(6.51f, 17f, 6.77f, 17f, 7.02f, 17.04f)
+                curveTo(7.26f, 17.08f, 7.5f, 17.15f, 7.73f, 17.26f)
+                curveTo(7.96f, 17.36f, 8.17f, 17.5f, 8.6f, 17.78f)
+                lineTo(8.82f, 17.92f)
+                curveTo(11.36f, 19.6f, 12.63f, 20.44f, 13.7f, 20.07f)
+                curveTo(13.9f, 20f, 14.1f, 19.9f, 14.28f, 19.78f)
+                curveTo(15.2f, 19.13f, 15.27f, 17.62f, 15.41f, 14.61f)
+                curveTo(15.46f, 13.49f, 15.5f, 12.53f, 15.5f, 12f)
+                curveTo(15.5f, 11.47f, 15.46f, 10.51f, 15.41f, 9.39f)
+                curveTo(15.27f, 6.38f, 15.2f, 4.87f, 14.28f, 4.22f)
+                curveTo(14.1f, 4.1f, 13.9f, 3.99f, 13.7f, 3.92f)
+                curveTo(12.63f, 3.56f, 11.36f, 4.4f, 8.82f, 6.08f)
+                lineTo(8.6f, 6.22f)
+                curveTo(8.17f, 6.5f, 7.96f, 6.64f, 7.73f, 6.74f)
+                curveTo(7.5f, 6.84f, 7.26f, 6.92f, 7.02f, 6.96f)
+                curveTo(6.77f, 7f, 6.51f, 7f, 6f, 7f)
+                curveTo(4.63f, 7f, 3.94f, 7f, 3.34f, 7.28f)
+                curveTo(2.79f, 7.53f, 2.24f, 8.05f, 1.96f, 8.58f)
+                curveTo(1.65f, 9.16f, 1.61f, 9.76f, 1.53f, 10.97f)
+                curveTo(1.51f, 11.33f, 1.5f, 11.68f, 1.5f, 12f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20f, 6f)
+                curveTo(20f, 6f, 21.5f, 7.8f, 21.5f, 12f)
+                curveTo(21.5f, 16.2f, 20f, 18f, 20f, 18f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18f, 9f)
+                curveTo(18f, 9f, 18.5f, 9.9f, 18.5f, 12f)
+                curveTo(18.5f, 14.1f, 18f, 15f, 18f, 15f)
+            }
+        }.build()
+
+    val VolumeX: ImageVector =
+        ImageVector.Builder("solar:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.97f, 17.03f)
+                curveTo(6.73f, 17f, 6.48f, 17f, 6f, 17f)
+                curveTo(4.63f, 17f, 3.94f, 17f, 3.34f, 16.72f)
+                curveTo(2.79f, 16.47f, 2.24f, 15.95f, 1.96f, 15.42f)
+                curveTo(1.65f, 14.84f, 1.61f, 14.24f, 1.53f, 13.03f)
+                curveTo(1.51f, 12.67f, 1.5f, 12.32f, 1.5f, 12f)
+                curveTo(1.5f, 11.68f, 1.51f, 11.33f, 1.53f, 10.97f)
+                curveTo(1.61f, 9.76f, 1.65f, 9.16f, 1.96f, 8.58f)
+                curveTo(2.24f, 8.05f, 2.79f, 7.53f, 3.34f, 7.28f)
+                curveTo(3.94f, 7f, 4.63f, 7f, 6f, 7f)
+                curveTo(6.51f, 7f, 6.77f, 7f, 7.02f, 6.96f)
+                curveTo(7.26f, 6.92f, 7.5f, 6.84f, 7.73f, 6.74f)
+                curveTo(7.96f, 6.64f, 8.17f, 6.5f, 8.6f, 6.22f)
+                lineTo(8.6f, 6.22f)
+                lineTo(8.82f, 6.08f)
+                curveTo(11.36f, 4.4f, 12.63f, 3.56f, 13.7f, 3.92f)
+                curveTo(13.9f, 3.99f, 14.1f, 4.1f, 14.28f, 4.22f)
+                curveTo(15.12f, 4.81f, 15.25f, 6.12f, 15.38f, 8.62f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.25f, 18.21f)
+                curveTo(11.51f, 19.69f, 12.69f, 20.42f, 13.7f, 20.07f)
+                curveTo(13.91f, 20f, 14.1f, 19.9f, 14.28f, 19.78f)
+                curveTo(15.2f, 19.13f, 15.27f, 17.62f, 15.41f, 14.61f)
+                lineTo(15.41f, 14.61f)
+                curveTo(15.47f, 13.49f, 15.5f, 12.53f, 15.5f, 12f)
+                lineTo(15.5f, 11.95f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20.53f, 6.92f)
+                curveTo(20.97f, 7.84f, 21.5f, 9.49f, 21.5f, 12f)
+                curveTo(21.5f, 16.2f, 20f, 18f, 20f, 18f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.13f, 9.32f)
+                curveTo(18.28f, 9.74f, 18.5f, 10.61f, 18.5f, 12f)
+                curveTo(18.5f, 14.1f, 18f, 15f, 18f, 15f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(22f, 2f)
+                lineTo(2f, 22f)
+            }
+        }.build()
+
+    val ArrowUp: ImageVector =
+        ImageVector.Builder("solar:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 20f)
+                lineTo(12f, 4f)
+                moveTo(6f, 10f)
+                lineTo(12f, 4f)
+                lineTo(18f, 10f)
+            }
+        }.build()
+
+    val ArrowDown: ImageVector =
+        ImageVector.Builder("solar:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 4f)
+                lineTo(12f, 20f)
+                moveTo(6f, 14f)
+                lineTo(12f, 20f)
+                lineTo(18f, 14f)
+            }
+        }.build()
+
+    val QrCode: ImageVector =
+        ImageVector.Builder("solar:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF))
+            ) {
+                moveTo(5f, 17.75f)
+                curveTo(5f, 17.23f, 5f, 16.98f, 5.13f, 16.79f)
+                curveTo(5.17f, 16.73f, 5.23f, 16.67f, 5.29f, 16.63f)
+                curveTo(5.48f, 16.5f, 5.73f, 16.5f, 6.25f, 16.5f)
+                curveTo(6.77f, 16.5f, 7.02f, 16.5f, 7.21f, 16.63f)
+                curveTo(7.27f, 16.67f, 7.33f, 16.73f, 7.37f, 16.79f)
+                curveTo(7.5f, 16.98f, 7.5f, 17.23f, 7.5f, 17.75f)
+                curveTo(7.5f, 18.27f, 7.5f, 18.52f, 7.37f, 18.71f)
+                curveTo(7.33f, 18.77f, 7.27f, 18.83f, 7.21f, 18.87f)
+                curveTo(7.02f, 19f, 6.77f, 19f, 6.25f, 19f)
+                curveTo(5.73f, 19f, 5.48f, 19f, 5.29f, 18.87f)
+                curveTo(5.23f, 18.83f, 5.17f, 18.77f, 5.13f, 18.71f)
+                curveTo(5f, 18.52f, 5f, 18.27f, 5f, 17.75f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF))
+            ) {
+                moveTo(5f, 6.25f)
+                curveTo(5f, 5.73f, 5f, 5.48f, 5.13f, 5.29f)
+                curveTo(5.17f, 5.23f, 5.23f, 5.17f, 5.29f, 5.13f)
+                curveTo(5.48f, 5f, 5.73f, 5f, 6.25f, 5f)
+                curveTo(6.77f, 5f, 7.02f, 5f, 7.21f, 5.13f)
+                curveTo(7.27f, 5.17f, 7.33f, 5.23f, 7.37f, 5.29f)
+                curveTo(7.5f, 5.48f, 7.5f, 5.73f, 7.5f, 6.25f)
+                curveTo(7.5f, 6.77f, 7.5f, 7.02f, 7.37f, 7.21f)
+                curveTo(7.33f, 7.27f, 7.27f, 7.33f, 7.21f, 7.37f)
+                curveTo(7.02f, 7.5f, 6.77f, 7.5f, 6.25f, 7.5f)
+                curveTo(5.73f, 7.5f, 5.48f, 7.5f, 5.29f, 7.37f)
+                curveTo(5.23f, 7.33f, 5.17f, 7.27f, 5.13f, 7.21f)
+                curveTo(5f, 7.02f, 5f, 6.77f, 5f, 6.25f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0xFFFFFFFF))
+            ) {
+                moveTo(16.5f, 6.25f)
+                curveTo(16.5f, 5.73f, 16.5f, 5.48f, 16.63f, 5.29f)
+                curveTo(16.67f, 5.23f, 16.73f, 5.17f, 16.79f, 5.13f)
+                curveTo(16.98f, 5f, 17.23f, 5f, 17.75f, 5f)
+                curveTo(18.27f, 5f, 18.52f, 5f, 18.71f, 5.13f)
+                curveTo(18.77f, 5.17f, 18.83f, 5.23f, 18.87f, 5.29f)
+                curveTo(19f, 5.48f, 19f, 5.73f, 19f, 6.25f)
+                curveTo(19f, 6.77f, 19f, 7.02f, 18.87f, 7.21f)
+                curveTo(18.83f, 7.27f, 18.77f, 7.33f, 18.71f, 7.37f)
+                curveTo(18.52f, 7.5f, 18.27f, 7.5f, 17.75f, 7.5f)
+                curveTo(17.23f, 7.5f, 16.98f, 7.5f, 16.79f, 7.37f)
+                curveTo(16.73f, 7.33f, 16.67f, 7.27f, 16.63f, 7.21f)
+                curveTo(16.5f, 7.02f, 16.5f, 6.77f, 16.5f, 6.25f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7.1f, 22f)
+                curveTo(5.14f, 22f, 4.15f, 22f, 3.43f, 21.56f)
+                curveTo(3.03f, 21.31f, 2.69f, 20.97f, 2.44f, 20.57f)
+                curveTo(2f, 19.85f, 2f, 18.86f, 2f, 16.9f)
+                curveTo(2f, 15.59f, 2f, 14.94f, 2.29f, 14.46f)
+                curveTo(2.46f, 14.19f, 2.69f, 13.96f, 2.96f, 13.79f)
+                curveTo(3.44f, 13.5f, 4.09f, 13.5f, 5.4f, 13.5f)
+                lineTo(6.5f, 13.5f)
+                curveTo(8.39f, 13.5f, 9.33f, 13.5f, 9.91f, 14.09f)
+                curveTo(10.5f, 14.67f, 10.5f, 15.61f, 10.5f, 17.5f)
+                lineTo(10.5f, 18.6f)
+                curveTo(10.5f, 19.91f, 10.5f, 20.56f, 10.21f, 21.05f)
+                curveTo(10.04f, 21.31f, 9.81f, 21.54f, 9.54f, 21.71f)
+                curveTo(9.06f, 22f, 8.41f, 22f, 7.1f, 22f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17.5f, 10.5f)
+                lineTo(18.6f, 10.5f)
+                curveTo(19.91f, 10.5f, 20.56f, 10.5f, 21.05f, 10.21f)
+                curveTo(21.31f, 10.04f, 21.54f, 9.81f, 21.71f, 9.54f)
+                curveTo(22f, 9.06f, 22f, 8.41f, 22f, 7.1f)
+                curveTo(22f, 5.14f, 22f, 4.15f, 21.56f, 3.43f)
+                curveTo(21.31f, 3.03f, 20.97f, 2.69f, 20.57f, 2.44f)
+                curveTo(19.85f, 2f, 18.86f, 2f, 16.9f, 2f)
+                curveTo(15.59f, 2f, 14.94f, 2f, 14.46f, 2.29f)
+                curveTo(14.19f, 2.46f, 13.96f, 2.69f, 13.79f, 2.96f)
+                curveTo(13.5f, 3.44f, 13.5f, 4.09f, 13.5f, 5.4f)
+                lineTo(13.5f, 6.5f)
+                curveTo(13.5f, 8.39f, 13.5f, 9.33f, 14.09f, 9.91f)
+                curveTo(14.67f, 10.5f, 15.61f, 10.5f, 17.5f, 10.5f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19f, 13.5f)
+                lineTo(17f, 13.5f)
+                curveTo(15.6f, 13.5f, 14.89f, 13.5f, 14.39f, 13.84f)
+                curveTo(14.17f, 13.98f, 13.98f, 14.17f, 13.84f, 14.39f)
+                curveTo(13.5f, 14.89f, 13.5f, 15.6f, 13.5f, 17f)
+                moveTo(13.5f, 19f)
+                lineTo(13.5f, 22f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17f, 22f)
+                lineTo(19f, 22f)
+                curveTo(19.93f, 22f, 20.4f, 22f, 20.77f, 21.85f)
+                curveTo(21.26f, 21.64f, 21.64f, 21.26f, 21.85f, 20.77f)
+                curveTo(22f, 20.4f, 22f, 19.93f, 22f, 19f)
+                moveTo(22f, 17f)
+                lineTo(22f, 13.5f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.4f, 10.5f)
+                lineTo(6.5f, 10.5f)
+                curveTo(8.39f, 10.5f, 9.33f, 10.5f, 9.91f, 9.91f)
+                curveTo(10.5f, 9.33f, 10.5f, 8.39f, 10.5f, 6.5f)
+                lineTo(10.5f, 5.4f)
+                curveTo(10.5f, 4.09f, 10.5f, 3.44f, 10.21f, 2.96f)
+                curveTo(10.04f, 2.69f, 9.81f, 2.46f, 9.54f, 2.29f)
+                curveTo(9.06f, 2f, 8.41f, 2f, 7.1f, 2f)
+                curveTo(5.14f, 2f, 4.15f, 2f, 3.43f, 2.44f)
+                curveTo(3.03f, 2.69f, 2.69f, 3.03f, 2.44f, 3.43f)
+                curveTo(2f, 4.15f, 2f, 5.14f, 2f, 7.1f)
+                curveTo(2f, 8.41f, 2f, 9.06f, 2.29f, 9.54f)
+                curveTo(2.46f, 9.81f, 2.69f, 10.04f, 2.96f, 10.21f)
+                curveTo(3.44f, 10.5f, 4.09f, 10.5f, 5.4f, 10.5f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 3f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.25f, 19f)
+                curveTo(5.73f, 19f, 5.48f, 19f, 5.29f, 18.87f)
+                curveTo(5.23f, 18.83f, 5.17f, 18.77f, 5.13f, 18.71f)
+                curveTo(5f, 18.52f, 5f, 18.27f, 5f, 17.75f)
+                curveTo(5f, 17.23f, 5f, 16.98f, 5.13f, 16.79f)
+                curveTo(5.17f, 16.73f, 5.23f, 16.67f, 5.29f, 16.63f)
+                curveTo(5.48f, 16.5f, 5.73f, 16.5f, 6.25f, 16.5f)
+                curveTo(6.77f, 16.5f, 7.02f, 16.5f, 7.21f, 16.63f)
+                curveTo(7.27f, 16.67f, 7.33f, 16.73f, 7.37f, 16.79f)
+                curveTo(7.5f, 16.98f, 7.5f, 17.23f, 7.5f, 17.75f)
+                curveTo(7.5f, 18.27f, 7.5f, 18.52f, 7.37f, 18.71f)
+                curveTo(7.33f, 18.77f, 7.27f, 18.83f, 7.21f, 18.87f)
+                curveTo(7.02f, 19f, 6.77f, 19f, 6.25f, 19f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 3f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.25f, 7.5f)
+                curveTo(5.73f, 7.5f, 5.48f, 7.5f, 5.29f, 7.37f)
+                curveTo(5.23f, 7.33f, 5.17f, 7.27f, 5.13f, 7.21f)
+                curveTo(5f, 7.02f, 5f, 6.77f, 5f, 6.25f)
+                curveTo(5f, 5.73f, 5f, 5.48f, 5.13f, 5.29f)
+                curveTo(5.17f, 5.23f, 5.23f, 5.17f, 5.29f, 5.13f)
+                curveTo(5.48f, 5f, 5.73f, 5f, 6.25f, 5f)
+                curveTo(6.77f, 5f, 7.02f, 5f, 7.21f, 5.13f)
+                curveTo(7.27f, 5.17f, 7.33f, 5.23f, 7.37f, 5.29f)
+                curveTo(7.5f, 5.48f, 7.5f, 5.73f, 7.5f, 6.25f)
+                curveTo(7.5f, 6.77f, 7.5f, 7.02f, 7.37f, 7.21f)
+                curveTo(7.33f, 7.27f, 7.27f, 7.33f, 7.21f, 7.37f)
+                curveTo(7.02f, 7.5f, 6.77f, 7.5f, 6.25f, 7.5f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 3f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(17.75f, 7.5f)
+                curveTo(17.23f, 7.5f, 16.98f, 7.5f, 16.79f, 7.37f)
+                curveTo(16.73f, 7.33f, 16.67f, 7.27f, 16.63f, 7.21f)
+                curveTo(16.5f, 7.02f, 16.5f, 6.77f, 16.5f, 6.25f)
+                curveTo(16.5f, 5.73f, 16.5f, 5.48f, 16.63f, 5.29f)
+                curveTo(16.67f, 5.23f, 16.73f, 5.17f, 16.79f, 5.13f)
+                curveTo(16.98f, 5f, 17.23f, 5f, 17.75f, 5f)
+                curveTo(18.27f, 5f, 18.52f, 5f, 18.71f, 5.13f)
+                curveTo(18.77f, 5.17f, 18.83f, 5.23f, 18.87f, 5.29f)
+                curveTo(19f, 5.48f, 19f, 5.73f, 19f, 6.25f)
+                curveTo(19f, 6.77f, 19f, 7.02f, 18.87f, 7.21f)
+                curveTo(18.83f, 7.27f, 18.77f, 7.33f, 18.71f, 7.37f)
+                curveTo(18.52f, 7.5f, 18.27f, 7.5f, 17.75f, 7.5f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(16.75f, 17.75f)
+                curveTo(16.75f, 17.35f, 16.75f, 17.15f, 16.85f, 17f)
+                curveTo(16.89f, 16.94f, 16.94f, 16.89f, 17f, 16.85f)
+                curveTo(17.15f, 16.75f, 17.35f, 16.75f, 17.75f, 16.75f)
+                curveTo(18.15f, 16.75f, 18.35f, 16.75f, 18.5f, 16.85f)
+                curveTo(18.56f, 16.89f, 18.61f, 16.94f, 18.65f, 17f)
+                curveTo(18.75f, 17.15f, 18.75f, 17.35f, 18.75f, 17.75f)
+                curveTo(18.75f, 18.15f, 18.75f, 18.35f, 18.65f, 18.5f)
+                curveTo(18.61f, 18.56f, 18.56f, 18.61f, 18.5f, 18.65f)
+                curveTo(18.35f, 18.75f, 18.15f, 18.75f, 17.75f, 18.75f)
+                curveTo(17.35f, 18.75f, 17.15f, 18.75f, 17f, 18.65f)
+                curveTo(16.94f, 18.61f, 16.89f, 18.56f, 16.85f, 18.5f)
+                curveTo(16.75f, 18.35f, 16.75f, 18.15f, 16.75f, 17.75f)
+                close()
+            }
+        }.build()
+
+    val Send: ImageVector =
+        ImageVector.Builder("solar:Send", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.64f, 15.67f)
+                lineTo(20.35f, 10.52f)
+                curveTo(21.85f, 6.02f, 22.6f, 3.77f, 21.41f, 2.59f)
+                curveTo(20.23f, 1.4f, 17.98f, 2.15f, 13.48f, 3.65f)
+                lineTo(8.33f, 5.36f)
+                curveTo(4.7f, 6.57f, 2.88f, 7.18f, 2.37f, 8.07f)
+                arcTo(2.72f, 2.72f, 0f, false, false, 2.37f, 10.8f)
+                curveTo(2.89f, 11.69f, 4.7f, 12.29f, 8.33f, 13.5f)
+                curveTo(8.91f, 13.7f, 9.21f, 13.79f, 9.45f, 13.96f)
+                curveTo(9.69f, 14.11f, 9.89f, 14.32f, 10.05f, 14.55f)
+                curveTo(10.21f, 14.8f, 10.31f, 15.09f, 10.5f, 15.67f)
+                curveTo(11.71f, 19.3f, 12.32f, 21.12f, 13.2f, 21.63f)
+                arcTo(2.72f, 2.72f, 0f, false, false, 15.93f, 21.63f)
+                curveTo(16.82f, 21.12f, 17.43f, 19.3f, 18.64f, 15.67f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color(0xFF000000))
+            ) {
+                moveTo(16.21f, 8.85f)
+                arcTo(0.75f, 0.75f, 0f, false, false, 15.16f, 7.78f)
+                close()
+                moveTo(10.66f, 14.34f)
+                lineTo(16.21f, 8.85f)
+                lineTo(15.16f, 7.78f)
+                lineTo(9.61f, 13.27f)
+                close()
+            }
+        }.build()
+
+    val LogOut: ImageVector =
+        ImageVector.Builder("solar:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 7f)
+                curveTo(9.01f, 4.82f, 9.11f, 3.65f, 9.88f, 2.88f)
+                curveTo(10.76f, 2f, 12.17f, 2f, 15f, 2f)
+                lineTo(16f, 2f)
+                curveTo(18.83f, 2f, 20.24f, 2f, 21.12f, 2.88f)
+                curveTo(22f, 3.76f, 22f, 5.17f, 22f, 8f)
+                lineTo(22f, 16f)
+                curveTo(22f, 18.83f, 22f, 20.24f, 21.12f, 21.12f)
+                curveTo(20.24f, 22f, 18.83f, 22f, 16f, 22f)
+                lineTo(15f, 22f)
+                curveTo(12.17f, 22f, 10.76f, 22f, 9.88f, 21.12f)
+                curveTo(9.11f, 20.35f, 9.01f, 19.18f, 9f, 17f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(15f, 12f)
+                lineTo(2f, 12f)
+                moveTo(5.5f, 15f)
+                lineTo(2f, 12f)
+                lineTo(5.5f, 9f)
+            }
+        }.build()
+
+    val Reply: ImageVector =
+        ImageVector.Builder("solar:Reply", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.5f, 17f)
+                lineTo(4.5f, 12f)
+                lineTo(9.5f, 7f)
+                moveTo(4.5f, 12f)
+                lineTo(14.5f, 12f)
+                curveTo(16.17f, 12f, 19.5f, 13f, 19.5f, 17f)
+            }
+        }.build()
+
+    val Crown: ImageVector =
+        ImageVector.Builder("solar:Crown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20f, 10.5f)
+                lineTo(19.98f, 10.5f)
+                curveTo(19.54f, 10.49f, 19.14f, 10.29f, 18.86f, 9.98f)
+                curveTo(18.64f, 9.72f, 18.5f, 9.37f, 18.5f, 9f)
+                curveTo(18.5f, 8.17f, 19.17f, 7.5f, 20f, 7.5f)
+                curveTo(20.83f, 7.5f, 21.5f, 8.17f, 21.5f, 9f)
+                curveTo(21.5f, 9.83f, 20.83f, 10.5f, 20f, 10.5f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(19.98f, 10.5f)
+                curveTo(20.03f, 10.88f, 19.97f, 11.48f, 19.87f, 12.39f)
+                lineTo(19.69f, 14.09f)
+                curveTo(19.39f, 16.9f, 19.23f, 19.31f, 18.29f, 20.15f)
+                curveTo(17.34f, 21f, 15.92f, 21f, 13.09f, 21f)
+                lineTo(10.91f, 21f)
+                curveTo(8.08f, 21f, 6.66f, 21f, 5.71f, 20.15f)
+                curveTo(4.77f, 19.31f, 4.61f, 16.9f, 4.31f, 14.09f)
+                lineTo(4.13f, 12.39f)
+                curveTo(4.03f, 11.48f, 3.97f, 10.88f, 4.02f, 10.5f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.02f, 10.5f)
+                lineTo(4f, 10.5f)
+                curveTo(3.17f, 10.5f, 2.5f, 9.83f, 2.5f, 9f)
+                curveTo(2.5f, 8.17f, 3.17f, 7.5f, 4f, 7.5f)
+                curveTo(4.83f, 7.5f, 5.5f, 8.17f, 5.5f, 9f)
+                curveTo(5.5f, 9.37f, 5.36f, 9.72f, 5.14f, 9.98f)
+                curveTo(4.86f, 10.29f, 4.46f, 10.49f, 4.02f, 10.5f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11.09f, 6.78f)
+                curveTo(10.93f, 7.04f, 10.76f, 7.35f, 10.55f, 7.73f)
+                lineTo(10.55f, 7.73f)
+                lineTo(8.76f, 10.93f)
+                curveTo(8.42f, 11.54f, 8.25f, 11.85f, 8f, 11.96f)
+                curveTo(7.86f, 12.02f, 7.7f, 12.04f, 7.55f, 12.02f)
+                curveTo(7.27f, 11.98f, 7.02f, 11.74f, 6.53f, 11.25f)
+                lineTo(6.53f, 11.25f)
+                curveTo(5.89f, 10.61f, 5.46f, 10.18f, 5.14f, 9.98f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 7f)
+                curveTo(11.67f, 7f, 11.36f, 6.92f, 11.09f, 6.78f)
+                curveTo(10.44f, 6.45f, 10f, 5.78f, 10f, 5f)
+                curveTo(10f, 3.9f, 10.9f, 3f, 12f, 3f)
+                curveTo(13.1f, 3f, 14f, 3.9f, 14f, 5f)
+                curveTo(14f, 5.78f, 13.56f, 6.45f, 12.91f, 6.78f)
+                curveTo(12.64f, 6.92f, 12.33f, 7f, 12f, 7f)
+                close()
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12.91f, 6.78f)
+                curveTo(13.07f, 7.04f, 13.24f, 7.35f, 13.45f, 7.73f)
+                lineTo(15.24f, 10.93f)
+                curveTo(15.58f, 11.54f, 15.75f, 11.85f, 16f, 11.96f)
+                curveTo(16.14f, 12.02f, 16.3f, 12.04f, 16.45f, 12.02f)
+                curveTo(16.73f, 11.98f, 16.98f, 11.74f, 17.47f, 11.25f)
+                curveTo(18.11f, 10.61f, 18.54f, 10.18f, 18.86f, 9.98f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5f, 17.5f)
+                lineTo(19f, 17.5f)
+            }
+        }.build()
+
+    val FastForward: ImageVector =
+        ImageVector.Builder("solar:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11f, 8.77f)
+                lineTo(4.9f, 4.31f)
+                curveTo(3.6f, 3.41f, 2f, 4.58f, 2f, 6.43f)
+                lineTo(2f, 17.57f)
+                curveTo(2f, 19.42f, 3.6f, 20.59f, 4.9f, 19.69f)
+                lineTo(11f, 15.23f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(11f, 7.12f)
+                lineTo(11f, 16.88f)
+                curveTo(11f, 18.49f, 12.47f, 19.52f, 13.66f, 18.73f)
+                lineTo(21.08f, 13.85f)
+                curveTo(22.31f, 13.05f, 22.31f, 10.95f, 21.08f, 10.15f)
+                lineTo(13.66f, 5.27f)
+                curveTo(12.47f, 4.48f, 11f, 5.51f, 11f, 7.12f)
+                close()
+            }
+        }.build()
+
+    val Rewind: ImageVector =
+        ImageVector.Builder("solar:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(13f, 8.77f)
+                lineTo(19.1f, 4.31f)
+                curveTo(20.4f, 3.41f, 22f, 4.58f, 22f, 6.43f)
+                lineTo(22f, 17.57f)
+                curveTo(22f, 19.42f, 20.4f, 20.59f, 19.1f, 19.69f)
+                lineTo(13f, 15.23f)
+            }
+            path(
+                fill = SolidColor(Color.Transparent),
+                stroke = SolidColor(Color(0xFF000000)),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(13f, 7.12f)
+                lineTo(13f, 16.88f)
+                curveTo(13f, 18.49f, 11.53f, 19.52f, 10.34f, 18.73f)
+                lineTo(2.92f, 13.85f)
+                curveTo(1.69f, 13.05f, 1.69f, 10.95f, 2.92f, 10.15f)
+                lineTo(10.34f, 5.27f)
+                curveTo(11.53f, 4.48f, 13f, 5.51f, 13f, 7.12f)
+                close()
+            }
+        }.build()
 }

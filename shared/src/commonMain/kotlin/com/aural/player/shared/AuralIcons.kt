@@ -1,7 +1,9 @@
 // Iconos de transporte dibujados a mano (vectores 24x24, mismo
 // espíritu que el logo: geometría propia, sin depender del paquete
 // de iconos de Material, cuya publicación multiplataforma quedó en
-// 1.7.3). El tinte lo pone el llamador con AuralIcon(tint = ...).
+// 1.7.3). Es el aspecto del estilo Lucide; con Pixelart, Solar o
+// Sticker cada getter devuelve el icono de ese set (ver IconStyle).
+// El tinte lo pone el llamador con AuralIcon(tint = ...).
 package com.aural.player.shared
 
 import androidx.compose.ui.graphics.Color
@@ -14,7 +16,7 @@ import androidx.compose.ui.unit.dp
 
 object AuralIcons {
 
-    val Play: ImageVector = ImageVector.Builder("Play", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPlay: ImageVector = ImageVector.Builder("Play", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(8f, 5f)
             lineTo(19f, 12f)
@@ -23,7 +25,7 @@ object AuralIcons {
         }
     }.build()
 
-    val Pause: ImageVector = ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPause: ImageVector = ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(6f, 5f)
             lineTo(10f, 5f)
@@ -38,7 +40,7 @@ object AuralIcons {
         }
     }.build()
 
-    val SkipPrevious: ImageVector =
+    private val solidSkipPrevious: ImageVector =
         ImageVector.Builder("SkipPrevious", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(6f, 5f)
@@ -53,7 +55,7 @@ object AuralIcons {
             }
         }.build()
 
-    val SkipNext: ImageVector = ImageVector.Builder("SkipNext", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidSkipNext: ImageVector = ImageVector.Builder("SkipNext", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(6f, 5f)
             lineTo(15f, 12f)
@@ -80,7 +82,7 @@ object AuralIcons {
         }
     }
 
-    val VolumeUp: ImageVector = ImageVector.Builder("VolumeUp", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidVolumeUp: ImageVector = ImageVector.Builder("VolumeUp", 24.dp, 24.dp, 24f, 24f).apply {
         speakerPath(this)
         path(
             fill = SolidColor(Color.Transparent),
@@ -95,7 +97,7 @@ object AuralIcons {
         }
     }.build()
 
-    val VolumeOff: ImageVector = ImageVector.Builder("VolumeOff", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidVolumeOff: ImageVector = ImageVector.Builder("VolumeOff", 24.dp, 24.dp, 24f, 24f).apply {
         speakerPath(this)
         path(
             fill = SolidColor(Color.Transparent),
@@ -111,7 +113,7 @@ object AuralIcons {
     }.build()
 
     /** Tres puntos verticales (menú de la canción). Cada punto son dos semicírculos. */
-    val MoreVert: ImageVector = ImageVector.Builder("MoreVert", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidMoreVert: ImageVector = ImageVector.Builder("MoreVert", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(10f, 5f)
             arcTo(2f, 2f, 0f, false, true, 14f, 5f)
@@ -129,7 +131,7 @@ object AuralIcons {
     }.build()
 
     /** X para quitar (de la playlist, del diálogo). */
-    val Close: ImageVector = ImageVector.Builder("Close", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidClose: ImageVector = ImageVector.Builder("Close", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -144,7 +146,7 @@ object AuralIcons {
     }.build()
 
     /** Marca de verificación (tema activo). */
-    val Check: ImageVector = ImageVector.Builder("Check", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidCheck: ImageVector = ImageVector.Builder("Check", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -159,7 +161,7 @@ object AuralIcons {
     }.build()
 
     /** Lupa de búsqueda (pestaña Descargas). */
-    val Search: ImageVector = ImageVector.Builder("Search", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidSearch: ImageVector = ImageVector.Builder("Search", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -176,7 +178,7 @@ object AuralIcons {
     }.build()
 
     /** Flecha de descarga (pestaña Descargas). */
-    val Download: ImageVector = ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidDownload: ImageVector = ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -195,7 +197,7 @@ object AuralIcons {
     }.build()
 
     /** Flecha hacia atrás (cabeceras de pantallas). */
-    val ArrowBack: ImageVector = ImageVector.Builder("ArrowBack", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidArrowBack: ImageVector = ImageVector.Builder("ArrowBack", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -212,7 +214,7 @@ object AuralIcons {
     }.build()
 
     /** Corazón lleno (favorita marcada). */
-    val Heart: ImageVector = ImageVector.Builder("Heart", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidHeart: ImageVector = ImageVector.Builder("Heart", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(12f, 21f)
             curveTo(6f, 16.5f, 2.5f, 13f, 2.5f, 9.5f)
@@ -226,7 +228,7 @@ object AuralIcons {
     }.build()
 
     /** Corazón solo contorno (favorita sin marcar). */
-    val HeartOutline: ImageVector =
+    private val solidHeartOutline: ImageVector =
         ImageVector.Builder("HeartOutline", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -247,7 +249,7 @@ object AuralIcons {
         }.build()
 
     /** Cola: líneas + nota musical. */
-    val QueueMusic: ImageVector =
+    private val solidQueueMusic: ImageVector =
         ImageVector.Builder("QueueMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(3f, 5f)
@@ -282,7 +284,7 @@ object AuralIcons {
         }.build()
 
     /** Añadir a playlist: líneas + signo más. */
-    val PlaylistAdd: ImageVector =
+    private val solidPlaylistAdd: ImageVector =
         ImageVector.Builder("PlaylistAdd", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(3f, 6f)
@@ -314,7 +316,7 @@ object AuralIcons {
         }.build()
 
     /** Papelera (eliminar). */
-    val Trash: ImageVector = ImageVector.Builder("Trash", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidTrash: ImageVector = ImageVector.Builder("Trash", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(10f, 3.5f)
             lineTo(14f, 3.5f)
@@ -335,7 +337,7 @@ object AuralIcons {
     }.build()
 
     /** Cronómetro (temporizador de suspensión). */
-    val Timer: ImageVector = ImageVector.Builder("Timer", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidTimer: ImageVector = ImageVector.Builder("Timer", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(10.5f, 2.5f)
             lineTo(13.5f, 2.5f)
@@ -361,7 +363,7 @@ object AuralIcons {
     }.build()
 
     /** Velocímetro (velocidad de reproducción). */
-    val Gauge: ImageVector = ImageVector.Builder("Gauge", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidGauge: ImageVector = ImageVector.Builder("Gauge", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -382,7 +384,7 @@ object AuralIcons {
     }.build()
 
     /** Controles deslizantes (ecualizador). */
-    val Tune: ImageVector = ImageVector.Builder("Tune", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidTune: ImageVector = ImageVector.Builder("Tune", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -413,7 +415,7 @@ object AuralIcons {
     }.build()
 
     /** Imagen (cambiar portada). */
-    val Image: ImageVector = ImageVector.Builder("Image", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidImage: ImageVector = ImageVector.Builder("Image", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -443,7 +445,7 @@ object AuralIcons {
     }.build()
 
     /** Lápiz (editar información). */
-    val Pencil: ImageVector = ImageVector.Builder("Pencil", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPencil: ImageVector = ImageVector.Builder("Pencil", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(3f, 17.25f)
             lineTo(3f, 21f)
@@ -455,7 +457,7 @@ object AuralIcons {
     }.build()
 
     /** Nota musical. */
-    val MusicNote: ImageVector =
+    private val solidMusicNote: ImageVector =
         ImageVector.Builder("MusicNote", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(5.3f, 18f)
@@ -476,7 +478,7 @@ object AuralIcons {
         }.build()
 
     /** Corazón lleno (favorita). */
-    val Favorite: ImageVector =
+    private val solidFavorite: ImageVector =
         ImageVector.Builder("Favorite", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(12f, 21.35f)
@@ -493,7 +495,7 @@ object AuralIcons {
         }.build()
 
     /** Corazón vacío (no favorita). */
-    val FavoriteBorder: ImageVector =
+    private val solidFavoriteBorder: ImageVector =
         ImageVector.Builder("FavoriteBorder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -515,7 +517,7 @@ object AuralIcons {
         }.build()
 
     /** Compartir: tres nodos unidos. */
-    val Share: ImageVector = ImageVector.Builder("Share", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidShare: ImageVector = ImageVector.Builder("Share", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -544,7 +546,7 @@ object AuralIcons {
     }.build()
 
     /** Círculo con menos (quitar de la cola). */
-    val MinusCircle: ImageVector =
+    private val solidMinusCircle: ImageVector =
         ImageVector.Builder("MinusCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -562,7 +564,7 @@ object AuralIcons {
         }.build()
 
     /** Repetir (dos flechas en circuito). */
-    val Repeat: ImageVector = ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidRepeat: ImageVector = ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -588,7 +590,7 @@ object AuralIcons {
     }.build()
 
     /** Repetir una (circuito + "1" en el centro). */
-    val RepeatOne: ImageVector =
+    private val solidRepeatOne: ImageVector =
         ImageVector.Builder("RepeatOne", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -618,7 +620,7 @@ object AuralIcons {
         }.build()
 
     /** Aleatorio (flechas cruzadas). */
-    val Shuffle: ImageVector = ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidShuffle: ImageVector = ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -642,7 +644,7 @@ object AuralIcons {
     }.build()
 
     /** Flecha hacia abajo (cerrar el Now Playing). */
-    val ChevronDown: ImageVector =
+    private val solidChevronDown: ImageVector =
         ImageVector.Builder("ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -658,7 +660,7 @@ object AuralIcons {
         }.build()
 
     /** Flecha hacia arriba en V (contraer el reproductor). */
-    val ChevronUp: ImageVector =
+    private val solidChevronUp: ImageVector =
         ImageVector.Builder("ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -674,7 +676,7 @@ object AuralIcons {
         }.build()
 
     /** Flecha hacia arriba (subir en la cola). */
-    val ArrowUp: ImageVector = ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidArrowUp: ImageVector = ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -691,7 +693,7 @@ object AuralIcons {
     }.build()
 
     /** Flecha hacia abajo (bajar en la cola). */
-    val ArrowDown: ImageVector =
+    private val solidArrowDown: ImageVector =
         ImageVector.Builder("ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -709,7 +711,7 @@ object AuralIcons {
         }.build()
 
     /** Reloj (agregadas recientemente). */
-    val Clock: ImageVector = ImageVector.Builder("Clock", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidClock: ImageVector = ImageVector.Builder("Clock", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -728,7 +730,7 @@ object AuralIcons {
     }.build()
 
     /** Barras (Estadísticas). */
-    val BarChart: ImageVector =
+    private val solidBarChart: ImageVector =
         ImageVector.Builder("BarChart", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(4f, 20f)
@@ -749,7 +751,7 @@ object AuralIcons {
             }
         }.build()
 
-    val Plus: ImageVector = ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPlus: ImageVector = ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -764,7 +766,7 @@ object AuralIcons {
     }.build()
 
     /** Dos hojas solapadas (copiar el código de la sala). */
-    val Copy: ImageVector = ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidCopy: ImageVector = ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -787,7 +789,7 @@ object AuralIcons {
 
     /** Código QR (invitar/escanear en Jam local): tres
      *  esquinas de posicionamiento y puntos, mismo trazo. */
-    val QrCode: ImageVector = ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidQrCode: ImageVector = ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -839,7 +841,7 @@ object AuralIcons {
     }.build()
 
     /** Avión de papel (enviar en el chat). */
-    val Send: ImageVector = ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidSend: ImageVector = ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -858,7 +860,7 @@ object AuralIcons {
     }.build()
 
     /** Dos personas (modo colaborativo, gente en la sala). */
-    val People: ImageVector = ImageVector.Builder("People", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPeople: ImageVector = ImageVector.Builder("People", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -883,7 +885,7 @@ object AuralIcons {
     }.build()
 
     /** Puerta con flecha saliendo (Salir de la sala). */
-    val Exit: ImageVector = ImageVector.Builder("Exit", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidExit: ImageVector = ImageVector.Builder("Exit", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -904,7 +906,7 @@ object AuralIcons {
     }.build()
 
     /** Asa de arrastre (=) para reordenar la cola Jam. */
-    val DragHandle: ImageVector =
+    private val solidDragHandle: ImageVector =
         ImageVector.Builder("DragHandle", 24.dp, 24.dp, 24f, 24f)
             .apply {
                 path(
@@ -921,7 +923,7 @@ object AuralIcons {
             }.build()
 
     /** Flecha curva de respuesta (responder en el chat). */
-    val Reply: ImageVector =
+    private val solidReply: ImageVector =
         ImageVector.Builder("Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -940,7 +942,7 @@ object AuralIcons {
         }.build()
 
     /** Corona (modo solo anfitrión). */
-    val Crown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidCrown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -961,7 +963,7 @@ object AuralIcons {
         }
     }.build()
 
-    val FastForward: ImageVector = ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidFastForward: ImageVector = ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(4f, 5f)
             lineTo(12f, 12f)
@@ -974,7 +976,7 @@ object AuralIcons {
         }
     }.build()
 
-    val FastRewind: ImageVector = ImageVector.Builder("FastRewind", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidFastRewind: ImageVector = ImageVector.Builder("FastRewind", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(20f, 5f)
             lineTo(12f, 12f)
@@ -986,4 +988,192 @@ object AuralIcons {
             close()
         }
     }.build()
+
+    val Play: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPlay
+        else LucideIcons.Play
+
+    val Pause: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPause
+        else LucideIcons.Pause
+
+    val SkipPrevious: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidSkipPrevious
+        else LucideIcons.SkipBack
+
+    val SkipNext: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidSkipNext
+        else LucideIcons.SkipForward
+
+    val VolumeUp: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidVolumeUp
+        else LucideIcons.Volume2
+
+    val VolumeOff: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidVolumeOff
+        else LucideIcons.VolumeX
+
+    val MoreVert: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidMoreVert
+        else LucideIcons.EllipsisVertical
+
+    val Close: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidClose
+        else LucideIcons.X
+
+    val Check: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidCheck
+        else LucideIcons.Check
+
+    val Search: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidSearch
+        else LucideIcons.Search
+
+    val Download: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidDownload
+        else LucideIcons.Download
+
+    val ArrowBack: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidArrowBack
+        else LucideIcons.ArrowLeft
+
+    val Heart: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidHeart
+        else LucideIcons.Heart
+
+    val HeartOutline: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidHeartOutline
+        else LucideIcons.Heart
+
+    val QueueMusic: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidQueueMusic
+        else LucideIcons.ListMusic
+
+    val PlaylistAdd: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPlaylistAdd
+        else LucideIcons.ListPlus
+
+    val Trash: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidTrash
+        else LucideIcons.Trash2
+
+    val Timer: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidTimer
+        else LucideIcons.Timer
+
+    val Gauge: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidGauge
+        else LucideIcons.Gauge
+
+    val Tune: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidTune
+        else LucideIcons.SlidersHorizontal
+
+    val Image: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidImage
+        else LucideIcons.Image
+
+    val Pencil: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPencil
+        else LucideIcons.Pencil
+
+    val MusicNote: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidMusicNote
+        else LucideIcons.Music
+
+    val Favorite: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidFavorite
+        else LucideIcons.HeartFilled
+
+    val FavoriteBorder: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidFavoriteBorder
+        else LucideIcons.Heart
+
+    val Share: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidShare
+        else LucideIcons.Share2
+
+    val MinusCircle: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidMinusCircle
+        else LucideIcons.CircleMinus
+
+    val Repeat: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidRepeat
+        else LucideIcons.Repeat
+
+    val RepeatOne: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidRepeatOne
+        else LucideIcons.Repeat1
+
+    val Shuffle: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidShuffle
+        else LucideIcons.Shuffle
+
+    val ChevronDown: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidChevronDown
+        else LucideIcons.ChevronDown
+
+    val ChevronUp: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidChevronUp
+        else LucideIcons.ChevronUp
+
+    val ArrowUp: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidArrowUp
+        else LucideIcons.ArrowUp
+
+    val ArrowDown: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidArrowDown
+        else LucideIcons.ArrowDown
+
+    val Clock: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidClock
+        else LucideIcons.Clock
+
+    val BarChart: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidBarChart
+        else LucideIcons.ChartColumn
+
+    val Plus: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPlus
+        else LucideIcons.Plus
+
+    val Copy: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidCopy
+        else LucideIcons.Copy
+
+    val QrCode: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidQrCode
+        else LucideIcons.QrCode
+
+    val Send: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidSend
+        else LucideIcons.Send
+
+    val People: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPeople
+        else LucideIcons.Users
+
+    val Exit: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidExit
+        else LucideIcons.LogOut
+
+    val DragHandle: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidDragHandle
+        else LucideIcons.GripHorizontal
+
+    val Reply: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidReply
+        else LucideIcons.Reply
+
+    val Crown: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidCrown
+        else LucideIcons.Crown
+
+    val FastForward: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidFastForward
+        else LucideIcons.FastForward
+
+    val FastRewind: ImageVector
+        get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidFastRewind
+        else LucideIcons.Rewind
 }
