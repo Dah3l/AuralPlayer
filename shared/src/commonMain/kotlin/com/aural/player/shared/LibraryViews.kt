@@ -8,8 +8,10 @@ package com.aural.player.shared
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +56,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -221,16 +228,25 @@ fun SongList(
             if (header != null) {
                 item { header() }
             }
-            items(songs, key = { it.filePath }) { song ->
-                SongRow(
+            item {
+                SongTableHeader(sortColumn, sortAscending, onSort)
+            }
+            items(songs.size, key = { songs[it].filePath }) { index ->
+                val song = songs[index]
+                SongTableRow(
                     song = song,
+                    index = index,
                     isPlaying = song.filePath == playingSongId,
-                    selectionMode = selectionMode,
                     selected = song.filePath in selectedSongs,
+                    isFavorite = song.filePath in favorites,
                     onClick = { onSongClick(song) },
-                    onLongPress = { onSongLongPress(song) },
+                    onDoubleClick = { onSongDoubleClick(song, index) },
                     onMenu = { onSongMenu(song) },
-                    loadCoverBytes = loadCoverBytes
+                    onToggleFavorite = { onToggleFavorite(song) },
+                    loadCoverBytes = loadCoverBytes,
+                    onDragStart = onDragStart,
+                    onDrag = onDrag,
+                    onDragEnd = onDragEnd
                 )
             }
         }
@@ -249,28 +265,74 @@ fun MediaGridCard(
     coverSong: Song?,
     loadCoverBytes: (Song) -> ByteArray?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDoubleClick: (() -> Unit)? = null,
+    onPlay: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
+    onBounds: ((Rect) -> Unit)? = null,
+    dropHighlighted: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f)
     Column(
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(12.dp))
+            .onGloballyPositioned { coords -> onBounds?.invoke(coords.boundsInWindow()) }
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                when {
+                    dropHighlighted -> scheme.primary.copy(alpha = 0.18f)
+                    hovered -> scheme.surfaceContainerHigh
+                    else -> Color.Transparent
+                }
+            )
+            .pointerInput(title, onMenu) {
+                if (onMenu != null) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Press &&
+                                event.buttons.isSecondaryPressed
+                            ) onMenu()
+                        }
+                    }
+                }
+            }
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = onClick,
+                onDoubleClick = onDoubleClick
             )
-            .padding(4.dp)
+            .padding(6.dp)
     ) {
-        CoverArt(
-            bitmap = rememberCoverImage(coverSong, loadCoverBytes),
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-            cornerRadius = 12.dp
-        )
+        Box {
+            CoverArt(
+                bitmap = rememberCoverImage(coverSong, loadCoverBytes),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                cornerRadius = 12.dp
+            )
+            if (onPlay != null && hovered) {
+                Box(
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(8.dp).size(40.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary)
+                        .clickable { onPlay() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AuralIcon(
+                        AuralIcons.Play,
+                        contentDescription = "Reproducir $title",
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = title,
@@ -362,7 +424,16 @@ fun DrillView(
     onAddClick: (() -> Unit)? = null,
     recentPeriod: RecentPeriod? = null,
     onRecentPeriodChange: (RecentPeriod) -> Unit = {},
-    extraActions: @Composable RowScope.() -> Unit = {}
+    extraActions: @Composable RowScope.() -> Unit = {},
+    favorites: Set<String> = emptySet(),
+    sortColumn: SongSortColumn = SongSortColumn.TITLE,
+    sortAscending: Boolean = true,
+    onSort: (SongSortColumn) -> Unit = {},
+    onSongDoubleClick: (Song, Int) -> Unit = { song, _ -> onSongClick(song) },
+    onToggleFavorite: (Song) -> Unit = {},
+    onDragStart: (Song, Offset) -> Unit = { _, _ -> },
+    onDrag: (Offset) -> Unit = {},
+    onDragEnd: (Offset) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -424,7 +495,7 @@ fun DrillView(
             ) {
                 CoverArt(
                     bitmap = coverBitmap,
-                    modifier = Modifier.size(200.dp),
+                    modifier = Modifier.size(220.dp),
                     cornerRadius = 16.dp,
                     showBorder = false
                 )
@@ -440,7 +511,10 @@ fun DrillView(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = subtitle,
+                        text = subtitle + if (songs.isNotEmpty()) {
+                            " · " + formatTime(songs.sumOf { it.durationMs })
+                        } else "",
+
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant,
                         maxLines = 1,
@@ -456,29 +530,39 @@ fun DrillView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onPlayAll,
-                    modifier = Modifier.size(52.dp)
-                        .background(scheme.primary, CircleShape)
+                Row(
+                    modifier = Modifier.height(48.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary)
+                        .clickable { onPlayAll() }
+                        .padding(horizontal = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     AuralIcon(
                         imageVector = AuralIcons.Play,
                         contentDescription = "Reproducir todo",
                         tint = scheme.onPrimary,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(22.dp)
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Reproducir", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
                 }
-                IconButton(
-                    onClick = onShuffle,
-                    modifier = Modifier.size(52.dp)
-                        .background(scheme.surfaceVariant, CircleShape)
+                Row(
+                    modifier = Modifier.height(48.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceVariant)
+                        .clickable { onShuffle() }
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     AuralIcon(
                         imageVector = AuralIcons.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(20.dp)
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Aleatorio", color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
                 }
                 if (onAddClick != null) {
                     IconButton(
@@ -511,16 +595,25 @@ fun DrillView(
                 )
             }
         } else {
-            items(songs, key = { it.filePath }) { song ->
-                SongRow(
+            item {
+                SongTableHeader(sortColumn, sortAscending, onSort)
+            }
+            items(songs.size, key = { songs[it].filePath }) { index ->
+                val song = songs[index]
+                SongTableRow(
                     song = song,
+                    index = index,
                     isPlaying = song.filePath == playingSongId,
-                    selectionMode = selectionMode,
                     selected = song.filePath in selectedSongs,
+                    isFavorite = song.filePath in favorites,
                     onClick = { onSongClick(song) },
-                    onLongPress = { onSongLongPress(song) },
+                    onDoubleClick = { onSongDoubleClick(song, index) },
                     onMenu = { onSongMenu(song) },
-                    loadCoverBytes = loadCoverBytes
+                    onToggleFavorite = { onToggleFavorite(song) },
+                    loadCoverBytes = loadCoverBytes,
+                    onDragStart = onDragStart,
+                    onDrag = onDrag,
+                    onDragEnd = onDragEnd
                 )
             }
         }
@@ -703,6 +796,300 @@ fun EmptyTabMessage(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(24.dp)
+        )
+    }
+}
+
+
+/** Columnas ordenables de la tabla PC de canciones. */
+enum class SongSortColumn(val label: String) {
+    TITLE("Título"),
+    ARTIST("Artista"),
+    ALBUM("Álbum"),
+    DURATION("Duración"),
+    FORMAT("Formato")
+}
+
+/** Formato real desde la extensión del archivo (MP3, FLAC, M4A…). */
+fun songFormat(song: Song): String =
+    song.filePath.substringAfterLast('.', "")
+        .takeIf { it.isNotBlank() && it.length <= 5 }
+        ?.uppercase() ?: "—"
+
+/** Orden de la tabla PC; título como desempate estable. */
+fun sortedSongs(
+    songs: List<Song>,
+    column: SongSortColumn,
+    ascending: Boolean
+): List<Song> {
+    val comparator: Comparator<Song> = when (column) {
+        SongSortColumn.TITLE -> compareBy({ it.title.lowercase() }, { it.artist.lowercase() })
+        SongSortColumn.ARTIST -> compareBy({ it.artist.lowercase() }, { it.title.lowercase() })
+        SongSortColumn.ALBUM -> compareBy({ it.album.lowercase() }, { it.title.lowercase() })
+        SongSortColumn.DURATION -> compareBy({ it.durationMs }, { it.title.lowercase() })
+        SongSortColumn.FORMAT -> compareBy({ songFormat(it) }, { it.title.lowercase() })
+    }
+    val sorted = songs.sortedWith(comparator)
+    return if (ascending) sorted else sorted.reversed()
+}
+
+/** Cabecera de la tabla PC: clic ordena, clic otra vez invierte. */
+@Composable
+fun SongTableHeader(
+    sortColumn: SongSortColumn,
+    sortAscending: Boolean,
+    onSort: (SongSortColumn) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .padding(start = 52.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SongSortColumn.entries.forEach { column ->
+            val weight = when (column) {
+                SongSortColumn.TITLE -> 3f
+                SongSortColumn.ARTIST, SongSortColumn.ALBUM -> 2f
+                SongSortColumn.DURATION, SongSortColumn.FORMAT -> 0.8f
+            }
+            Row(
+                modifier = Modifier.weight(weight)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSort(column) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = column.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (column == sortColumn) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (column == sortColumn) scheme.primary else scheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                if (column == sortColumn) {
+                    Text(
+                        text = if (sortAscending) " ↑" else " ↓",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = scheme.primary
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(80.dp))
+    }
+    Box(
+        Modifier.fillMaxWidth().height(1.dp)
+            .background(scheme.outlineVariant.copy(alpha = 0.6f))
+    )
+}
+
+/**
+ * Fila de tabla PC: un clic selecciona (Ctrl suma, Shift rango,
+ * lo decide quien llama), doble clic reproduce, clic derecho
+ * menú rico y pulsación larga + arrastrar lleva a playlist/cola.
+ */
+@Composable
+fun SongTableRow(
+    song: Song,
+    index: Int,
+    isPlaying: Boolean,
+    selected: Boolean,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onDoubleClick: () -> Unit,
+    onMenu: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    loadCoverBytes: (Song) -> ByteArray?,
+    modifier: Modifier = Modifier,
+    onDragStart: (Song, Offset) -> Unit = { _, _ -> },
+    onDrag: (Offset) -> Unit = {},
+    onDragEnd: (Offset) -> Unit = {}
+) {
+    val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    var rowOrigin by remember(song.filePath) { mutableStateOf(Offset.Zero) }
+    var dragCurrent by remember(song.filePath) { mutableStateOf(Offset.Zero) }
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .onGloballyPositioned { rowOrigin = it.positionInWindow() }
+            .pointerInput(song.filePath) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press &&
+                            event.buttons.isSecondaryPressed
+                        ) onMenu()
+                    }
+                }
+            }
+            .pointerInput(song.filePath) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { offset ->
+                        dragCurrent = rowOrigin + offset
+                        onDragStart(song, dragCurrent)
+                    },
+                    onDragEnd = { onDragEnd(dragCurrent) },
+                    onDragCancel = { onDragEnd(dragCurrent) },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragCurrent += dragAmount
+                        onDrag(dragCurrent)
+                    }
+                )
+            }
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                when {
+                    selected -> scheme.primary.copy(alpha = 0.14f)
+                    isPlaying -> scheme.primaryContainer.copy(alpha = 0.45f)
+                    hovered -> scheme.surfaceContainerHigh
+                    else -> Color.Transparent
+                }
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onDoubleClick = onDoubleClick
+            )
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CoverArt(
+            bitmap = rememberCoverImage(song, loadCoverBytes),
+            modifier = Modifier.size(40.dp),
+            cornerRadius = 7.dp
+        )
+        Spacer(Modifier.width(10.dp))
+        Row(
+            modifier = Modifier.weight(3f).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isPlaying) {
+                AuralIcon(
+                    AuralIcons.Play,
+                    contentDescription = "Sonando",
+                    tint = scheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isPlaying || selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isPlaying) scheme.primary else scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = song.artist.ifBlank { "—" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(2f).padding(horizontal = 6.dp)
+        )
+        Text(
+            text = song.album.ifBlank { "—" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(2f).padding(horizontal = 6.dp)
+        )
+        Text(
+            text = formatTime(song.durationMs),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.weight(0.8f).padding(horizontal = 6.dp)
+        )
+        Text(
+            text = songFormat(song),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.weight(0.8f).padding(horizontal = 6.dp)
+        )
+        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
+            AuralIcon(
+                imageVector = if (isFavorite) AuralIcons.Favorite else AuralIcons.FavoriteBorder,
+                contentDescription = if (isFavorite) "Quitar de Favoritas" else "Agregar a Favoritas",
+                tint = if (isFavorite) scheme.error else scheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
+            AuralIcon(
+                imageVector = AuralIcons.MoreVert,
+                contentDescription = "Opciones de ${song.title}",
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+/** Tabla PC completa con cabecera fija y scroll propio. */
+@Composable
+fun SongTable(
+    songs: List<Song>,
+    listState: LazyListState,
+    playingSongId: String?,
+    selectedSongs: Set<String>,
+    favorites: Set<String>,
+    sortColumn: SongSortColumn,
+    sortAscending: Boolean,
+    onSort: (SongSortColumn) -> Unit,
+    onSongClick: (Song, Int) -> Unit,
+    onSongDoubleClick: (Song, Int) -> Unit,
+    onSongMenu: (Song) -> Unit,
+    onToggleFavorite: (Song) -> Unit,
+    loadCoverBytes: (Song) -> ByteArray?,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
+    onDragStart: (Song, Offset) -> Unit = { _, _ -> },
+    onDrag: (Offset) -> Unit = {},
+    onDragEnd: (Offset) -> Unit = {}
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            header?.invoke()
+            SongTableHeader(sortColumn, sortAscending, onSort)
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(end = 24.dp, bottom = 12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(songs.size, key = { songs[it].filePath }) { index ->
+                    val song = songs[index]
+                    SongTableRow(
+                        song = song,
+                        index = index,
+                        isPlaying = song.filePath == playingSongId,
+                        selected = song.filePath in selectedSongs,
+                        isFavorite = song.filePath in favorites,
+                        onClick = { onSongClick(song, index) },
+                        onDoubleClick = { onSongDoubleClick(song, index) },
+                        onMenu = { onSongMenu(song) },
+                        onToggleFavorite = { onToggleFavorite(song) },
+                        loadCoverBytes = loadCoverBytes,
+                        onDragStart = onDragStart,
+                        onDrag = onDrag,
+                        onDragEnd = onDragEnd
+                    )
+                }
+            }
+        }
+        LazyListScrollbar(
+            state = listState,
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
         )
     }
 }

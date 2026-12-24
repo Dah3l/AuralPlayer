@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +59,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,7 +74,12 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.KeyEventType
@@ -86,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Pestañas de la biblioteca en el orden exacto del móvil
@@ -193,6 +201,19 @@ fun App(
         var showUpdateDialog by remember { mutableStateOf(false) }
         var notice by remember { mutableStateOf<String?>(null) }
         var selectedSongs by remember { mutableStateOf<Set<String>>(emptySet()) }
+        // Biblioteca PC bloque 2: tabla ordenable, rejillas de
+        // tamaño ajustable, selección Ctrl/Shift y arrastrar.
+        var sortColumn by remember { mutableStateOf(SongSortColumn.TITLE) }
+        var sortAscending by remember { mutableStateOf(true) }
+        var gridCellDp by remember { mutableStateOf(176) }
+        var ctrlDown by remember { mutableStateOf(false) }
+        var shiftDown by remember { mutableStateOf(false) }
+        var selectionAnchor by remember { mutableStateOf<Int?>(null) }
+        var draggingSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+        var dragPosition by remember { mutableStateOf<Offset?>(null) }
+        val playlistDropBounds = remember { mutableStateMapOf<String, Rect>() }
+        var queueDropBounds by remember { mutableStateOf<Rect?>(null) }
+        var playlistActionTarget by remember { mutableStateOf<Playlist?>(null) }
         var showSelectionPlaylists by remember { mutableStateOf(false) }
         var showDeleteSelection by remember { mutableStateOf(false) }
         var top50 by remember { mutableStateOf<List<TopSong>?>(null) }
@@ -434,9 +455,16 @@ fun App(
         }
 
         // Lista visible para "Todas" en la barra de multiselección.
+        val sortedVisibleSongs = remember(visibleSongs, sortColumn, sortAscending) {
+            sortedSongs(visibleSongs, sortColumn, sortAscending)
+        }
+        val sortedDrillSongs = remember(drillData, sortColumn, sortAscending) {
+            drillData?.let { sortedSongs(it.third, sortColumn, sortAscending) }
+        }
         val selectionScope: List<Song> = when {
-            drillData != null -> drillData.third
-            tab == LibraryTab.SONGS -> visibleSongs
+            sortedDrillSongs != null -> sortedDrillSongs
+            tab == LibraryTab.SONGS || (tab == LibraryTab.HOME && query.isNotBlank()) ->
+                sortedVisibleSongs
             else -> emptyList()
         }
         val selectedList = remember(selectedSongs, state.songs) {
@@ -471,11 +499,88 @@ fun App(
             menuFromPlaylistId = fromPlaylistId
         }
 
+        fun onSortColumn(column: SongSortColumn) {
+            if (column == sortColumn) sortAscending = !sortAscending
+            else {
+                sortColumn = column
+                sortAscending = true
+            }
+            selectionAnchor = null
+        }
+
+        // Clic PC: selecciona; Ctrl suma/quita; Shift rango desde
+        // el ancla. Doble clic reproduce (onSongDoubleClick).
+        fun tableClick(list: List<Song>, song: Song, index: Int) {
+            val anchor = selectionAnchor
+            when {
+                shiftDown && anchor != null && anchor in list.indices -> {
+                    val range = list.subList(
+                        minOf(anchor, index), maxOf(anchor, index) + 1
+                    ).map { it.filePath }.toSet()
+                    selectedSongs = if (ctrlDown) selectedSongs + range else range
+                }
+                ctrlDown -> {
+                    toggleSelect(song)
+                    selectionAnchor = index
+                }
+                else -> {
+                    selectedSongs = setOf(song.filePath)
+                    selectionAnchor = index
+                }
+            }
+        }
+
+        fun startSongDrag(song: Song, position: Offset) {
+            draggingSongs = if (song.filePath in selectedSongs && selectedList.isNotEmpty()) {
+                selectedList
+            } else {
+                selectedSongs = setOf(song.filePath)
+                listOf(song)
+            }
+            dragPosition = position
+            rightPanelOpen = true
+            rightPanelTab = "Cola"
+        }
+
+        fun endSongDrag(position: Offset) {
+            val songs = draggingSongs
+            draggingSongs = emptyList()
+            dragPosition = null
+            if (songs.isEmpty()) return
+            val playlistId = playlistDropBounds.entries
+                .firstOrNull { it.value.contains(position) }?.key
+                ?.substringAfter(':')
+            when {
+                playlistId != null -> {
+                    actions.addAllToPlaylist(playlistId, songs)
+                    val name = state.playlists.firstOrNull { it.id == playlistId }?.name
+                    showNotice(
+                        if (songs.size == 1) "Añadida a ${name ?: "la playlist"}"
+                        else "${songs.size} añadidas a ${name ?: "la playlist"}"
+                    )
+                }
+                queueDropBounds?.contains(position) == true -> {
+                    actions.enqueueAll(songs)
+                    showNotice(
+                        if (songs.size == 1) "Añadida a la cola"
+                        else "${songs.size} añadidas a la cola"
+                    )
+                }
+            }
+        }
+
         Box(
             modifier = Modifier.fillMaxSize()
                 .focusRequester(focusRequester)
                 .focusable()
                 .onPreviewKeyEvent { event ->
+                    when (event.key) {
+                        Key.CtrlLeft, Key.CtrlRight ->
+                            ctrlDown = event.type == KeyEventType.KeyDown
+                        Key.ShiftLeft, Key.ShiftRight ->
+                            shiftDown = event.type == KeyEventType.KeyDown
+                        else -> Unit
+                    }
                     if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
                         when (event.key) {
                             Key.K -> { searchFocusRequester.requestFocus(); true }
@@ -485,8 +590,51 @@ fun App(
                                 rightPanelTab = "Letra"
                                 true
                             }
+                            Key.A -> {
+                                if (!searchFocused && selectionScope.isNotEmpty()) {
+                                    selectedSongs = selectionScope.map { it.filePath }.toSet()
+                                    true
+                                } else false
+                            }
+                            Key.B -> { sidebarCollapsed = !sidebarCollapsed; true }
+                            Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
+                            Key.Six, Key.Seven, Key.Eight, Key.Nine -> {
+                                val index = listOf(
+                                    Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
+                                    Key.Six, Key.Seven, Key.Eight, Key.Nine
+                                ).indexOf(event.key)
+                                overlay = null
+                                openTab(LibraryTab.entries[index])
+                                true
+                            }
                             else -> false
                         }
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Delete && selectionMode
+                    ) {
+                        showDeleteSelection = true
+                        true
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Enter && selectionMode &&
+                        selectionScope.isNotEmpty() && !searchFocused
+                    ) {
+                        val first = selectionScope.firstOrNull {
+                            it.filePath in selectedSongs
+                        }
+                        if (first != null) {
+                            actions.playFrom(
+                                selectionScope,
+                                selectionScope.indexOf(first)
+                            )
+                            true
+                        } else false
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Spacebar && !searchFocused &&
+                        overlay == null && menuSong == null &&
+                        !showCreatePlaylist && renameTarget == null
+                    ) {
+                        actions.togglePlay()
+                        true
                     } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                         when {
                             selectionMode -> {
@@ -615,9 +763,21 @@ fun App(
                             Spacer(Modifier.height(6.dp))
                             LazyColumn(modifier = Modifier.weight(1f)) {
                                 items(state.playlists) { playlist ->
+                                    val dropHover = draggingSongs.isNotEmpty() &&
+                                        dragPosition?.let { pos ->
+                                            playlistDropBounds["side:" + playlist.id]?.contains(pos)
+                                        } == true
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
+                                            .onGloballyPositioned { coords ->
+                                                playlistDropBounds["side:" + playlist.id] =
+                                                    coords.boundsInWindow()
+                                            }
                                             .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (dropHover) scheme.primary.copy(alpha = 0.2f)
+                                                else Color.Transparent
+                                            )
                                             .clickable {
                                                 overlay = null
                                                 openDrill(Drill.PlaylistDetail(playlist.id))
@@ -867,6 +1027,51 @@ fun App(
                             }
                         }
 
+                        if (drill == null && overlay == null && tab in setOf(
+                                LibraryTab.ARTISTS, LibraryTab.ALBUMS, LibraryTab.PLAYLISTS
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Tamaño",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                listOf(144 to "S", 176 to "M", 216 to "L").forEach { (size, label) ->
+                                    val selected = gridCellDp == size
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                if (selected) scheme.primary
+                                                else scheme.surfaceContainerHigh
+                                            )
+                                            .clickable { gridCellDp = size }
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) scheme.onPrimary
+                                            else scheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "Doble clic reproduce · clic derecho menú · arrastra a una playlist",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
+                        }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when (overlay) {
                         Overlay.THEMES -> ThemesScreen(
@@ -992,7 +1197,7 @@ fun App(
                                 DrillView(
                                     title = drillTitle,
                                     subtitle = drillSubtitle,
-                                    songs = drillSongs,
+                                    songs = sortedDrillSongs ?: drillSongs,
                                     coverSong = drillSongs.firstOrNull(),
                                     loadCoverBytes = actions::loadCoverBytes,
                                     onBack = { drill = null },
@@ -1002,7 +1207,10 @@ fun App(
                                     onShuffle = {
                                         if (drillSongs.isNotEmpty()) actions.playShuffled(drillSongs)
                                     },
-                                    onSongClick = { song -> playOrToggle(drillSongs, song) },
+                                    onSongClick = { song ->
+                                        val list = sortedDrillSongs ?: drillSongs
+                                        tableClick(list, song, list.indexOf(song))
+                                    },
                                     onSongLongPress = { song -> toggleSelect(song) },
                                     onSongMenu = { song -> openSongMenu(song, playlistId) },
                                     playingSongId = state.currentSong?.filePath,
@@ -1013,6 +1221,18 @@ fun App(
                                     } else null,
                                     recentPeriod = if (drill == Drill.Recent) recentPeriod else null,
                                     onRecentPeriodChange = { recentPeriod = it },
+                                    favorites = state.favorites,
+                                    sortColumn = sortColumn,
+                                    sortAscending = sortAscending,
+                                    onSort = { onSortColumn(it) },
+                                    onSongDoubleClick = { _, index ->
+                                        val list = sortedDrillSongs ?: drillSongs
+                                        if (list.isNotEmpty()) actions.playFrom(list, index)
+                                    },
+                                    onToggleFavorite = { actions.toggleFavorite(it) },
+                                    onDragStart = { song, pos -> startSongDrag(song, pos) },
+                                    onDrag = { dragPosition = it },
+                                    onDragEnd = { endSongDrag(it) },
                                     extraActions = {
                                         if (playlist != null) {
                                             TextButton(onClick = { renameTarget = playlist }) {
@@ -1044,18 +1264,27 @@ fun App(
                             } else when (tab) {
                                 LibraryTab.HOME -> {
                                     if (query.isNotBlank()) {
-                                        SongList(
-                                            songs = visibleSongs,
+                                        SongTable(
+                                            songs = sortedVisibleSongs,
                                             listState = songsListState,
                                             playingSongId = state.currentSong?.filePath,
-                                            selectionMode = selectionMode,
                                             selectedSongs = selectedSongs,
-                                            onSongClick = { song ->
-                                                playOrToggle(visibleSongs, song)
+                                            favorites = state.favorites,
+                                            sortColumn = sortColumn,
+                                            sortAscending = sortAscending,
+                                            onSort = { onSortColumn(it) },
+                                            onSongClick = { song, index ->
+                                                tableClick(sortedVisibleSongs, song, index)
                                             },
-                                            onSongLongPress = { song -> toggleSelect(song) },
+                                            onSongDoubleClick = { _, index ->
+                                                actions.playFrom(sortedVisibleSongs, index)
+                                            },
                                             onSongMenu = { song -> openSongMenu(song) },
-                                            loadCoverBytes = actions::loadCoverBytes
+                                            onToggleFavorite = { actions.toggleFavorite(it) },
+                                            loadCoverBytes = actions::loadCoverBytes,
+                                            onDragStart = { song, pos -> startSongDrag(song, pos) },
+                                            onDrag = { dragPosition = it },
+                                            onDragEnd = { endSongDrag(it) }
                                         )
                                     } else {
                                         HomeScreen(
@@ -1124,17 +1353,23 @@ fun App(
                                         // "Para ti" va DENTRO de la lista de canciones
                                         // (como en el móvil): se desplaza con ella.
                                         Box(modifier = Modifier.fillMaxSize()) {
-                                            SongList(
-                                                songs = visibleSongs,
+                                            SongTable(
+                                                songs = sortedVisibleSongs,
                                                 listState = songsListState,
                                                 playingSongId = state.currentSong?.filePath,
-                                                selectionMode = selectionMode,
                                                 selectedSongs = selectedSongs,
-                                                onSongClick = { song ->
-                                                    playOrToggle(visibleSongs, song)
+                                                favorites = state.favorites,
+                                                sortColumn = sortColumn,
+                                                sortAscending = sortAscending,
+                                                onSort = { onSortColumn(it) },
+                                                onSongClick = { song, index ->
+                                                    tableClick(sortedVisibleSongs, song, index)
                                                 },
-                                                onSongLongPress = { song -> toggleSelect(song) },
+                                                onSongDoubleClick = { _, index ->
+                                                    actions.playFrom(sortedVisibleSongs, index)
+                                                },
                                                 onSongMenu = { song -> openSongMenu(song) },
+                                                onToggleFavorite = { actions.toggleFavorite(it) },
                                                 loadCoverBytes = actions::loadCoverBytes,
                                                 header = if (query.isBlank()) {
                                                     {
@@ -1143,10 +1378,13 @@ fun App(
                                                             loadCoverBytes = actions::loadCoverBytes
                                                         )
                                                     }
-                                                } else null
+                                                } else null,
+                                                onDragStart = { song, pos -> startSongDrag(song, pos) },
+                                                onDrag = { dragPosition = it },
+                                                onDragEnd = { endSongDrag(it) }
                                             )
                                             AlphabetFastScroller(
-                                                keys = visibleSongs.map { it.title },
+                                                keys = sortedVisibleSongs.map { it.title },
                                                 onJumpToIndex = { index ->
                                                     scope.launch { songsListState.scrollToItem(index) }
                                                 },
@@ -1167,7 +1405,7 @@ fun App(
                                     } else {
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             LazyVerticalGrid(
-                                                columns = GridCells.Adaptive(160.dp),
+                                                columns = GridCells.Adaptive(gridCellDp.dp),
                                                 state = artistsGridState,
                                                 contentPadding = PaddingValues(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 32.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1180,7 +1418,14 @@ fun App(
                                                         subtitle = "${list.size} canciones",
                                                         coverSong = list.firstOrNull(),
                                                         loadCoverBytes = actions::loadCoverBytes,
-                                                        onClick = { openDrill(Drill.Artist(name)) }
+                                                        onClick = { openDrill(Drill.Artist(name)) },
+                                                        onDoubleClick = {
+                                                            if (list.isNotEmpty()) actions.playFrom(list, 0)
+                                                        },
+                                                        onPlay = {
+                                                            if (list.isNotEmpty()) actions.playFrom(list, 0)
+                                                        },
+                                                        onMenu = { openDrill(Drill.Artist(name)) }
                                                     )
                                                 }
                                             }
@@ -1211,7 +1456,7 @@ fun App(
                                     } else {
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             LazyVerticalGrid(
-                                                columns = GridCells.Adaptive(160.dp),
+                                                columns = GridCells.Adaptive(gridCellDp.dp),
                                                 state = albumsGridState,
                                                 contentPadding = PaddingValues(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 32.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1225,6 +1470,25 @@ fun App(
                                                         coverSong = album.songs.firstOrNull(),
                                                         loadCoverBytes = actions::loadCoverBytes,
                                                         onClick = {
+                                                            openDrill(
+                                                                Drill.Album(
+                                                                    album.key,
+                                                                    album.title,
+                                                                    "${album.artist} · ${album.songs.size} canciones"
+                                                                )
+                                                            )
+                                                        },
+                                                        onDoubleClick = {
+                                                            if (album.songs.isNotEmpty()) {
+                                                                actions.playFrom(album.songs, 0)
+                                                            }
+                                                        },
+                                                        onPlay = {
+                                                            if (album.songs.isNotEmpty()) {
+                                                                actions.playFrom(album.songs, 0)
+                                                            }
+                                                        },
+                                                        onMenu = {
                                                             openDrill(
                                                                 Drill.Album(
                                                                     album.key,
@@ -1309,15 +1573,56 @@ fun App(
                                                 EmptyTabMessage("Aún no tienes playlists. Crea la primera con el botón de arriba.")
                                             }
                                         } else {
-                                            items(state.playlists, key = { it.id }) { playlist ->
-                                                val count = playlist.songPaths.count { songsByPath.containsKey(it) }
-                                                PlaylistEntryRow(
-                                                    icon = AuralIcons.MusicNote,
-                                                    iconTint = scheme.onSurfaceVariant,
-                                                    title = playlist.name,
-                                                    subtitle = "$count canciones",
-                                                    onClick = { openDrill(Drill.PlaylistDetail(playlist.id)) }
-                                                )
+                                            item {
+                                                LazyVerticalGrid(
+                                                    columns = GridCells.Adaptive(gridCellDp.dp),
+                                                    contentPadding = PaddingValues(
+                                                        start = 12.dp, end = 24.dp, bottom = 16.dp
+                                                    ),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .height(
+                                                            ((state.playlists.size + 3) / 4)
+                                                                .coerceAtLeast(1) * (gridCellDp + 64).dp
+                                                        )
+                                                ) {
+                                                    gridItems(state.playlists, key = { it.id }) { playlist ->
+                                                        val list = playlist.songPaths
+                                                            .mapNotNull { songsByPath[it] }
+                                                        val dropHover = draggingSongs.isNotEmpty() &&
+                                                            dragPosition?.let { pos ->
+                                                                playlistDropBounds["grid:" + playlist.id]
+                                                                    ?.contains(pos)
+                                                            } == true
+                                                        MediaGridCard(
+                                                            title = playlist.name,
+                                                            subtitle = "${list.size} canciones",
+                                                            coverSong = list.firstOrNull(),
+                                                            loadCoverBytes = actions::loadCoverBytes,
+                                                            onClick = {
+                                                                openDrill(Drill.PlaylistDetail(playlist.id))
+                                                            },
+                                                            onDoubleClick = {
+                                                                if (list.isNotEmpty()) {
+                                                                    actions.playFrom(list, 0)
+                                                                }
+                                                            },
+                                                            onPlay = {
+                                                                if (list.isNotEmpty()) {
+                                                                    actions.playFrom(list, 0)
+                                                                }
+                                                            },
+                                                            onMenu = {
+                                                                playlistActionTarget = playlist
+                                                            },
+                                                            onBounds = { rect ->
+                                                                playlistDropBounds["grid:" + playlist.id] = rect
+                                                            },
+                                                            dropHighlighted = dropHover
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1473,7 +1778,17 @@ fun App(
                         )
                         Column(
                             modifier = Modifier.width(322.dp).fillMaxHeight()
-                                .background(scheme.surfaceContainerLow)
+                                .onGloballyPositioned { coords ->
+                                    queueDropBounds = coords.boundsInWindow()
+                                }
+                                .background(
+                                    if (draggingSongs.isNotEmpty() &&
+                                        dragPosition?.let { pos ->
+                                            queueDropBounds?.contains(pos)
+                                        } == true
+                                    ) scheme.primary.copy(alpha = 0.14f)
+                                    else scheme.surfaceContainerLow
+                                )
                                 .padding(16.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1837,7 +2152,66 @@ fun App(
                     onRemoveFromPlaylist = {
                         menuFromPlaylistId?.let { actions.removeFromPlaylist(it, song) }
                         menuSong = null
+                    },
+                    onPlay = {
+                        val list = selectionScope.ifEmpty { state.songs }
+                        val index = list.indexOfFirst { it.filePath == song.filePath }
+                        if (index >= 0) actions.playFrom(list, index)
+                        else actions.playFrom(listOf(song), 0)
+                        menuSong = null
+                    },
+                    onGoArtist = {
+                        tab = LibraryTab.ARTISTS
+                        openDrill(Drill.Artist(song.artist))
+                        menuSong = null
+                    },
+                    onGoAlbum = {
+                        val album = albums.firstOrNull {
+                            it.title.equals(song.album, ignoreCase = true) &&
+                                it.artist.equals(song.artist, ignoreCase = true)
+                        }
+                        if (album != null) {
+                            tab = LibraryTab.ALBUMS
+                            openDrill(
+                                Drill.Album(
+                                    album.key, album.title,
+                                    "${album.artist} · ${album.songs.size} canciones"
+                                )
+                            )
+                        }
+                        menuSong = null
+                    },
+                    onReveal = {
+                        actions.revealInExplorer(song.filePath)
+                        menuSong = null
                     }
+                )
+            }
+        }
+
+        // Chip que sigue al ratón al arrastrar canciones.
+        val dragPos = dragPosition
+        if (draggingSongs.isNotEmpty() && dragPos != null) {
+            Box(
+                modifier = Modifier.offset {
+                    IntOffset(
+                        (dragPos.x + 14f).roundToInt(),
+                        (dragPos.y + 14f).roundToInt()
+                    )
+                }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(scheme.primary)
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            ) {
+                Text(
+                    text = if (draggingSongs.size == 1) draggingSongs.first().title
+                    else "${draggingSongs.size} canciones",
+                    color = scheme.onPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 260.dp)
                 )
             }
         }
@@ -1887,6 +2261,41 @@ fun App(
                 },
                 dismissButton = {
                     TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
+                }
+            )
+        }
+        playlistActionTarget?.let { playlist ->
+            val list = playlist.songPaths.mapNotNull { songsByPath[it] }
+            AlertDialog(
+                onDismissRequest = { playlistActionTarget = null },
+                title = { Text(playlist.name) },
+                text = {
+                    Column {
+                        TextButton(onClick = {
+                            playlistActionTarget = null
+                            openDrill(Drill.PlaylistDetail(playlist.id))
+                        }) { Text("Abrir") }
+                        TextButton(
+                            enabled = list.isNotEmpty(),
+                            onClick = {
+                                playlistActionTarget = null
+                                if (list.isNotEmpty()) actions.playFrom(list, 0)
+                            }
+                        ) { Text("Reproducir") }
+                        TextButton(onClick = {
+                            playlistActionTarget = null
+                            renameTarget = playlist
+                        }) { Text("Renombrar") }
+                        TextButton(onClick = {
+                            playlistActionTarget = null
+                            deleteTarget = playlist
+                        }) { Text("Eliminar", color = scheme.error) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { playlistActionTarget = null }) {
+                        Text("Cerrar")
+                    }
                 }
             )
         }

@@ -66,7 +66,11 @@ fun SongMenuSheet(
     onShareAuralLink: () -> Unit,
     onAddToPlaylist: (String) -> Unit,
     onCreateAndAdd: (String) -> Unit,
-    onRemoveFromPlaylist: () -> Unit = {}
+    onRemoveFromPlaylist: () -> Unit = {},
+    onPlay: (() -> Unit)? = null,
+    onGoArtist: (() -> Unit)? = null,
+    onGoAlbum: (() -> Unit)? = null,
+    onReveal: (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     var showPlaylists by remember(song.id) {
@@ -180,6 +184,13 @@ fun SongMenuSheet(
                 ) { playlistsPage ->
                     if (!playlistsPage) {
                         Column {
+                            if (onPlay != null) {
+                                SheetAction(
+                                    icon = AuralIcons.Play,
+                                    label = "Reproducir",
+                                    bold = true
+                                ) { onPlay(); onDismiss() }
+                            }
                             SheetAction(
                                 icon = if (isFavorite) {
                                     AuralIcons.Favorite
@@ -218,6 +229,24 @@ fun SongMenuSheet(
                                 label = "Compartir Aural link"
                             ) {
                                 onShareAuralLink(); onDismiss()
+                            }
+                            if (onGoArtist != null) {
+                                SheetAction(
+                                    icon = LucideIcons.User,
+                                    label = "Ir al artista"
+                                ) { onGoArtist(); onDismiss() }
+                            }
+                            if (onGoAlbum != null) {
+                                SheetAction(
+                                    icon = LucideIcons.ListMusic,
+                                    label = "Ir al álbum"
+                                ) { onGoAlbum(); onDismiss() }
+                            }
+                            if (onReveal != null) {
+                                SheetAction(
+                                    icon = LucideIcons.Folder,
+                                    label = "Mostrar en el explorador"
+                                ) { onReveal(); onDismiss() }
                             }
                         }
                     } else {
