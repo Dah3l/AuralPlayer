@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 object SolarIcons {
 
 
-    val AlarmClock: ImageVector =
+    val AlarmClock: ImageVector by lazy {
         ImageVector.Builder("solar:AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -62,8 +62,9 @@ object SolarIcons {
                 lineTo(16.5f, 2f)
             }
         }.build()
+    }
 
-    val ArrowLeft: ImageVector =
+    val ArrowLeft: ImageVector by lazy {
         ImageVector.Builder("solar:ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -79,8 +80,9 @@ object SolarIcons {
                 lineTo(10f, 6f)
             }
         }.build()
+    }
 
-    val ArrowUpDown: ImageVector =
+    val ArrowUpDown: ImageVector by lazy {
         ImageVector.Builder("solar:ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -109,8 +111,9 @@ object SolarIcons {
                 lineTo(12f, 13.88f)
             }
         }.build()
+    }
 
-    val AudioLines: ImageVector =
+    val AudioLines: ImageVector by lazy {
         ImageVector.Builder("solar:AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -163,8 +166,9 @@ object SolarIcons {
                 lineTo(4f, 13f)
             }
         }.build()
+    }
 
-    val BatteryMedium: ImageVector =
+    val BatteryMedium: ImageVector by lazy {
         ImageVector.Builder("solar:BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -224,8 +228,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Bell: ImageVector =
+    val Bell: ImageVector by lazy {
         ImageVector.Builder("solar:Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -260,8 +265,9 @@ object SolarIcons {
                 curveTo(14.08f, 22f, 15.85f, 20.75f, 16.5f, 19f)
             }
         }.build()
+    }
 
-    val BookOpen: ImageVector =
+    val BookOpen: ImageVector by lazy {
         ImageVector.Builder("solar:BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -318,8 +324,9 @@ object SolarIcons {
                 lineTo(13f, 10.5f)
             }
         }.build()
+    }
 
-    val Bookmark: ImageVector =
+    val Bookmark: ImageVector by lazy {
         ImageVector.Builder("solar:Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -357,8 +364,9 @@ object SolarIcons {
                 lineTo(9f, 6f)
             }
         }.build()
+    }
 
-    val Brush: ImageVector =
+    val Brush: ImageVector by lazy {
         ImageVector.Builder("solar:Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -384,8 +392,9 @@ object SolarIcons {
                 curveTo(7.81f, 15.9f, 9.16f, 17f, 9.49f, 17.16f)
             }
         }.build()
+    }
 
-    val Camera: ImageVector =
+    val Camera: ImageVector by lazy {
         ImageVector.Builder("solar:Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -438,8 +447,9 @@ object SolarIcons {
                 lineTo(18f, 10f)
             }
         }.build()
+    }
 
-    val ChartColumn: ImageVector =
+    val ChartColumn: ImageVector by lazy {
         ImageVector.Builder("solar:ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -495,8 +505,9 @@ object SolarIcons {
                 lineTo(3f, 22f)
             }
         }.build()
+    }
 
-    val Check: ImageVector =
+    val Check: ImageVector by lazy {
         ImageVector.Builder("solar:Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -510,8 +521,9 @@ object SolarIcons {
                 lineTo(19f, 7f)
             }
         }.build()
+    }
 
-    val ChevronDown: ImageVector =
+    val ChevronDown: ImageVector by lazy {
         ImageVector.Builder("solar:ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -525,8 +537,9 @@ object SolarIcons {
                 lineTo(5f, 9f)
             }
         }.build()
+    }
 
-    val ChevronRight: ImageVector =
+    val ChevronRight: ImageVector by lazy {
         ImageVector.Builder("solar:ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -540,8 +553,9 @@ object SolarIcons {
                 lineTo(9f, 19f)
             }
         }.build()
+    }
 
-    val ChevronUp: ImageVector =
+    val ChevronUp: ImageVector by lazy {
         ImageVector.Builder("solar:ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -555,8 +569,9 @@ object SolarIcons {
                 lineTo(5f, 15f)
             }
         }.build()
+    }
 
-    val CircleCheck: ImageVector =
+    val CircleCheck: ImageVector by lazy {
         ImageVector.Builder("solar:CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -582,8 +597,9 @@ object SolarIcons {
                 lineTo(15.5f, 9.5f)
             }
         }.build()
+    }
 
-    val CircleMinus: ImageVector =
+    val CircleMinus: ImageVector by lazy {
         ImageVector.Builder("solar:CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -608,8 +624,9 @@ object SolarIcons {
                 lineTo(9f, 12f)
             }
         }.build()
+    }
 
-    val Clapperboard: ImageVector =
+    val Clapperboard: ImageVector by lazy {
         ImageVector.Builder("solar:Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -660,8 +677,9 @@ object SolarIcons {
                 lineTo(17f, 2.5f)
             }
         }.build()
+    }
 
-    val Clock: ImageVector =
+    val Clock: ImageVector by lazy {
         ImageVector.Builder("solar:Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -687,8 +705,9 @@ object SolarIcons {
                 lineTo(14.5f, 14.5f)
             }
         }.build()
+    }
 
-    val CloudDownload: ImageVector =
+    val CloudDownload: ImageVector by lazy {
         ImageVector.Builder("solar:CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -727,8 +746,9 @@ object SolarIcons {
                 lineTo(14f, 20f)
             }
         }.build()
+    }
 
-    val Code: ImageVector =
+    val Code: ImageVector by lazy {
         ImageVector.Builder("solar:Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -768,8 +788,9 @@ object SolarIcons {
                 lineTo(7f, 16.83f)
             }
         }.build()
+    }
 
-    val Copy: ImageVector =
+    val Copy: ImageVector by lazy {
         ImageVector.Builder("solar:Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -809,8 +830,9 @@ object SolarIcons {
                 curveTo(16.66f, 2f, 18f, 3.34f, 18f, 5f)
             }
         }.build()
+    }
 
-    val Download: ImageVector =
+    val Download: ImageVector by lazy {
         ImageVector.Builder("solar:Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -847,8 +869,9 @@ object SolarIcons {
                 lineTo(9f, 11.5f)
             }
         }.build()
+    }
 
-    val EllipsisVertical: ImageVector =
+    val EllipsisVertical: ImageVector by lazy {
         ImageVector.Builder("solar:EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -887,8 +910,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val EyeOff: ImageVector =
+    val EyeOff: ImageVector by lazy {
         ImageVector.Builder("solar:EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -951,8 +975,9 @@ object SolarIcons {
                 lineTo(22f, 22f)
             }
         }.build()
+    }
 
-    val FileText: ImageVector =
+    val FileText: ImageVector by lazy {
         ImageVector.Builder("solar:FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1012,8 +1037,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Folder: ImageVector =
+    val Folder: ImageVector by lazy {
         ImageVector.Builder("solar:Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1057,8 +1083,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Gauge: ImageVector =
+    val Gauge: ImageVector by lazy {
         ImageVector.Builder("solar:Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1161,8 +1188,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Globe: ImageVector =
+    val Globe: ImageVector by lazy {
         ImageVector.Builder("solar:Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1248,8 +1276,9 @@ object SolarIcons {
                 lineTo(12f, 22f)
             }
         }.build()
+    }
 
-    val GripHorizontal: ImageVector =
+    val GripHorizontal: ImageVector by lazy {
         ImageVector.Builder("solar:GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1288,8 +1317,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val HardDriveDownload: ImageVector =
+    val HardDriveDownload: ImageVector by lazy {
         ImageVector.Builder("solar:HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1334,8 +1364,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Headphones: ImageVector =
+    val Headphones: ImageVector by lazy {
         ImageVector.Builder("solar:Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1419,8 +1450,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Heart: ImageVector =
+    val Heart: ImageVector by lazy {
         ImageVector.Builder("solar:Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1439,8 +1471,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val History: ImageVector =
+    val History: ImageVector by lazy {
         ImageVector.Builder("solar:History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1471,8 +1504,9 @@ object SolarIcons {
                 lineTo(6.88f, 6.88f)
             }
         }.build()
+    }
 
-    val Image: ImageVector =
+    val Image: ImageVector by lazy {
         ImageVector.Builder("solar:Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1521,8 +1555,9 @@ object SolarIcons {
                 lineTo(21f, 18.5f)
             }
         }.build()
+    }
 
-    val Info: ImageVector =
+    val Info: ImageVector by lazy {
         ImageVector.Builder("solar:Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1557,8 +1592,9 @@ object SolarIcons {
                 lineTo(12f, 8f)
             }
         }.build()
+    }
 
-    val Languages: ImageVector =
+    val Languages: ImageVector by lazy {
         ImageVector.Builder("solar:Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1601,8 +1637,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Leaf: ImageVector =
+    val Leaf: ImageVector by lazy {
         ImageVector.Builder("solar:Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1637,8 +1674,9 @@ object SolarIcons {
                 lineTo(12f, 2f)
             }
         }.build()
+    }
 
-    val Link: ImageVector =
+    val Link: ImageVector by lazy {
         ImageVector.Builder("solar:Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1670,8 +1708,9 @@ object SolarIcons {
                 lineTo(5.77f, 12.74f)
             }
         }.build()
+    }
 
-    val ListMusic: ImageVector =
+    val ListMusic: ImageVector by lazy {
         ImageVector.Builder("solar:ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1733,8 +1772,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val ListPlus: ImageVector =
+    val ListPlus: ImageVector by lazy {
         ImageVector.Builder("solar:ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1793,8 +1833,9 @@ object SolarIcons {
                 lineTo(17.5f, 20f)
             }
         }.build()
+    }
 
-    val Lock: ImageVector =
+    val Lock: ImageVector by lazy {
         ImageVector.Builder("solar:Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1830,8 +1871,9 @@ object SolarIcons {
                 lineTo(18f, 10f)
             }
         }.build()
+    }
 
-    val Mail: ImageVector =
+    val Mail: ImageVector by lazy {
         ImageVector.Builder("solar:Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1867,8 +1909,9 @@ object SolarIcons {
                 lineTo(18f, 8f)
             }
         }.build()
+    }
 
-    val MessageCircle: ImageVector =
+    val MessageCircle: ImageVector by lazy {
         ImageVector.Builder("solar:MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1891,8 +1934,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Mic: ImageVector =
+    val Mic: ImageVector by lazy {
         ImageVector.Builder("solar:Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1954,8 +1998,9 @@ object SolarIcons {
                 lineTo(12f, 22f)
             }
         }.build()
+    }
 
-    val Music: ImageVector =
+    val Music: ImageVector by lazy {
         ImageVector.Builder("solar:Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2024,8 +2069,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Palette: ImageVector =
+    val Palette: ImageVector by lazy {
         ImageVector.Builder("solar:Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2100,8 +2146,9 @@ object SolarIcons {
                 lineTo(15.5f, 14f)
             }
         }.build()
+    }
 
-    val Pencil: ImageVector =
+    val Pencil: ImageVector by lazy {
         ImageVector.Builder("solar:Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2137,8 +2184,9 @@ object SolarIcons {
                 lineTo(2.32f, 19.8f)
             }
         }.build()
+    }
 
-    val Plus: ImageVector =
+    val Plus: ImageVector by lazy {
         ImageVector.Builder("solar:Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2169,8 +2217,9 @@ object SolarIcons {
                 lineTo(12f, 15f)
             }
         }.build()
+    }
 
-    val Radio: ImageVector =
+    val Radio: ImageVector by lazy {
         ImageVector.Builder("solar:Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2253,8 +2302,9 @@ object SolarIcons {
                 lineTo(15f, 2f)
             }
         }.build()
+    }
 
-    val RefreshCw: ImageVector =
+    val RefreshCw: ImageVector by lazy {
         ImageVector.Builder("solar:RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2287,8 +2337,9 @@ object SolarIcons {
                 lineTo(18.63f, 12.67f)
             }
         }.build()
+    }
 
-    val Repeat: ImageVector =
+    val Repeat: ImageVector by lazy {
         ImageVector.Builder("solar:Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2319,8 +2370,9 @@ object SolarIcons {
                 lineTo(14.5f, 5f)
             }
         }.build()
+    }
 
-    val Repeat1: ImageVector =
+    val Repeat1: ImageVector by lazy {
         ImageVector.Builder("solar:Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2362,8 +2414,9 @@ object SolarIcons {
                 lineTo(12f, 14f)
             }
         }.build()
+    }
 
-    val Search: ImageVector =
+    val Search: ImageVector by lazy {
         ImageVector.Builder("solar:Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2388,8 +2441,9 @@ object SolarIcons {
                 lineTo(22f, 22f)
             }
         }.build()
+    }
 
-    val Settings: ImageVector =
+    val Settings: ImageVector by lazy {
         ImageVector.Builder("solar:Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2462,8 +2516,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Share2: ImageVector =
+    val Share2: ImageVector by lazy {
         ImageVector.Builder("solar:Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2528,8 +2583,9 @@ object SolarIcons {
                 lineTo(14.9f, 6.86f)
             }
         }.build()
+    }
 
-    val Shuffle: ImageVector =
+    val Shuffle: ImageVector by lazy {
         ImageVector.Builder("solar:Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2572,8 +2628,9 @@ object SolarIcons {
                 lineTo(20f, 15f)
             }
         }.build()
+    }
 
-    val SlidersHorizontal: ImageVector =
+    val SlidersHorizontal: ImageVector by lazy {
         ImageVector.Builder("solar:SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2644,8 +2701,9 @@ object SolarIcons {
                 lineTo(20f, 6.96f)
             }
         }.build()
+    }
 
-    val Smartphone: ImageVector =
+    val Smartphone: ImageVector by lazy {
         ImageVector.Builder("solar:Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2678,8 +2736,9 @@ object SolarIcons {
                 lineTo(9f, 19f)
             }
         }.build()
+    }
 
-    val SquareArrowOutUpRight: ImageVector =
+    val SquareArrowOutUpRight: ImageVector by lazy {
         ImageVector.Builder("solar:SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2710,8 +2769,9 @@ object SolarIcons {
                 curveTo(4.93f, 2f, 7.29f, 2f, 12f, 2f)
             }
         }.build()
+    }
 
-    val SquareDashed: ImageVector =
+    val SquareDashed: ImageVector by lazy {
         ImageVector.Builder("solar:SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2746,8 +2806,9 @@ object SolarIcons {
                 curveTo(2f, 12.81f, 2f, 13.55f, 2.01f, 14.22f)
             }
         }.build()
+    }
 
-    val Star: ImageVector =
+    val Star: ImageVector by lazy {
         ImageVector.Builder("solar:Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2790,8 +2851,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Timer: ImageVector =
+    val Timer: ImageVector by lazy {
         ImageVector.Builder("solar:Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2828,8 +2890,9 @@ object SolarIcons {
                 lineTo(14f, 2f)
             }
         }.build()
+    }
 
-    val Trash2: ImageVector =
+    val Trash2: ImageVector by lazy {
         ImageVector.Builder("solar:Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2904,8 +2967,9 @@ object SolarIcons {
                 curveTo(17.42f, 6f, 17.44f, 6f, 17.5f, 6f)
             }
         }.build()
+    }
 
-    val Type: ImageVector =
+    val Type: ImageVector by lazy {
         ImageVector.Builder("solar:Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2940,8 +3004,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Upload: ImageVector =
+    val Upload: ImageVector by lazy {
         ImageVector.Builder("solar:Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2978,8 +3043,9 @@ object SolarIcons {
                 lineTo(15f, 5.5f)
             }
         }.build()
+    }
 
-    val User: ImageVector =
+    val User: ImageVector by lazy {
         ImageVector.Builder("solar:User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3008,8 +3074,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Users: ImageVector =
+    val Users: ImageVector by lazy {
         ImageVector.Builder("solar:Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3058,8 +3125,9 @@ object SolarIcons {
                 curveTo(21f, 17.53f, 19.99f, 18.42f, 18.5f, 18.87f)
             }
         }.build()
+    }
 
-    val Wifi: ImageVector =
+    val Wifi: ImageVector by lazy {
         ImageVector.Builder("solar:Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3102,8 +3170,9 @@ object SolarIcons {
                 lineTo(12.02f, 19.46f)
             }
         }.build()
+    }
 
-    val X: ImageVector =
+    val X: ImageVector by lazy {
         ImageVector.Builder("solar:X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3126,8 +3195,9 @@ object SolarIcons {
                 lineTo(5f, 5f)
             }
         }.build()
+    }
 
-    val Zap: ImageVector =
+    val Zap: ImageVector by lazy {
         ImageVector.Builder("solar:Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3160,8 +3230,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val HeartFilled: ImageVector =
+    val HeartFilled: ImageVector by lazy {
         ImageVector.Builder("solar:HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3176,8 +3247,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val BookmarkFilled: ImageVector =
+    val BookmarkFilled: ImageVector by lazy {
         ImageVector.Builder("solar:BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000)),
@@ -3210,8 +3282,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Play: ImageVector =
+    val Play: ImageVector by lazy {
         ImageVector.Builder("solar:Play", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3230,8 +3303,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Pause: ImageVector =
+    val Pause: ImageVector by lazy {
         ImageVector.Builder("solar:Pause", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3274,8 +3348,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val SkipForward: ImageVector =
+    val SkipForward: ImageVector by lazy {
         ImageVector.Builder("solar:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3304,8 +3379,9 @@ object SolarIcons {
                 lineTo(22f, 19f)
             }
         }.build()
+    }
 
-    val SkipBack: ImageVector =
+    val SkipBack: ImageVector by lazy {
         ImageVector.Builder("solar:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3334,8 +3410,9 @@ object SolarIcons {
                 lineTo(2f, 19f)
             }
         }.build()
+    }
 
-    val Volume2: ImageVector =
+    val Volume2: ImageVector by lazy {
         ImageVector.Builder("solar:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3394,8 +3471,9 @@ object SolarIcons {
                 curveTo(18.5f, 14.1f, 18f, 15f, 18f, 15f)
             }
         }.build()
+    }
 
-    val VolumeX: ImageVector =
+    val VolumeX: ImageVector by lazy {
         ImageVector.Builder("solar:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3471,8 +3549,9 @@ object SolarIcons {
                 lineTo(2f, 22f)
             }
         }.build()
+    }
 
-    val ArrowUp: ImageVector =
+    val ArrowUp: ImageVector by lazy {
         ImageVector.Builder("solar:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3488,8 +3567,9 @@ object SolarIcons {
                 lineTo(18f, 10f)
             }
         }.build()
+    }
 
-    val ArrowDown: ImageVector =
+    val ArrowDown: ImageVector by lazy {
         ImageVector.Builder("solar:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3505,8 +3585,9 @@ object SolarIcons {
                 lineTo(18f, 14f)
             }
         }.build()
+    }
 
-    val QrCode: ImageVector =
+    val QrCode: ImageVector by lazy {
         ImageVector.Builder("solar:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFFFFF))
@@ -3750,8 +3831,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Send: ImageVector =
+    val Send: ImageVector by lazy {
         ImageVector.Builder("solar:Send", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3789,8 +3871,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val LogOut: ImageVector =
+    val LogOut: ImageVector by lazy {
         ImageVector.Builder("solar:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3826,8 +3909,9 @@ object SolarIcons {
                 lineTo(5.5f, 9f)
             }
         }.build()
+    }
 
-    val Reply: ImageVector =
+    val Reply: ImageVector by lazy {
         ImageVector.Builder("solar:Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3844,8 +3928,9 @@ object SolarIcons {
                 curveTo(16.17f, 12f, 19.5f, 13f, 19.5f, 17f)
             }
         }.build()
+    }
 
-    val Crown: ImageVector =
+    val Crown: ImageVector by lazy {
         ImageVector.Builder("solar:Crown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3956,8 +4041,9 @@ object SolarIcons {
                 lineTo(19f, 17.5f)
             }
         }.build()
+    }
 
-    val FastForward: ImageVector =
+    val FastForward: ImageVector by lazy {
         ImageVector.Builder("solar:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3990,8 +4076,9 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 
-    val Rewind: ImageVector =
+    val Rewind: ImageVector by lazy {
         ImageVector.Builder("solar:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4024,4 +4111,5 @@ object SolarIcons {
                 close()
             }
         }.build()
+    }
 }

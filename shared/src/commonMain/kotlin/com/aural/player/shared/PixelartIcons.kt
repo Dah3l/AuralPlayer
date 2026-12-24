@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 object PixelartIcons {
 
 
-    val AlarmClock: ImageVector =
+    val AlarmClock: ImageVector by lazy {
         ImageVector.Builder("pixelart:AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -102,8 +102,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ArrowLeft: ImageVector =
+    val ArrowLeft: ImageVector by lazy {
         ImageVector.Builder("pixelart:ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -149,8 +150,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ArrowUpDown: ImageVector =
+    val ArrowUpDown: ImageVector by lazy {
         ImageVector.Builder("pixelart:ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -207,8 +209,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val AudioLines: ImageVector =
+    val AudioLines: ImageVector by lazy {
         ImageVector.Builder("pixelart:AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -270,8 +273,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val BatteryMedium: ImageVector =
+    val BatteryMedium: ImageVector by lazy {
         ImageVector.Builder("pixelart:BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -313,8 +317,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Bell: ImageVector =
+    val Bell: ImageVector by lazy {
         ImageVector.Builder("pixelart:Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -380,8 +385,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val BookOpen: ImageVector =
+    val BookOpen: ImageVector by lazy {
         ImageVector.Builder("pixelart:BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -438,8 +444,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Bookmark: ImageVector =
+    val Bookmark: ImageVector by lazy {
         ImageVector.Builder("pixelart:Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -486,8 +493,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Brush: ImageVector =
+    val Brush: ImageVector by lazy {
         ImageVector.Builder("pixelart:Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -548,8 +556,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Camera: ImageVector =
+    val Camera: ImageVector by lazy {
         ImageVector.Builder("pixelart:Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -606,8 +615,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ChartColumn: ImageVector =
+    val ChartColumn: ImageVector by lazy {
         ImageVector.Builder("pixelart:ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -649,8 +659,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Check: ImageVector =
+    val Check: ImageVector by lazy {
         ImageVector.Builder("pixelart:Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -705,8 +716,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ChevronDown: ImageVector =
+    val ChevronDown: ImageVector by lazy {
         ImageVector.Builder("pixelart:ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -755,8 +767,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ChevronRight: ImageVector =
+    val ChevronRight: ImageVector by lazy {
         ImageVector.Builder("pixelart:ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -805,8 +818,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ChevronUp: ImageVector =
+    val ChevronUp: ImageVector by lazy {
         ImageVector.Builder("pixelart:ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -855,8 +869,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val CircleCheck: ImageVector =
+    val CircleCheck: ImageVector by lazy {
         ImageVector.Builder("pixelart:CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -923,8 +938,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val CircleMinus: ImageVector =
+    val CircleMinus: ImageVector by lazy {
         ImageVector.Builder("pixelart:CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -991,8 +1007,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Clapperboard: ImageVector =
+    val Clapperboard: ImageVector by lazy {
         ImageVector.Builder("pixelart:Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1044,8 +1061,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Clock: ImageVector =
+    val Clock: ImageVector by lazy {
         ImageVector.Builder("pixelart:Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1107,8 +1125,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val CloudDownload: ImageVector =
+    val CloudDownload: ImageVector by lazy {
         ImageVector.Builder("pixelart:CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1163,8 +1182,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Code: ImageVector =
+    val Code: ImageVector by lazy {
         ImageVector.Builder("pixelart:Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1249,8 +1269,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Copy: ImageVector =
+    val Copy: ImageVector by lazy {
         ImageVector.Builder("pixelart:Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1297,8 +1318,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Download: ImageVector =
+    val Download: ImageVector by lazy {
         ImageVector.Builder("pixelart:Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1353,8 +1375,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val EllipsisVertical: ImageVector =
+    val EllipsisVertical: ImageVector by lazy {
         ImageVector.Builder("pixelart:EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1421,8 +1444,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val EyeOff: ImageVector =
+    val EyeOff: ImageVector by lazy {
         ImageVector.Builder("pixelart:EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1558,8 +1582,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val FileText: ImageVector =
+    val FileText: ImageVector by lazy {
         ImageVector.Builder("pixelart:FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1620,8 +1645,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Folder: ImageVector =
+    val Folder: ImageVector by lazy {
         ImageVector.Builder("pixelart:Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1653,8 +1679,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Gauge: ImageVector =
+    val Gauge: ImageVector by lazy {
         ImageVector.Builder("pixelart:Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1727,8 +1754,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Globe: ImageVector =
+    val Globe: ImageVector by lazy {
         ImageVector.Builder("pixelart:Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1814,8 +1842,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val GripHorizontal: ImageVector =
+    val GripHorizontal: ImageVector by lazy {
         ImageVector.Builder("pixelart:GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1840,8 +1869,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val HardDriveDownload: ImageVector =
+    val HardDriveDownload: ImageVector by lazy {
         ImageVector.Builder("pixelart:HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1896,8 +1926,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Headphones: ImageVector =
+    val Headphones: ImageVector by lazy {
         ImageVector.Builder("pixelart:Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1967,8 +1998,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Heart: ImageVector =
+    val Heart: ImageVector by lazy {
         ImageVector.Builder("pixelart:Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2083,8 +2115,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val History: ImageVector =
+    val History: ImageVector by lazy {
         ImageVector.Builder("pixelart:History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2121,8 +2154,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Image: ImageVector =
+    val Image: ImageVector by lazy {
         ImageVector.Builder("pixelart:Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2218,8 +2252,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Info: ImageVector =
+    val Info: ImageVector by lazy {
         ImageVector.Builder("pixelart:Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2286,8 +2321,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Languages: ImageVector =
+    val Languages: ImageVector by lazy {
         ImageVector.Builder("pixelart:Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2354,8 +2390,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Leaf: ImageVector =
+    val Leaf: ImageVector by lazy {
         ImageVector.Builder("pixelart:Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2437,8 +2474,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Link: ImageVector =
+    val Link: ImageVector by lazy {
         ImageVector.Builder("pixelart:Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2480,8 +2518,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ListMusic: ImageVector =
+    val ListMusic: ImageVector by lazy {
         ImageVector.Builder("pixelart:ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2552,8 +2591,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ListPlus: ImageVector =
+    val ListPlus: ImageVector by lazy {
         ImageVector.Builder("pixelart:ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2624,8 +2664,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Lock: ImageVector =
+    val Lock: ImageVector by lazy {
         ImageVector.Builder("pixelart:Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2667,8 +2708,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Mail: ImageVector =
+    val Mail: ImageVector by lazy {
         ImageVector.Builder("pixelart:Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2720,8 +2762,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val MessageCircle: ImageVector =
+    val MessageCircle: ImageVector by lazy {
         ImageVector.Builder("pixelart:MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2753,8 +2796,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Mic: ImageVector =
+    val Mic: ImageVector by lazy {
         ImageVector.Builder("pixelart:Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2811,8 +2855,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Music: ImageVector =
+    val Music: ImageVector by lazy {
         ImageVector.Builder("pixelart:Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2864,8 +2909,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Palette: ImageVector =
+    val Palette: ImageVector by lazy {
         ImageVector.Builder("pixelart:Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2932,8 +2978,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Pencil: ImageVector =
+    val Pencil: ImageVector by lazy {
         ImageVector.Builder("pixelart:Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3066,8 +3113,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Plus: ImageVector =
+    val Plus: ImageVector by lazy {
         ImageVector.Builder("pixelart:Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3088,8 +3136,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Radio: ImageVector =
+    val Radio: ImageVector by lazy {
         ImageVector.Builder("pixelart:Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3176,8 +3225,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val RefreshCw: ImageVector =
+    val RefreshCw: ImageVector by lazy {
         ImageVector.Builder("pixelart:RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3260,8 +3310,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Repeat: ImageVector =
+    val Repeat: ImageVector by lazy {
         ImageVector.Builder("pixelart:Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3332,8 +3383,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Repeat1: ImageVector =
+    val Repeat1: ImageVector by lazy {
         ImageVector.Builder("pixelart:Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3400,8 +3452,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Search: ImageVector =
+    val Search: ImageVector by lazy {
         ImageVector.Builder("pixelart:Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3474,8 +3527,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Settings: ImageVector =
+    val Settings: ImageVector by lazy {
         ImageVector.Builder("pixelart:Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3590,8 +3644,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Share2: ImageVector =
+    val Share2: ImageVector by lazy {
         ImageVector.Builder("pixelart:Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3646,8 +3701,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Shuffle: ImageVector =
+    val Shuffle: ImageVector by lazy {
         ImageVector.Builder("pixelart:Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3696,8 +3752,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val SlidersHorizontal: ImageVector =
+    val SlidersHorizontal: ImageVector by lazy {
         ImageVector.Builder("pixelart:SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3752,8 +3809,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Smartphone: ImageVector =
+    val Smartphone: ImageVector by lazy {
         ImageVector.Builder("pixelart:Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3785,8 +3843,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val SquareArrowOutUpRight: ImageVector =
+    val SquareArrowOutUpRight: ImageVector by lazy {
         ImageVector.Builder("pixelart:SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3863,8 +3922,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val SquareDashed: ImageVector =
+    val SquareDashed: ImageVector by lazy {
         ImageVector.Builder("pixelart:SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3956,8 +4016,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Star: ImageVector =
+    val Star: ImageVector by lazy {
         ImageVector.Builder("pixelart:Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4056,8 +4117,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Timer: ImageVector =
+    val Timer: ImageVector by lazy {
         ImageVector.Builder("pixelart:Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4130,8 +4192,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Trash2: ImageVector =
+    val Trash2: ImageVector by lazy {
         ImageVector.Builder("pixelart:Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4172,8 +4235,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Type: ImageVector =
+    val Type: ImageVector by lazy {
         ImageVector.Builder("pixelart:Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4200,8 +4264,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Upload: ImageVector =
+    val Upload: ImageVector by lazy {
         ImageVector.Builder("pixelart:Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4244,8 +4309,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val User: ImageVector =
+    val User: ImageVector by lazy {
         ImageVector.Builder("pixelart:User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4297,8 +4363,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Users: ImageVector =
+    val Users: ImageVector by lazy {
         ImageVector.Builder("pixelart:Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4380,8 +4447,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Wifi: ImageVector =
+    val Wifi: ImageVector by lazy {
         ImageVector.Builder("pixelart:Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4468,8 +4536,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val X: ImageVector =
+    val X: ImageVector by lazy {
         ImageVector.Builder("pixelart:X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4592,8 +4661,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Zap: ImageVector =
+    val Zap: ImageVector by lazy {
         ImageVector.Builder("pixelart:Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4664,8 +4734,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val HeartFilled: ImageVector =
+    val HeartFilled: ImageVector by lazy {
         ImageVector.Builder("pixelart:HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4780,8 +4851,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val BookmarkFilled: ImageVector =
+    val BookmarkFilled: ImageVector by lazy {
         ImageVector.Builder("pixelart:BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4828,8 +4900,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Play: ImageVector =
+    val Play: ImageVector by lazy {
         ImageVector.Builder("pixelart:Play", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4876,8 +4949,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Pause: ImageVector =
+    val Pause: ImageVector by lazy {
         ImageVector.Builder("pixelart:Pause", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4908,8 +4982,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val SkipForward: ImageVector =
+    val SkipForward: ImageVector by lazy {
         ImageVector.Builder("pixelart:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4930,8 +5005,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val SkipBack: ImageVector =
+    val SkipBack: ImageVector by lazy {
         ImageVector.Builder("pixelart:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4952,8 +5028,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Volume2: ImageVector =
+    val Volume2: ImageVector by lazy {
         ImageVector.Builder("pixelart:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5020,8 +5097,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val VolumeX: ImageVector =
+    val VolumeX: ImageVector by lazy {
         ImageVector.Builder("pixelart:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5090,8 +5168,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ArrowUp: ImageVector =
+    val ArrowUp: ImageVector by lazy {
         ImageVector.Builder("pixelart:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5137,8 +5216,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val ArrowDown: ImageVector =
+    val ArrowDown: ImageVector by lazy {
         ImageVector.Builder("pixelart:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5167,8 +5247,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val QrCode: ImageVector =
+    val QrCode: ImageVector by lazy {
         ImageVector.Builder("pixelart:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5313,8 +5394,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Send: ImageVector =
+    val Send: ImageVector by lazy {
         ImageVector.Builder("pixelart:Send", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5385,8 +5467,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val LogOut: ImageVector =
+    val LogOut: ImageVector by lazy {
         ImageVector.Builder("pixelart:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5442,8 +5525,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Reply: ImageVector =
+    val Reply: ImageVector by lazy {
         ImageVector.Builder("pixelart:Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5502,8 +5586,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Crown: ImageVector =
+    val Crown: ImageVector by lazy {
         ImageVector.Builder("pixelart:Crown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5574,8 +5659,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val FastForward: ImageVector =
+    val FastForward: ImageVector by lazy {
         ImageVector.Builder("pixelart:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5662,8 +5748,9 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 
-    val Rewind: ImageVector =
+    val Rewind: ImageVector by lazy {
         ImageVector.Builder("pixelart:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5684,4 +5771,5 @@ object PixelartIcons {
                 close()
             }
         }.build()
+    }
 }

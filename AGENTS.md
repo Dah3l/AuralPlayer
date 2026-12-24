@@ -1526,3 +1526,8 @@ cuanto las veas.
 - Índice de búsqueda de Ajustes pasa a getter: ya no congela iconos del estilo al cargar la clase.
 - Notificación: 24 drawables `ic_notif_<estilo>_*` (shuffle/repeat/repeat_one/repeat_off/favorite/favorite_border) generados de los SVG oficiales; MusicService lee `iconStyle` y reconstruye el layout al cambiar. Widget de Aurelio sin iconos de transporte, no aplica. Logo/mood/sociales quedan como assets propios.
 - Archivos: AuralIcons.kt, LucideIcons.kt, PixelartIcons.kt, SolarIcons.kt, StickerIcons.kt, IconStyle.kt, SettingsScreen.kt, MusicService.kt, 24 drawables, CHANGELOG.md, AGENTS.md. Build/Delta y teléfono pendientes al registrar.
+
+### 2026-12-24 — Corrección Build #2300 rojo (Codi)
+- Causas: `android:strokeWidth="None"` en `ic_notif_sticker_favorite.xml` y `ic_notif_sticker_favorite_border.xml` (el generador escribió el `stroke-width` ausente del SVG Sticker como `None`) y `Method too large: PixelartIcons.<clinit>` al crecer el set a 88 iconos.
+- Arreglo: strokeWidth a `1` (el valor que usa el mismo trazo en `StickerIcons.Heart`); PixelartIcons pasa a `by lazy` por icono como Sticker, y preventivamente también SolarIcons y LucideIcons (mismo rango de tamaño, 88 iconos cada uno): el `<clinit>` solo crea delegados y cada builder queda en su método. Barrido: cero `strokeWidth="None"` en drawables, 88/88 lazy en los 4 sets, llaves/paréntesis balanceados, XML de notificación parsean.
+- Archivos: PixelartIcons.kt, SolarIcons.kt, LucideIcons.kt, 2 drawables, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
