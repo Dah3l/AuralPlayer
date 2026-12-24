@@ -3,6 +3,12 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 70%: mismo tamaño visual que play/pausa/anterior/siguiente de Media3 -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.7"
+        android:scaleY="0.7">
     <path
         android:pathData="m17 2 4 4-4 4"
         android:fillColor="#00000000"
@@ -39,4 +45,5 @@
         android:strokeAlpha="0.55"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
+    </group>
 </vector>

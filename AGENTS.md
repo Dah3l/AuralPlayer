@@ -1537,3 +1537,9 @@ cuanto las veas.
 - MusicService ya no lee `iconStyle`: `startCustomLayoutUpdates` combina solo estado + favoritas y `notifIcon` devuelve siempre los 6 `ic_notif_lucide_*`. El resto del estilo de iconos queda intacto (NP, miniplayer, isla, Radio/Party, menús).
 - Limpieza: borrados los 18 drawables `ic_notif_{pixelart,solar,sticker}_*` y los 6 `ic_notif_*` originales pre-estilo, huérfanos tras el cambio; quedan solo los 6 Lucide.
 - Archivos: MusicService.kt, 24 drawables borrados, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: notificación en los 4 estilos, botones favorita/repetir siempre Lucide.
+
+### 2026-12-24 — Iconos de notificación al tamaño del transporte (Codi, orden de Dahel)
+- Dahel: los iconos Lucide de la notificación push se ven bastante grandes; reducirlos para que se vean del mismo tamaño que play/pausa/anterior/siguiente.
+- Causa: los 6 `ic_notif_lucide_*` nuevos iban a sangre completa (glifo de 2 a 22 sobre viewport 24) mientras el transporte de Media3 lleva aire; los iconos pre-estilo ya iban escalados al 70% por esto mismo (2026-12-05).
+- Arreglo: grupo con pivot 12,12 y scale 0.7 en los 6 drawables (shuffle/repeat/repeat_one/repeat_off/favorite/favorite_border); mismo glifo y trazo proporcional. Solo drawables de notificación, resto intacto.
+- Archivos: 6 drawables `ic_notif_lucide_*`, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: favorita/repetir del mismo tamaño visual que el transporte.
