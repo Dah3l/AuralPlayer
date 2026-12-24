@@ -83,15 +83,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Pestañas de la biblioteca, en el orden de Android (sin Descargas en PC). */
+/**
+ * Pestañas de la biblioteca en el orden exacto del móvil
+ * (defaultTabOrder): Inicio, Canciones, Artistas, Álbumes,
+ * Playlists, Emisoras, Podcasts, Descargas, Carpetas.
+ * Emisoras y Podcasts existen como base espejo con estado
+ * honesto hasta conectar su motor en PC (bloques siguientes).
+ */
 private enum class LibraryTab(val label: String) {
     HOME("Inicio"),
     SONGS("Canciones"),
     ARTISTS("Artistas"),
     ALBUMS("Álbumes"),
     PLAYLISTS("Playlists"),
-    FOLDERS("Carpetas"),
-    DOWNLOADS("Descargas")
+    RADIO("Emisoras"),
+    PODCASTS("Podcasts"),
+    DOWNLOADS("Descargas"),
+    FOLDERS("Carpetas")
 }
 
 /** Vista detallada dentro de una pestaña. */
@@ -159,6 +167,7 @@ fun App(
         var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
         var addSongsTarget by remember { mutableStateOf<Playlist?>(null) }
         var query by remember { mutableStateOf("") }
+        var searchOnline by remember { mutableStateOf(false) }
         var searchFocused by remember { mutableStateOf(false) }
         var top10Songs by remember { mutableStateOf<List<TopSong>?>(null) }
         var statsPeriod by remember { mutableStateOf(StatsPeriod.MONTH) }
@@ -509,6 +518,14 @@ fun App(
                             Text(text = "🎃", fontSize = 28.sp)
                         }
                         Spacer(Modifier.weight(1f))
+                        // Aural Party fijo junto al ⋮, como en el móvil.
+                        IconButton(onClick = { overlay = Overlay.RADIO_JAM }) {
+                            AuralIcon(
+                                imageVector = LucideIcons.Users,
+                                contentDescription = "Aural Party",
+                                tint = scheme.onSurfaceVariant
+                            )
+                        }
                         Box {
                             IconButton(onClick = { showGeneralMenu = true }) {
                                 AuralIcon(
@@ -522,31 +539,33 @@ fun App(
                                 onDismissRequest = { showGeneralMenu = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Tema", color = scheme.onSurface) },
+                                    text = { Text("Tema") },
+                                    leadingIcon = { AuralIcon(LucideIcons.Brush, null, Modifier.size(22.dp)) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.THEMES }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Buscar actualizaciones", color = scheme.onSurface) },
+                                    text = { Text("Buscar actualizaciones") },
+                                    leadingIcon = { AuralIcon(LucideIcons.Download, null, Modifier.size(22.dp)) },
                                     onClick = { showGeneralMenu = false; showUpdateDialog = true }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Apoyar a Aural ❤", color = scheme.onSurface) },
+                                    text = { Text("Apoyar a Aural") },
+                                    leadingIcon = { AuralIcon(LucideIcons.HeartFilled, null, Modifier.size(22.dp)) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.DONATE }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Contacto", color = scheme.onSurface) },
+                                    text = { Text("Contacto") },
+                                    leadingIcon = { AuralIcon(LucideIcons.Mail, null, Modifier.size(22.dp)) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.CONTACT }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Estadísticas", color = scheme.onSurface) },
+                                    text = { Text("Estadísticas") },
+                                    leadingIcon = { AuralIcon(LucideIcons.ChartColumn, null, Modifier.size(22.dp)) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.TOP10 }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Radio Aural", color = scheme.onSurface) },
-                                    onClick = { showGeneralMenu = false; overlay = Overlay.RADIO_JAM }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Ajustes", color = scheme.onSurface) },
+                                    text = { Text("Ajustes") },
+                                    leadingIcon = { AuralIcon(LucideIcons.Settings, null, Modifier.size(22.dp)) },
                                     onClick = { showGeneralMenu = false; overlay = Overlay.SETTINGS }
                                 )
                             }
@@ -592,6 +611,17 @@ fun App(
                             unfocusedIndicatorColor = Color.Transparent
                         ),
                         trailingIcon = {
+                            if (query.isEmpty()) {
+                                IconButton(onClick = {
+                                    showNotice("Identificar canción llega a PC en un bloque siguiente")
+                                }) {
+                                    AuralIcon(
+                                        LucideIcons.Mic,
+                                        contentDescription = "Identificar canción",
+                                        tint = scheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             if (query.isNotEmpty()) {
                                 IconButton(onClick = { query = "" }) {
                                     AuralIcon(
@@ -637,6 +667,46 @@ fun App(
                                 color = if (selected) scheme.onPrimary
                                 else scheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+                // Selector Locales/En línea fijo como en el móvil:
+                // visible en Canciones, Artistas, Álbumes, Playlists,
+                // Emisoras y Podcasts. En PC el lado En línea aún no
+                // tiene motor: estado honesto, nunca botón mudo.
+                if (tab in setOf(
+                        LibraryTab.SONGS, LibraryTab.ARTISTS, LibraryTab.ALBUMS,
+                        LibraryTab.PLAYLISTS, LibraryTab.RADIO, LibraryTab.PODCASTS
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(scheme.surfaceContainerHigh)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(false to "Locales", true to "En línea").forEach { (online, label) ->
+                            val selected = searchOnline == online
+                            Box(
+                                Modifier.weight(1f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) scheme.primary else Color.Transparent
+                                    )
+                                    .clickable { searchOnline = online }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) scheme.onPrimary
+                                    else scheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -794,6 +864,23 @@ fun App(
                                         }
                                     }
                                 )
+                            } else if (searchOnline && tab in setOf(
+                                    LibraryTab.SONGS, LibraryTab.ARTISTS, LibraryTab.ALBUMS,
+                                    LibraryTab.PLAYLISTS, LibraryTab.RADIO, LibraryTab.PODCASTS
+                                )
+                            ) {
+                                // Base espejo: la vista En línea existe con
+                                // su sitio exacto; el motor llega en el
+                                // bloque online. Nada de botones mudos.
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    EmptyTabMessage(
+                                        "En línea llega a PC en un bloque siguiente. " +
+                                            "Mientras, tu música local sigue aquí en Locales."
+                                    )
+                                }
                             } else when (tab) {
                                 LibraryTab.HOME -> {
                                     if (query.isNotBlank()) {
@@ -1137,6 +1224,45 @@ fun App(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                                LibraryTab.RADIO -> {
+                                    // Espejo móvil: Emisoras con su pestaña y
+                                    // acceso a Radio Aural/Party ya funcional.
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        AuralIcon(
+                                            LucideIcons.Radio,
+                                            contentDescription = "Emisoras",
+                                            tint = scheme.primary,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        EmptyTabMessage(
+                                            "Las emisoras llegan a PC en un bloque siguiente. " +
+                                                "Radio Aural y Aural Party ya están en el icono de personas de arriba."
+                                        )
+                                    }
+                                }
+                                LibraryTab.PODCASTS -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        AuralIcon(
+                                            LucideIcons.Mic,
+                                            contentDescription = "Podcasts",
+                                            tint = scheme.primary,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        EmptyTabMessage(
+                                            "Los podcasts llegan a PC en un bloque siguiente."
+                                        )
                                     }
                                 }
                                 LibraryTab.DOWNLOADS -> {
