@@ -1165,7 +1165,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "AuralPlayer — tu música, sin ruido.\n\n" +
-                        Reproductor minimalista con descargas en línea, " +
+                        "Reproductor minimalista con descargas en línea, " +
                         "letras sincronizadas, ecualizador, reconocimiento de " +
                         "canciones estilo Shazam y 18 temas para hacerlo tuyo.\n\n" +
                         "Versión ${installedVersionName(context)}\nHecho con ❤️ y Jetpack Compose"

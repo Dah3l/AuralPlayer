@@ -1571,3 +1571,9 @@ cuanto las veas.
 - Arreglo: `LiquidHeart` conserva el corazón líquido solo en Lucide; en Pixelart, Solar y Sticker pinta `HeartFilled/Heart` del pack con el mismo pop y colores. Cubre NP y menú en todos los temas.
 - Versión: versionName 1.8.0 -> 1.8.1, versionCode 23 -> 24. CHANGELOG «Sin publicar» consolidado como v1.8.1 (2026-12-24) con el favorito primero. Web no tocada hasta que Dahel lance. Release firmada y Apklis los lanza Dahel; no lanzar release desde aquí.
 - Archivos: AuralEffects.kt, app/build.gradle.kts, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: favorito NP/menú en los 4 estilos y temas, notificación Lucide igual.
+
+### 2026-12-24 — Corrección Build #2332 rojo: comillas rotas en SettingsScreen (Codi)
+- Error: `SettingsScreen.kt:1168`, texto «Reproductor minimalista con descargas en línea, " +` sin comilla de apertura, introducido en el barrido sin indicios de la fuente (head `cb90dbf`).
+- Arreglo: comilla de apertura restaurada en la línea 1168 del diálogo Acerca de. Sin cambio de texto ni comportamiento.
+- Barrido mismo patrón: comparados blobs de `cb90dbf` contra su padre `e8cf64c` (23 archivos cambiados, 17 Kotlin); escaneadas comillas impares por línea en los 17 Kotlin. Único caso real este; el resto son comentarios, backslash escapado y plantilla multilínea legítimos. Cero casos más.
+- Archivos: SettingsScreen.kt, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
