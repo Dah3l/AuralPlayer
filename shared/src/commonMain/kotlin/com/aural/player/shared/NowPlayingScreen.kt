@@ -625,7 +625,11 @@ private fun NowPlayingContent(
             }
     ) {
         NowPlayingAmbientBackground(palette = palette)
-        val contentWidth = minOf(maxWidth, 1400.dp)
+        // Captura explícita: dentro de Column/Row el receptor
+        // implícito tapa el de BoxWithConstraints y maxWidth
+        // deja de resolver (Windows #53).
+        val windowWidth = maxWidth
+        val contentWidth = minOf(windowWidth, 1400.dp)
         val coverSize = minOf(maxHeight * 0.42f, contentWidth * 0.30f)
             .coerceIn(200.dp, 420.dp)
         Column(
@@ -747,7 +751,7 @@ private fun NowPlayingContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
-                    modifier = Modifier.weight(if (maxWidth >= 1100.dp) 0.34f else 0.42f).fillMaxHeight(),
+                    modifier = Modifier.weight(if (windowWidth >= 1100.dp) 0.34f else 0.42f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -763,7 +767,7 @@ private fun NowPlayingContent(
                 }
                 Spacer(Modifier.width(32.dp))
                 Column(
-                    modifier = Modifier.weight(if (maxWidth >= 1100.dp) 0.38f else 0.58f).fillMaxHeight(),
+                    modifier = Modifier.weight(if (windowWidth >= 1100.dp) 0.38f else 0.58f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // Cabecera de la letra: pantalla completa (ahí vive
@@ -793,7 +797,7 @@ private fun NowPlayingContent(
                     }
                     lyricsBlock(Modifier.weight(1f))
                 }
-                if (maxWidth >= 1100.dp) {
+                if (windowWidth >= 1100.dp) {
                     Spacer(Modifier.width(24.dp))
                     Column(
                         modifier = Modifier.weight(0.28f).fillMaxHeight()

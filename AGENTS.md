@@ -1593,3 +1593,9 @@ cuanto las veas.
 - Inicio PC dashboard ancho (máx. 1440): hero Radio Aural CUBA/INTERNACIONAL honesto (salas/chat en PC, audio en vivo en bloque online, sin oyentes inventados) con ahora suena clicable; Tu mood desde biblioteca local (Energía/Favoritas/Recientes/Descubrir funcionales); Porque escuchas con top artistas reales; Descubre artistas de la biblioteca local; Tendencias de la semana real; artistas afiliados Nicolie Kohly y Raudens y El Yoyo en rejilla abriendo su perfil web oficial hasta el bloque online; Para ti/favoritos/recientes/racha/semana/accesos se conservan. Aurelio honesto junto a racha/semana en ancho: llega en bloque siguiente, sin pose inventada.
 - Now Playing inmersivo: mesh/portada, letra grande y cola visible clicable en ventana ancha (>=1100 dp), controles existentes, Esc vuelve y F11/Ctrl+Enter alterna inmersivo. Android intacto.
 - packageVersion/VERSION_NAME PC 1.2.29 -> 1.2.30. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel antes del bloque 4 (online/Radio-Party con audio/Aurelio).
+
+### 2026-12-24 — Corrección Windows #53 rojo: maxWidth en NowPlayingScreen (Codi)
+- Error: `NowPlayingScreen.kt` shared líneas 750/766/796, `maxWidth` sin resolver dentro de Column/Row anidados en el `BoxWithConstraints` del inmersivo PC (bloque 3): el receptor implícito de Column/Row tapa el de BoxWithConstraints.
+- Arreglo: captura explícita `val windowWidth = maxWidth` al entrar al BoxWithConstraints (junto a contentWidth/coverSize) y uso de `windowWidth >= 1100.dp` en los tres sitios. Sin cambio de diseño ni comportamiento.
+- Barrido mismo patrón en los archivos del bloque 3: HomeScreen ya captura `wide`/`narrow` al entrar a su BoxWithConstraints; App.kt y Main.kt sin BoxWithConstraints ni maxWidth/maxHeight. Único caso este.
+- Archivos: NowPlayingScreen.kt, AGENTS.md. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel.
