@@ -4,7 +4,9 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
-## Sin publicar
+## v1.8.1 — 2026-12-24
+
+- El favorito sigue tu estilo de iconos en todos los temas: en Pixelart, Solar y Sticker el corazón de Now Playing y del menú de canción es el de ese pack, y en Lucide se queda el corazón líquido de siempre. La notificación sigue siempre en Lucide.
 
 - Arranque como antes, sin espera: Aural abre directo con tu tema y tu estilo de iconos desde el primer instante, sin pintar primero de otra forma ni quedarse esperando los ajustes guardados. Los iconos se construyen solo cuando se ven y solo los del estilo elegido, para que los cuatro estilos no pesen en el rendimiento.
 

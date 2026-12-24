@@ -1563,3 +1563,10 @@ cuanto las veas.
 - Arreglo: captura local `val seen = seenFeatures` dentro del `LaunchedEffect` y uso de `seen` (smart cast válido sobre val local) en la comprobación de `FeatureKeys.AURI`. Sin cambio de comportamiento.
 - Barrido mismo patrón: único `collectAsState(initial = null)` del repo es este; los demás `in seenFeatures` (LibraryScreen, SettingsScreen, NowPlayingScreen) leen flujos `Set<String>` no nulos, y los demás `!= null` sobre delegados en MainActivity o solo comprueban o ya capturan en local (`slug`, `notice`). Cero casos más.
 - Archivos: MainActivity.kt, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
+
+### 2026-12-24 — Preparación 1.8.1 + favorito sigue el pack de iconos (Codi, orden de Dahel)
+- Dahel: «Prepara el código para la nueva actualización menor 1.8.1» y corrección mínima: el icono de favorito debe ser afectado por el pack de iconos; actualmente solo el tema Avengers/Doomsday se afectaba.
+- Causa: en Now Playing y menú de canción el favorito era `LiquidHeart` propio fijo en todos los temas; solo Doomsday usaba `LucideIcons.Star/Heart`, que sí delegan al estilo activo. Isla/miniplayer, biblioteca y ajustes ya delegaban; notificación push sigue Lucide fijo por orden anterior de Dahel.
+- Arreglo: `LiquidHeart` conserva el corazón líquido solo en Lucide; en Pixelart, Solar y Sticker pinta `HeartFilled/Heart` del pack con el mismo pop y colores. Cubre NP y menú en todos los temas.
+- Versión: versionName 1.8.0 -> 1.8.1, versionCode 23 -> 24. CHANGELOG «Sin publicar» consolidado como v1.8.1 (2026-12-24) con el favorito primero. Web no tocada hasta que Dahel lance. Release firmada y Apklis los lanza Dahel; no lanzar release desde aquí.
+- Archivos: AuralEffects.kt, app/build.gradle.kts, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: favorito NP/menú en los 4 estilos y temas, notificación Lucide igual.

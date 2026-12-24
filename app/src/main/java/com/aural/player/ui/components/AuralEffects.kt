@@ -85,6 +85,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 import com.aural.player.shared.LucideIcons
 import com.aural.player.shared.AuralIcon
+import com.aural.player.shared.AuralIconStyle
+import com.aural.player.shared.AuralIconStyleState
 
 /** Animaciones del sistema encendidas (misma lectura que
  *  AuriImage): si el usuario las apagó, los efectos van
@@ -153,6 +155,28 @@ internal fun LiquidHeart(
         animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
         label = "corazon-liquido-pop"
     )
+    // El favorito sigue el pack de iconos en todos los
+    // temas: el corazon liquido propio es solo de Lucide;
+    // Pixelart, Solar y Sticker pintan su corazon (orden
+    // de Dahel, 2026-12-24; antes solo cambiaba en
+    // Doomsday/Avengers, que usa estrella del pack).
+    if (AuralIconStyleState.current != AuralIconStyle.LUCIDE) {
+        AuralIcon(
+            imageVector = if (isFavorite) {
+                LucideIcons.HeartFilled
+            } else {
+                LucideIcons.Heart
+            },
+            contentDescription = "Favorito",
+            tint = if (isFavorite) filledColor else outlineColor,
+            modifier = modifier.graphicsLayer {
+                val s = if (animationsOn) pop else 1f
+                scaleX = s
+                scaleY = s
+            }
+        )
+        return
+    }
     Canvas(
         modifier
             .graphicsLayer {
