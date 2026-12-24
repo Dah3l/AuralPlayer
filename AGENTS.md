@@ -1577,3 +1577,9 @@ cuanto las veas.
 - Arreglo: comilla de apertura restaurada en la línea 1168 del diálogo Acerca de. Sin cambio de texto ni comportamiento.
 - Barrido mismo patrón: comparados blobs de `cb90dbf` contra su padre `e8cf64c` (23 archivos cambiados, 17 Kotlin); escaneadas comillas impares por línea en los 17 Kotlin. Único caso real este; el resto son comentarios, backslash escapado y plantilla multilínea legítimos. Cero casos más.
 - Archivos: SettingsScreen.kt, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
+
+### 2026-12-24 — Instalador Windows 1.2.25: por usuario + elegir carpeta (Codi)
+- Dahel volvió a descargar el build 1.2.24 y el instalador sigue dando error al instalar (sonido de error, no abre), igual que el 2026-12-23.
+- Diagnóstico repo: workflow desktop.yml correcto (windows-latest, JDK 17, packageExe, artefacto binaries/main); EXE jpackage sin firma, includeAllModules + VLC recortado (cientos de MB), upgradeUuid fijo, packageVersion 1.2.24 repetida entre intentos. Causas probables ordenadas: instalación por máquina exigiendo administrador/UAC, misma versión 1.2.24 sobre instalación previa/corrupta, poco disco libre, descarga incompleta por conexión lenta, SmartScreen sin firma.
+- Arreglo seguro: packageVersion 1.2.24 -> 1.2.25 (reemplaza la instalada con el mismo upgradeUuid), windows.perUserInstall = true (LocalAppData, sin administrador) y dirChooser = true (elegir disco). Sin tocar VLC, runtime ni workflow (los workflow no se suben por API).
+- Archivos: desktopApp/build.gradle.kts, AGENTS.md. Pendiente: Dahel despacha Windows Desktop, descarga el artefacto, extrae el ZIP entero y ejecuta AuralPlayer-1.2.25.exe; si falla, pedir tamaño exacto del .exe y log con /log.

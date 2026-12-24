@@ -216,7 +216,7 @@ compose.desktop {
             packageName = "AuralPlayer"
             // Sube en cada build de prueba: con upgradeUuid fijo, una
             // versión mayor reemplaza la instalada sin desinstalar.
-            packageVersion = "1.2.24"
+            packageVersion = "1.2.25"
             description = "AuralPlayer — El sonido, sin ruido."
             copyright = "© 2026 Dah3l"
             // Recursos extra (las librerías de VLC) dentro del paquete.
@@ -227,6 +227,14 @@ compose.desktop {
             windows {
                 menuGroup = "AuralPlayer"
                 shortcut = true
+                // Instalación por usuario: sin pedir administrador ni
+                // UAC. El instalador por máquina (defecto jpackage)
+                // fallaba en el PC de Dahel con sonido de error sin
+                // abrir (1.2.24, dos descargas). Con perUserInstall
+                // va a LocalAppData y no necesita permisos.
+                perUserInstall = true
+                // Elegir carpeta/disco: su PC tiene poco disco libre.
+                dirChooser = true
                 // Código fijo para que las actualizaciones con una
                 // versión mayor reemplacen la instalada. NUNCA cambiar.
                 upgradeUuid = "1960c8b2-00ee-4247-852c-c6f85b17e563"
