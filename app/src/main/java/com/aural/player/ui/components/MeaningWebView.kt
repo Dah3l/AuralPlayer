@@ -91,6 +91,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 private enum class MeaningWebPhase {
     LOADING,
@@ -758,7 +759,7 @@ internal fun MeaningWebSurface(
                         Alignment.CenterHorizontally
                 ) {
                     Spacer(Modifier.weight(1f))
-                    Icon(
+                    AuralIcon(
                         imageVector = LucideIcons.BookOpen,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme

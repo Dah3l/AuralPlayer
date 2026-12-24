@@ -45,6 +45,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import com.aural.player.shared.AuralIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * Barra compacta que muestra la pista actual con progreso,
@@ -152,7 +153,7 @@ fun MiniPlayer(
                         },
                         label = "mini_play_pause"
                     ) { playing ->
-                        Icon(
+                        AuralIcon(
                             imageVector = if (playing) {
                                 AuralIcons.Pause
                             } else {

@@ -46,7 +46,7 @@ fun SelectionTopBar(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
             IconButton(onClick = onClear) {
-                Icon(
+                AuralIcon(
                     imageVector = AuralIcons.Close,
                     contentDescription = "Cancelar selección",
                     tint = scheme.onSurface
@@ -64,7 +64,7 @@ fun SelectionTopBar(
                 modifier = Modifier.clickable { onSelectAll() }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Icon(
+                AuralIcon(
                     imageVector = AuralIcons.Check,
                     contentDescription = null,
                     tint = scheme.primary,
@@ -139,7 +139,7 @@ private fun SelectionActionButton(
         modifier = Modifier.clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 4.dp)
     ) {
-        Icon(
+        AuralIcon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,

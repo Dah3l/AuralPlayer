@@ -76,6 +76,7 @@ import com.aural.player.shared.LucideIcons
 import com.aural.player.ui.screens.captureCard
 import com.aural.player.ui.screens.shareCardImage
 import kotlinx.coroutines.launch
+import com.aural.player.shared.AuralIcon
 
 private val NoelPhrases = listOf(
     "Gracias por dejarme cuidar tu música este año. Sin ti, solo sería un robot con auriculares.",
@@ -278,7 +279,7 @@ fun AuriNoelLetterDialog(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(
+                        AuralIcon(
                             LucideIcons.X,
                             contentDescription = "Cerrar la carta",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -361,7 +362,7 @@ fun AuriNoelLetterDialog(
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
                     ) {
-                        Icon(
+                        AuralIcon(
                             LucideIcons.Share2,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)

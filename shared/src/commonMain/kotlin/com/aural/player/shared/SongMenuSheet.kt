@@ -231,7 +231,7 @@ fun SongMenuSheet(
                                         showPlaylists = false
                                     }
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.ArrowBack,
                                         contentDescription = "Atrás",
                                         tint = scheme.onSurface
@@ -278,7 +278,7 @@ fun SongMenuSheet(
                                             Alignment
                                                 .CenterVertically
                                     ) {
-                                        Icon(
+                                        AuralIcon(
                                             AuralIcons.QueueMusic,
                                             contentDescription = null,
                                             tint = scheme
@@ -304,7 +304,7 @@ fun SongMenuSheet(
                                                 .Ellipsis
                                         )
                                         if (contains) {
-                                            Icon(
+                                            AuralIcon(
                                                 AuralIcons.Check,
                                                 contentDescription =
                                                     "Ya está en la lista",
@@ -391,7 +391,7 @@ private fun SheetAction(
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AuralIcon(
             icon,
             contentDescription = null,
             tint = tint ?: scheme.onSurfaceVariant,

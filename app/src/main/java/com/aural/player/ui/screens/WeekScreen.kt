@@ -36,6 +36,7 @@ import com.aural.player.shared.StatsListKind
 import com.aural.player.ui.components.CoverArt
 import kotlinx.coroutines.launch
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 @Composable
 fun Top10Screen(
@@ -198,7 +199,7 @@ fun Top10Screen(
                             onClick = { onStatsAction(false, kind, rows) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(LucideIcons.Share2, null)
+                            AuralIcon(LucideIcons.Share2, null)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 "Compartir " + when (kind) {
@@ -215,7 +216,7 @@ fun Top10Screen(
                             onClick = { onStatsAction(true, kind, rows) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(LucideIcons.Download, null)
+                            AuralIcon(LucideIcons.Download, null)
                             Spacer(Modifier.width(8.dp))
                             Text("Guardar imagen")
                         }

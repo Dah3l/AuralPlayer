@@ -4,6 +4,10 @@ Todas las novedades de cada versión del APK, de la más reciente a la primera.
 Este archivo es la constancia oficial de cambios; las notas de cada release
 en GitHub salen de aquí.
 
+## Sin publicar
+
+- Estilo de iconos en Apariencia: eliges entre Lucide, Pixelart, Solar y Sticker para toda la app, con muestra de cada estilo y aplicación al momento. El transporte sólido propio se queda en todos; Sticker conserva sus colores y el activo se marca por fondo y tamaño.
+
 ## v1.8.0 — 2026-12-23
 
 - Aurelio debuta en Aural: la mascota robot de la app se presenta en pantalla completa, él solo contando quién es y en qué te ayuda, con una pose distinta en cada diálogo. La presentación sale una sola vez, también para quienes ya usaban Aural, y al terminarla o saltarla no vuelve a salir al reabrir.

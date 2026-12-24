@@ -274,7 +274,7 @@ private fun FavoriteArtistsCard(
                         .background(scheme.primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.MusicNote,
                         contentDescription = null,
                         tint = scheme.primary,
@@ -485,7 +485,7 @@ private fun StreakCard(
                         contentAlignment = Alignment.Center
                     ) {
                         if (heard) {
-                            Icon(
+                            AuralIcon(
                                 AuralIcons.Check,
                                 contentDescription = null,
                                 tint = scheme.onPrimary,
@@ -792,25 +792,25 @@ private fun QuickActions(
     val scheme = MaterialTheme.colorScheme
     val buttons: List<Pair<String, @Composable () -> Unit>> = listOf(
         "Aleatorio" to {
-            Icon(
+            AuralIcon(
                 AuralIcons.Shuffle, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Favoritas" to {
-            Icon(
+            AuralIcon(
                 AuralIcons.Favorite, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Estadísticas" to {
-            Icon(
+            AuralIcon(
                 AuralIcons.BarChart, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Descargas" to {
-            Icon(
+            AuralIcon(
                 AuralIcons.Download, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )

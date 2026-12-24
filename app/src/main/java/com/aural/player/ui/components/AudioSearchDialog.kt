@@ -57,6 +57,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 private const val RECORD_SECONDS = 14
 private val ASK_AT = intArrayOf(4, 7, 10, 13)
@@ -176,7 +177,7 @@ fun AudioSearchDialog(
                             onClick = { begin() },
                             modifier = Modifier.size(72.dp)
                         ) {
-                            Icon(
+                            AuralIcon(
                                 LucideIcons.Mic, "Escuchar",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(48.dp)
@@ -284,7 +285,7 @@ private fun PulsingMic() {
         ),
         label = "micScale"
     )
-    Icon(
+    AuralIcon(
         LucideIcons.Mic, "Escuchando",
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier

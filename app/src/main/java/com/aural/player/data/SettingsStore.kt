@@ -58,6 +58,7 @@ class SettingsStore(private val context: Context) {
         val KEY_LRC_MAP = stringPreferencesKey("lrc_map_json")
         val KEY_THEME = stringPreferencesKey("app_theme")
         val KEY_APP_ICON = stringPreferencesKey("app_icon")
+        val KEY_ICON_STYLE = stringPreferencesKey("icon_style")
         val KEY_CUSTOM_COVERS = stringPreferencesKey("custom_covers_json")
         val KEY_FAVORITE_ORDER = stringPreferencesKey("favorite_order_json")
         val KEY_PLAYLIST_COVERS = stringPreferencesKey("playlist_covers_json")
@@ -375,6 +376,17 @@ class SettingsStore(private val context: Context) {
     suspend fun setAppIcon(iconId: String) {
         context.dataStore.edit { prefs ->
             prefs[KEY_APP_ICON] = iconId
+        }
+    }
+
+    /** Estilo de iconos (id de AuralIconStyle). */
+    val iconStyle: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ICON_STYLE] ?: "lucide"
+    }
+
+    suspend fun setIconStyle(styleId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_ICON_STYLE] = styleId
         }
     }
 
@@ -3515,6 +3527,7 @@ class SettingsStore(private val context: Context) {
         "favorites_json" to KEY_FAVORITES,
         "lrc_map_json" to KEY_LRC_MAP,
         "app_theme" to KEY_THEME,
+        "icon_style" to KEY_ICON_STYLE,
         "custom_covers_json" to KEY_CUSTOM_COVERS,
         "favorite_order_json" to KEY_FAVORITE_ORDER,
         "playlist_covers_json" to KEY_PLAYLIST_COVERS,

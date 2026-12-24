@@ -416,7 +416,7 @@ private fun NowPlayingContent(
                 )
             }
             IconButton(onClick = { actions.toggleFavorite(song) }) {
-                Icon(
+                AuralIcon(
                     imageVector = if (isFavorite) AuralIcons.Heart else AuralIcons.HeartOutline,
                     contentDescription = "Favorito",
                     tint = if (isFavorite) scheme.primary else scheme.onSurfaceVariant,
@@ -502,10 +502,10 @@ private fun NowPlayingContent(
                     state.repeatMode == RepeatMode.ALL -> AuralIcons.Repeat to scheme.primary
                     else -> AuralIcons.Repeat to scheme.onSurfaceVariant
                 }
-                Icon(icon, contentDescription = "Modo de reproducción", tint = tint, modifier = Modifier.size(28.dp))
+                AuralIcon(icon, contentDescription = "Modo de reproducción", tint = tint, modifier = Modifier.size(28.dp))
             }
             IconButton(onClick = { actions.previous() }) {
-                Icon(
+                AuralIcon(
                     imageVector = AuralIcons.SkipPrevious,
                     contentDescription = "Anterior",
                     tint = scheme.onSurface,
@@ -521,7 +521,7 @@ private fun NowPlayingContent(
                     .clickable { actions.togglePlay() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     imageVector = if (state.isPlaying) AuralIcons.Pause else AuralIcons.Play,
                     contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
                     tint = scheme.onPrimary,
@@ -529,7 +529,7 @@ private fun NowPlayingContent(
                 )
             }
             IconButton(onClick = { actions.next() }) {
-                Icon(
+                AuralIcon(
                     imageVector = AuralIcons.SkipNext,
                     contentDescription = "Siguiente",
                     tint = scheme.onSurface,
@@ -537,7 +537,7 @@ private fun NowPlayingContent(
                 )
             }
             IconButton(onClick = { showQueue = true }) {
-                Icon(
+                AuralIcon(
                     imageVector = AuralIcons.QueueMusic,
                     contentDescription = "Cola",
                     tint = scheme.onSurfaceVariant,
@@ -554,7 +554,7 @@ private fun NowPlayingContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             IconButton(onClick = { actions.toggleMute() }) {
-                Icon(
+                AuralIcon(
                     imageVector = if (state.muted || state.volume == 0) AuralIcons.VolumeOff else AuralIcons.VolumeUp,
                     contentDescription = if (state.muted) "Activar sonido" else "Silenciar",
                     tint = scheme.onSurfaceVariant,
@@ -643,7 +643,7 @@ private fun NowPlayingContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.ChevronDown,
                         contentDescription = "Cerrar",
                         tint = scheme.onSurface
@@ -658,7 +658,7 @@ private fun NowPlayingContent(
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(
+                        AuralIcon(
                             imageVector = AuralIcons.MoreVert,
                             contentDescription = "Opciones",
                             tint = scheme.onSurface
@@ -671,7 +671,7 @@ private fun NowPlayingContent(
                     ) {
                         DropdownMenuItem(
                             text = { Text("Agregar a la lista de reproducción") },
-                            leadingIcon = { Icon(AuralIcons.PlaylistAdd, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.PlaylistAdd, null) },
                             onClick = { showMenu = false; showPlaylists = true }
                         )
                         DropdownMenuItem(
@@ -688,42 +688,42 @@ private fun NowPlayingContent(
                                     }
                                 )
                             },
-                            leadingIcon = { Icon(AuralIcons.Timer, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.Timer, null) },
                             onClick = { showMenu = false; showTimer = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Velocidad de reproducción") },
-                            leadingIcon = { Icon(AuralIcons.Gauge, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.Gauge, null) },
                             onClick = { showMenu = false; showSpeed = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Ecualizador") },
-                            leadingIcon = { Icon(AuralIcons.Tune, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.Tune, null) },
                             onClick = { showMenu = false; showEqualizer = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Cambiar portada") },
-                            leadingIcon = { Icon(AuralIcons.Image, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.Image, null) },
                             onClick = { showMenu = false; showCoverPicker = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Editar información") },
-                            leadingIcon = { Icon(AuralIcons.Pencil, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.Pencil, null) },
                             onClick = { showMenu = false; showEditMetadata = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Agregar letra") },
-                            leadingIcon = { Icon(AuralIcons.MusicNote, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.MusicNote, null) },
                             onClick = { showMenu = false; lyricsError = null; showLyricsPicker = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Compartir") },
-                            leadingIcon = { Icon(AuralIcons.Share, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.Share, null) },
                             onClick = { showMenu = false; showShare = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Eliminar de la cola") },
-                            leadingIcon = { Icon(AuralIcons.MinusCircle, null) },
+                            leadingIcon = { AuralIcon(AuralIcons.MinusCircle, null) },
                             onClick = {
                                 showMenu = false
                                 if (state.currentIndex >= 0) actions.removeFromQueue(state.currentIndex)
@@ -732,7 +732,7 @@ private fun NowPlayingContent(
                         DropdownMenuItem(
                             text = { Text("Eliminar canción", color = scheme.error) },
                             leadingIcon = {
-                                Icon(AuralIcons.Trash, null, tint = scheme.error)
+                                AuralIcon(AuralIcons.Trash, null, tint = scheme.error)
                             },
                             onClick = { showMenu = false; showDeleteConfirm = true }
                         )
@@ -1053,7 +1053,7 @@ private fun FullscreenLyrics(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.ChevronDown,
                         contentDescription = "Cerrar letra",
                         tint = scheme.onSurface
@@ -1086,7 +1086,7 @@ private fun FullscreenLyrics(
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
                 IconButton(onClick = onShareCard) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.Share,
                         contentDescription = "Compartir tarjeta de letra",
                         tint = scheme.onSurfaceVariant

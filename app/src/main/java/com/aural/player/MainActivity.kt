@@ -127,6 +127,9 @@ import com.aural.player.ui.theme.isHalloweenWindow
 import java.time.LocalDate
 import com.aural.player.shared.LucideIcons
 import com.aural.player.shared.AuralIcons
+import com.aural.player.shared.AuralIcon
+import com.aural.player.shared.AuralIconStyle
+import com.aural.player.shared.AuralIconStyleState
 
 /** Pantallas navegables de la app (navegación simple por estado). */
 private sealed class Screen {
@@ -233,6 +236,8 @@ class AuralMainActivity : ComponentActivity() {
         setContent {
             val settingsStore = SettingsStore(this@AuralMainActivity)
             val themeName by settingsStore.appTheme.collectAsState(initial = "BOSQUE")
+            val iconStyleId by settingsStore.iconStyle.collectAsState(initial = "lucide")
+            AuralIconStyleState.current = AuralIconStyle.fromId(iconStyleId)
             val appTheme = try {
                 AppTheme.valueOf(themeName)
             } catch (e: Exception) {
@@ -859,7 +864,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     modifier =
                                         Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.Play,
                                         null
                                     )
@@ -885,7 +890,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     modifier =
                                         Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ListPlus,
                                         null
                                     )
@@ -2045,7 +2050,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                                     .align(Alignment.TopStart)
                                     .padding(16.dp)
                             ) {
-                                Icon(
+                                AuralIcon(
                                     LucideIcons.ArrowLeft,
                                     "Volver"
                                 )
@@ -2567,7 +2572,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                             IconButton(onClick = {
                                 screen = Screen.Library
                             }) {
-                                Icon(
+                                AuralIcon(
                                     LucideIcons.ArrowLeft,
                                     contentDescription = "Volver"
                                 )

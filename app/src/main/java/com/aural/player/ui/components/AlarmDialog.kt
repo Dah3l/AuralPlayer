@@ -53,6 +53,7 @@ import com.aural.player.alarm.AlarmScheduler
 import com.aural.player.data.Playlist
 import com.aural.player.data.Song
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 @Composable
 fun AlarmDialog(
@@ -361,7 +362,7 @@ fun AlarmDialog(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Buscar…") },
                         leadingIcon = {
-                            Icon(LucideIcons.Search, contentDescription = "Buscar")
+                            AuralIcon(LucideIcons.Search, contentDescription = "Buscar")
                         },
                         singleLine = true
                     )

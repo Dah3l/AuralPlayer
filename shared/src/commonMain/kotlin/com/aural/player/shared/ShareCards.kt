@@ -445,7 +445,7 @@ fun LyricCardSheet(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (isSelected) {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.Check,
                                         contentDescription = null,
                                         tint = scheme.primary
@@ -736,7 +736,7 @@ private fun ThemeSwatch(
             contentAlignment = Alignment.Center
         ) {
             if (selected) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Check,
                     contentDescription = null,
                     tint = textOn(color),

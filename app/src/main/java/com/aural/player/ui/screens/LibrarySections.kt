@@ -181,6 +181,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.material3.LinearProgressIndicator
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 
 // --------------------------- Búsqueda por pills (1.3.0) ---------------------------
@@ -520,7 +521,7 @@ internal fun MostPlayedSection(
                     contentAlignment = Alignment.Center
                 ) {
                     // Nota musical si no hay imagen
-                    Icon(
+                    AuralAuralIcon(
                         imageVector = LucideIcons.Music,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.outline,
@@ -583,7 +584,7 @@ internal fun MostPlayedSection(
                                         CircleShape
                                     )
                             ) {
-                                Icon(
+                                AuralAuralIcon(
                                     AuralIcons.Play,
                                     "Reproducir",
                                     tint = MaterialTheme.colorScheme.onPrimary
@@ -695,7 +696,7 @@ internal fun DjSessionCard(
                     .background(primary.copy(alpha = 0.16f))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Icon(
+                AuralAuralIcon(
                     LucideIcons.ListMusic,
                     contentDescription = null,
                     tint = primary,
@@ -759,7 +760,7 @@ internal fun DjSessionCard(
                             .background(onPrimary, RoundedCornerShape(2.dp))
                     )
                 } else {
-                    Icon(
+                    AuralAuralIcon(
                         AuralIcons.Play,
                         contentDescription = null,
                         tint = onPrimary,
@@ -839,7 +840,7 @@ internal fun HomeOnlineCard(
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
+        AuralAuralIcon(
             imageVector = LucideIcons.Music,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.outline,
@@ -958,7 +959,7 @@ internal fun HomeOnlineCard(
                             CircleShape
                         )
                 ) {
-                    Icon(
+                    AuralAuralIcon(
                         AuralIcons.Play,
                         "Reproducir",
                         tint = MaterialTheme.colorScheme
@@ -1112,7 +1113,7 @@ internal fun HomeRadioSection(
                             .background(MaterialTheme.colorScheme.surfaceContainerLow),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        AuralAuralIcon(
                             LucideIcons.Music,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.outline,
@@ -1262,7 +1263,7 @@ internal fun HomePodcastsSection(
                     )
                 }
                 IconButton(onClick = onPlayContinue) {
-                    Icon(
+                    AuralAuralIcon(
                         AuralIcons.Play,
                         "Reproducir",
                         tint = MaterialTheme.colorScheme.primary
@@ -1574,7 +1575,7 @@ internal fun OnlinePlaylistsTab(
                             }
                         }
                     ) {
-                        Icon(
+                        AuralAuralIcon(
                             if (playlist.url in savedUrls) {
                                 LucideIcons.BookmarkFilled
                             } else {
@@ -1589,7 +1590,7 @@ internal fun OnlinePlaylistsTab(
                         )
                     }
                     IconButton(onClick = { onPlay(playlist) }) {
-                        Icon(
+                        AuralAuralIcon(
                             AuralIcons.Play, "Reproducir",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -1683,7 +1684,7 @@ private fun OnlineMenuRow(
         if (leading != null) {
             leading()
         } else {
-            Icon(
+            AuralAuralIcon(
                 icon,
                 contentDescription = null,
                 tint = tint
@@ -2270,7 +2271,7 @@ internal fun SongActionsSheet(
                         IconButton(
                             onClick = { showPlaylists = false }
                         ) {
-                            Icon(
+                            AuralAuralIcon(
                                 AuralIcons.ArrowBack,
                                 contentDescription = "Atrás",
                                 tint = MaterialTheme.colorScheme
@@ -2640,7 +2641,7 @@ private fun OnlineCollectionRow(
                 )
             }
         }
-        Icon(
+        AuralAuralIcon(
             AuralIcons.Play,
             contentDescription = "Reproducir",
             tint = MaterialTheme.colorScheme.primary
@@ -3047,7 +3048,7 @@ private fun FolderRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AuralAuralIcon(
             imageVector = LucideIcons.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
@@ -3075,7 +3076,7 @@ private fun FolderRow(
             )
         } else {
             IconButton(onClick = onHide) {
-                Icon(
+                AuralAuralIcon(
                     imageVector = LucideIcons.EyeOff,
                     contentDescription = "Ocultar carpeta",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3256,7 +3257,7 @@ private fun PlaylistOptionsDropdownItems(
     options.forEach { option ->
         DropdownMenuItem(
             text = { Text(option.label) },
-            leadingIcon = { Icon(option.icon, null) },
+            leadingIcon = { AuralIcon(option.icon, null) },
             onClick = { onDismiss(); option.onClick() }
         )
     }
@@ -3415,7 +3416,7 @@ internal fun PlaylistsTab(
                     )
                 }
                 IconButton(onClick = onOpenFavorites) {
-                    Icon(LucideIcons.HeartFilled, "Abrir favoritas",
+                    AuralIcon(LucideIcons.HeartFilled, "Abrir favoritas",
                         tint = MaterialTheme.colorScheme.error)
                 }
             }
@@ -3457,7 +3458,7 @@ internal fun PlaylistsTab(
                     )
                 }
                 IconButton(onClick = onOpenDownloads) {
-                    Icon(LucideIcons.Download, "Abrir descargas",
+                    AuralIcon(LucideIcons.Download, "Abrir descargas",
                         tint = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -3503,7 +3504,7 @@ internal fun PlaylistsTab(
                     )
                 }
                 IconButton(onClick = onOpenRecent) {
-                    Icon(LucideIcons.Clock, "Abrir",
+                    AuralIcon(LucideIcons.Clock, "Abrir",
                         tint = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -3549,14 +3550,14 @@ internal fun PlaylistsTab(
                 // botón desaparece en vez de quedarse mudo.
                 if (dailySongCount > 0) {
                     IconButton(onClick = onPlayDaily) {
-                        Icon(AuralIcons.Play, "Reproducir",
+                        AuralIcon(AuralIcons.Play, "Reproducir",
                             tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 var showDailyMenu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { showDailyMenu = true }) {
-                        Icon(LucideIcons.EllipsisVertical, "Opciones")
+                        AuralIcon(LucideIcons.EllipsisVertical, "Opciones")
                     }
                     DropdownMenu(
                         expanded = showDailyMenu,
@@ -3581,7 +3582,7 @@ internal fun PlaylistsTab(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
+                AuralAuralIcon(
                     LucideIcons.Plus,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -3660,7 +3661,7 @@ internal fun PlaylistsTab(
                         )
                     }
                     IconButton(onClick = { onPlaySavedOnlinePlaylist(saved) }) {
-                        Icon(
+                        AuralAuralIcon(
                             AuralIcons.Play, "Reproducir",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -3668,7 +3669,7 @@ internal fun PlaylistsTab(
                     var showSavedMenu by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { showSavedMenu = true }) {
-                            Icon(LucideIcons.EllipsisVertical, "Opciones")
+                            AuralIcon(LucideIcons.EllipsisVertical, "Opciones")
                         }
                         DropdownMenu(
                             expanded = showSavedMenu,
@@ -3744,13 +3745,13 @@ internal fun PlaylistsTab(
                         )
                     }
                     IconButton(onClick = { onPlayPlaylist(pl) }) {
-                        Icon(AuralIcons.Play, "Reproducir",
+                        AuralIcon(AuralIcons.Play, "Reproducir",
                             tint = MaterialTheme.colorScheme.primary)
                     }
                     var showMenu by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(LucideIcons.EllipsisVertical, "Opciones")
+                            AuralIcon(LucideIcons.EllipsisVertical, "Opciones")
                         }
                         DropdownMenu(
                             expanded = showMenu,
@@ -3842,7 +3843,7 @@ internal fun CollectionRow(
         }
         if (showPlayButton) {
             IconButton(onClick = onPlay) {
-                Icon(
+                AuralAuralIcon(
                     AuralIcons.Play, "Reproducir",
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -3850,7 +3851,7 @@ internal fun CollectionRow(
         }
         if (showMenu) Box {
             IconButton(onClick = { menuOpen = true }) {
-                Icon(LucideIcons.EllipsisVertical, "Opciones")
+                AuralIcon(LucideIcons.EllipsisVertical, "Opciones")
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
@@ -4221,7 +4222,7 @@ private fun CollectionDetailHeader(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AuralAuralIcon(
                         LucideIcons.Music,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
@@ -4267,7 +4268,7 @@ private fun CollectionDetailHeader(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(
+                    AuralAuralIcon(
                         LucideIcons.ArrowLeft,
                         "Volver",
                         tint = Color.White
@@ -4276,7 +4277,7 @@ private fun CollectionDetailHeader(
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(
+                        AuralAuralIcon(
                             LucideIcons.EllipsisVertical,
                             "Opciones",
                             tint = Color.White
@@ -4368,7 +4369,7 @@ internal fun RadioStationDetailScreen(
                     .size(58.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
             ) {
-                Icon(
+                AuralAuralIcon(
                     AuralIcons.Play,
                     "Reproducir",
                     tint = MaterialTheme.colorScheme.onPrimary,
@@ -4519,7 +4520,7 @@ internal fun PodcastDetailScreen(
                         .size(58.dp)
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                 ) {
-                    Icon(
+                    AuralAuralIcon(
                         AuralIcons.Play,
                         "Reproducir",
                         tint = MaterialTheme.colorScheme.onPrimary,
@@ -4614,7 +4615,7 @@ internal fun PodcastDetailScreen(
                         )
                     }
                     IconButton(onClick = { onPlayEpisode(episode) }) {
-                        Icon(
+                        AuralAuralIcon(
                             AuralIcons.Play,
                             "Reproducir episodio",
                             tint = MaterialTheme.colorScheme.primary
@@ -4625,7 +4626,7 @@ internal fun PodcastDetailScreen(
                     }
                     Box {
                         IconButton(onClick = { episodeMenuOpen = true }) {
-                            Icon(LucideIcons.EllipsisVertical, "Opciones del episodio")
+                            AuralIcon(LucideIcons.EllipsisVertical, "Opciones del episodio")
                         }
                         DropdownMenu(
                             expanded = episodeMenuOpen,
@@ -4718,7 +4719,7 @@ internal fun PodcastContinueScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(LucideIcons.ArrowLeft, "Volver")
+                    AuralIcon(LucideIcons.ArrowLeft, "Volver")
                 }
                 Text(
                     text = "Sigue escuchando",
@@ -4846,7 +4847,7 @@ internal fun PodcastContinueScreen(
                         )
                     }
                     IconButton(onClick = { onPlayEpisode(item.show, episode) }) {
-                        Icon(
+                        AuralAuralIcon(
                             AuralIcons.Play,
                             "Reanudar episodio",
                             tint = MaterialTheme.colorScheme.primary

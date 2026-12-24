@@ -75,6 +75,7 @@ import com.aural.player.data.normalizeMoodName
 import com.aural.player.data.sanitizeMoodDescription
 import com.aural.player.data.sanitizeMoodName
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /** Automático no trajo PNG: ondas de sonido + destello. */
 private val automaticMoodIcon: ImageVector =
@@ -127,7 +128,7 @@ fun MoodIcon(
             filterQuality = FilterQuality.High
         )
     } else {
-        Icon(
+        AuralIcon(
             imageVector = automaticMoodIcon,
             contentDescription = contentDescription,
             tint = tint,
@@ -313,7 +314,7 @@ fun MoodSelector(
                 // aleatorio; en Perfil no cambia nada.
                 modifier = Modifier.weight(1f, fill = false)
             )
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronDown,
                 contentDescription = "Elegir mood",
                 tint = MaterialTheme.colorScheme.onSurface
@@ -518,7 +519,7 @@ private fun CreateMoodRow(
                 .background(scheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AuralIcon(
                 LucideIcons.Plus,
                 contentDescription = null,
                 tint = scheme.onPrimaryContainer,
@@ -883,7 +884,7 @@ private fun MoodOptionRow(
                     .background(scheme.primary),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Check,
                     contentDescription = "Seleccionado",
                     tint = scheme.onPrimary,
@@ -896,7 +897,7 @@ private fun MoodOptionRow(
                 onClick = onEdit,
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Pencil,
                     contentDescription =
                         "Editar ${mood.label}",
@@ -909,7 +910,7 @@ private fun MoodOptionRow(
                 onClick = onDelete,
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Trash2,
                     contentDescription =
                         "Borrar ${mood.label}",

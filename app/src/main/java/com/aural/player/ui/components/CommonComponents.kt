@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /** Formatea milisegundos como "m:ss" o "h:mm:ss". */
 fun formatDuration(ms: Long): String {
@@ -477,7 +478,7 @@ private fun AuralSlidingPillsImpl(
             horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Icon(
+                AuralIcon(
                     icon,
                     contentDescription = if (showLabels) {
                         null
@@ -864,7 +865,7 @@ fun CoverArt(
         contentAlignment = Alignment.Center
     ) {
         // Icono siempre de fondo: si la imagen falla, no queda el cuadro vacío
-        Icon(
+        AuralIcon(
             imageVector = LucideIcons.Music,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
@@ -1226,7 +1227,7 @@ fun MediaGridCard(
             contentAlignment = Alignment.Center
         ) {
             // Icono siempre de fondo: si la imagen falla, no queda vacío
-            Icon(
+            AuralIcon(
                 imageVector = LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,

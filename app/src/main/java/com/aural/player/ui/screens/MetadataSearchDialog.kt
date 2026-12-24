@@ -51,6 +51,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 enum class MetadataKind { ALBUM, ARTIST }
 
@@ -242,7 +243,7 @@ fun MetadataSearchDialog(
                         enabled = !loading &&
                             query.isNotBlank()
                     ) {
-                        Icon(
+                        AuralIcon(
                             LucideIcons.Search,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
@@ -325,7 +326,7 @@ fun MetadataSearchDialog(
                                     contentAlignment =
                                         Alignment.Center
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.Music,
                                         contentDescription = null,
                                         tint = MaterialTheme

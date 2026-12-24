@@ -65,7 +65,7 @@ fun ThemesScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
+                AuralIcon(
                     AuralIcons.ArrowBack, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
@@ -175,7 +175,7 @@ private fun ThemeCard(
                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Check,
                     contentDescription = "Tema activo",
                     tint = MaterialTheme.colorScheme.onPrimary,

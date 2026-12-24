@@ -65,6 +65,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import com.aural.player.shared.AuralIconStyle
+import com.aural.player.shared.AuralIconStyleState
 
 /**
  * Estado y motor de la app de escritorio: biblioteca escaneada, cola,
@@ -149,6 +151,8 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 // ventana abra como quedó (tema, volumen, modo, EQ).
                 try {
                     prefs.load()?.let { saved ->
+                        AuralIconStyleState.current =
+                            AuralIconStyle.fromId(saved.iconStyle)
                         val theme = AppTheme.entries.firstOrNull { it.name == saved.themeName }
                             ?: AppTheme.BOSQUE
                         val repeat = runCatching {
@@ -1598,7 +1602,8 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                     crossfadeEnabled = s.crossfadeEnabled,
                     crossfadeSeconds = s.crossfadeSeconds,
                     skipFadeEnabled = s.skipFadeEnabled,
-                    visualCrossfadeEnabled = s.visualCrossfadeEnabled
+                    visualCrossfadeEnabled = s.visualCrossfadeEnabled,
+                    iconStyle = AuralIconStyleState.current.id
                 )
             )
         }

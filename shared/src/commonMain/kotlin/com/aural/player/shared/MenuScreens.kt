@@ -84,7 +84,7 @@ private fun MenuHeader(title: String, onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
-            Icon(
+            AuralIcon(
                 AuralIcons.ArrowBack, "Volver",
                 tint = MaterialTheme.colorScheme.onBackground
             )

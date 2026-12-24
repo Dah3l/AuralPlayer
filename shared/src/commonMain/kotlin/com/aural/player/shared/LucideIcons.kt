@@ -1,7 +1,7 @@
 // Iconos Lucide (lucide-static 1.94.0, licencia ISC: ver
 // THIRD_PARTY_NOTICES.md). Vectores 24x24, trazo 2 redondeado,
 // generados desde los SVG oficiales sin redibujar. El tinte
-// lo pone el llamador con Icon(tint = ...). El transporte
+// lo pone el llamador con AuralIcon(tint = ...). El transporte
 // principal sigue sólido propio en AuralIcons.
 package com.aural.player.shared
 
@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 
 object LucideIcons {
 
-    val AlarmClock: ImageVector =
+    private val lucideAlarmClock: ImageVector =
         ImageVector.Builder("AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -82,7 +82,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ArrowLeft: ImageVector =
+    private val lucideArrowLeft: ImageVector =
         ImageVector.Builder("ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -107,7 +107,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ArrowUpDown: ImageVector =
+    private val lucideArrowUpDown: ImageVector =
         ImageVector.Builder("ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -153,7 +153,7 @@ object LucideIcons {
             }
         }.build()
 
-    val AudioLines: ImageVector =
+    private val lucideAudioLines: ImageVector =
         ImageVector.Builder("AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -217,7 +217,7 @@ object LucideIcons {
             }
         }.build()
 
-    val BatteryMedium: ImageVector =
+    private val lucideBatteryMedium: ImageVector =
         ImageVector.Builder("BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -269,7 +269,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Bell: ImageVector =
+    private val lucideBell: ImageVector =
         ImageVector.Builder("Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -298,7 +298,7 @@ object LucideIcons {
             }
         }.build()
 
-    val BookOpen: ImageVector =
+    private val lucideBookOpen: ImageVector =
         ImageVector.Builder("BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -335,7 +335,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Bookmark: ImageVector =
+    private val lucideBookmark: ImageVector =
         ImageVector.Builder("Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -358,7 +358,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Brush: ImageVector =
+    private val lucideBrush: ImageVector =
         ImageVector.Builder("Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -397,7 +397,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Camera: ImageVector =
+    private val lucideCamera: ImageVector =
         ImageVector.Builder("Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -438,7 +438,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ChartColumn: ImageVector =
+    private val lucideChartColumn: ImageVector =
         ImageVector.Builder("ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -484,7 +484,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Check: ImageVector =
+    private val lucideCheck: ImageVector =
         ImageVector.Builder("Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -499,7 +499,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ChevronDown: ImageVector =
+    private val lucideChevronDown: ImageVector =
         ImageVector.Builder("ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -514,7 +514,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ChevronRight: ImageVector =
+    private val lucideChevronRight: ImageVector =
         ImageVector.Builder("ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -529,7 +529,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ChevronUp: ImageVector =
+    private val lucideChevronUp: ImageVector =
         ImageVector.Builder("ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -544,7 +544,7 @@ object LucideIcons {
             }
         }.build()
 
-    val CircleCheck: ImageVector =
+    private val lucideCircleCheck: ImageVector =
         ImageVector.Builder("CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -571,7 +571,7 @@ object LucideIcons {
             }
         }.build()
 
-    val CircleMinus: ImageVector =
+    private val lucideCircleMinus: ImageVector =
         ImageVector.Builder("CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -597,7 +597,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Clapperboard: ImageVector =
+    private val lucideClapperboard: ImageVector =
         ImageVector.Builder("Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -651,7 +651,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Clock: ImageVector =
+    private val lucideClock: ImageVector =
         ImageVector.Builder("Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -678,7 +678,7 @@ object LucideIcons {
             }
         }.build()
 
-    val CloudDownload: ImageVector =
+    private val lucideCloudDownload: ImageVector =
         ImageVector.Builder("CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -715,7 +715,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Code: ImageVector =
+    private val lucideCode: ImageVector =
         ImageVector.Builder("Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -741,7 +741,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Copy: ImageVector =
+    private val lucideCopy: ImageVector =
         ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -777,7 +777,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Download: ImageVector =
+    private val lucideDownload: ImageVector =
         ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -816,7 +816,7 @@ object LucideIcons {
             }
         }.build()
 
-    val EllipsisVertical: ImageVector =
+    private val lucideEllipsisVertical: ImageVector =
         ImageVector.Builder("EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -856,7 +856,7 @@ object LucideIcons {
             }
         }.build()
 
-    val EyeOff: ImageVector =
+    private val lucideEyeOff: ImageVector =
         ImageVector.Builder("EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -904,7 +904,7 @@ object LucideIcons {
             }
         }.build()
 
-    val FileText: ImageVector =
+    private val lucideFileText: ImageVector =
         ImageVector.Builder("FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -969,7 +969,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Folder: ImageVector =
+    private val lucideFolder: ImageVector =
         ImageVector.Builder("Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -994,7 +994,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Gauge: ImageVector =
+    private val lucideGauge: ImageVector =
         ImageVector.Builder("Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1018,7 +1018,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Globe: ImageVector =
+    private val lucideGlobe: ImageVector =
         ImageVector.Builder("Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1055,7 +1055,7 @@ object LucideIcons {
             }
         }.build()
 
-    val GripHorizontal: ImageVector =
+    private val lucideGripHorizontal: ImageVector =
         ImageVector.Builder("GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1131,7 +1131,7 @@ object LucideIcons {
             }
         }.build()
 
-    val HardDriveDownload: ImageVector =
+    private val lucideHardDriveDownload: ImageVector =
         ImageVector.Builder("HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1194,7 +1194,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Headphones: ImageVector =
+    private val lucideHeadphones: ImageVector =
         ImageVector.Builder("Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1222,7 +1222,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Heart: ImageVector =
+    private val lucideHeart: ImageVector =
         ImageVector.Builder("Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1243,7 +1243,7 @@ object LucideIcons {
             }
         }.build()
 
-    val History: ImageVector =
+    private val lucideHistory: ImageVector =
         ImageVector.Builder("History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1281,7 +1281,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Image: ImageVector =
+    private val lucideImage: ImageVector =
         ImageVector.Builder("Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1327,7 +1327,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Info: ImageVector =
+    private val lucideInfo: ImageVector =
         ImageVector.Builder("Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1363,7 +1363,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Languages: ImageVector =
+    private val lucideLanguages: ImageVector =
         ImageVector.Builder("Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1429,7 +1429,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Leaf: ImageVector =
+    private val lucideLeaf: ImageVector =
         ImageVector.Builder("Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1458,7 +1458,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Link: ImageVector =
+    private val lucideLink: ImageVector =
         ImageVector.Builder("Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1498,7 +1498,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ListMusic: ImageVector =
+    private val lucideListMusic: ImageVector =
         ImageVector.Builder("ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1554,7 +1554,7 @@ object LucideIcons {
             }
         }.build()
 
-    val ListPlus: ImageVector =
+    private val lucideListPlus: ImageVector =
         ImageVector.Builder("ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1608,7 +1608,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Lock: ImageVector =
+    private val lucideLock: ImageVector =
         ImageVector.Builder("Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1642,7 +1642,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Mail: ImageVector =
+    private val lucideMail: ImageVector =
         ImageVector.Builder("Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1676,7 +1676,7 @@ object LucideIcons {
             }
         }.build()
 
-    val MessageCircle: ImageVector =
+    private val lucideMessageCircle: ImageVector =
         ImageVector.Builder("MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1695,7 +1695,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Mic: ImageVector =
+    private val lucideMic: ImageVector =
         ImageVector.Builder("Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1739,7 +1739,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Music: ImageVector =
+    private val lucideMusic: ImageVector =
         ImageVector.Builder("Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1781,7 +1781,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Palette: ImageVector =
+    private val lucidePalette: ImageVector =
         ImageVector.Builder("Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1850,7 +1850,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Pencil: ImageVector =
+    private val lucidePencil: ImageVector =
         ImageVector.Builder("Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1881,7 +1881,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Plus: ImageVector =
+    private val lucidePlus: ImageVector =
         ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1905,7 +1905,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Radio: ImageVector =
+    private val lucideRadio: ImageVector =
         ImageVector.Builder("Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1961,7 +1961,7 @@ object LucideIcons {
             }
         }.build()
 
-    val RefreshCw: ImageVector =
+    private val lucideRefreshCw: ImageVector =
         ImageVector.Builder("RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2011,7 +2011,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Repeat: ImageVector =
+    private val lucideRepeat: ImageVector =
         ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2061,7 +2061,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Repeat1: ImageVector =
+    private val lucideRepeat1: ImageVector =
         ImageVector.Builder("Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2122,7 +2122,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Search: ImageVector =
+    private val lucideSearch: ImageVector =
         ImageVector.Builder("Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2148,7 +2148,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Settings: ImageVector =
+    private val lucideSettings: ImageVector =
         ImageVector.Builder("Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2185,7 +2185,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Share2: ImageVector =
+    private val lucideShare2: ImageVector =
         ImageVector.Builder("Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2245,7 +2245,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Shuffle: ImageVector =
+    private val lucideShuffle: ImageVector =
         ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2308,7 +2308,7 @@ object LucideIcons {
             }
         }.build()
 
-    val SlidersHorizontal: ImageVector =
+    private val lucideSlidersHorizontal: ImageVector =
         ImageVector.Builder("SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2402,7 +2402,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Smartphone: ImageVector =
+    private val lucideSmartphone: ImageVector =
         ImageVector.Builder("Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2434,7 +2434,7 @@ object LucideIcons {
             }
         }.build()
 
-    val SquareArrowOutUpRight: ImageVector =
+    private val lucideSquareArrowOutUpRight: ImageVector =
         ImageVector.Builder("SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2475,7 +2475,7 @@ object LucideIcons {
             }
         }.build()
 
-    val SquareDashed: ImageVector =
+    private val lucideSquareDashed: ImageVector =
         ImageVector.Builder("SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2599,7 +2599,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Star: ImageVector =
+    private val lucideStar: ImageVector =
         ImageVector.Builder("Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2632,7 +2632,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Timer: ImageVector =
+    private val lucideTimer: ImageVector =
         ImageVector.Builder("Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2668,7 +2668,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Trash2: ImageVector =
+    private val lucideTrash2: ImageVector =
         ImageVector.Builder("Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2730,7 +2730,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Type: ImageVector =
+    private val lucideType: ImageVector =
         ImageVector.Builder("Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2768,7 +2768,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Upload: ImageVector =
+    private val lucideUpload: ImageVector =
         ImageVector.Builder("Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2807,7 +2807,7 @@ object LucideIcons {
             }
         }.build()
 
-    val User: ImageVector =
+    private val lucideUser: ImageVector =
         ImageVector.Builder("User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2837,7 +2837,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Users: ImageVector =
+    private val lucideUsers: ImageVector =
         ImageVector.Builder("Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2888,7 +2888,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Wifi: ImageVector =
+    private val lucideWifi: ImageVector =
         ImageVector.Builder("Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2932,7 +2932,7 @@ object LucideIcons {
             }
         }.build()
 
-    val X: ImageVector =
+    private val lucideX: ImageVector =
         ImageVector.Builder("X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2956,7 +2956,7 @@ object LucideIcons {
             }
         }.build()
 
-    val Zap: ImageVector =
+    private val lucideZap: ImageVector =
         ImageVector.Builder("Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2981,7 +2981,7 @@ object LucideIcons {
             }
         }.build()
 
-    val HeartFilled: ImageVector =
+    private val lucideHeartFilled: ImageVector =
         ImageVector.Builder("HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Black),
@@ -3002,7 +3002,7 @@ object LucideIcons {
             }
         }.build()
 
-    val BookmarkFilled: ImageVector =
+    private val lucideBookmarkFilled: ImageVector =
         ImageVector.Builder("BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Black),
@@ -3024,4 +3024,591 @@ object LucideIcons {
                 close()
             }
         }.build()
+
+    // Estilo activo: cada getter devuelve el vector del
+    // estilo elegido en Apariencia (ver IconStyle.kt).
+
+    val AlarmClock: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideAlarmClock
+            AuralIconStyle.PIXELART -> PixelartIcons.AlarmClock
+            AuralIconStyle.SOLAR -> SolarIcons.AlarmClock
+            AuralIconStyle.STICKER -> StickerIcons.AlarmClock
+        }
+
+    val ArrowLeft: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideArrowLeft
+            AuralIconStyle.PIXELART -> PixelartIcons.ArrowLeft
+            AuralIconStyle.SOLAR -> SolarIcons.ArrowLeft
+            AuralIconStyle.STICKER -> StickerIcons.ArrowLeft
+        }
+
+    val ArrowUpDown: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideArrowUpDown
+            AuralIconStyle.PIXELART -> PixelartIcons.ArrowUpDown
+            AuralIconStyle.SOLAR -> SolarIcons.ArrowUpDown
+            AuralIconStyle.STICKER -> StickerIcons.ArrowUpDown
+        }
+
+    val AudioLines: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideAudioLines
+            AuralIconStyle.PIXELART -> PixelartIcons.AudioLines
+            AuralIconStyle.SOLAR -> SolarIcons.AudioLines
+            AuralIconStyle.STICKER -> StickerIcons.AudioLines
+        }
+
+    val BatteryMedium: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideBatteryMedium
+            AuralIconStyle.PIXELART -> PixelartIcons.BatteryMedium
+            AuralIconStyle.SOLAR -> SolarIcons.BatteryMedium
+            AuralIconStyle.STICKER -> StickerIcons.BatteryMedium
+        }
+
+    val Bell: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideBell
+            AuralIconStyle.PIXELART -> PixelartIcons.Bell
+            AuralIconStyle.SOLAR -> SolarIcons.Bell
+            AuralIconStyle.STICKER -> StickerIcons.Bell
+        }
+
+    val BookOpen: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideBookOpen
+            AuralIconStyle.PIXELART -> PixelartIcons.BookOpen
+            AuralIconStyle.SOLAR -> SolarIcons.BookOpen
+            AuralIconStyle.STICKER -> StickerIcons.BookOpen
+        }
+
+    val Bookmark: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideBookmark
+            AuralIconStyle.PIXELART -> PixelartIcons.Bookmark
+            AuralIconStyle.SOLAR -> SolarIcons.Bookmark
+            AuralIconStyle.STICKER -> StickerIcons.Bookmark
+        }
+
+    val Brush: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideBrush
+            AuralIconStyle.PIXELART -> PixelartIcons.Brush
+            AuralIconStyle.SOLAR -> SolarIcons.Brush
+            AuralIconStyle.STICKER -> StickerIcons.Brush
+        }
+
+    val Camera: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCamera
+            AuralIconStyle.PIXELART -> PixelartIcons.Camera
+            AuralIconStyle.SOLAR -> SolarIcons.Camera
+            AuralIconStyle.STICKER -> StickerIcons.Camera
+        }
+
+    val ChartColumn: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideChartColumn
+            AuralIconStyle.PIXELART -> PixelartIcons.ChartColumn
+            AuralIconStyle.SOLAR -> SolarIcons.ChartColumn
+            AuralIconStyle.STICKER -> StickerIcons.ChartColumn
+        }
+
+    val Check: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCheck
+            AuralIconStyle.PIXELART -> PixelartIcons.Check
+            AuralIconStyle.SOLAR -> SolarIcons.Check
+            AuralIconStyle.STICKER -> StickerIcons.Check
+        }
+
+    val ChevronDown: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideChevronDown
+            AuralIconStyle.PIXELART -> PixelartIcons.ChevronDown
+            AuralIconStyle.SOLAR -> SolarIcons.ChevronDown
+            AuralIconStyle.STICKER -> StickerIcons.ChevronDown
+        }
+
+    val ChevronRight: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideChevronRight
+            AuralIconStyle.PIXELART -> PixelartIcons.ChevronRight
+            AuralIconStyle.SOLAR -> SolarIcons.ChevronRight
+            AuralIconStyle.STICKER -> StickerIcons.ChevronRight
+        }
+
+    val ChevronUp: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideChevronUp
+            AuralIconStyle.PIXELART -> PixelartIcons.ChevronUp
+            AuralIconStyle.SOLAR -> SolarIcons.ChevronUp
+            AuralIconStyle.STICKER -> StickerIcons.ChevronUp
+        }
+
+    val CircleCheck: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCircleCheck
+            AuralIconStyle.PIXELART -> PixelartIcons.CircleCheck
+            AuralIconStyle.SOLAR -> SolarIcons.CircleCheck
+            AuralIconStyle.STICKER -> StickerIcons.CircleCheck
+        }
+
+    val CircleMinus: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCircleMinus
+            AuralIconStyle.PIXELART -> PixelartIcons.CircleMinus
+            AuralIconStyle.SOLAR -> SolarIcons.CircleMinus
+            AuralIconStyle.STICKER -> StickerIcons.CircleMinus
+        }
+
+    val Clapperboard: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideClapperboard
+            AuralIconStyle.PIXELART -> PixelartIcons.Clapperboard
+            AuralIconStyle.SOLAR -> SolarIcons.Clapperboard
+            AuralIconStyle.STICKER -> StickerIcons.Clapperboard
+        }
+
+    val Clock: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideClock
+            AuralIconStyle.PIXELART -> PixelartIcons.Clock
+            AuralIconStyle.SOLAR -> SolarIcons.Clock
+            AuralIconStyle.STICKER -> StickerIcons.Clock
+        }
+
+    val CloudDownload: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCloudDownload
+            AuralIconStyle.PIXELART -> PixelartIcons.CloudDownload
+            AuralIconStyle.SOLAR -> SolarIcons.CloudDownload
+            AuralIconStyle.STICKER -> StickerIcons.CloudDownload
+        }
+
+    val Code: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCode
+            AuralIconStyle.PIXELART -> PixelartIcons.Code
+            AuralIconStyle.SOLAR -> SolarIcons.Code
+            AuralIconStyle.STICKER -> StickerIcons.Code
+        }
+
+    val Copy: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideCopy
+            AuralIconStyle.PIXELART -> PixelartIcons.Copy
+            AuralIconStyle.SOLAR -> SolarIcons.Copy
+            AuralIconStyle.STICKER -> StickerIcons.Copy
+        }
+
+    val Download: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideDownload
+            AuralIconStyle.PIXELART -> PixelartIcons.Download
+            AuralIconStyle.SOLAR -> SolarIcons.Download
+            AuralIconStyle.STICKER -> StickerIcons.Download
+        }
+
+    val EllipsisVertical: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideEllipsisVertical
+            AuralIconStyle.PIXELART -> PixelartIcons.EllipsisVertical
+            AuralIconStyle.SOLAR -> SolarIcons.EllipsisVertical
+            AuralIconStyle.STICKER -> StickerIcons.EllipsisVertical
+        }
+
+    val EyeOff: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideEyeOff
+            AuralIconStyle.PIXELART -> PixelartIcons.EyeOff
+            AuralIconStyle.SOLAR -> SolarIcons.EyeOff
+            AuralIconStyle.STICKER -> StickerIcons.EyeOff
+        }
+
+    val FileText: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideFileText
+            AuralIconStyle.PIXELART -> PixelartIcons.FileText
+            AuralIconStyle.SOLAR -> SolarIcons.FileText
+            AuralIconStyle.STICKER -> StickerIcons.FileText
+        }
+
+    val Folder: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideFolder
+            AuralIconStyle.PIXELART -> PixelartIcons.Folder
+            AuralIconStyle.SOLAR -> SolarIcons.Folder
+            AuralIconStyle.STICKER -> StickerIcons.Folder
+        }
+
+    val Gauge: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideGauge
+            AuralIconStyle.PIXELART -> PixelartIcons.Gauge
+            AuralIconStyle.SOLAR -> SolarIcons.Gauge
+            AuralIconStyle.STICKER -> StickerIcons.Gauge
+        }
+
+    val Globe: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideGlobe
+            AuralIconStyle.PIXELART -> PixelartIcons.Globe
+            AuralIconStyle.SOLAR -> SolarIcons.Globe
+            AuralIconStyle.STICKER -> StickerIcons.Globe
+        }
+
+    val GripHorizontal: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideGripHorizontal
+            AuralIconStyle.PIXELART -> PixelartIcons.GripHorizontal
+            AuralIconStyle.SOLAR -> SolarIcons.GripHorizontal
+            AuralIconStyle.STICKER -> StickerIcons.GripHorizontal
+        }
+
+    val HardDriveDownload: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideHardDriveDownload
+            AuralIconStyle.PIXELART -> PixelartIcons.HardDriveDownload
+            AuralIconStyle.SOLAR -> SolarIcons.HardDriveDownload
+            AuralIconStyle.STICKER -> StickerIcons.HardDriveDownload
+        }
+
+    val Headphones: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideHeadphones
+            AuralIconStyle.PIXELART -> PixelartIcons.Headphones
+            AuralIconStyle.SOLAR -> SolarIcons.Headphones
+            AuralIconStyle.STICKER -> StickerIcons.Headphones
+        }
+
+    val Heart: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideHeart
+            AuralIconStyle.PIXELART -> PixelartIcons.Heart
+            AuralIconStyle.SOLAR -> SolarIcons.Heart
+            AuralIconStyle.STICKER -> StickerIcons.Heart
+        }
+
+    val History: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideHistory
+            AuralIconStyle.PIXELART -> PixelartIcons.History
+            AuralIconStyle.SOLAR -> SolarIcons.History
+            AuralIconStyle.STICKER -> StickerIcons.History
+        }
+
+    val Image: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideImage
+            AuralIconStyle.PIXELART -> PixelartIcons.Image
+            AuralIconStyle.SOLAR -> SolarIcons.Image
+            AuralIconStyle.STICKER -> StickerIcons.Image
+        }
+
+    val Info: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideInfo
+            AuralIconStyle.PIXELART -> PixelartIcons.Info
+            AuralIconStyle.SOLAR -> SolarIcons.Info
+            AuralIconStyle.STICKER -> StickerIcons.Info
+        }
+
+    val Languages: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideLanguages
+            AuralIconStyle.PIXELART -> PixelartIcons.Languages
+            AuralIconStyle.SOLAR -> SolarIcons.Languages
+            AuralIconStyle.STICKER -> StickerIcons.Languages
+        }
+
+    val Leaf: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideLeaf
+            AuralIconStyle.PIXELART -> PixelartIcons.Leaf
+            AuralIconStyle.SOLAR -> SolarIcons.Leaf
+            AuralIconStyle.STICKER -> StickerIcons.Leaf
+        }
+
+    val Link: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideLink
+            AuralIconStyle.PIXELART -> PixelartIcons.Link
+            AuralIconStyle.SOLAR -> SolarIcons.Link
+            AuralIconStyle.STICKER -> StickerIcons.Link
+        }
+
+    val ListMusic: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideListMusic
+            AuralIconStyle.PIXELART -> PixelartIcons.ListMusic
+            AuralIconStyle.SOLAR -> SolarIcons.ListMusic
+            AuralIconStyle.STICKER -> StickerIcons.ListMusic
+        }
+
+    val ListPlus: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideListPlus
+            AuralIconStyle.PIXELART -> PixelartIcons.ListPlus
+            AuralIconStyle.SOLAR -> SolarIcons.ListPlus
+            AuralIconStyle.STICKER -> StickerIcons.ListPlus
+        }
+
+    val Lock: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideLock
+            AuralIconStyle.PIXELART -> PixelartIcons.Lock
+            AuralIconStyle.SOLAR -> SolarIcons.Lock
+            AuralIconStyle.STICKER -> StickerIcons.Lock
+        }
+
+    val Mail: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideMail
+            AuralIconStyle.PIXELART -> PixelartIcons.Mail
+            AuralIconStyle.SOLAR -> SolarIcons.Mail
+            AuralIconStyle.STICKER -> StickerIcons.Mail
+        }
+
+    val MessageCircle: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideMessageCircle
+            AuralIconStyle.PIXELART -> PixelartIcons.MessageCircle
+            AuralIconStyle.SOLAR -> SolarIcons.MessageCircle
+            AuralIconStyle.STICKER -> StickerIcons.MessageCircle
+        }
+
+    val Mic: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideMic
+            AuralIconStyle.PIXELART -> PixelartIcons.Mic
+            AuralIconStyle.SOLAR -> SolarIcons.Mic
+            AuralIconStyle.STICKER -> StickerIcons.Mic
+        }
+
+    val Music: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideMusic
+            AuralIconStyle.PIXELART -> PixelartIcons.Music
+            AuralIconStyle.SOLAR -> SolarIcons.Music
+            AuralIconStyle.STICKER -> StickerIcons.Music
+        }
+
+    val Palette: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucidePalette
+            AuralIconStyle.PIXELART -> PixelartIcons.Palette
+            AuralIconStyle.SOLAR -> SolarIcons.Palette
+            AuralIconStyle.STICKER -> StickerIcons.Palette
+        }
+
+    val Pencil: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucidePencil
+            AuralIconStyle.PIXELART -> PixelartIcons.Pencil
+            AuralIconStyle.SOLAR -> SolarIcons.Pencil
+            AuralIconStyle.STICKER -> StickerIcons.Pencil
+        }
+
+    val Plus: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucidePlus
+            AuralIconStyle.PIXELART -> PixelartIcons.Plus
+            AuralIconStyle.SOLAR -> SolarIcons.Plus
+            AuralIconStyle.STICKER -> StickerIcons.Plus
+        }
+
+    val Radio: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideRadio
+            AuralIconStyle.PIXELART -> PixelartIcons.Radio
+            AuralIconStyle.SOLAR -> SolarIcons.Radio
+            AuralIconStyle.STICKER -> StickerIcons.Radio
+        }
+
+    val RefreshCw: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideRefreshCw
+            AuralIconStyle.PIXELART -> PixelartIcons.RefreshCw
+            AuralIconStyle.SOLAR -> SolarIcons.RefreshCw
+            AuralIconStyle.STICKER -> StickerIcons.RefreshCw
+        }
+
+    val Repeat: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideRepeat
+            AuralIconStyle.PIXELART -> PixelartIcons.Repeat
+            AuralIconStyle.SOLAR -> SolarIcons.Repeat
+            AuralIconStyle.STICKER -> StickerIcons.Repeat
+        }
+
+    val Repeat1: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideRepeat1
+            AuralIconStyle.PIXELART -> PixelartIcons.Repeat1
+            AuralIconStyle.SOLAR -> SolarIcons.Repeat1
+            AuralIconStyle.STICKER -> StickerIcons.Repeat1
+        }
+
+    val Search: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSearch
+            AuralIconStyle.PIXELART -> PixelartIcons.Search
+            AuralIconStyle.SOLAR -> SolarIcons.Search
+            AuralIconStyle.STICKER -> StickerIcons.Search
+        }
+
+    val Settings: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSettings
+            AuralIconStyle.PIXELART -> PixelartIcons.Settings
+            AuralIconStyle.SOLAR -> SolarIcons.Settings
+            AuralIconStyle.STICKER -> StickerIcons.Settings
+        }
+
+    val Share2: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideShare2
+            AuralIconStyle.PIXELART -> PixelartIcons.Share2
+            AuralIconStyle.SOLAR -> SolarIcons.Share2
+            AuralIconStyle.STICKER -> StickerIcons.Share2
+        }
+
+    val Shuffle: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideShuffle
+            AuralIconStyle.PIXELART -> PixelartIcons.Shuffle
+            AuralIconStyle.SOLAR -> SolarIcons.Shuffle
+            AuralIconStyle.STICKER -> StickerIcons.Shuffle
+        }
+
+    val SlidersHorizontal: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSlidersHorizontal
+            AuralIconStyle.PIXELART -> PixelartIcons.SlidersHorizontal
+            AuralIconStyle.SOLAR -> SolarIcons.SlidersHorizontal
+            AuralIconStyle.STICKER -> StickerIcons.SlidersHorizontal
+        }
+
+    val Smartphone: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSmartphone
+            AuralIconStyle.PIXELART -> PixelartIcons.Smartphone
+            AuralIconStyle.SOLAR -> SolarIcons.Smartphone
+            AuralIconStyle.STICKER -> StickerIcons.Smartphone
+        }
+
+    val SquareArrowOutUpRight: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSquareArrowOutUpRight
+            AuralIconStyle.PIXELART -> PixelartIcons.SquareArrowOutUpRight
+            AuralIconStyle.SOLAR -> SolarIcons.SquareArrowOutUpRight
+            AuralIconStyle.STICKER -> StickerIcons.SquareArrowOutUpRight
+        }
+
+    val SquareDashed: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideSquareDashed
+            AuralIconStyle.PIXELART -> PixelartIcons.SquareDashed
+            AuralIconStyle.SOLAR -> SolarIcons.SquareDashed
+            AuralIconStyle.STICKER -> StickerIcons.SquareDashed
+        }
+
+    val Star: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideStar
+            AuralIconStyle.PIXELART -> PixelartIcons.Star
+            AuralIconStyle.SOLAR -> SolarIcons.Star
+            AuralIconStyle.STICKER -> StickerIcons.Star
+        }
+
+    val Timer: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideTimer
+            AuralIconStyle.PIXELART -> PixelartIcons.Timer
+            AuralIconStyle.SOLAR -> SolarIcons.Timer
+            AuralIconStyle.STICKER -> StickerIcons.Timer
+        }
+
+    val Trash2: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideTrash2
+            AuralIconStyle.PIXELART -> PixelartIcons.Trash2
+            AuralIconStyle.SOLAR -> SolarIcons.Trash2
+            AuralIconStyle.STICKER -> StickerIcons.Trash2
+        }
+
+    val Type: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideType
+            AuralIconStyle.PIXELART -> PixelartIcons.Type
+            AuralIconStyle.SOLAR -> SolarIcons.Type
+            AuralIconStyle.STICKER -> StickerIcons.Type
+        }
+
+    val Upload: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideUpload
+            AuralIconStyle.PIXELART -> PixelartIcons.Upload
+            AuralIconStyle.SOLAR -> SolarIcons.Upload
+            AuralIconStyle.STICKER -> StickerIcons.Upload
+        }
+
+    val User: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideUser
+            AuralIconStyle.PIXELART -> PixelartIcons.User
+            AuralIconStyle.SOLAR -> SolarIcons.User
+            AuralIconStyle.STICKER -> StickerIcons.User
+        }
+
+    val Users: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideUsers
+            AuralIconStyle.PIXELART -> PixelartIcons.Users
+            AuralIconStyle.SOLAR -> SolarIcons.Users
+            AuralIconStyle.STICKER -> StickerIcons.Users
+        }
+
+    val Wifi: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideWifi
+            AuralIconStyle.PIXELART -> PixelartIcons.Wifi
+            AuralIconStyle.SOLAR -> SolarIcons.Wifi
+            AuralIconStyle.STICKER -> StickerIcons.Wifi
+        }
+
+    val X: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideX
+            AuralIconStyle.PIXELART -> PixelartIcons.X
+            AuralIconStyle.SOLAR -> SolarIcons.X
+            AuralIconStyle.STICKER -> StickerIcons.X
+        }
+
+    val Zap: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideZap
+            AuralIconStyle.PIXELART -> PixelartIcons.Zap
+            AuralIconStyle.SOLAR -> SolarIcons.Zap
+            AuralIconStyle.STICKER -> StickerIcons.Zap
+        }
+
+    val HeartFilled: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideHeartFilled
+            AuralIconStyle.PIXELART -> PixelartIcons.HeartFilled
+            AuralIconStyle.SOLAR -> SolarIcons.HeartFilled
+            AuralIconStyle.STICKER -> StickerIcons.HeartFilled
+        }
+
+    val BookmarkFilled: ImageVector
+        get() = when (AuralIconStyleState.current) {
+            AuralIconStyle.LUCIDE -> lucideBookmarkFilled
+            AuralIconStyle.PIXELART -> PixelartIcons.BookmarkFilled
+            AuralIconStyle.SOLAR -> SolarIcons.BookmarkFilled
+            AuralIconStyle.STICKER -> StickerIcons.BookmarkFilled
+        }
 }

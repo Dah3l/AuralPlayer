@@ -576,7 +576,7 @@ private fun IslandExpandedContent(
                 onClick = onCyclePlayMode,
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(
+                AuralIcon(
                     modeIcon,
                     contentDescription = "Modo de reproducción",
                     tint = islandOnBg.copy(alpha = if (modeActive) 1f else 0.45f),
@@ -585,7 +585,7 @@ private fun IslandExpandedContent(
             }
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
-                Icon(
+                AuralIcon(
                     AuralIcons.SkipPrevious,
                     contentDescription = "Anterior",
                     tint = islandOnBg,
@@ -599,7 +599,7 @@ private fun IslandExpandedContent(
                     .size(60.dp)
                     .background(islandAccent, CircleShape)
             ) {
-                Icon(
+                AuralIcon(
                     if (isPlaying) AuralIcons.Pause else AuralIcons.Play,
                     contentDescription = if (isPlaying) "Pausar" else "Reproducir",
                     tint = islandOnAccent,
@@ -608,7 +608,7 @@ private fun IslandExpandedContent(
             }
             Spacer(Modifier.width(8.dp))
             IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                Icon(
+                AuralIcon(
                     AuralIcons.SkipNext,
                     contentDescription = "Siguiente",
                     tint = islandOnBg,
@@ -620,7 +620,7 @@ private fun IslandExpandedContent(
                 onClick = onToggleFavorite,
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(
+                AuralIcon(
                     if (isFavorite) AuralIcons.Favorite else AuralIcons.FavoriteBorder,
                     contentDescription = "Añadir a favoritas",
                     tint = if (isFavorite) Color(0xFFE5484D)
@@ -645,7 +645,7 @@ private fun IslandExpandedContent(
                     .clickable { onOpenYouTube() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Search,
                     contentDescription = "Buscar en YouTube",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -672,7 +672,7 @@ private fun IslandExpandedContent(
                     .clickable(onClick = onCollapse),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.ArrowUp,
                     contentDescription = "Compactar isla",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,

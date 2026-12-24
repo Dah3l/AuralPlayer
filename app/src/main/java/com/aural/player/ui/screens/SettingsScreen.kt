@@ -135,6 +135,12 @@ import com.aural.player.data.AppIconManager
 import com.aural.player.data.AuralAppIcon
 import com.aural.player.data.SettingsStore
 import com.aural.player.shared.AuralIcons
+import com.aural.player.shared.AuralIcon
+import com.aural.player.shared.AuralIconStyle
+import com.aural.player.shared.AuralIconStyleState
+import com.aural.player.shared.PixelartIcons
+import com.aural.player.shared.SolarIcons
+import com.aural.player.shared.StickerIcons
 
 /** Las 7 secciones de Ajustes, cada una con su pantalla propia. */
 private enum class SettingsSection {
@@ -389,7 +395,7 @@ fun SettingsScreen(
                             }
                         }
                     ) {
-                        Icon(
+                        AuralIcon(
                             LucideIcons.ArrowLeft, "Volver",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
@@ -458,7 +464,7 @@ fun SettingsScreen(
                                                 settingsQuery = ""
                                             }
                                         ) {
-                                            Icon(
+                                            AuralIcon(
                                                 LucideIcons.X,
                                                 "Limpiar búsqueda",
                                                 tint = MaterialTheme
@@ -479,7 +485,7 @@ fun SettingsScreen(
                                     Text("Buscar en Ajustes")
                                 },
                                 leadingIcon = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.Search,
                                         contentDescription = null,
                                         tint = MaterialTheme
@@ -541,7 +547,7 @@ fun SettingsScreen(
                                 title = "Sonido y reproducción",
                                 subtitle = "Fundido entre canciones, Mezcla DJ, Ecualizador",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -553,7 +559,7 @@ fun SettingsScreen(
                                 title = "Datos y descargas",
                                 subtitle = "Calidad de descarga y streaming, Ahorro de datos",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -565,7 +571,7 @@ fun SettingsScreen(
                                 title = "Letras",
                                 subtitle = "Destello, Fuente, Traducción automática",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -577,7 +583,7 @@ fun SettingsScreen(
                                 title = "Apariencia",
                                 subtitle = "Tema, Dynamic Aural, Orden de pestañas",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -589,7 +595,7 @@ fun SettingsScreen(
                                 title = "Biblioteca y datos",
                                 subtitle = "Carpetas de música, Respaldo, Despertador",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -601,7 +607,7 @@ fun SettingsScreen(
                                 title = "Privacidad",
                                 subtitle = "Estadísticas anónimas",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -613,7 +619,7 @@ fun SettingsScreen(
                                 title = "Acerca de Aural",
                                 subtitle = "Actualizaciones, Apoyar a Aural, Contacto",
                                 trailing = {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.ChevronRight, null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -654,7 +660,7 @@ fun SettingsScreen(
                                         title = entry.title,
                                         subtitle = entry.sectionLabel,
                                         trailing = {
-                                            Icon(
+                                            AuralIcon(
                                                 LucideIcons.ChevronRight,
                                                 null,
                                                 tint = MaterialTheme
@@ -1208,7 +1214,7 @@ private fun SoundSectionContent(
             "5 bandas, presets y bajos"
         },
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1692,7 +1698,7 @@ private fun DropdownChevron(expanded: Boolean) {
         animationSpec = tween(250),
         label = "dropdown_arrow"
     )
-    Icon(
+    AuralIcon(
         LucideIcons.ChevronDown, null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.rotate(rotation)
@@ -1757,7 +1763,7 @@ private fun LyricsSectionContent(
         title = "Tamaño de la letra",
         subtitle = "$lyricFontSizeSp sp",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1773,7 +1779,7 @@ private fun LyricsSectionContent(
             lyricSourceLabel
         },
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1801,7 +1807,7 @@ private fun LyricsSectionContent(
         title = "Resolución de Aural Shorts",
         subtitle = shortResolutionLabel(lyricVideoResolutionWidth),
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1919,7 +1925,7 @@ private fun AppIconColorRow() {
                                         contentAlignment =
                                             Alignment.Center
                                     ) {
-                                        Icon(
+                                        AuralIcon(
                                             LucideIcons.Check, null,
                                             tint = MaterialTheme
                                                 .colorScheme.onPrimary,
@@ -2059,7 +2065,7 @@ private fun AppearanceSectionContent(
         title = "Tema",
         subtitle = themeLabel,
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2067,6 +2073,7 @@ private fun AppearanceSectionContent(
         onClick = onOpenThemes
     )
     AppIconColorRow()
+    IconStyleRow()
     SettingsRow(
         icon = LucideIcons.Smartphone,
         title = "Dynamic Aural",
@@ -2183,7 +2190,7 @@ private fun AppearanceSectionContent(
         title = "Orden de pestañas",
         subtitle = "Arrastra para reordenar",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2198,7 +2205,7 @@ private fun AppearanceSectionContent(
             defaultSongsSort.criterion.directionLabel(defaultSongsSort.reversed)
         ),
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2213,7 +2220,7 @@ private fun AppearanceSectionContent(
             defaultArtistsSort.criterion.directionLabel(defaultArtistsSort.reversed)
         ),
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2228,7 +2235,7 @@ private fun AppearanceSectionContent(
             defaultAlbumsSort.criterion.directionLabel(defaultAlbumsSort.reversed)
         ),
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2271,7 +2278,7 @@ private fun LibrarySectionContent(
             "${includedFolders.size} carpetas elegidas"
         },
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2283,7 +2290,7 @@ private fun LibrarySectionContent(
         title = "Carpetas ocultas",
         subtitle = "Muestra las carpetas que ocultaste",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2300,7 +2307,7 @@ private fun LibrarySectionContent(
                     FeatureDot()
                     Spacer(Modifier.width(8.dp))
                 }
-                Icon(
+                AuralIcon(
                     LucideIcons.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2318,7 +2325,7 @@ private fun LibrarySectionContent(
                     FeatureDot()
                     Spacer(Modifier.width(8.dp))
                 }
-                Icon(
+                AuralIcon(
                     LucideIcons.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2355,7 +2362,7 @@ private fun LibrarySectionContent(
                     FeatureDot()
                     Spacer(Modifier.width(8.dp))
                 }
-                Icon(
+                AuralIcon(
                     LucideIcons.ChevronRight, null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2408,7 +2415,98 @@ private fun PrivacySectionContent(
     }
 }
 
-/** 6. Acerca de Aural: como está, sin cambios. */
+
+/**
+ * Estilo de iconos: Lucide, Pixelart, Solar o Sticker.
+ * Cada opcion se muestra con su propio icono de muestra;
+ * la activa lleva fondo del tema y escala mayor (en Sticker
+ * el activo no puede ser el color, porque no se tine).
+ */
+@Composable
+private fun IconStyleRow() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { SettingsStore(context) }
+    val savedId by store.iconStyle.collectAsStateWithLifecycle(
+        initialValue = "lucide"
+    )
+    val current = AuralIconStyle.fromId(savedId)
+    var expanded by remember { mutableStateOf(false) }
+    SettingsRow(
+        icon = LucideIcons.Brush,
+        title = "Estilo de iconos",
+        subtitle = current.label,
+        trailing = { DropdownChevron(expanded = expanded) },
+        onClick = { expanded = !expanded }
+    )
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+        exit = fadeOut(tween(250)) + shrinkVertically(tween(250))
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            AuralIconStyle.entries.forEach { style ->
+                val selected = style == current
+                val sample = when (style) {
+                    AuralIconStyle.LUCIDE -> LucideIcons.Music
+                    AuralIconStyle.PIXELART -> PixelartIcons.Music
+                    AuralIconStyle.SOLAR -> SolarIcons.Music
+                    AuralIconStyle.STICKER -> StickerIcons.Music
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            }
+                        )
+                        .border(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            AuralIconStyleState.current = style
+                            scope.launch { store.setIconStyle(style.id) }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    AuralIcon(
+                        sample,
+                        contentDescription = style.label,
+                        modifier = Modifier.size(if (selected) 30.dp else 26.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        style.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Normal
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 6. Acerca de Aural. */
 @Composable
 private fun AboutSectionContent(
     versionName: String,
@@ -2424,7 +2522,7 @@ private fun AboutSectionContent(
         title = "Buscar actualizaciones",
         subtitle = "Versión $versionName",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2436,7 +2534,7 @@ private fun AboutSectionContent(
         title = "Apoyar a Aural",
         subtitle = "Apoya el proyecto",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2448,7 +2546,7 @@ private fun AboutSectionContent(
         title = "Contacto",
         subtitle = "WhatsApp, correo e Instagram",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2459,7 +2557,7 @@ private fun AboutSectionContent(
         icon = LucideIcons.Info,
         title = "Acerca de AuralPlayer",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2471,7 +2569,7 @@ private fun AboutSectionContent(
         title = "Licencia",
         subtitle = "GPL-3.0",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2483,7 +2581,7 @@ private fun AboutSectionContent(
         title = "Repositorio en GitHub",
         subtitle = "github.com/Dah3l/AuralPlayer",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2496,6 +2594,13 @@ private fun AboutSectionContent(
                 )
             )
         }
+    )
+    SettingsRow(
+        icon = LucideIcons.Brush,
+        title = "Iconos",
+        subtitle = "Lucide (ISC) · Pixelarticons (MIT) · " +
+            "Solar de 480 Design (CC BY 4.0) · Sticker (MIT)",
+        onClick = null
     )
     Spacer(Modifier.height(24.dp))
 }
@@ -2570,7 +2675,7 @@ private fun FollowedArtistsSectionContent(
                 .padding(horizontal = 32.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
+            AuralIcon(
                 LucideIcons.User,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
@@ -2623,7 +2728,7 @@ private fun FollowedArtistsSectionContent(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Music,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
@@ -2700,7 +2805,7 @@ private fun FollowedArtistsSectionContent(
                     )
                 }
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.X,
                     contentDescription =
                         "Dejar de seguir a ${meta.name}",
@@ -2733,7 +2838,7 @@ private fun ProfileAvatar(
         contentAlignment = Alignment.Center
     ) {
         if (name.isNullOrBlank()) {
-            Icon(
+            AuralIcon(
                 LucideIcons.User, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(iconSize)
@@ -2812,7 +2917,7 @@ private fun ProfileHeader(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Pencil,
                     contentDescription = "Editar perfil",
                     tint = MaterialTheme.colorScheme.onPrimary,
@@ -2924,7 +3029,7 @@ private fun ProfileSectionContent(
                     .clickable { photoPicker.launch("image/*") },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Camera,
                     contentDescription = "Cambiar foto de perfil",
                     tint = MaterialTheme.colorScheme.onPrimary,
@@ -3026,7 +3131,7 @@ private fun ProfileSectionContent(
         // cabecera de arriba.
         subtitle = "Personaliza el saludo y tu felicitación",
         trailing = {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronRight, null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -3211,6 +3316,7 @@ private val settingsSearchIndex = listOf(
     SettingsSearchEntry(LucideIcons.Clapperboard, "Resolución de Aural Shorts", "Letras", SettingsSection.LYRICS, "short video resolucion"),
     SettingsSearchEntry(LucideIcons.Palette, "Tema", "Apariencia", SettingsSection.APPEARANCE, "tema color sakura doomsday"),
     SettingsSearchEntry(LucideIcons.Palette, "Color del icono", "Apariencia", SettingsSection.APPEARANCE, "icono launcher color tema clasico sakura"),
+    SettingsSearchEntry(LucideIcons.Brush, "Estilo de iconos", "Apariencia", SettingsSection.APPEARANCE, "iconos lucide pixelart solar sticker estilo"),
     SettingsSearchEntry(LucideIcons.Smartphone, "Dynamic Aural", "Apariencia", SettingsSection.APPEARANCE, "isla pildora dynamic island"),
     SettingsSearchEntry(LucideIcons.Zap, "Aural Light", "Apariencia", SettingsSection.APPEARANCE, "luz borde pildora"),
     SettingsSearchEntry(LucideIcons.ArrowUpDown, "Orden de pestañas", "Apariencia", SettingsSection.APPEARANCE, "pestanas biblioteca orden"),
@@ -3333,7 +3439,7 @@ private fun SettingsRow(
         if (leading != null) {
             leading()
         } else {
-            Icon(
+            AuralIcon(
                 icon, contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
@@ -3395,7 +3501,7 @@ private fun AuralLightColorDot(
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
-            Icon(
+            AuralIcon(
                 LucideIcons.Check, null,
                 // Marca oscura sobre colores claros y blanca sobre oscuros.
                 tint = if (android.graphics.Color.luminance(colorInt) > 0.5f) Color.Black else Color.White,

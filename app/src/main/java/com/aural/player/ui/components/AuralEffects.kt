@@ -84,6 +84,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /** Animaciones del sistema encendidas (misma lectura que
  *  AuriImage): si el usuario las apagó, los efectos van
@@ -522,14 +523,14 @@ internal fun MorphDownloadButton(
                     )
                 }
             } else if (done) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Check,
                     contentDescription = null,
                     tint = Color(0xFF4CAF50),
                     modifier = Modifier.size(28.dp)
                 )
             } else {
-                Icon(
+                AuralIcon(
                     LucideIcons.Download,
                     contentDescription = null,
                     tint = color,
@@ -547,7 +548,7 @@ internal fun MorphDownloadButton(
                 onClick = onCancel,
                 modifier = Modifier.size(32.dp)
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.X,
                     contentDescription = "Cancelar descarga",
                     modifier = Modifier.size(20.dp)

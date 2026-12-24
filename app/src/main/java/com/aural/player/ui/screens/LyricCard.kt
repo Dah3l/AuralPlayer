@@ -89,6 +89,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /** Fondo de la tarjeta: automático (color de la portada) o un tema. */
 sealed interface CardBackground {
@@ -769,7 +770,7 @@ fun LyricCardSheet(
                             color = MaterialTheme.colorScheme.primary
                         )
                     } else {
-                        androidx.compose.material3.Icon(
+                        AuralIcon(
                             LucideIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
@@ -822,7 +823,7 @@ private fun ThemeSwatch(
 
 @Composable
 private fun IconCheck() {
-    androidx.compose.material3.Icon(
+    AuralIcon(
         LucideIcons.Check,
         contentDescription = "Seleccionada",
         tint = MaterialTheme.colorScheme.primary
@@ -831,7 +832,7 @@ private fun IconCheck() {
 
 @Composable
 private fun IconCheckOn(bg: Color) {
-    androidx.compose.material3.Icon(
+    AuralIcon(
         LucideIcons.Check,
         contentDescription = "Fondo activo",
         tint = textOn(bg),

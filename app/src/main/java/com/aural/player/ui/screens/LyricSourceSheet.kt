@@ -60,6 +60,7 @@ import com.aural.player.LyricSourceState
 import com.aural.player.data.LyricsSearch
 import com.aural.player.shared.AuralLoadingIndicator
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * Burbuja de primera vez (pedido de Dahel): señala el
@@ -283,7 +284,7 @@ private fun LyricSourceRow(
             )
         }
         if (selected) {
-            Icon(
+            AuralIcon(
                 LucideIcons.Check,
                 contentDescription = "Fuente elegida",
                 tint = MaterialTheme.colorScheme.primary,

@@ -38,7 +38,7 @@ fun Top10Screen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
+                AuralIcon(
                     AuralIcons.ArrowBack, "Volver",
                     tint = scheme.onBackground
                 )

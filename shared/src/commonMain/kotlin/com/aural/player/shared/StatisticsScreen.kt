@@ -211,7 +211,7 @@ fun StatisticsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(AuralIcons.ArrowBack, "Volver", tint = scheme.onBackground)
+                AuralIcon(AuralIcons.ArrowBack, "Volver", tint = scheme.onBackground)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -600,7 +600,7 @@ private fun ActivityChart(
                             color = scheme.onSurface
                         )
                         Spacer(Modifier.width(4.dp))
-                        Icon(
+                        AuralIcon(
                             AuralIcons.ChevronDown, "Cambiar año",
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -782,7 +782,7 @@ private fun StatList(
                         color = scheme.onSurface
                     )
                     Spacer(Modifier.width(4.dp))
-                    Icon(
+                    AuralIcon(
                         AuralIcons.ChevronDown, "Cambiar lista",
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)

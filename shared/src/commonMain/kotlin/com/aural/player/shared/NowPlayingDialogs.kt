@@ -450,7 +450,7 @@ fun CoverPickerDialog(
                                                     .background(scheme.surfaceVariant),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Icon(
+                                                AuralIcon(
                                                     AuralIcons.MusicNote,
                                                     contentDescription = null,
                                                     tint = scheme.primary.copy(alpha = 0.5f),
@@ -941,7 +941,7 @@ fun QueueSheet(
                         fontSize = 13.sp
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(AuralIcons.Close, contentDescription = "Cerrar")
+                        AuralIcon(AuralIcons.Close, contentDescription = "Cerrar")
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -987,20 +987,20 @@ fun QueueSheet(
                                 onClick = { onMove(index, index - 1) },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(AuralIcons.ArrowUp, contentDescription = "Subir", modifier = Modifier.size(18.dp))
+                                AuralIcon(AuralIcons.ArrowUp, contentDescription = "Subir", modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 enabled = index < queue.lastIndex,
                                 onClick = { onMove(index, index + 1) },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(AuralIcons.ArrowDown, contentDescription = "Bajar", modifier = Modifier.size(18.dp))
+                                AuralIcon(AuralIcons.ArrowDown, contentDescription = "Bajar", modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = { onRemove(index) },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(AuralIcons.Close, contentDescription = "Quitar de la cola", modifier = Modifier.size(18.dp))
+                                AuralIcon(AuralIcons.Close, contentDescription = "Quitar de la cola", modifier = Modifier.size(18.dp))
                             }
                         }
                     }

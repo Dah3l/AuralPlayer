@@ -1,7 +1,7 @@
 // Iconos de transporte dibujados a mano (vectores 24x24, mismo
 // espíritu que el logo: geometría propia, sin depender del paquete
 // de iconos de Material, cuya publicación multiplataforma quedó en
-// 1.7.3). El tinte lo pone el llamador con Icon(tint = ...).
+// 1.7.3). El tinte lo pone el llamador con AuralIcon(tint = ...).
 package com.aural.player.shared
 
 import androidx.compose.ui.graphics.Color

@@ -50,6 +50,7 @@ import com.aural.player.ui.components.AuralSlidingPills
 import com.aural.player.youtube.YouTubeManager
 import com.aural.player.shared.LucideIcons
 import com.aural.player.shared.AuralIcons
+import com.aural.player.shared.AuralIcon
 
 // Sin rojo YouTube hardcodeado (pasada 2 Unslop): cabecera, botón,
 // pills, progreso y vacío usan primary/onPrimary del tema.
@@ -321,7 +322,7 @@ fun DownloadsScreen(
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Play,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
@@ -376,7 +377,7 @@ fun DownloadsScreen(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 ),
                 leadingIcon = {
-                    Icon(LucideIcons.Search, contentDescription = null)
+                    AuralIcon(LucideIcons.Search, contentDescription = null)
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -384,7 +385,7 @@ fun DownloadsScreen(
                             youTubeManager.cancelVisiblePrefetch()
                             query = ""
                         }) {
-                            Icon(LucideIcons.X, contentDescription = "Limpiar")
+                            AuralIcon(LucideIcons.X, contentDescription = "Limpiar")
                         }
                     }
                 },
@@ -431,7 +432,7 @@ fun DownloadsScreen(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Icon(
+                    AuralIcon(
                         LucideIcons.Search,
                         contentDescription = "Buscar en YouTube"
                     )
@@ -506,7 +507,7 @@ fun DownloadsScreen(
                         }) { Text("Reintentar") }
                     }
                     IconButton(onClick = { youTubeManager.clearError() }) {
-                        Icon(LucideIcons.X, contentDescription = "Cerrar")
+                        AuralIcon(LucideIcons.X, contentDescription = "Cerrar")
                     }
                 }
             }
@@ -579,7 +580,7 @@ fun DownloadsScreen(
                                     IconButton(onClick = {
                                         youTubeManager.cancelCollection(collection.key)
                                     }) {
-                                        Icon(
+                                        AuralIcon(
                                             LucideIcons.X,
                                             contentDescription = "Cancelar colección"
                                         )
@@ -662,7 +663,7 @@ fun DownloadsScreen(
                                         }
                                     }
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         LucideIcons.X,
                                         contentDescription = "Cancelar descarga"
                                     )
@@ -841,7 +842,7 @@ fun DownloadsScreen(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.Play,
                                         contentDescription = null,
                                         modifier = Modifier.align(Alignment.Center),
@@ -871,7 +872,7 @@ fun DownloadsScreen(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier.width(64.dp)
                             ) {
-                                Icon(
+                                AuralIcon(
                                     LucideIcons.CircleCheck,
                                     contentDescription = "Descargada",
                                     tint = Color(0xFF4CAF50),
@@ -980,7 +981,7 @@ fun DownloadsScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
-                                Icon(
+                                AuralIcon(
                                     AuralIcons.Play,
                                     contentDescription = null,
                                     modifier = Modifier.align(Alignment.Center),

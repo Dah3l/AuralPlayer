@@ -101,6 +101,7 @@ import com.aural.player.youtube.SimilarSeedReason
 import com.aural.player.youtube.YouTubeManager
 import com.aural.player.shared.LucideIcons
 import com.aural.player.shared.AuralIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * Teal de marca: SOLO el logo de afiliado en círculo lo
@@ -392,7 +393,7 @@ internal fun FollowShareActions(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            AuralAuralIcon(
                 if (isFollowing) {
                     LucideIcons.Check
                 } else {
@@ -442,7 +443,7 @@ internal fun FollowShareActions(
                     RoundedCornerShape(16.dp)
                 )
         ) {
-            Icon(
+            AuralAuralIcon(
                 LucideIcons.Share2,
                 contentDescription = "Compartir",
                 tint = MaterialTheme.colorScheme.onSurface,
@@ -577,7 +578,7 @@ internal fun ArtistOptionsMenu(
     )
     val context = LocalContext.current
     IconButton(onClick = { showSheet = true }) {
-        Icon(
+        AuralAuralIcon(
             LucideIcons.EllipsisVertical,
             contentDescription = "Opciones del artista",
             tint = iconTint,
@@ -610,7 +611,7 @@ internal fun ArtistOptionsMenu(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        AuralAuralIcon(
                             LucideIcons.Music,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
@@ -676,7 +677,7 @@ internal fun ArtistOptionsMenu(
                         )
                     }
                 ) {
-                    Icon(
+                    AuralAuralIcon(
                         LucideIcons.Share2,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface
@@ -703,7 +704,7 @@ internal fun ArtistOptionsMenu(
                         )
                     }
                 ) {
-                    Icon(
+                    AuralAuralIcon(
                         if (isFollowing) {
                             LucideIcons.X
                         } else {
@@ -722,7 +723,7 @@ internal fun ArtistOptionsMenu(
                             onStartParty()
                         }
                     ) {
-                        Icon(
+                        AuralAuralIcon(
                             com.aural.player.shared.AuralIcons.People,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurface
@@ -738,7 +739,7 @@ internal fun ArtistOptionsMenu(
                             option.onClick()
                         }
                     ) {
-                        Icon(
+                        AuralIcon(
                             option.icon,
                             contentDescription = null,
                             tint = if (option.destructive) {
@@ -758,7 +759,7 @@ internal fun ArtistOptionsMenu(
                             onDownloadAll()
                         }
                     ) {
-                        Icon(
+                        AuralAuralIcon(
                             LucideIcons.Download,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurface
@@ -1143,7 +1144,7 @@ internal fun ArtistFeaturedCard(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AuralAuralIcon(
                 LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
@@ -1201,7 +1202,7 @@ internal fun ArtistFeaturedCard(
                 .size(52.dp)
                 .background(MaterialTheme.colorScheme.primary, CircleShape)
         ) {
-            Icon(
+            AuralAuralIcon(
                 AuralIcons.Play,
                 contentDescription = "Reproducir destacada",
                 tint = MaterialTheme.colorScheme.onPrimary,
@@ -1413,7 +1414,7 @@ internal fun AffiliateArtistCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AuralAuralIcon(
                 LucideIcons.Music,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary

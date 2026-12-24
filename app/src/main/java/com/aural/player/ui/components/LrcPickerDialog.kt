@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aural.player.shared.AuralLoadingIndicator
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 @Composable
 fun LrcPickerDialog(
@@ -61,7 +62,7 @@ fun LrcPickerDialog(
                                     .padding(vertical = 10.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
+                                AuralIcon(
                                     LucideIcons.Music,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,

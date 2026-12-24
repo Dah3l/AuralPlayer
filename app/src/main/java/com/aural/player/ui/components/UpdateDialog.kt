@@ -61,6 +61,7 @@ import com.aural.player.R
 import com.aural.player.data.UpdateInfo
 import kotlin.math.roundToInt
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /** Texto de prueba del modal (solo debug, sin novedades reales). */
 private const val DEBUG_NOVEDADES_PRUEBA = """Texto de prueba para ver el modal completo.
@@ -126,7 +127,7 @@ fun UpdateAvailableDialog(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        AuralIcon(
                             imageVector = LucideIcons.Download,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -180,7 +181,7 @@ fun UpdateAvailableDialog(
                         )
                     }
                     IconButton(onClick = { onLater(dontShowAgain) }) {
-                        Icon(
+                        AuralIcon(
                             imageVector = LucideIcons.X,
                             contentDescription = "Cerrar",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -225,7 +226,7 @@ fun UpdateAvailableDialog(
                             vertical = 12.dp
                         )
                     ) {
-                        Icon(
+                        AuralIcon(
                             imageVector = LucideIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
@@ -498,7 +499,7 @@ private fun IconTile(onClick: () -> Unit) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
+        AuralIcon(
             imageVector = LucideIcons.Download,
             contentDescription = "Actualizar en la app",
             tint = MaterialTheme.colorScheme.primary,

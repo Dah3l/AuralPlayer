@@ -45,6 +45,7 @@ import com.aural.player.data.LibrarySortCriterion
 import com.aural.player.data.SongsSort
 import com.aural.player.data.SongsSortCriterion
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * Cabecera de una sección de la biblioteca: cuánto hay y el
@@ -89,7 +90,7 @@ internal fun LibrarySortHeader(
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AuralIcon(
                     LucideIcons.ArrowUpDown,
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.primary,
@@ -261,7 +262,7 @@ internal fun <T : LibrarySortCriterion> LibrarySortSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
-                                Icon(
+                                AuralIcon(
                                     LucideIcons.Check,
                                     contentDescription = "Orden elegido",
                                     tint = MaterialTheme

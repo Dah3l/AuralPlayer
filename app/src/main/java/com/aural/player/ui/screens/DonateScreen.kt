@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * Número de tarjeta CUP para donar por Transfermóvil.
@@ -82,7 +83,7 @@ fun DonateScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
+                AuralIcon(
                     LucideIcons.ArrowLeft, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
@@ -158,7 +159,7 @@ fun DonateScreen(onBack: () -> Unit) {
                             clipboard.setText(AnnotatedString(DONATION_CARD_CUP))
                             copiedCard = true
                         }) {
-                            Icon(
+                            AuralIcon(
                                 if (copiedCard) LucideIcons.Check else LucideIcons.Copy,
                                 contentDescription = if (copiedCard) "Copiado" else "Copiar número",
                                 tint = if (copiedCard) androidx.compose.ui.graphics.Color(0xFF4CAF50)
@@ -215,7 +216,7 @@ fun DonateScreen(onBack: () -> Unit) {
                             clipboard.setText(AnnotatedString(DONATION_CONFIRM_NUMBER))
                             copiedConfirm = true
                         }) {
-                            Icon(
+                            AuralIcon(
                                 if (copiedConfirm) LucideIcons.Check else LucideIcons.Copy,
                                 contentDescription = if (copiedConfirm) "Copiado" else "Copiar número",
                                 tint = if (copiedConfirm) androidx.compose.ui.graphics.Color(0xFF4CAF50)
@@ -263,7 +264,7 @@ fun DonateScreen(onBack: () -> Unit) {
                             clipboard.setText(AnnotatedString(DONATION_QVAPAY_USER))
                             copiedQva = true
                         }) {
-                            Icon(
+                            AuralIcon(
                                 if (copiedQva) LucideIcons.Check else LucideIcons.Copy,
                                 contentDescription = if (copiedQva) "Copiado" else "Copiar usuario",
                                 tint = if (copiedQva) androidx.compose.ui.graphics.Color(0xFF4CAF50)

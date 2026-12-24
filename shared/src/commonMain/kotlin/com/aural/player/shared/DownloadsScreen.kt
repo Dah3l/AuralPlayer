@@ -91,7 +91,7 @@ fun DownloadsScreen(
                     .background(scheme.primary),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Play,
                     contentDescription = null,
                     tint = scheme.onPrimary,
@@ -121,12 +121,12 @@ fun DownloadsScreen(
             onValueChange = { query = it },
             placeholder = { Text("¿Qué quieres escuchar hoy?") },
             leadingIcon = {
-                Icon(AuralIcons.Search, contentDescription = null)
+                AuralIcon(AuralIcons.Search, contentDescription = null)
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }) {
-                        Icon(AuralIcons.Close, contentDescription = "Limpiar")
+                        AuralIcon(AuralIcons.Close, contentDescription = "Limpiar")
                     }
                 }
             },
@@ -161,7 +161,7 @@ fun DownloadsScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Buscando...", fontWeight = FontWeight.SemiBold)
             } else {
-                Icon(AuralIcons.Search, contentDescription = null)
+                AuralIcon(AuralIcons.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Buscar en YouTube", fontWeight = FontWeight.Bold)
             }
@@ -187,7 +187,7 @@ fun DownloadsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { actions.clearYouTubeError() }) {
-                        Icon(AuralIcons.Close, contentDescription = "Cerrar")
+                        AuralIcon(AuralIcons.Close, contentDescription = "Cerrar")
                     }
                 }
             }
@@ -249,7 +249,7 @@ fun DownloadsScreen(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.MusicNote,
                                         contentDescription = null,
                                         modifier = Modifier.align(Alignment.Center),
@@ -287,7 +287,7 @@ fun DownloadsScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier.width(64.dp)
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.Check,
                                         contentDescription = "Descargada",
                                         tint = Color(0xFF4CAF50),
@@ -313,7 +313,7 @@ fun DownloadsScreen(
                                         onClick = { actions.cancelDownload(result.videoId) },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(
+                                        AuralIcon(
                                             AuralIcons.Close,
                                             contentDescription = "Cancelar",
                                             modifier = Modifier.size(20.dp)
@@ -324,7 +324,7 @@ fun DownloadsScreen(
                                 IconButton(
                                     onClick = { actions.downloadYouTube(result) }
                                 ) {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.Download,
                                         contentDescription = "Descargar",
                                         tint = scheme.primary,

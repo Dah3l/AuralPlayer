@@ -511,7 +511,7 @@ fun App(
                         Spacer(Modifier.weight(1f))
                         Box {
                             IconButton(onClick = { showGeneralMenu = true }) {
-                                Icon(
+                                AuralIcon(
                                     imageVector = AuralIcons.MoreVert,
                                     contentDescription = "Menú",
                                     tint = scheme.onSurface
@@ -594,7 +594,7 @@ fun App(
                         trailingIcon = {
                             if (query.isNotEmpty()) {
                                 IconButton(onClick = { query = "" }) {
-                                    Icon(
+                                    AuralIcon(
                                         AuralIcons.Close,
                                         contentDescription = "Borrar búsqueda",
                                         tint = scheme.onSurfaceVariant
@@ -1440,7 +1440,7 @@ private fun PlaylistEntryRow(
                 .background(scheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AuralIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
@@ -1614,7 +1614,7 @@ private fun MiniPlayer(
                     }
                 }
                 IconButton(onClick = onToggleFavorite) {
-                    Icon(
+                    AuralIcon(
                         imageVector = if (isFavorite) AuralIcons.Heart
                         else AuralIcons.HeartOutline,
                         contentDescription = "Favorito",
@@ -1624,7 +1624,7 @@ private fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onToggleShuffle) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = if (shuffleEnabled) scheme.primary
@@ -1633,7 +1633,7 @@ private fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onPrevious) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.SkipPrevious,
                         contentDescription = "Anterior",
                         tint = scheme.onSurface,
@@ -1641,7 +1641,7 @@ private fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onTogglePlay) {
-                    Icon(
+                    AuralIcon(
                         imageVector = if (isPlaying) AuralIcons.Pause
                         else AuralIcons.Play,
                         contentDescription = if (isPlaying) "Pausar" else "Reproducir",
@@ -1650,7 +1650,7 @@ private fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onNext) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.SkipNext,
                         contentDescription = "Siguiente",
                         tint = scheme.onSurface,
@@ -1658,7 +1658,7 @@ private fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onCycleRepeat) {
-                    Icon(
+                    AuralIcon(
                         imageVector = if (repeatMode == RepeatMode.ONE) {
                             AuralIcons.RepeatOne
                         } else {
@@ -1673,7 +1673,7 @@ private fun MiniPlayer(
                 // Bocina: suena o silenciada según el estado real
                 // (misma regla que en el Now Playing).
                 IconButton(onClick = onToggleMute) {
-                    Icon(
+                    AuralIcon(
                         imageVector = if (muted || volume == 0) {
                             AuralIcons.VolumeOff
                         } else {

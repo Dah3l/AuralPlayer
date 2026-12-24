@@ -44,6 +44,7 @@ import com.aural.player.ui.theme.colorScheme
 import com.aural.player.ui.theme.isChristmasWindow
 import com.aural.player.ui.theme.isHalloweenWindow
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * Selector de temas a pantalla completa: cada tarjeta es una miniatura
@@ -73,7 +74,7 @@ fun ThemesScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
+                AuralIcon(
                     LucideIcons.ArrowLeft, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
@@ -186,7 +187,7 @@ private fun ThemeCard(
                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Check,
                     contentDescription = "Tema activo",
                     tint = MaterialTheme.colorScheme.onPrimary,

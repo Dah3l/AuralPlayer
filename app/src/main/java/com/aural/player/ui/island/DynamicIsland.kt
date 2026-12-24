@@ -85,6 +85,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.aural.player.shared.LucideIcons
 import com.aural.player.shared.AuralIcons
+import com.aural.player.shared.AuralIcon
 
 
 /**
@@ -411,7 +412,7 @@ private fun IslandCollapsedContent(
                     .background(islandAccent.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Music,
                     contentDescription = null,
                     tint = islandAccent,
@@ -564,7 +565,7 @@ private fun IslandExpandedContent(
             ) {
                 // Placeholder siempre de fondo (patrón CoverArt de la app):
                 // si no hay portada, no queda el cuadro vacío.
-                Icon(
+                AuralIcon(
                     LucideIcons.Music,
                     contentDescription = null,
                     tint = islandAccent.copy(alpha = 0.5f),
@@ -694,7 +695,7 @@ private fun IslandExpandedContent(
                 onClick = onCyclePlayMode,
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(
+                AuralIcon(
                     modeIcon,
                     contentDescription = "Modo de reproducción",
                     tint = islandOnBg.copy(alpha = if (modeActive) 1f else 0.45f),
@@ -703,7 +704,7 @@ private fun IslandExpandedContent(
             }
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
-                Icon(
+                AuralIcon(
                     AuralIcons.SkipPrevious,
                     contentDescription = "Anterior",
                     tint = islandOnBg,
@@ -717,7 +718,7 @@ private fun IslandExpandedContent(
                     .size(60.dp)
                     .background(islandAccent, CircleShape)
             ) {
-                Icon(
+                AuralIcon(
                     if (isPlaying) AuralIcons.Pause else AuralIcons.Play,
                     contentDescription = if (isPlaying) "Pausar" else "Reproducir",
                     tint = islandOnAccent,
@@ -726,7 +727,7 @@ private fun IslandExpandedContent(
             }
             Spacer(Modifier.width(8.dp))
             IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                Icon(
+                AuralIcon(
                     AuralIcons.SkipNext,
                     contentDescription = "Siguiente",
                     tint = islandOnBg,
@@ -739,7 +740,7 @@ private fun IslandExpandedContent(
                 onClick = onToggleFavorite,
                 modifier = Modifier.size(44.dp)
             ) {
-                Icon(
+                AuralIcon(
                     if (isFavorite) LucideIcons.HeartFilled else LucideIcons.Heart,
                     contentDescription = "Añadir a favoritas",
                     tint = if (isFavorite) Color(0xFFE5484D)
@@ -764,7 +765,7 @@ private fun IslandExpandedContent(
                     .clickable { onQuickAction(QuickAction.YOUTUBE_SEARCH) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Search,
                     contentDescription = "Buscar en YouTube",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -776,7 +777,7 @@ private fun IslandExpandedContent(
                 onClick = onOpenApp,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Smartphone,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
@@ -796,7 +797,7 @@ private fun IslandExpandedContent(
                     .clickable { onQuickAction(QuickAction.RECOGNIZE) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     LucideIcons.Mic,
                     contentDescription = "Reconocer",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -814,7 +815,7 @@ private fun IslandExpandedContent(
                 .clickable(onClick = onCollapse),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            AuralIcon(
                 LucideIcons.ChevronUp,
                 contentDescription = "Compactar isla",
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,

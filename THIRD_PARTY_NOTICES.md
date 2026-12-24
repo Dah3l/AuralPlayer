@@ -47,3 +47,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+## Pixelarticons
+
+Los iconos de `shared/src/commonMain/kotlin/com/aural/player/shared/PixelartIcons.kt` derivan de los SVG oficiales de Pixelarticons 2.4.2 (https://pixelarticons.com, halfmage/pixelarticons), convertidos a vectores de Compose. Solo se usa el set gratuito.
+
+MIT License
+
+Copyright (c) 2019 Gerrit Halfmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: the above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+---
+
+## Solar Icons
+
+Los iconos de `shared/src/commonMain/kotlin/com/aural/player/shared/SolarIcons.kt` derivan de Solar Icons de 480 Design (variante linear; bold en favorito/guardado activo), convertidos a vectores de Compose.
+
+Atribucion: Solar Icons by 480 Design, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). La atribucion tambien es visible en la app, en Ajustes, Acerca de Aural, Iconos.
+
+---
+
+## Sticker Icons
+
+Los iconos de `shared/src/commonMain/kotlin/com/aural/player/shared/StickerIcons.kt` derivan de Sticker Icons de Evergrow/withicons, convertidos a vectores de Compose conservando sus colores.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: the above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

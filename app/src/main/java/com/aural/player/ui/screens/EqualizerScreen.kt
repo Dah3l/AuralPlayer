@@ -41,6 +41,7 @@ import com.aural.player.playback.EqualizerManager
 import com.aural.player.ui.components.AuralSlidingPills
 import androidx.compose.foundation.horizontalScroll
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * v1.0.7: el ecualizador tiene página propia. Incluye las 5 bandas con
@@ -91,7 +92,7 @@ fun EqualizerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
+                AuralIcon(
                     LucideIcons.ArrowLeft, "Volver",
                     tint = MaterialTheme.colorScheme.onBackground
                 )

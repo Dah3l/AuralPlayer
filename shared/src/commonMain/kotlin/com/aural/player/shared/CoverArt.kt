@@ -141,7 +141,7 @@ fun CoverArt(
         contentAlignment = Alignment.Center
     ) {
         // Icono siempre de fondo: si la imagen falla, no queda el cuadro vacío
-        Icon(
+        AuralIcon(
             imageVector = AuralIcons.MusicNote,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),

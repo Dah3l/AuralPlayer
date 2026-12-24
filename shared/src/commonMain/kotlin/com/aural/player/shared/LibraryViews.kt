@@ -183,7 +183,7 @@ fun SongRow(
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
-            Icon(
+            AuralIcon(
                 imageVector = AuralIcons.MoreVert,
                 contentDescription = "Opciones de ${song.title}",
                 tint = scheme.onSurfaceVariant
@@ -325,7 +325,7 @@ private fun PeriodFilterDropdown(
             modifier = Modifier.background(scheme.surfaceVariant, CircleShape)
         ) {
             Text(period.label, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-            Icon(
+            AuralIcon(
                 imageVector = AuralIcons.ChevronDown,
                 contentDescription = "Periodo",
                 tint = scheme.onSurfaceVariant
@@ -400,7 +400,7 @@ fun DrillView(
                     onClick = onBack,
                     modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.ArrowBack,
                         contentDescription = "Volver",
                         tint = scheme.onBackground,
@@ -461,7 +461,7 @@ fun DrillView(
                     modifier = Modifier.size(52.dp)
                         .background(scheme.primary, CircleShape)
                 ) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.Play,
                         contentDescription = "Reproducir todo",
                         tint = scheme.onPrimary,
@@ -473,7 +473,7 @@ fun DrillView(
                     modifier = Modifier.size(52.dp)
                         .background(scheme.surfaceVariant, CircleShape)
                 ) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = scheme.onSurfaceVariant,
@@ -486,7 +486,7 @@ fun DrillView(
                         modifier = Modifier.size(52.dp)
                             .background(scheme.surfaceVariant, CircleShape)
                     ) {
-                        Icon(
+                        AuralIcon(
                             imageVector = AuralIcons.Plus,
                             contentDescription = "Agregar canciones",
                             tint = scheme.onSurfaceVariant,
@@ -541,7 +541,7 @@ fun DrillView(
                     onClick = onBack,
                     modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(
+                    AuralIcon(
                         imageVector = AuralIcons.ArrowBack,
                         contentDescription = "Volver",
                         tint = scheme.onBackground,
@@ -673,7 +673,7 @@ fun MostPlayedSection(
                             .clickable { card.onPlay() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        AuralIcon(
                             imageVector = AuralIcons.Play,
                             contentDescription = "Reproducir ${card.title}",
                             tint = MaterialTheme.colorScheme.onPrimary,

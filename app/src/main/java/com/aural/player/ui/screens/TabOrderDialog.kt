@@ -29,6 +29,7 @@ import com.aural.player.data.tabLabel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /**
  * v1.0.8: diálogo para reordenar las pestañas de la biblioteca.
@@ -68,7 +69,7 @@ internal fun TabCustomizerDialog(
                                 fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
-                            Icon(
+                            AuralIcon(
                                 LucideIcons.GripHorizontal,
                                 contentDescription = "Arrastrar para reordenar",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

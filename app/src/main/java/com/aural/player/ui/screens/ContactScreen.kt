@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aural.player.shared.LucideIcons
+import com.aural.player.shared.AuralIcon
 
 /** WhatsApp del desarrollador (código de país incluido). */
 const val DEV_WHATSAPP_NUMBER = "5359648522"
@@ -80,7 +81,7 @@ fun ContactScreen(onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(
+                        AuralIcon(
                             LucideIcons.ArrowLeft, "Volver",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
@@ -179,7 +180,7 @@ private fun ContactRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        AuralIcon(
             icon, contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(24.dp)
@@ -197,7 +198,7 @@ private fun ContactRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Icon(
+        AuralIcon(
             LucideIcons.ChevronRight, null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )

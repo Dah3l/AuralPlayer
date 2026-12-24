@@ -196,7 +196,7 @@ internal fun AuralTextField(
             },
             leadingIcon = leadingIcon?.let { icon ->
                 {
-                    Icon(
+                    AuralIcon(
                         icon, null,
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -1712,7 +1712,7 @@ private fun JamChatComposer(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = { onReplyTo(null) }) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Close, "Cancelar respuesta",
                         tint = scheme.onSurface
                     )
@@ -1751,7 +1751,7 @@ private fun JamChatComposer(
                         }
                     )
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Send, "Enviar",
                     tint = if (canSend) {
                         scheme.onPrimary
@@ -1828,7 +1828,7 @@ private fun JamLocalPauseSlot(
                     color = scheme.onPrimary
                 )
             } else {
-                Icon(
+                AuralIcon(
                     if (paused) {
                         AuralIcons.Play
                     } else {
@@ -1911,7 +1911,7 @@ private fun JamNoticeOverlay(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Close, "Cerrar aviso",
                         tint = scheme.inverseOnSurface
                     )
@@ -2449,7 +2449,7 @@ private fun LocalJamNearbyJoin(
             modifier = Modifier.fillMaxWidth()
                 .heightIn(min = 52.dp)
         ) {
-            Icon(
+            AuralIcon(
                 AuralIcons.QrCode,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
@@ -2554,7 +2554,7 @@ private fun LocalJamNearbyJoin(
                         )
                     }
                     if (isSelected) {
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Check,
                             contentDescription = null,
                             tint = scheme.primary,
@@ -2722,7 +2722,7 @@ private fun LazyListScope.jamQueueTab(
                         .clip(CircleShape)
                         .background(scheme.primary)
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Plus, "Añadir canciones",
                         tint = scheme.onPrimary,
                         modifier = Modifier.size(20.dp)
@@ -2738,7 +2738,7 @@ private fun LazyListScope.jamQueueTab(
                     .padding(vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.MusicNote, null,
                     tint = scheme.onSurfaceVariant
                         .copy(alpha = 0.55f),
@@ -2850,7 +2850,7 @@ private fun LazyListScope.jamChatTab(
                     .padding(vertical = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.MusicNote, null,
                     tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp)
@@ -2995,7 +2995,7 @@ private fun LazyListScope.jamChatTab(
                                 scheme.surfaceContainerLow
                             )
                     ) {
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Reply, "Responder",
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -3018,7 +3018,7 @@ private fun LazyListScope.jamChatTab(
                                 scheme.surfaceContainerLow
                             )
                     ) {
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Trash,
                             "Borrar mensaje",
                             tint = scheme.onSurfaceVariant,
@@ -3256,7 +3256,7 @@ private fun LazyListScope.jamPeopleTab(
                 )
                 if (state.playback.pendingStart != null) {
                     if (person.id in state.startReadyIds) {
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Check,
                             "Listo",
                             tint = scheme.primary,
@@ -3526,7 +3526,7 @@ private fun LazyListScope.jamDjTab(
                         .clip(CircleShape)
                         .background(scheme.primary)
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Plus, "Añadir a la estación",
                         tint = scheme.onPrimary,
                         modifier = Modifier.size(20.dp)
@@ -3581,7 +3581,7 @@ private fun LazyListScope.jamDjTab(
                                     )
                             }
                         ) {
-                            Icon(
+                            AuralIcon(
                                 AuralIcons.Trash,
                                 "Quitar de la lista",
                                 tint = scheme
@@ -3840,7 +3840,7 @@ private fun JamStationListsCard(
                     createOpen = true
                 }
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Plus, null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -3938,7 +3938,7 @@ private fun JamStationListsCard(
                         },
                         modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Pencil,
                             "Renombrar lista",
                             tint = scheme.onSurfaceVariant,
@@ -3950,7 +3950,7 @@ private fun JamStationListsCard(
                         enabled = !list.active,
                         modifier = Modifier.size(40.dp)
                     ) {
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Trash,
                             "Borrar lista",
                             tint = if (list.active) {
@@ -3977,7 +3977,7 @@ private fun JamStationListsCard(
                             modifier = Modifier.weight(1f)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Icon(
+                            AuralIcon(
                                 AuralIcons.Play, null,
                                 modifier =
                                     Modifier.size(18.dp)
@@ -4366,7 +4366,7 @@ private fun JamHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
+                AuralIcon(
                     AuralIcons.ArrowBack, "Volver",
                     tint = scheme.onBackground
                 )
@@ -4415,7 +4415,7 @@ private fun JamHeader(
                                 onClick = onShowQr,
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(
+                                AuralIcon(
                                     AuralIcons.QrCode,
                                     "Ver QR de la sala",
                                     tint = scheme.onSurface,
@@ -4448,7 +4448,7 @@ private fun JamHeader(
                             maxLines = 1
                         )
                         Spacer(Modifier.width(8.dp))
-                        Icon(
+                        AuralIcon(
                             AuralIcons.Copy, "Copiar código",
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -4467,7 +4467,7 @@ private fun JamHeader(
             }
             if (onShareInvite != null) {
                 IconButton(onClick = onShareInvite) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Share, "Invitar a la sala",
                         tint = scheme.onSurface,
                         modifier = Modifier.size(22.dp)
@@ -4502,7 +4502,7 @@ private fun JamHeader(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Exit, contentDescription = null,
                         tint = scheme.onSurface,
                         modifier = Modifier.size(18.dp)
@@ -4771,7 +4771,7 @@ private fun JamPlayerArea(
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh)
         ) {
-            Icon(
+            AuralIcon(
                 if (collapsed) {
                     AuralIcons.ChevronDown
                 } else {
@@ -4887,7 +4887,7 @@ private fun JamMiniPlayer(
                         Modifier.size(22.dp),
                         color = scheme.onPrimary
                     )
-                } else Icon(
+                } else AuralIcon(
                     miniAction.first,
                     contentDescription = when {
                         state.localPaused ->
@@ -4967,7 +4967,7 @@ private fun JamNowPlaying(
                     modifier = Modifier.fillMaxWidth()
                         .heightIn(min = 52.dp)
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Play,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
@@ -5269,7 +5269,7 @@ private fun JamNowPlaying(
                         .clip(CircleShape)
                         .background(scheme.surfaceContainerHigh)
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.SkipPrevious, "Anterior",
                         tint = if (canPrevious) {
                             scheme.onSurface
@@ -5293,7 +5293,7 @@ private fun JamNowPlaying(
                             Modifier.size(30.dp),
                             color = scheme.onPrimary
                         )
-                    } else Icon(
+                    } else AuralIcon(
                         if (state.playback.isPlaying ||
                             state.playback.pendingStart !=
                                 null
@@ -5321,7 +5321,7 @@ private fun JamNowPlaying(
                         .clip(CircleShape)
                         .background(scheme.surfaceContainerHigh)
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.SkipNext, "Siguiente",
                         tint = scheme.onSurface,
                         modifier = Modifier.size(30.dp)
@@ -5486,7 +5486,7 @@ private fun JamPersonChip(
         if (waitingStart) {
             Spacer(Modifier.width(8.dp))
             if (startReady) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Check, "Listo",
                     tint = scheme.primary,
                     modifier = Modifier.size(18.dp)
@@ -5766,7 +5766,7 @@ private fun JamPersonAction(
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
+            AuralIcon(
                 icon, null,
                 tint = contentColor,
                 modifier = Modifier.size(18.dp)
@@ -5965,7 +5965,7 @@ internal fun JamSlidingPills(
             horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Icon(
+                AuralIcon(
                     icon, null,
                     tint = color,
                     modifier = Modifier.size(18.dp)
@@ -6240,7 +6240,7 @@ private fun JamTrackRow(
                         .background(scheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    AuralIcon(
                         AuralIcons.Check, "Marcada",
                         tint = scheme.onPrimary,
                         modifier = Modifier.size(14.dp)
@@ -6290,7 +6290,7 @@ private fun JamTrackRow(
                 dragHandleModifier.size(40.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.DragHandle,
                     "Arrastrar para reordenar",
                     tint = scheme.onSurfaceVariant,
@@ -6303,7 +6303,7 @@ private fun JamTrackRow(
                 onClick = onRemove,
                 modifier = Modifier.size(40.dp)
             ) {
-                Icon(
+                AuralIcon(
                     AuralIcons.Close,
                     "Quitar de la cola",
                     tint = scheme.onSurfaceVariant,
