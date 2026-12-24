@@ -1267,7 +1267,16 @@ fun App(
                                             },
                                             onOpenFavorites = { openDrill(Drill.Favorites) },
                                             onOpenTop10 = { overlay = Overlay.TOP10 },
-                                            onOpenDownloads = { openTab(LibraryTab.DOWNLOADS) }
+                                            onOpenDownloads = { openTab(LibraryTab.DOWNLOADS) },
+                                            onOpenRadio = { overlay = Overlay.RADIO_JAM },
+                                            onOpenUrl = { actions.openUrl(it) },
+                                            onPlaySongs = { list ->
+                                                if (list.isNotEmpty()) actions.playFrom(list, 0)
+                                            },
+                                            currentSong = state.currentSong,
+                                            isPlaying = state.isPlaying,
+                                            onOpenNowPlaying = { showNowPlaying = true },
+                                            onTogglePlay = { actions.togglePlay() }
                                         )
                                     }
                                 }
@@ -2402,6 +2411,13 @@ fun App(
                             )
                             true
                         } else false
+                    } else if (event.type == KeyEventType.KeyDown &&
+                        (event.key == Key.F11 ||
+                            (event.isCtrlPressed && event.key == Key.Enter)) &&
+                        state.currentSong != null && !searchFocused
+                    ) {
+                        showNowPlaying = !showNowPlaying
+                        true
                     } else if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.Spacebar && !searchFocused &&
                         overlay == null && menuSong == null &&

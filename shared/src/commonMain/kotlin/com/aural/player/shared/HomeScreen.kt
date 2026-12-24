@@ -1,11 +1,7 @@
-// Pestaña Inicio de PC (Bloque 1): espejo del Inicio del móvil en el
-// módulo shared. Orden: Para ti → Tus artistas favoritos → Escuchadas
-// recientemente → tarjeta de la racha → Tu semana en Aural → Accesos
-// rápidos. Sin hero de Sesión DJ ni Emisoras/Podcasts (llegan con su
-// contenido). Proporciones de escritorio: el contenido vive en una
-// columna centrada con ancho máximo (en ventana ancha no se estira de
-// borde a borde), racha y semana van lado a lado cuando caben y
-// apiladas en ventana estrecha, y los accesos rápidos pasan a 2×2.
+// Inicio dashboard PC (bloque 3): hero Radio, Tu mood, Porque
+// escuchas, Descubre, Tendencias, afiliados, Para ti, favoritos,
+// recientes, racha/Aurelio, semana y accesos. Datos locales reales;
+// lo online que aún no vive en PC se dice honesto, sin botones mudos.
 package com.aural.player.shared
 
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -47,6 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -82,6 +79,13 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenTop10: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenRadio: () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
+    onPlaySongs: (List<Song>) -> Unit = {},
+    currentSong: Song? = null,
+    isPlaying: Boolean = false,
+    onOpenNowPlaying: () -> Unit = {},
+    onTogglePlay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -123,13 +127,58 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxHeight().widthIn(max = 1120.dp).fillMaxWidth(),
+                modifier = Modifier.fillMaxHeight().widthIn(max = 1440.dp).fillMaxWidth(),
                 // Carril derecho libre para la scrollbar (no tapa contenido).
                 contentPadding = PaddingValues(
                     start = sidePad, end = sidePad + 16.dp, top = 8.dp, bottom = 28.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                item(key = "radio_hero") {
+                    RadioHeroCard(
+                        currentSong = currentSong,
+                        isPlaying = isPlaying,
+                        loadCoverBytes = loadCoverBytes,
+                        onOpenRadio = onOpenRadio,
+                        onOpenNowPlaying = onOpenNowPlaying,
+                        onTogglePlay = onTogglePlay
+                    )
+                }
+                item(key = "mood_porque") {
+                    if (wide) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Box(Modifier.weight(1.15f)) {
+                                MoodCard(songs, onShuffleAll, onOpenFavorites, onPlaySongs)
+                            }
+                            Box(Modifier.weight(1f)) {
+                                PorqueCard(stats?.topArtists.orEmpty(), songsById, loadCoverBytes, onOpenArtist)
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                            MoodCard(songs, onShuffleAll, onOpenFavorites, onPlaySongs)
+                            PorqueCard(stats?.topArtists.orEmpty(), songsById, loadCoverBytes, onOpenArtist)
+                        }
+                    }
+                }
+                item(key = "descubre_tendencias") {
+                    if (wide) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Box(Modifier.weight(1.15f)) {
+                                DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist)
+                            }
+                            Box(Modifier.weight(1f)) {
+                                TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                            DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist)
+                            TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
+                        }
+                    }
+                }
+                item(key = "afiliados") { AfiliadosCard(onOpenUrl) }
                 if (paraTiCards.isNotEmpty()) {
                     item(key = "para_ti") {
                         // Sin padding propio: alinea con el resto de secciones.
@@ -169,6 +218,7 @@ fun HomeScreen(
                                     onListenNow = onShuffleAll
                                 )
                             }
+                            Box(Modifier.weight(0.72f)) { AurelioCard(stats) }
                             Box(Modifier.weight(1f)) {
                                 WeekCard(
                                     stats = stats,
@@ -894,5 +944,261 @@ private fun formatListenedTime(seconds: Long): String {
         h > 0 -> "$h h"
         m > 0 -> "$m min"
         else -> "$seconds s"
+    }
+}
+
+@Composable
+private fun DashboardCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(scheme.surfaceContainerLow)
+            .border(1.dp, scheme.outlineVariant, RoundedCornerShape(20.dp))
+            .padding(18.dp)
+    ) { content() }
+}
+
+@Composable
+private fun RadioHeroCard(
+    currentSong: Song?, isPlaying: Boolean,
+    loadCoverBytes: (Song) -> ByteArray?,
+    onOpenRadio: () -> Unit, onOpenNowPlaying: () -> Unit, onTogglePlay: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(scheme.primary, scheme.secondary, scheme.tertiary)))
+            .padding(24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("RADIO AURAL", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("CUBA · INTERNACIONAL", style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, color = scheme.onPrimary)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Salas y chat ya viven en PC. El audio en vivo llega en el bloque online; aquí no fingimos oyentes ni directo.",
+                color = scheme.onPrimary.copy(alpha = 0.88f)
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onOpenRadio) { Text("Abrir Radio / Party") }
+                if (currentSong != null) {
+                    Button(onClick = onTogglePlay) { Text(if (isPlaying) "Pausar" else "Seguir sonando") }
+                }
+            }
+        }
+        if (currentSong != null) {
+            Spacer(Modifier.width(20.dp))
+            Column(
+                Modifier.width(190.dp).clip(RoundedCornerShape(18.dp))
+                    .background(scheme.surface.copy(alpha = 0.92f))
+                    .clickable { onOpenNowPlaying() }.padding(12.dp)
+            ) {
+                CoverArt(bitmap = rememberCoverImage(currentSong, loadCoverBytes),
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 14.dp, showBorder = false)
+                Spacer(Modifier.height(8.dp))
+                Text(currentSong.title, fontWeight = FontWeight.Bold, color = scheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(currentSong.artist, color = scheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text("Abrir Now Playing", color = scheme.primary, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoodCard(songs: List<Song>, onShuffleAll: () -> Unit,
+    onOpenFavorites: () -> Unit, onPlaySongs: (List<Song>) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    DashboardCard {
+        SectionTitle("Tu mood")
+        Spacer(Modifier.height(4.dp))
+        EmptyHint("Moods desde tu biblioteca local. Los personalizados online llegan con el bloque online.")
+        Spacer(Modifier.height(14.dp))
+        val moods = listOf(
+            Triple("Energía", "Aleatorio de todo", LucideIcons.Zap),
+            Triple("Favoritas", "Tu selección", LucideIcons.Heart),
+            Triple("Recientes", "Lo último agregado", LucideIcons.History),
+            Triple("Descubrir", "Artistas de tu biblioteca", LucideIcons.Music)
+        )
+        moods.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (title, sub, icon) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .background(scheme.primary.copy(alpha = 0.12f))
+                            .clickable {
+                                when (title) {
+                                    "Energía" -> onShuffleAll()
+                                    "Favoritas" -> onOpenFavorites()
+                                    "Recientes" -> onPlaySongs(songs.sortedByDescending { it.dateAddedMs }.take(30))
+                                    else -> onPlaySongs(songs.shuffled().take(30))
+                                }
+                            }.padding(14.dp)
+                    ) {
+                        AuralIcon(icon, null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text(title, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                        Text(sub, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (songs.isEmpty()) EmptyHint("Añade música local y tu mood se llena solo.")
+    }
+}
+
+@Composable
+private fun PorqueCard(artists: List<TopArtist>, songsById: Map<Long, Song>,
+    loadCoverBytes: (Song) -> ByteArray?, onOpenArtist: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    DashboardCard {
+        SectionTitle("Porque escuchas")
+        Spacer(Modifier.height(12.dp))
+        if (artists.isEmpty()) EmptyHint("Cuando escuches, aquí saldrán los artistas que más vuelven.")
+        artists.take(4).forEach { artist ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .clickable { onOpenArtist(artist.name) }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val cover = artist.topSongId?.let { songsById[it] }
+                CoverArt(bitmap = rememberCoverImage(cover, loadCoverBytes),
+                    modifier = Modifier.size(48.dp), cornerRadius = 24.dp, showBorder = false)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(artist.name, fontWeight = FontWeight.Bold, color = scheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${artist.songCount} canciones · ${formatListenedTime(artist.seconds)}",
+                        color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                AuralIcon(LucideIcons.ChevronRight, null, tint = scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DescubreCard(songs: List<Song>, topArtists: List<TopArtist>,
+    loadCoverBytes: (Song) -> ByteArray?, onOpenArtist: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val topNames = topArtists.map { it.name.lowercase() }.toSet()
+    val artists = songs.groupBy { it.artist }.entries
+        .sortedWith(compareBy({ it.key.lowercase() in topNames }, { it.key.lowercase() }))
+        .take(8)
+    DashboardCard {
+        SectionTitle("Descubre artistas")
+        Spacer(Modifier.height(4.dp))
+        EmptyHint("De tu biblioteca local; el carrusel online llega con el bloque online.")
+        Spacer(Modifier.height(14.dp))
+        if (artists.isEmpty()) EmptyHint("Sin artistas todavía en tu biblioteca.")
+        artists.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (name, list) ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenArtist(name) }.padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        CoverArt(bitmap = rememberCoverImage(list.firstOrNull(), loadCoverBytes),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                            cornerRadius = 999.dp, showBorder = false)
+                        Spacer(Modifier.height(6.dp))
+                        Text(name, fontWeight = FontWeight.Bold, color = scheme.onSurface,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${list.size} canciones", color = scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun TendenciasCard(stats: HomeStats?, songsById: Map<Long, Song>,
+    loadCoverBytes: (Song) -> ByteArray?, onPlay: (Song) -> Unit, onOpenTop10: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    DashboardCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Tendencias")
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onOpenTop10) { Text("Ver Top 10") }
+        }
+        EmptyHint("Tu semana real en Aural, sin cifras inventadas.")
+        Spacer(Modifier.height(10.dp))
+        val top = stats?.week?.topSongs.orEmpty().take(5)
+        if (top.isEmpty()) EmptyHint("Escucha esta semana y las tendencias aparecen aquí.")
+        top.forEachIndexed { index, item ->
+            val song = songsById[item.songId]
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = song != null) { song?.let(onPlay) }.padding(vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1}", fontWeight = FontWeight.Bold, color = scheme.primary,
+                    modifier = Modifier.width(28.dp))
+                CoverArt(bitmap = rememberCoverImage(song, loadCoverBytes),
+                    modifier = Modifier.size(44.dp), cornerRadius = 10.dp, showBorder = false)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, fontWeight = FontWeight.Bold, color = scheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.artist, color = scheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+                Text(formatListenedTime(item.seconds), color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AfiliadosCard(onOpenUrl: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    DashboardCard {
+        SectionTitle("Artistas afiliados")
+        Spacer(Modifier.height(4.dp))
+        EmptyHint("Perfiles oficiales de Aural. En PC se abren en la web hasta el bloque online.")
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf(
+                Triple("Nicolie Kohly", "Indie / Pop · Cuba", "https://auralplayer.dpdns.org/artista/nicolie-kohly"),
+                Triple("Raudens y El Yoyo", "Reparto / Cubatón · Cuba", "https://auralplayer.dpdns.org/artista/raudens-y-el-yoyo")
+            ).forEach { (name, sub, url) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                    .background(Brush.linearGradient(listOf(scheme.primary.copy(alpha = 0.20f), scheme.secondary.copy(alpha = 0.14f))))
+                    .clickable { onOpenUrl(url) }.padding(18.dp)) {
+                    AuralIcon(LucideIcons.Crown, null, tint = scheme.primary, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text(name, style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                    Text(sub, color = scheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Artista afiliado a Aural · Abrir perfil", color = scheme.primary,
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AurelioCard(stats: HomeStats?) {
+    val scheme = MaterialTheme.colorScheme
+    DashboardCard {
+        AuralIcon(LucideIcons.Headphones, null, tint = scheme.primary, modifier = Modifier.size(34.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("Aurelio", style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = scheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (stats?.listenedToday == true) "Auri llega a PC en un bloque siguiente. Hoy ya escuchaste: racha cuidada."
+            else "Auri llega a PC en un bloque siguiente. Sin culpa si hoy no escuchas.",
+            color = scheme.onSurfaceVariant
+        )
     }
 }

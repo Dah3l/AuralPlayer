@@ -740,14 +740,14 @@ private fun NowPlayingContent(
                 }
             }
 
-            // Dos columnas: portada + controles a la izquierda, letra
-            // completa a la derecha.
+            // Inmersivo PC: portada/controles, letra grande y cola
+            // visible en ventana ancha. Esc vuelve (shell).
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
-                    modifier = Modifier.weight(0.42f).fillMaxHeight(),
+                    modifier = Modifier.weight(if (maxWidth >= 1100.dp) 0.34f else 0.42f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -763,7 +763,7 @@ private fun NowPlayingContent(
                 }
                 Spacer(Modifier.width(32.dp))
                 Column(
-                    modifier = Modifier.weight(0.58f).fillMaxHeight(),
+                    modifier = Modifier.weight(if (maxWidth >= 1100.dp) 0.38f else 0.58f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // Cabecera de la letra: pantalla completa (ahí vive
@@ -793,7 +793,59 @@ private fun NowPlayingContent(
                     }
                     lyricsBlock(Modifier.weight(1f))
                 }
+                if (maxWidth >= 1100.dp) {
+                    Spacer(Modifier.width(24.dp))
+                    Column(
+                        modifier = Modifier.weight(0.28f).fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(scheme.surface.copy(alpha = 0.72f))
+                            .padding(14.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Cola", style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold, color = scheme.onSurface,
+                                modifier = Modifier.weight(1f))
+                            Text("${state.queue.size}", color = scheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        if (state.queue.isEmpty()) {
+                            Text("Sin cola todavía.", color = scheme.onSurfaceVariant)
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                itemsIndexed(state.queue, key = { index, item -> "$index-${item.filePath}" }) { index, item ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                            .background(if (index == state.currentIndex)
+                                                scheme.primary.copy(alpha = 0.16f) else Color.Transparent)
+                                            .clickable { actions.playQueueIndex(index) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CoverArt(bitmap = rememberCoverImage(item, actions::loadCoverBytes),
+                                            modifier = Modifier.size(40.dp), cornerRadius = 9.dp, showBorder = false)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(item.title, fontWeight = if (index == state.currentIndex)
+                                                FontWeight.Bold else FontWeight.Normal,
+                                                color = scheme.onSurface, maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis)
+                                            Text(item.artist, color = scheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (index == state.currentIndex) {
+                                            AuralIcon(LucideIcons.AudioLines, null, tint = scheme.primary,
+                                                modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+            Text("Esc para volver · F11 inmersivo", color = scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
         }
 
         // ---- Cola ----
