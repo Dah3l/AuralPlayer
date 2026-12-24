@@ -1583,8 +1583,8 @@ fun App(
                                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                                     modifier = Modifier.fillMaxWidth()
                                                         .height(
-                                                            ((state.playlists.size + 3) / 4)
-                                                                .coerceAtLeast(1) * (gridCellDp + 64).dp
+                                                            (((state.playlists.size + 3) / 4)
+                                                                .coerceAtLeast(1) * (gridCellDp + 64)).dp
                                                         )
                                                 ) {
                                                     gridItems(state.playlists, key = { it.id }) { playlist ->

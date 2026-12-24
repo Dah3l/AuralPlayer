@@ -213,7 +213,16 @@ fun SongList(
     loadCoverBytes: (Song) -> ByteArray?,
     modifier: Modifier = Modifier,
     /** Encabezado que se desplaza con la lista (en PC: la sección "Para ti"). */
-    header: (@Composable () -> Unit)? = null
+    header: (@Composable () -> Unit)? = null,
+    favorites: Set<String> = emptySet(),
+    sortColumn: SongSortColumn = SongSortColumn.TITLE,
+    sortAscending: Boolean = true,
+    onSort: (SongSortColumn) -> Unit = {},
+    onSongDoubleClick: (Song, Int) -> Unit = { song, _ -> onSongClick(song) },
+    onToggleFavorite: (Song) -> Unit = {},
+    onDragStart: (Song, Offset) -> Unit = { _, _ -> },
+    onDrag: (Offset) -> Unit = {},
+    onDragEnd: (Offset) -> Unit = {}
 ) {
     // La barra de desplazamiento de escritorio va a la derecha; la
     // barra A-Z (que vive fuera) deja 14 dp libres para no taparla.
