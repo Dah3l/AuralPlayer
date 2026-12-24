@@ -363,6 +363,8 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setAppTheme(themeName: String) {
+        // Espejo síncrono de arranque al momento (StartupPrefs).
+        StartupPrefs.putTheme(context, themeName)
         context.dataStore.edit { prefs ->
             prefs[KEY_THEME] = themeName
         }
@@ -385,6 +387,8 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setIconStyle(styleId: String) {
+        // Espejo síncrono de arranque al momento (StartupPrefs).
+        StartupPrefs.putIconStyle(context, styleId)
         context.dataStore.edit { prefs ->
             prefs[KEY_ICON_STYLE] = styleId
         }
@@ -3495,6 +3499,10 @@ class SettingsStore(private val context: Context) {
 
     /** Marca una función nueva como vista (su puntito desaparece). */
     suspend fun markFeatureSeen(key: String) {
+        // La presentación de Aurelio ("auri", FeatureKeys.AURI)
+        // también al espejo síncrono: el próximo arranque entra
+        // directo sin esperar a DataStore.
+        if (key == "auri") StartupPrefs.putAuriSeen(context, true)
         context.dataStore.edit { prefs ->
             val current = prefs[KEY_SEEN_FEATURES] ?: emptySet()
             prefs[KEY_SEEN_FEATURES] = current + key

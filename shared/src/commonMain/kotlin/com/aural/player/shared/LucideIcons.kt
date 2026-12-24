@@ -5,6 +5,13 @@
 // principal sigue sólido propio en AuralIcons.
 package com.aural.player.shared
 
+// Vectores cacheados con lazy SIN sincronización: solo se
+// construyen y leen en el hilo de UI (composición), y el
+// lazy sincronizado por defecto metía un chequeo con lock
+// en cada lectura de icono de cada recomposición. Solo se
+// construye el icono que se pide del set activo; los sets
+// no elegidos ni se cargan.
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -15,7 +22,7 @@ import androidx.compose.ui.unit.dp
 
 object LucideIcons {
 
-    private val lucideAlarmClock: ImageVector by lazy {
+    private val lucideAlarmClock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -83,7 +90,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideArrowLeft: ImageVector by lazy {
+    private val lucideArrowLeft: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -109,7 +116,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideArrowUpDown: ImageVector by lazy {
+    private val lucideArrowUpDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -156,7 +163,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideAudioLines: ImageVector by lazy {
+    private val lucideAudioLines: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -221,7 +228,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideBatteryMedium: ImageVector by lazy {
+    private val lucideBatteryMedium: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -274,7 +281,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideBell: ImageVector by lazy {
+    private val lucideBell: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -304,7 +311,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideBookOpen: ImageVector by lazy {
+    private val lucideBookOpen: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -342,7 +349,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideBookmark: ImageVector by lazy {
+    private val lucideBookmark: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -366,7 +373,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideBrush: ImageVector by lazy {
+    private val lucideBrush: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -406,7 +413,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCamera: ImageVector by lazy {
+    private val lucideCamera: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -448,7 +455,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideChartColumn: ImageVector by lazy {
+    private val lucideChartColumn: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -495,7 +502,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCheck: ImageVector by lazy {
+    private val lucideCheck: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -511,7 +518,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideChevronDown: ImageVector by lazy {
+    private val lucideChevronDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -527,7 +534,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideChevronRight: ImageVector by lazy {
+    private val lucideChevronRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -543,7 +550,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideChevronUp: ImageVector by lazy {
+    private val lucideChevronUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -559,7 +566,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCircleCheck: ImageVector by lazy {
+    private val lucideCircleCheck: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -587,7 +594,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCircleMinus: ImageVector by lazy {
+    private val lucideCircleMinus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -614,7 +621,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideClapperboard: ImageVector by lazy {
+    private val lucideClapperboard: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -669,7 +676,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideClock: ImageVector by lazy {
+    private val lucideClock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -697,7 +704,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCloudDownload: ImageVector by lazy {
+    private val lucideCloudDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -735,7 +742,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCode: ImageVector by lazy {
+    private val lucideCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -762,7 +769,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideCopy: ImageVector by lazy {
+    private val lucideCopy: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -799,7 +806,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideDownload: ImageVector by lazy {
+    private val lucideDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -839,7 +846,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideEllipsisVertical: ImageVector by lazy {
+    private val lucideEllipsisVertical: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -880,7 +887,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideEyeOff: ImageVector by lazy {
+    private val lucideEyeOff: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -929,7 +936,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideFileText: ImageVector by lazy {
+    private val lucideFileText: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -995,7 +1002,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideFolder: ImageVector by lazy {
+    private val lucideFolder: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1021,7 +1028,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideGauge: ImageVector by lazy {
+    private val lucideGauge: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1046,7 +1053,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideGlobe: ImageVector by lazy {
+    private val lucideGlobe: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1084,7 +1091,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideGripHorizontal: ImageVector by lazy {
+    private val lucideGripHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1161,7 +1168,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideHardDriveDownload: ImageVector by lazy {
+    private val lucideHardDriveDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1225,7 +1232,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideHeadphones: ImageVector by lazy {
+    private val lucideHeadphones: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1254,7 +1261,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideHeart: ImageVector by lazy {
+    private val lucideHeart: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1276,7 +1283,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideHistory: ImageVector by lazy {
+    private val lucideHistory: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1315,7 +1322,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideImage: ImageVector by lazy {
+    private val lucideImage: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1362,7 +1369,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideInfo: ImageVector by lazy {
+    private val lucideInfo: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1399,7 +1406,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideLanguages: ImageVector by lazy {
+    private val lucideLanguages: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1466,7 +1473,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideLeaf: ImageVector by lazy {
+    private val lucideLeaf: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1496,7 +1503,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideLink: ImageVector by lazy {
+    private val lucideLink: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1537,7 +1544,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideListMusic: ImageVector by lazy {
+    private val lucideListMusic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1594,7 +1601,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideListPlus: ImageVector by lazy {
+    private val lucideListPlus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1649,7 +1656,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideLock: ImageVector by lazy {
+    private val lucideLock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1684,7 +1691,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideMail: ImageVector by lazy {
+    private val lucideMail: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1719,7 +1726,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideMessageCircle: ImageVector by lazy {
+    private val lucideMessageCircle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1739,7 +1746,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideMic: ImageVector by lazy {
+    private val lucideMic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1784,7 +1791,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideMusic: ImageVector by lazy {
+    private val lucideMusic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1827,7 +1834,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucidePalette: ImageVector by lazy {
+    private val lucidePalette: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1897,7 +1904,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucidePencil: ImageVector by lazy {
+    private val lucidePencil: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1929,7 +1936,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucidePlus: ImageVector by lazy {
+    private val lucidePlus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1954,7 +1961,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideRadio: ImageVector by lazy {
+    private val lucideRadio: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2011,7 +2018,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideRefreshCw: ImageVector by lazy {
+    private val lucideRefreshCw: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2062,7 +2069,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideRepeat: ImageVector by lazy {
+    private val lucideRepeat: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2113,7 +2120,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideRepeat1: ImageVector by lazy {
+    private val lucideRepeat1: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2175,7 +2182,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideSearch: ImageVector by lazy {
+    private val lucideSearch: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2202,7 +2209,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideSettings: ImageVector by lazy {
+    private val lucideSettings: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2240,7 +2247,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideShare2: ImageVector by lazy {
+    private val lucideShare2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2301,7 +2308,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideShuffle: ImageVector by lazy {
+    private val lucideShuffle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2365,7 +2372,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideSlidersHorizontal: ImageVector by lazy {
+    private val lucideSlidersHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2460,7 +2467,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideSmartphone: ImageVector by lazy {
+    private val lucideSmartphone: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2493,7 +2500,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideSquareArrowOutUpRight: ImageVector by lazy {
+    private val lucideSquareArrowOutUpRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2535,7 +2542,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideSquareDashed: ImageVector by lazy {
+    private val lucideSquareDashed: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2660,7 +2667,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideStar: ImageVector by lazy {
+    private val lucideStar: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2694,7 +2701,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideTimer: ImageVector by lazy {
+    private val lucideTimer: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2731,7 +2738,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideTrash2: ImageVector by lazy {
+    private val lucideTrash2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2794,7 +2801,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideType: ImageVector by lazy {
+    private val lucideType: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2833,7 +2840,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideUpload: ImageVector by lazy {
+    private val lucideUpload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2873,7 +2880,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideUser: ImageVector by lazy {
+    private val lucideUser: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2904,7 +2911,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideUsers: ImageVector by lazy {
+    private val lucideUsers: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2956,7 +2963,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideWifi: ImageVector by lazy {
+    private val lucideWifi: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3001,7 +3008,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideX: ImageVector by lazy {
+    private val lucideX: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3026,7 +3033,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideZap: ImageVector by lazy {
+    private val lucideZap: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3052,7 +3059,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideHeartFilled: ImageVector by lazy {
+    private val lucideHeartFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Black),
@@ -3074,7 +3081,7 @@ object LucideIcons {
         }.build()
     }
 
-    private val lucideBookmarkFilled: ImageVector by lazy {
+    private val lucideBookmarkFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Black),
@@ -3685,7 +3692,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.BookmarkFilled
         }
 
-    private val lucidePlay: ImageVector by lazy {
+    private val lucidePlay: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Play", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3713,7 +3720,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Play
         }
 
-    private val lucidePause: ImageVector by lazy {
+    private val lucidePause: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3762,7 +3769,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Pause
         }
 
-    private val lucideSkipForward: ImageVector by lazy {
+    private val lucideSkipForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3800,7 +3807,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.SkipForward
         }
 
-    private val lucideSkipBack: ImageVector by lazy {
+    private val lucideSkipBack: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3838,7 +3845,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.SkipBack
         }
 
-    private val lucideVolume2: ImageVector by lazy {
+    private val lucideVolume2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Volume2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3892,7 +3899,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Volume2
         }
 
-    private val lucideVolumeX: ImageVector by lazy {
+    private val lucideVolumeX: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3946,7 +3953,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.VolumeX
         }
 
-    private val lucideArrowUp: ImageVector by lazy {
+    private val lucideArrowUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3980,7 +3987,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.ArrowUp
         }
 
-    private val lucideArrowDown: ImageVector by lazy {
+    private val lucideArrowDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4014,7 +4021,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.ArrowDown
         }
 
-    private val lucideQrCode: ImageVector by lazy {
+    private val lucideQrCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4175,7 +4182,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.QrCode
         }
 
-    private val lucideSend: ImageVector by lazy {
+    private val lucideSend: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4215,7 +4222,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Send
         }
 
-    private val lucideLogOut: ImageVector by lazy {
+    private val lucideLogOut: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("LogOut", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4263,7 +4270,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.LogOut
         }
 
-    private val lucideReply: ImageVector by lazy {
+    private val lucideReply: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4299,7 +4306,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Reply
         }
 
-    private val lucideCrown: ImageVector by lazy {
+    private val lucideCrown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4345,7 +4352,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Crown
         }
 
-    private val lucideFastForward: ImageVector by lazy {
+    private val lucideFastForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4388,7 +4395,7 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.FastForward
         }
 
-    private val lucideRewind: ImageVector by lazy {
+    private val lucideRewind: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Rewind", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),

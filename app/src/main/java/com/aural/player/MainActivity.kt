@@ -122,6 +122,7 @@ import androidx.compose.runtime.collectAsState
 import com.aural.player.ui.components.SplashScreen
 import com.aural.player.ui.screens.OnboardingScreen
 import com.aural.player.data.OnboardingPrefs
+import com.aural.player.data.StartupPrefs
 import androidx.lifecycle.lifecycleScope
 import com.aural.player.ui.theme.isChristmasWindow
 import com.aural.player.ui.theme.isHalloweenWindow
@@ -234,6 +235,21 @@ class AuralMainActivity : ComponentActivity() {
             store.runChristmasAutoTheme(isChristmasWindow(), year)
         }
 
+        // Método de antes para el primer pintado: tema, estilo
+        // de iconos y Aurelio-visto se leen síncronos del espejo
+        // StartupPrefs (SharedPreferences) y siembran el estado
+        // ANTES de setContent. Así el primer frame ya sale con
+        // el estilo/tema del usuario (sin pintar en Lucide y
+        // recomponer toda la pantalla cuando DataStore emite)
+        // y quien ya vio a Aurelio entra directo, sin caja gris
+        // esperando a DataStore. DataStore sigue mandando: al
+        // emitir corrige y re-sincroniza el espejo.
+        val startupTheme = StartupPrefs.theme(this)
+        val startupIconStyle = StartupPrefs.iconStyle(this)
+        val startupAuriSeen = StartupPrefs.auriSeen(this)
+        AuralIconStyleState.current =
+            AuralIconStyle.fromId(startupIconStyle)
+
         setContent {
             // Una sola instancia: recrear el store en cada
             // recomposicion reiniciaba los collectAsState de
@@ -243,14 +259,29 @@ class AuralMainActivity : ComponentActivity() {
             val settingsStore = remember {
                 SettingsStore(this@AuralMainActivity)
             }
-            val themeName by settingsStore.appTheme.collectAsState(initial = "BOSQUE")
-            val iconStyleId by settingsStore.iconStyle.collectAsState(initial = "lucide")
+            val themeName by settingsStore.appTheme.collectAsState(initial = startupTheme ?: "BOSQUE")
+            val iconStyleId by settingsStore.iconStyle.collectAsState(initial = startupIconStyle ?: "lucide")
             // Escribir estado global fuera de la composicion:
             // hacerlo dentro reinicia la composicion que lee
             // los iconos y puede ciclar el primer pintado.
             SideEffect {
                 AuralIconStyleState.current =
                     AuralIconStyle.fromId(iconStyleId)
+            }
+            // Re-sincroniza el espejo de arranque solo cuando
+            // DataStore confirma un valor distinto (temporada,
+            // respaldo restaurado, primer arranque sin espejo).
+            LaunchedEffect(themeName, iconStyleId) {
+                if (themeName != startupTheme) {
+                    StartupPrefs.putTheme(
+                        this@AuralMainActivity, themeName
+                    )
+                }
+                if (iconStyleId != startupIconStyle) {
+                    StartupPrefs.putIconStyle(
+                        this@AuralMainActivity, iconStyleId
+                    )
+                }
             }
             val appTheme = try {
                 AppTheme.valueOf(themeName)
@@ -282,34 +313,29 @@ class AuralMainActivity : ComponentActivity() {
                     .collectAsState(initial = null)
                 var showOnboarding by remember {
                     mutableStateOf<Boolean?>(
-                        if (!onboardingSeen) {
-                            true
-                        } else {
-                            null
+                        when {
+                            !onboardingSeen -> true
+                            // Espejo síncrono: ya se presentó,
+                            // entra directo sin esperar a
+                            // DataStore (antes: caja gris).
+                            startupAuriSeen == true -> false
+                            else -> null
                         }
                     )
                 }
                 LaunchedEffect(seenFeatures) {
-                    if (showOnboarding == null &&
-                        seenFeatures != null
-                    ) {
-                        showOnboarding =
+                    if (seenFeatures != null) {
+                        val auriSeen =
                             com.aural.player.ui.components
-                                .FeatureKeys.AURI !in
-                                seenFeatures.orEmpty()
-                    }
-                }
-                // Red de seguridad del arranque en frio: si
-                // DataStore no emite (corrupcion, bloqueo o
-                // proceso despertado tras actualizar), nunca
-                // quedarse en el fondo gris de espera. A los
-                // 1,5 s se entra a la app; la presentacion de
-                // Aurelio ya se vio en este telefono y, si no,
-                // saldra en el proximo arranque sano.
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(1500L)
-                    if (showOnboarding == null) {
-                        showOnboarding = false
+                                .FeatureKeys.AURI in seenFeatures
+                        if (auriSeen != startupAuriSeen) {
+                            StartupPrefs.putAuriSeen(
+                                this@AuralMainActivity, auriSeen
+                            )
+                        }
+                        if (showOnboarding == null) {
+                            showOnboarding = !auriSeen
+                        }
                     }
                 }
                 // Red de seguridad del arranque en frio: si

@@ -3,6 +3,13 @@
 // SVG oficiales sin redibujar; el tinte lo pone el llamador.
 package com.aural.player.shared
 
+// Vectores cacheados con lazy SIN sincronización: solo se
+// construyen y leen en el hilo de UI (composición), y el
+// lazy sincronizado por defecto metía un chequeo con lock
+// en cada lectura de icono de cada recomposición. Solo se
+// construye el icono que se pide del set activo; los sets
+// no elegidos ni se cargan.
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -15,7 +22,7 @@ import androidx.compose.ui.unit.dp
 object PixelartIcons {
 
 
-    val AlarmClock: ImageVector by lazy {
+    val AlarmClock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -104,7 +111,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ArrowLeft: ImageVector by lazy {
+    val ArrowLeft: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -152,7 +159,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ArrowUpDown: ImageVector by lazy {
+    val ArrowUpDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -211,7 +218,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val AudioLines: ImageVector by lazy {
+    val AudioLines: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -275,7 +282,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val BatteryMedium: ImageVector by lazy {
+    val BatteryMedium: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -319,7 +326,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Bell: ImageVector by lazy {
+    val Bell: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -387,7 +394,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val BookOpen: ImageVector by lazy {
+    val BookOpen: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -446,7 +453,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Bookmark: ImageVector by lazy {
+    val Bookmark: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -495,7 +502,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Brush: ImageVector by lazy {
+    val Brush: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -558,7 +565,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Camera: ImageVector by lazy {
+    val Camera: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -617,7 +624,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ChartColumn: ImageVector by lazy {
+    val ChartColumn: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -661,7 +668,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Check: ImageVector by lazy {
+    val Check: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -718,7 +725,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ChevronDown: ImageVector by lazy {
+    val ChevronDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -769,7 +776,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ChevronRight: ImageVector by lazy {
+    val ChevronRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -820,7 +827,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ChevronUp: ImageVector by lazy {
+    val ChevronUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -871,7 +878,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val CircleCheck: ImageVector by lazy {
+    val CircleCheck: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -940,7 +947,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val CircleMinus: ImageVector by lazy {
+    val CircleMinus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1009,7 +1016,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Clapperboard: ImageVector by lazy {
+    val Clapperboard: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1063,7 +1070,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Clock: ImageVector by lazy {
+    val Clock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1127,7 +1134,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val CloudDownload: ImageVector by lazy {
+    val CloudDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1184,7 +1191,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Code: ImageVector by lazy {
+    val Code: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1271,7 +1278,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Copy: ImageVector by lazy {
+    val Copy: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1320,7 +1327,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Download: ImageVector by lazy {
+    val Download: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1377,7 +1384,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val EllipsisVertical: ImageVector by lazy {
+    val EllipsisVertical: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1446,7 +1453,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val EyeOff: ImageVector by lazy {
+    val EyeOff: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1584,7 +1591,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val FileText: ImageVector by lazy {
+    val FileText: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1647,7 +1654,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Folder: ImageVector by lazy {
+    val Folder: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1681,7 +1688,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Gauge: ImageVector by lazy {
+    val Gauge: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1756,7 +1763,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Globe: ImageVector by lazy {
+    val Globe: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1844,7 +1851,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val GripHorizontal: ImageVector by lazy {
+    val GripHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1871,7 +1878,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val HardDriveDownload: ImageVector by lazy {
+    val HardDriveDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -1928,7 +1935,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Headphones: ImageVector by lazy {
+    val Headphones: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2000,7 +2007,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Heart: ImageVector by lazy {
+    val Heart: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2117,7 +2124,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val History: ImageVector by lazy {
+    val History: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2156,7 +2163,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Image: ImageVector by lazy {
+    val Image: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2254,7 +2261,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Info: ImageVector by lazy {
+    val Info: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2323,7 +2330,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Languages: ImageVector by lazy {
+    val Languages: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2392,7 +2399,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Leaf: ImageVector by lazy {
+    val Leaf: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2476,7 +2483,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Link: ImageVector by lazy {
+    val Link: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2520,7 +2527,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ListMusic: ImageVector by lazy {
+    val ListMusic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2593,7 +2600,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ListPlus: ImageVector by lazy {
+    val ListPlus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2666,7 +2673,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Lock: ImageVector by lazy {
+    val Lock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2710,7 +2717,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Mail: ImageVector by lazy {
+    val Mail: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2764,7 +2771,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val MessageCircle: ImageVector by lazy {
+    val MessageCircle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2798,7 +2805,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Mic: ImageVector by lazy {
+    val Mic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2857,7 +2864,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Music: ImageVector by lazy {
+    val Music: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2911,7 +2918,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Palette: ImageVector by lazy {
+    val Palette: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -2980,7 +2987,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Pencil: ImageVector by lazy {
+    val Pencil: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3115,7 +3122,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Plus: ImageVector by lazy {
+    val Plus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3138,7 +3145,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Radio: ImageVector by lazy {
+    val Radio: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3227,7 +3234,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val RefreshCw: ImageVector by lazy {
+    val RefreshCw: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3312,7 +3319,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Repeat: ImageVector by lazy {
+    val Repeat: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3385,7 +3392,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Repeat1: ImageVector by lazy {
+    val Repeat1: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3454,7 +3461,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Search: ImageVector by lazy {
+    val Search: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3529,7 +3536,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Settings: ImageVector by lazy {
+    val Settings: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3646,7 +3653,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Share2: ImageVector by lazy {
+    val Share2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3703,7 +3710,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Shuffle: ImageVector by lazy {
+    val Shuffle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3754,7 +3761,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val SlidersHorizontal: ImageVector by lazy {
+    val SlidersHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3811,7 +3818,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Smartphone: ImageVector by lazy {
+    val Smartphone: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3845,7 +3852,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val SquareArrowOutUpRight: ImageVector by lazy {
+    val SquareArrowOutUpRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3924,7 +3931,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val SquareDashed: ImageVector by lazy {
+    val SquareDashed: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4018,7 +4025,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Star: ImageVector by lazy {
+    val Star: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4119,7 +4126,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Timer: ImageVector by lazy {
+    val Timer: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4194,7 +4201,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Trash2: ImageVector by lazy {
+    val Trash2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4237,7 +4244,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Type: ImageVector by lazy {
+    val Type: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4266,7 +4273,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Upload: ImageVector by lazy {
+    val Upload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4311,7 +4318,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val User: ImageVector by lazy {
+    val User: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4365,7 +4372,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Users: ImageVector by lazy {
+    val Users: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4449,7 +4456,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Wifi: ImageVector by lazy {
+    val Wifi: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4538,7 +4545,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val X: ImageVector by lazy {
+    val X: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4663,7 +4670,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Zap: ImageVector by lazy {
+    val Zap: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4736,7 +4743,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val HeartFilled: ImageVector by lazy {
+    val HeartFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4853,7 +4860,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val BookmarkFilled: ImageVector by lazy {
+    val BookmarkFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4902,7 +4909,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Play: ImageVector by lazy {
+    val Play: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Play", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4951,7 +4958,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Pause: ImageVector by lazy {
+    val Pause: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Pause", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -4984,7 +4991,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val SkipForward: ImageVector by lazy {
+    val SkipForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5007,7 +5014,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val SkipBack: ImageVector by lazy {
+    val SkipBack: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5030,7 +5037,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Volume2: ImageVector by lazy {
+    val Volume2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5099,7 +5106,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val VolumeX: ImageVector by lazy {
+    val VolumeX: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5170,7 +5177,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ArrowUp: ImageVector by lazy {
+    val ArrowUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5218,7 +5225,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val ArrowDown: ImageVector by lazy {
+    val ArrowDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5249,7 +5256,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val QrCode: ImageVector by lazy {
+    val QrCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5396,7 +5403,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Send: ImageVector by lazy {
+    val Send: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Send", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5469,7 +5476,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val LogOut: ImageVector by lazy {
+    val LogOut: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5527,7 +5534,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Reply: ImageVector by lazy {
+    val Reply: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5588,7 +5595,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Crown: ImageVector by lazy {
+    val Crown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Crown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5661,7 +5668,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val FastForward: ImageVector by lazy {
+    val FastForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -5750,7 +5757,7 @@ object PixelartIcons {
         }.build()
     }
 
-    val Rewind: ImageVector by lazy {
+    val Rewind: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("pixelart:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))

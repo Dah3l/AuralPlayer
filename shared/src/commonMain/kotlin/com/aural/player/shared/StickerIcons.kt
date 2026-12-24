@@ -5,6 +5,13 @@
 // método superaba el límite de 64 KB (Method too large, Build #2297).
 package com.aural.player.shared
 
+// Vectores cacheados con lazy SIN sincronización: solo se
+// construyen y leen en el hilo de UI (composición), y el
+// lazy sincronizado por defecto metía un chequeo con lock
+// en cada lectura de icono de cada recomposición. Solo se
+// construye el icono que se pide del set activo; los sets
+// no elegidos ni se cargan.
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -17,7 +24,7 @@ import androidx.compose.ui.unit.dp
 object StickerIcons {
 
 
-    val AlarmClock: ImageVector by lazy {
+    val AlarmClock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFA98BFF))
@@ -261,7 +268,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ArrowLeft: ImageVector by lazy {
+    val ArrowLeft: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -412,7 +419,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ArrowUpDown: ImageVector by lazy {
+    val ArrowUpDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -555,7 +562,7 @@ object StickerIcons {
         }.build()
     }
 
-    val AudioLines: ImageVector by lazy {
+    val AudioLines: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -744,7 +751,7 @@ object StickerIcons {
         }.build()
     }
 
-    val BatteryMedium: ImageVector by lazy {
+    val BatteryMedium: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF3FDDA4))
@@ -901,7 +908,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Bell: ImageVector by lazy {
+    val Bell: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFF6FB5))
@@ -1079,7 +1086,7 @@ object StickerIcons {
         }.build()
     }
 
-    val BookOpen: ImageVector by lazy {
+    val BookOpen: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -1236,7 +1243,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Bookmark: ImageVector by lazy {
+    val Bookmark: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -1366,7 +1373,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Brush: ImageVector by lazy {
+    val Brush: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -1544,7 +1551,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Camera: ImageVector by lazy {
+    val Camera: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -1702,7 +1709,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ChartColumn: ImageVector by lazy {
+    val ChartColumn: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -1906,7 +1913,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Check: ImageVector by lazy {
+    val Check: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2037,7 +2044,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ChevronDown: ImageVector by lazy {
+    val ChevronDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2166,7 +2173,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ChevronRight: ImageVector by lazy {
+    val ChevronRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2287,7 +2294,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ChevronUp: ImageVector by lazy {
+    val ChevronUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2410,7 +2417,7 @@ object StickerIcons {
         }.build()
     }
 
-    val CircleCheck: ImageVector by lazy {
+    val CircleCheck: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2544,7 +2551,7 @@ object StickerIcons {
         }.build()
     }
 
-    val CircleMinus: ImageVector by lazy {
+    val CircleMinus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2677,7 +2684,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Clapperboard: ImageVector by lazy {
+    val Clapperboard: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2828,7 +2835,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Clock: ImageVector by lazy {
+    val Clock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -2962,7 +2969,7 @@ object StickerIcons {
         }.build()
     }
 
-    val CloudDownload: ImageVector by lazy {
+    val CloudDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -3147,7 +3154,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Code: ImageVector by lazy {
+    val Code: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -3292,7 +3299,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Copy: ImageVector by lazy {
+    val Copy: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -3473,7 +3480,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Download: ImageVector by lazy {
+    val Download: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFF9563))
@@ -3668,7 +3675,7 @@ object StickerIcons {
         }.build()
     }
 
-    val EllipsisVertical: ImageVector by lazy {
+    val EllipsisVertical: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -3815,7 +3822,7 @@ object StickerIcons {
         }.build()
     }
 
-    val EyeOff: ImageVector by lazy {
+    val EyeOff: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4007,7 +4014,7 @@ object StickerIcons {
         }.build()
     }
 
-    val FileText: ImageVector by lazy {
+    val FileText: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4150,7 +4157,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Folder: ImageVector by lazy {
+    val Folder: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4289,7 +4296,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Gauge: ImageVector by lazy {
+    val Gauge: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4443,7 +4450,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Globe: ImageVector by lazy {
+    val Globe: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4578,7 +4585,7 @@ object StickerIcons {
         }.build()
     }
 
-    val GripHorizontal: ImageVector by lazy {
+    val GripHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4769,7 +4776,7 @@ object StickerIcons {
         }.build()
     }
 
-    val HardDriveDownload: ImageVector by lazy {
+    val HardDriveDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -4900,7 +4907,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Headphones: ImageVector by lazy {
+    val Headphones: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -5118,7 +5125,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Heart: ImageVector by lazy {
+    val Heart: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -5266,7 +5273,7 @@ object StickerIcons {
         }.build()
     }
 
-    val History: ImageVector by lazy {
+    val History: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -5447,7 +5454,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Image: ImageVector by lazy {
+    val Image: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -5589,7 +5596,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Info: ImageVector by lazy {
+    val Info: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -5725,7 +5732,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Languages: ImageVector by lazy {
+    val Languages: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -5932,7 +5939,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Leaf: ImageVector by lazy {
+    val Leaf: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -6074,7 +6081,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Link: ImageVector by lazy {
+    val Link: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -6226,7 +6233,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ListMusic: ImageVector by lazy {
+    val ListMusic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -6408,7 +6415,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ListPlus: ImageVector by lazy {
+    val ListPlus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -6615,7 +6622,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Lock: ImageVector by lazy {
+    val Lock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFA98BFF))
@@ -6792,7 +6799,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Mail: ImageVector by lazy {
+    val Mail: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -6913,7 +6920,7 @@ object StickerIcons {
         }.build()
     }
 
-    val MessageCircle: ImageVector by lazy {
+    val MessageCircle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -7068,7 +7075,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Mic: ImageVector by lazy {
+    val Mic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFD43B))
@@ -7256,7 +7263,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Music: ImageVector by lazy {
+    val Music: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFA98BFF))
@@ -7426,7 +7433,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Palette: ImageVector by lazy {
+    val Palette: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -7623,7 +7630,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Pencil: ImageVector by lazy {
+    val Pencil: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -7737,7 +7744,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Plus: ImageVector by lazy {
+    val Plus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -7914,7 +7921,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Radio: ImageVector by lazy {
+    val Radio: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFA98BFF))
@@ -8089,7 +8096,7 @@ object StickerIcons {
         }.build()
     }
 
-    val RefreshCw: ImageVector by lazy {
+    val RefreshCw: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -8259,7 +8266,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Repeat: ImageVector by lazy {
+    val Repeat: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -8445,7 +8452,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Repeat1: ImageVector by lazy {
+    val Repeat1: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -8672,7 +8679,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Search: ImageVector by lazy {
+    val Search: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF5BC6FF))
@@ -8846,7 +8853,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Settings: ImageVector by lazy {
+    val Settings: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -9084,7 +9091,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Share2: ImageVector by lazy {
+    val Share2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFF6FB5))
@@ -9251,7 +9258,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Shuffle: ImageVector by lazy {
+    val Shuffle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -9477,7 +9484,7 @@ object StickerIcons {
         }.build()
     }
 
-    val SlidersHorizontal: ImageVector by lazy {
+    val SlidersHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -9699,7 +9706,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Smartphone: ImageVector by lazy {
+    val Smartphone: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -9843,7 +9850,7 @@ object StickerIcons {
         }.build()
     }
 
-    val SquareArrowOutUpRight: ImageVector by lazy {
+    val SquareArrowOutUpRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFF9563))
@@ -10018,7 +10025,7 @@ object StickerIcons {
         }.build()
     }
 
-    val SquareDashed: ImageVector by lazy {
+    val SquareDashed: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530)),
@@ -10153,7 +10160,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Star: ImageVector by lazy {
+    val Star: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -10323,7 +10330,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Timer: ImageVector by lazy {
+    val Timer: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFD43B))
@@ -10505,7 +10512,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Trash2: ImageVector by lazy {
+    val Trash2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFF9563))
@@ -10698,7 +10705,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Type: ImageVector by lazy {
+    val Type: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -10887,7 +10894,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Upload: ImageVector by lazy {
+    val Upload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF3FDDA4))
@@ -11055,7 +11062,7 @@ object StickerIcons {
         }.build()
     }
 
-    val User: ImageVector by lazy {
+    val User: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530)),
@@ -11171,7 +11178,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Users: ImageVector by lazy {
+    val Users: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -11393,7 +11400,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Wifi: ImageVector by lazy {
+    val Wifi: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -11573,7 +11580,7 @@ object StickerIcons {
         }.build()
     }
 
-    val X: ImageVector by lazy {
+    val X: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -11754,7 +11761,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Zap: ImageVector by lazy {
+    val Zap: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -11900,7 +11907,7 @@ object StickerIcons {
         }.build()
     }
 
-    val HeartFilled: ImageVector by lazy {
+    val HeartFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -12048,7 +12055,7 @@ object StickerIcons {
         }.build()
     }
 
-    val BookmarkFilled: ImageVector by lazy {
+    val BookmarkFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -12178,7 +12185,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Play: ImageVector by lazy {
+    val Play: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Play", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -12307,7 +12314,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Pause: ImageVector by lazy {
+    val Pause: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Pause", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -12476,7 +12483,7 @@ object StickerIcons {
         }.build()
     }
 
-    val SkipForward: ImageVector by lazy {
+    val SkipForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFD43B))
@@ -12660,7 +12667,7 @@ object StickerIcons {
         }.build()
     }
 
-    val SkipBack: ImageVector by lazy {
+    val SkipBack: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFA98BFF))
@@ -12843,7 +12850,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Volume2: ImageVector by lazy {
+    val Volume2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFD43B))
@@ -13017,7 +13024,7 @@ object StickerIcons {
         }.build()
     }
 
-    val VolumeX: ImageVector by lazy {
+    val VolumeX: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -13226,7 +13233,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ArrowUp: ImageVector by lazy {
+    val ArrowUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -13373,7 +13380,7 @@ object StickerIcons {
         }.build()
     }
 
-    val ArrowDown: ImageVector by lazy {
+    val ArrowDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -13530,7 +13537,7 @@ object StickerIcons {
         }.build()
     }
 
-    val QrCode: ImageVector by lazy {
+    val QrCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -13901,7 +13908,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Send: ImageVector by lazy {
+    val Send: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Send", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -14011,7 +14018,7 @@ object StickerIcons {
         }.build()
     }
 
-    val LogOut: ImageVector by lazy {
+    val LogOut: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFA98BFF))
@@ -14188,7 +14195,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Reply: ImageVector by lazy {
+    val Reply: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))
@@ -14357,7 +14364,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Crown: ImageVector by lazy {
+    val Crown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Crown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFD43B))
@@ -14546,7 +14553,7 @@ object StickerIcons {
         }.build()
     }
 
-    val FastForward: ImageVector by lazy {
+    val FastForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFD43B))
@@ -14698,7 +14705,7 @@ object StickerIcons {
         }.build()
     }
 
-    val Rewind: ImageVector by lazy {
+    val Rewind: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("sticker:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0x381D1530))

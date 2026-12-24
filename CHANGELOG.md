@@ -6,6 +6,8 @@ en GitHub salen de aquí.
 
 ## Sin publicar
 
+- Arranque como antes, sin espera: Aural abre directo con tu tema y tu estilo de iconos desde el primer instante, sin pintar primero de otra forma ni quedarse esperando los ajustes guardados. Los iconos se construyen solo cuando se ven y solo los del estilo elegido, para que los cuatro estilos no pesen en el rendimiento.
+
 - Arranque en frío blindado: Aural ya no puede quedarse en una pantalla gris al abrir esperando los ajustes guardados; si tardan, entra igual. Los botones de la notificación llevan su tamaño horneado en el dibujo para verse siempre, al mismo tamaño que el transporte.
 
 - Estilo de iconos en Apariencia: eliges entre Lucide, Pixelart, Solar y Sticker para toda la app, con muestra de cada estilo y aplicación al momento. El estilo llega también al transporte de Now Playing, miniplayer, isla y Radio/Party; en Lucide el transporte conserva el sólido propio. Los botones de la notificación se quedan siempre en Lucide, en todos los estilos y temas, al mismo tamaño visual que play, pausa, anterior y siguiente. Sticker conserva sus colores y el activo se marca por fondo y tamaño.

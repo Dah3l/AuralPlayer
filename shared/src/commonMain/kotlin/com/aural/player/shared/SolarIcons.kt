@@ -4,6 +4,13 @@
 // desde los SVG oficiales sin redibujar; tinte del llamador.
 package com.aural.player.shared
 
+// Vectores cacheados con lazy SIN sincronización: solo se
+// construyen y leen en el hilo de UI (composición), y el
+// lazy sincronizado por defecto metía un chequeo con lock
+// en cada lectura de icono de cada recomposición. Solo se
+// construye el icono que se pide del set activo; los sets
+// no elegidos ni se cargan.
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -16,7 +23,7 @@ import androidx.compose.ui.unit.dp
 object SolarIcons {
 
 
-    val AlarmClock: ImageVector by lazy {
+    val AlarmClock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:AlarmClock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -64,7 +71,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ArrowLeft: ImageVector by lazy {
+    val ArrowLeft: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ArrowLeft", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -82,7 +89,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ArrowUpDown: ImageVector by lazy {
+    val ArrowUpDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ArrowUpDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -113,7 +120,7 @@ object SolarIcons {
         }.build()
     }
 
-    val AudioLines: ImageVector by lazy {
+    val AudioLines: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:AudioLines", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -168,7 +175,7 @@ object SolarIcons {
         }.build()
     }
 
-    val BatteryMedium: ImageVector by lazy {
+    val BatteryMedium: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:BatteryMedium", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -230,7 +237,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Bell: ImageVector by lazy {
+    val Bell: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Bell", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -267,7 +274,7 @@ object SolarIcons {
         }.build()
     }
 
-    val BookOpen: ImageVector by lazy {
+    val BookOpen: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:BookOpen", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -326,7 +333,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Bookmark: ImageVector by lazy {
+    val Bookmark: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Bookmark", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -366,7 +373,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Brush: ImageVector by lazy {
+    val Brush: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Brush", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -394,7 +401,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Camera: ImageVector by lazy {
+    val Camera: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Camera", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -449,7 +456,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ChartColumn: ImageVector by lazy {
+    val ChartColumn: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ChartColumn", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -507,7 +514,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Check: ImageVector by lazy {
+    val Check: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Check", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -523,7 +530,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ChevronDown: ImageVector by lazy {
+    val ChevronDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -539,7 +546,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ChevronRight: ImageVector by lazy {
+    val ChevronRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -555,7 +562,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ChevronUp: ImageVector by lazy {
+    val ChevronUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -571,7 +578,7 @@ object SolarIcons {
         }.build()
     }
 
-    val CircleCheck: ImageVector by lazy {
+    val CircleCheck: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:CircleCheck", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -599,7 +606,7 @@ object SolarIcons {
         }.build()
     }
 
-    val CircleMinus: ImageVector by lazy {
+    val CircleMinus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:CircleMinus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -626,7 +633,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Clapperboard: ImageVector by lazy {
+    val Clapperboard: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Clapperboard", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -679,7 +686,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Clock: ImageVector by lazy {
+    val Clock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Clock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -707,7 +714,7 @@ object SolarIcons {
         }.build()
     }
 
-    val CloudDownload: ImageVector by lazy {
+    val CloudDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:CloudDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -748,7 +755,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Code: ImageVector by lazy {
+    val Code: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Code", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -790,7 +797,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Copy: ImageVector by lazy {
+    val Copy: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Copy", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -832,7 +839,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Download: ImageVector by lazy {
+    val Download: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Download", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -871,7 +878,7 @@ object SolarIcons {
         }.build()
     }
 
-    val EllipsisVertical: ImageVector by lazy {
+    val EllipsisVertical: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:EllipsisVertical", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -912,7 +919,7 @@ object SolarIcons {
         }.build()
     }
 
-    val EyeOff: ImageVector by lazy {
+    val EyeOff: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:EyeOff", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -977,7 +984,7 @@ object SolarIcons {
         }.build()
     }
 
-    val FileText: ImageVector by lazy {
+    val FileText: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:FileText", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1039,7 +1046,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Folder: ImageVector by lazy {
+    val Folder: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Folder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1085,7 +1092,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Gauge: ImageVector by lazy {
+    val Gauge: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Gauge", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1190,7 +1197,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Globe: ImageVector by lazy {
+    val Globe: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Globe", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1278,7 +1285,7 @@ object SolarIcons {
         }.build()
     }
 
-    val GripHorizontal: ImageVector by lazy {
+    val GripHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:GripHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1319,7 +1326,7 @@ object SolarIcons {
         }.build()
     }
 
-    val HardDriveDownload: ImageVector by lazy {
+    val HardDriveDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:HardDriveDownload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1366,7 +1373,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Headphones: ImageVector by lazy {
+    val Headphones: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Headphones", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1452,7 +1459,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Heart: ImageVector by lazy {
+    val Heart: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Heart", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1473,7 +1480,7 @@ object SolarIcons {
         }.build()
     }
 
-    val History: ImageVector by lazy {
+    val History: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:History", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1506,7 +1513,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Image: ImageVector by lazy {
+    val Image: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Image", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1557,7 +1564,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Info: ImageVector by lazy {
+    val Info: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Info", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1594,7 +1601,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Languages: ImageVector by lazy {
+    val Languages: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Languages", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1639,7 +1646,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Leaf: ImageVector by lazy {
+    val Leaf: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Leaf", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1676,7 +1683,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Link: ImageVector by lazy {
+    val Link: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Link", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1710,7 +1717,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ListMusic: ImageVector by lazy {
+    val ListMusic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ListMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1774,7 +1781,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ListPlus: ImageVector by lazy {
+    val ListPlus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ListPlus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1835,7 +1842,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Lock: ImageVector by lazy {
+    val Lock: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Lock", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1873,7 +1880,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Mail: ImageVector by lazy {
+    val Mail: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Mail", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1911,7 +1918,7 @@ object SolarIcons {
         }.build()
     }
 
-    val MessageCircle: ImageVector by lazy {
+    val MessageCircle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:MessageCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -1936,7 +1943,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Mic: ImageVector by lazy {
+    val Mic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Mic", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2000,7 +2007,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Music: ImageVector by lazy {
+    val Music: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Music", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2071,7 +2078,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Palette: ImageVector by lazy {
+    val Palette: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Palette", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2148,7 +2155,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Pencil: ImageVector by lazy {
+    val Pencil: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Pencil", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2186,7 +2193,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Plus: ImageVector by lazy {
+    val Plus: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Plus", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2219,7 +2226,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Radio: ImageVector by lazy {
+    val Radio: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Radio", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2304,7 +2311,7 @@ object SolarIcons {
         }.build()
     }
 
-    val RefreshCw: ImageVector by lazy {
+    val RefreshCw: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:RefreshCw", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2339,7 +2346,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Repeat: ImageVector by lazy {
+    val Repeat: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Repeat", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2372,7 +2379,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Repeat1: ImageVector by lazy {
+    val Repeat1: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Repeat1", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2416,7 +2423,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Search: ImageVector by lazy {
+    val Search: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Search", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2443,7 +2450,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Settings: ImageVector by lazy {
+    val Settings: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Settings", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2518,7 +2525,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Share2: ImageVector by lazy {
+    val Share2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Share2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2585,7 +2592,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Shuffle: ImageVector by lazy {
+    val Shuffle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2630,7 +2637,7 @@ object SolarIcons {
         }.build()
     }
 
-    val SlidersHorizontal: ImageVector by lazy {
+    val SlidersHorizontal: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:SlidersHorizontal", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2703,7 +2710,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Smartphone: ImageVector by lazy {
+    val Smartphone: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Smartphone", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2738,7 +2745,7 @@ object SolarIcons {
         }.build()
     }
 
-    val SquareArrowOutUpRight: ImageVector by lazy {
+    val SquareArrowOutUpRight: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:SquareArrowOutUpRight", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2771,7 +2778,7 @@ object SolarIcons {
         }.build()
     }
 
-    val SquareDashed: ImageVector by lazy {
+    val SquareDashed: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:SquareDashed", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2808,7 +2815,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Star: ImageVector by lazy {
+    val Star: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Star", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2853,7 +2860,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Timer: ImageVector by lazy {
+    val Timer: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Timer", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2892,7 +2899,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Trash2: ImageVector by lazy {
+    val Trash2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Trash2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -2969,7 +2976,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Type: ImageVector by lazy {
+    val Type: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Type", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3006,7 +3013,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Upload: ImageVector by lazy {
+    val Upload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Upload", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3045,7 +3052,7 @@ object SolarIcons {
         }.build()
     }
 
-    val User: ImageVector by lazy {
+    val User: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:User", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3076,7 +3083,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Users: ImageVector by lazy {
+    val Users: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Users", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3127,7 +3134,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Wifi: ImageVector by lazy {
+    val Wifi: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Wifi", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3172,7 +3179,7 @@ object SolarIcons {
         }.build()
     }
 
-    val X: ImageVector by lazy {
+    val X: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:X", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3197,7 +3204,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Zap: ImageVector by lazy {
+    val Zap: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Zap", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3232,7 +3239,7 @@ object SolarIcons {
         }.build()
     }
 
-    val HeartFilled: ImageVector by lazy {
+    val HeartFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000))
@@ -3249,7 +3256,7 @@ object SolarIcons {
         }.build()
     }
 
-    val BookmarkFilled: ImageVector by lazy {
+    val BookmarkFilled: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:BookmarkFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFF000000)),
@@ -3284,7 +3291,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Play: ImageVector by lazy {
+    val Play: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Play", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3305,7 +3312,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Pause: ImageVector by lazy {
+    val Pause: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Pause", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3350,7 +3357,7 @@ object SolarIcons {
         }.build()
     }
 
-    val SkipForward: ImageVector by lazy {
+    val SkipForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:SkipForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3381,7 +3388,7 @@ object SolarIcons {
         }.build()
     }
 
-    val SkipBack: ImageVector by lazy {
+    val SkipBack: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:SkipBack", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3412,7 +3419,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Volume2: ImageVector by lazy {
+    val Volume2: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Volume2", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3473,7 +3480,7 @@ object SolarIcons {
         }.build()
     }
 
-    val VolumeX: ImageVector by lazy {
+    val VolumeX: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:VolumeX", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3551,7 +3558,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ArrowUp: ImageVector by lazy {
+    val ArrowUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3569,7 +3576,7 @@ object SolarIcons {
         }.build()
     }
 
-    val ArrowDown: ImageVector by lazy {
+    val ArrowDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3587,7 +3594,7 @@ object SolarIcons {
         }.build()
     }
 
-    val QrCode: ImageVector by lazy {
+    val QrCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:QrCode", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color(0xFFFFFFFF))
@@ -3833,7 +3840,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Send: ImageVector by lazy {
+    val Send: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Send", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3873,7 +3880,7 @@ object SolarIcons {
         }.build()
     }
 
-    val LogOut: ImageVector by lazy {
+    val LogOut: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:LogOut", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3911,7 +3918,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Reply: ImageVector by lazy {
+    val Reply: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -3930,7 +3937,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Crown: ImageVector by lazy {
+    val Crown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Crown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4043,7 +4050,7 @@ object SolarIcons {
         }.build()
     }
 
-    val FastForward: ImageVector by lazy {
+    val FastForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:FastForward", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -4078,7 +4085,7 @@ object SolarIcons {
         }.build()
     }
 
-    val Rewind: ImageVector by lazy {
+    val Rewind: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("solar:Rewind", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),

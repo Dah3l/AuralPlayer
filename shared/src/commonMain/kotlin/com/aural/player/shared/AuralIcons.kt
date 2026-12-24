@@ -6,6 +6,10 @@
 // El tinte lo pone el llamador con AuralIcon(tint = ...).
 package com.aural.player.shared
 
+// Sólidos propios también lazy sin sincronización (hilo UI):
+// antes los 47 se construían de golpe al tocar AuralIcons
+// por primera vez en el arranque; ahora solo el que se pide.
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -16,7 +20,7 @@ import androidx.compose.ui.unit.dp
 
 object AuralIcons {
 
-    private val solidPlay: ImageVector = ImageVector.Builder("Play", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPlay: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Play", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(8f, 5f)
             lineTo(19f, 12f)
@@ -24,8 +28,9 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
-    private val solidPause: ImageVector = ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPause: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(6f, 5f)
             lineTo(10f, 5f)
@@ -39,8 +44,9 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
-    private val solidSkipPrevious: ImageVector =
+    private val solidSkipPrevious: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("SkipPrevious", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(6f, 5f)
@@ -54,8 +60,9 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
-    private val solidSkipNext: ImageVector = ImageVector.Builder("SkipNext", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidSkipNext: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("SkipNext", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(6f, 5f)
             lineTo(15f, 12f)
@@ -68,6 +75,7 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     // Bocina: cono + caja. La comparten Volumen y Silencio.
     private fun speakerPath(builder: ImageVector.Builder) {
@@ -82,7 +90,7 @@ object AuralIcons {
         }
     }
 
-    private val solidVolumeUp: ImageVector = ImageVector.Builder("VolumeUp", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidVolumeUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("VolumeUp", 24.dp, 24.dp, 24f, 24f).apply {
         speakerPath(this)
         path(
             fill = SolidColor(Color.Transparent),
@@ -96,8 +104,9 @@ object AuralIcons {
             curveTo(20f, 9.5f, 20f, 14.5f, 17f, 16.5f)
         }
     }.build()
+    }
 
-    private val solidVolumeOff: ImageVector = ImageVector.Builder("VolumeOff", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidVolumeOff: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("VolumeOff", 24.dp, 24.dp, 24f, 24f).apply {
         speakerPath(this)
         path(
             fill = SolidColor(Color.Transparent),
@@ -111,9 +120,10 @@ object AuralIcons {
             lineTo(15f, 15f)
         }
     }.build()
+    }
 
     /** Tres puntos verticales (menú de la canción). Cada punto son dos semicírculos. */
-    private val solidMoreVert: ImageVector = ImageVector.Builder("MoreVert", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidMoreVert: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("MoreVert", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(10f, 5f)
             arcTo(2f, 2f, 0f, false, true, 14f, 5f)
@@ -129,9 +139,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** X para quitar (de la playlist, del diálogo). */
-    private val solidClose: ImageVector = ImageVector.Builder("Close", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidClose: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Close", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -144,9 +155,10 @@ object AuralIcons {
             lineTo(6f, 18f)
         }
     }.build()
+    }
 
     /** Marca de verificación (tema activo). */
-    private val solidCheck: ImageVector = ImageVector.Builder("Check", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidCheck: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Check", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -159,9 +171,10 @@ object AuralIcons {
             lineTo(19f, 7f)
         }
     }.build()
+    }
 
     /** Lupa de búsqueda (pestaña Descargas). */
-    private val solidSearch: ImageVector = ImageVector.Builder("Search", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidSearch: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Search", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -176,9 +189,10 @@ object AuralIcons {
             lineTo(20.5f, 20.5f)
         }
     }.build()
+    }
 
     /** Flecha de descarga (pestaña Descargas). */
-    private val solidDownload: ImageVector = ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidDownload: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -195,9 +209,10 @@ object AuralIcons {
             lineTo(19f, 20f)
         }
     }.build()
+    }
 
     /** Flecha hacia atrás (cabeceras de pantallas). */
-    private val solidArrowBack: ImageVector = ImageVector.Builder("ArrowBack", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidArrowBack: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("ArrowBack", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -212,9 +227,10 @@ object AuralIcons {
             lineTo(11f, 18f)
         }
     }.build()
+    }
 
     /** Corazón lleno (favorita marcada). */
-    private val solidHeart: ImageVector = ImageVector.Builder("Heart", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidHeart: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Heart", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(12f, 21f)
             curveTo(6f, 16.5f, 2.5f, 13f, 2.5f, 9.5f)
@@ -226,9 +242,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Corazón solo contorno (favorita sin marcar). */
-    private val solidHeartOutline: ImageVector =
+    private val solidHeartOutline: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("HeartOutline", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -247,9 +264,10 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
     /** Cola: líneas + nota musical. */
-    private val solidQueueMusic: ImageVector =
+    private val solidQueueMusic: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("QueueMusic", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(3f, 5f)
@@ -282,9 +300,10 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
     /** Añadir a playlist: líneas + signo más. */
-    private val solidPlaylistAdd: ImageVector =
+    private val solidPlaylistAdd: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("PlaylistAdd", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(3f, 6f)
@@ -314,9 +333,10 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
     /** Papelera (eliminar). */
-    private val solidTrash: ImageVector = ImageVector.Builder("Trash", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidTrash: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Trash", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(10f, 3.5f)
             lineTo(14f, 3.5f)
@@ -335,9 +355,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Cronómetro (temporizador de suspensión). */
-    private val solidTimer: ImageVector = ImageVector.Builder("Timer", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidTimer: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Timer", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(10.5f, 2.5f)
             lineTo(13.5f, 2.5f)
@@ -361,9 +382,10 @@ object AuralIcons {
             lineTo(15.5f, 10f)
         }
     }.build()
+    }
 
     /** Velocímetro (velocidad de reproducción). */
-    private val solidGauge: ImageVector = ImageVector.Builder("Gauge", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidGauge: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Gauge", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -382,9 +404,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Controles deslizantes (ecualizador). */
-    private val solidTune: ImageVector = ImageVector.Builder("Tune", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidTune: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Tune", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -413,9 +436,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Imagen (cambiar portada). */
-    private val solidImage: ImageVector = ImageVector.Builder("Image", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidImage: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Image", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -443,9 +467,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Lápiz (editar información). */
-    private val solidPencil: ImageVector = ImageVector.Builder("Pencil", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPencil: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Pencil", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(3f, 17.25f)
             lineTo(3f, 21f)
@@ -455,9 +480,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Nota musical. */
-    private val solidMusicNote: ImageVector =
+    private val solidMusicNote: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("MusicNote", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(5.3f, 18f)
@@ -476,9 +502,10 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
     /** Corazón lleno (favorita). */
-    private val solidFavorite: ImageVector =
+    private val solidFavorite: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Favorite", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(12f, 21.35f)
@@ -493,9 +520,10 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
     /** Corazón vacío (no favorita). */
-    private val solidFavoriteBorder: ImageVector =
+    private val solidFavoriteBorder: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("FavoriteBorder", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -515,9 +543,10 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
     /** Compartir: tres nodos unidos. */
-    private val solidShare: ImageVector = ImageVector.Builder("Share", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidShare: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Share", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -544,9 +573,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Círculo con menos (quitar de la cola). */
-    private val solidMinusCircle: ImageVector =
+    private val solidMinusCircle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("MinusCircle", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -562,9 +592,10 @@ object AuralIcons {
                 lineTo(16.5f, 12f)
             }
         }.build()
+    }
 
     /** Repetir (dos flechas en circuito). */
-    private val solidRepeat: ImageVector = ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidRepeat: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -588,9 +619,10 @@ object AuralIcons {
             lineTo(3f, 19f)
         }
     }.build()
+    }
 
     /** Repetir una (circuito + "1" en el centro). */
-    private val solidRepeatOne: ImageVector =
+    private val solidRepeatOne: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("RepeatOne", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -618,9 +650,10 @@ object AuralIcons {
                 lineTo(12.5f, 16f)
             }
         }.build()
+    }
 
     /** Aleatorio (flechas cruzadas). */
-    private val solidShuffle: ImageVector = ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidShuffle: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -642,9 +675,10 @@ object AuralIcons {
             lineTo(9f, 9f)
         }
     }.build()
+    }
 
     /** Flecha hacia abajo (cerrar el Now Playing). */
-    private val solidChevronDown: ImageVector =
+    private val solidChevronDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -658,9 +692,10 @@ object AuralIcons {
                 lineTo(18f, 9f)
             }
         }.build()
+    }
 
     /** Flecha hacia arriba en V (contraer el reproductor). */
-    private val solidChevronUp: ImageVector =
+    private val solidChevronUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -674,9 +709,10 @@ object AuralIcons {
                 lineTo(18f, 15f)
             }
         }.build()
+    }
 
     /** Flecha hacia arriba (subir en la cola). */
-    private val solidArrowUp: ImageVector = ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidArrowUp: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("ArrowUp", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -691,9 +727,10 @@ object AuralIcons {
             lineTo(19f, 12f)
         }
     }.build()
+    }
 
     /** Flecha hacia abajo (bajar en la cola). */
-    private val solidArrowDown: ImageVector =
+    private val solidArrowDown: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("ArrowDown", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -709,9 +746,10 @@ object AuralIcons {
                 lineTo(5f, 12f)
             }
         }.build()
+    }
 
     /** Reloj (agregadas recientemente). */
-    private val solidClock: ImageVector = ImageVector.Builder("Clock", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidClock: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Clock", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -728,9 +766,10 @@ object AuralIcons {
             lineTo(15.5f, 14f)
         }
     }.build()
+    }
 
     /** Barras (Estadísticas). */
-    private val solidBarChart: ImageVector =
+    private val solidBarChart: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("BarChart", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(4f, 20f)
@@ -750,8 +789,9 @@ object AuralIcons {
                 close()
             }
         }.build()
+    }
 
-    private val solidPlus: ImageVector = ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPlus: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -764,9 +804,10 @@ object AuralIcons {
             lineTo(19f, 12f)
         }
     }.build()
+    }
 
     /** Dos hojas solapadas (copiar el código de la sala). */
-    private val solidCopy: ImageVector = ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidCopy: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Copy", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -786,10 +827,11 @@ object AuralIcons {
             lineTo(9f, 15f)
         }
     }.build()
+    }
 
     /** Código QR (invitar/escanear en Jam local): tres
      *  esquinas de posicionamiento y puntos, mismo trazo. */
-    private val solidQrCode: ImageVector = ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidQrCode: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("QrCode", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -839,9 +881,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Avión de papel (enviar en el chat). */
-    private val solidSend: ImageVector = ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidSend: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Send", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -858,9 +901,10 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     /** Dos personas (modo colaborativo, gente en la sala). */
-    private val solidPeople: ImageVector = ImageVector.Builder("People", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidPeople: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("People", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -883,9 +927,10 @@ object AuralIcons {
             curveTo(19.2f, 14.5f, 21f, 16.2f, 21f, 19.5f)
         }
     }.build()
+    }
 
     /** Puerta con flecha saliendo (Salir de la sala). */
-    private val solidExit: ImageVector = ImageVector.Builder("Exit", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidExit: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Exit", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -904,9 +949,10 @@ object AuralIcons {
             lineTo(17.5f, 16f)
         }
     }.build()
+    }
 
     /** Asa de arrastre (=) para reordenar la cola Jam. */
-    private val solidDragHandle: ImageVector =
+    private val solidDragHandle: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("DragHandle", 24.dp, 24.dp, 24f, 24f)
             .apply {
                 path(
@@ -921,9 +967,10 @@ object AuralIcons {
                     lineTo(18f, 14.5f)
                 }
             }.build()
+    }
 
     /** Flecha curva de respuesta (responder en el chat). */
-    private val solidReply: ImageVector =
+    private val solidReply: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder("Reply", 24.dp, 24.dp, 24f, 24f).apply {
             path(
                 fill = SolidColor(Color.Transparent),
@@ -940,9 +987,10 @@ object AuralIcons {
                 curveTo(18f, 11f, 20f, 13.6f, 20f, 17.5f)
             }
         }.build()
+    }
 
     /** Corona (modo solo anfitrión). */
-    private val solidCrown: ImageVector = ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidCrown: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Transparent),
             stroke = SolidColor(Color.Black),
@@ -962,8 +1010,9 @@ object AuralIcons {
             lineTo(19f, 20.5f)
         }
     }.build()
+    }
 
-    private val solidFastForward: ImageVector = ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidFastForward: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(4f, 5f)
             lineTo(12f, 12f)
@@ -975,8 +1024,9 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
-    private val solidFastRewind: ImageVector = ImageVector.Builder("FastRewind", 24.dp, 24.dp, 24f, 24f).apply {
+    private val solidFastRewind: ImageVector by lazy(LazyThreadSafetyMode.NONE) { ImageVector.Builder("FastRewind", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = SolidColor(Color.Black)) {
             moveTo(20f, 5f)
             lineTo(12f, 12f)
@@ -988,6 +1038,7 @@ object AuralIcons {
             close()
         }
     }.build()
+    }
 
     val Play: ImageVector
         get() = if (AuralIconStyleState.current == AuralIconStyle.LUCIDE) solidPlay
