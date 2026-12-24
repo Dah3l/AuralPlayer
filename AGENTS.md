@@ -1531,3 +1531,9 @@ cuanto las veas.
 - Causas: `android:strokeWidth="None"` en `ic_notif_sticker_favorite.xml` y `ic_notif_sticker_favorite_border.xml` (el generador escribió el `stroke-width` ausente del SVG Sticker como `None`) y `Method too large: PixelartIcons.<clinit>` al crecer el set a 88 iconos.
 - Arreglo: strokeWidth a `1` (el valor que usa el mismo trazo en `StickerIcons.Heart`); PixelartIcons pasa a `by lazy` por icono como Sticker, y preventivamente también SolarIcons y LucideIcons (mismo rango de tamaño, 88 iconos cada uno): el `<clinit>` solo crea delegados y cada builder queda en su método. Barrido: cero `strokeWidth="None"` en drawables, 88/88 lazy en los 4 sets, llaves/paréntesis balanceados, XML de notificación parsean.
 - Archivos: PixelartIcons.kt, SolarIcons.kt, LucideIcons.kt, 2 drawables, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.
+
+### 2026-12-24 — Notificación siempre Lucide (Codi, orden de Dahel)
+- Dahel probó el barrido completo («ahora sí») pero los iconos de la notificación push en Pixelart/Solar/Sticker dan problemas y no se ven bien; ordenó dejarlos en Lucide por defecto en todos los estilos/temas.
+- MusicService ya no lee `iconStyle`: `startCustomLayoutUpdates` combina solo estado + favoritas y `notifIcon` devuelve siempre los 6 `ic_notif_lucide_*`. El resto del estilo de iconos queda intacto (NP, miniplayer, isla, Radio/Party, menús).
+- Limpieza: borrados los 18 drawables `ic_notif_{pixelart,solar,sticker}_*` y los 6 `ic_notif_*` originales pre-estilo, huérfanos tras el cambio; quedan solo los 6 Lucide.
+- Archivos: MusicService.kt, 24 drawables borrados, CHANGELOG.md, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez. Prueba en teléfono: notificación en los 4 estilos, botones favorita/repetir siempre Lucide.

@@ -1395,9 +1395,8 @@ class MusicService : MediaSessionService() {
         serviceScope.launch {
             combine(
                 app.playback.state,
-                app.settings.favorites,
-                app.settings.iconStyle
-            ) { playerState, favorites, iconStyle ->
+                app.settings.favorites
+            ) { playerState, favorites ->
                 // El layout solo depende de la canción, si es favorita y
                 // el modo de repetición: la posición (que cambia cada
                 // 500 ms) no lo mueve, así que se mapea a esos tres
@@ -1405,49 +1404,27 @@ class MusicService : MediaSessionService() {
                 Triple(
                     playerState.currentSong?.id,
                     playerState.currentSong?.id?.let { favorites.contains(it) } ?: false,
-                    Triple(playerState.repeatMode, playerState.shuffleEnabled, iconStyle)
+                    Pair(playerState.repeatMode, playerState.shuffleEnabled)
                 )
             }
                 .distinctUntilChanged()
                 .collect { (songId, isFav, mode) ->
                     if (songId == null) return@collect
-                    val (repeatMode, shuffleEnabled, iconStyle) = mode
+                    val (repeatMode, shuffleEnabled) = mode
                     // Con aleatorio el botón muestra aleatorio, como
                     // en el Now Playing y la isla (antes enseñaba
                     // repetir-todo aunque sonara en aleatorio).
-                    fun notifIcon(name: String): Int = when (iconStyle) {
-                        "pixelart" -> when (name) {
-                            "shuffle" -> R.drawable.ic_notif_pixelart_shuffle
-                            "repeat_one" -> R.drawable.ic_notif_pixelart_repeat_one
-                            "repeat" -> R.drawable.ic_notif_pixelart_repeat
-                            "repeat_off" -> R.drawable.ic_notif_pixelart_repeat_off
-                            "favorite" -> R.drawable.ic_notif_pixelart_favorite
-                            else -> R.drawable.ic_notif_pixelart_favorite_border
-                        }
-                        "solar" -> when (name) {
-                            "shuffle" -> R.drawable.ic_notif_solar_shuffle
-                            "repeat_one" -> R.drawable.ic_notif_solar_repeat_one
-                            "repeat" -> R.drawable.ic_notif_solar_repeat
-                            "repeat_off" -> R.drawable.ic_notif_solar_repeat_off
-                            "favorite" -> R.drawable.ic_notif_solar_favorite
-                            else -> R.drawable.ic_notif_solar_favorite_border
-                        }
-                        "sticker" -> when (name) {
-                            "shuffle" -> R.drawable.ic_notif_sticker_shuffle
-                            "repeat_one" -> R.drawable.ic_notif_sticker_repeat_one
-                            "repeat" -> R.drawable.ic_notif_sticker_repeat
-                            "repeat_off" -> R.drawable.ic_notif_sticker_repeat_off
-                            "favorite" -> R.drawable.ic_notif_sticker_favorite
-                            else -> R.drawable.ic_notif_sticker_favorite_border
-                        }
-                        else -> when (name) {
-                            "shuffle" -> R.drawable.ic_notif_lucide_shuffle
-                            "repeat_one" -> R.drawable.ic_notif_lucide_repeat_one
-                            "repeat" -> R.drawable.ic_notif_lucide_repeat
-                            "repeat_off" -> R.drawable.ic_notif_lucide_repeat_off
-                            "favorite" -> R.drawable.ic_notif_lucide_favorite
-                            else -> R.drawable.ic_notif_lucide_favorite_border
-                        }
+                    // Notificación siempre Lucide, en todos los
+                    // estilos y temas (orden de Dahel 2026-12-24: los
+                    // demás estilos dan problemas y no se ven bien
+                    // en la push; el resto de la app sí cambia).
+                    fun notifIcon(name: String): Int = when (name) {
+                        "shuffle" -> R.drawable.ic_notif_lucide_shuffle
+                        "repeat_one" -> R.drawable.ic_notif_lucide_repeat_one
+                        "repeat" -> R.drawable.ic_notif_lucide_repeat
+                        "repeat_off" -> R.drawable.ic_notif_lucide_repeat_off
+                        "favorite" -> R.drawable.ic_notif_lucide_favorite
+                        else -> R.drawable.ic_notif_lucide_favorite_border
                     }
                     val repeatIcon = when {
                     shuffleEnabled -> notifIcon("shuffle")
