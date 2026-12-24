@@ -324,10 +324,14 @@ class AuralMainActivity : ComponentActivity() {
                     )
                 }
                 LaunchedEffect(seenFeatures) {
-                    if (seenFeatures != null) {
+                    // Captura local: seenFeatures es propiedad
+                    // delegada y Kotlin no hace smart cast
+                    // sobre ella (Build rojo 2026-12-24).
+                    val seen = seenFeatures
+                    if (seen != null) {
                         val auriSeen =
                             com.aural.player.ui.components
-                                .FeatureKeys.AURI in seenFeatures
+                                .FeatureKeys.AURI in seen
                         if (auriSeen != startupAuriSeen) {
                             StartupPrefs.putAuriSeen(
                                 this@AuralMainActivity, auriSeen
