@@ -222,7 +222,8 @@ fun SongList(
     onToggleFavorite: (Song) -> Unit = {},
     onDragStart: (Song, Offset) -> Unit = { _, _ -> },
     onDrag: (Offset) -> Unit = {},
-    onDragEnd: (Offset) -> Unit = {}
+    onDragEnd: (Offset) -> Unit = {},
+    onToggleSelectionMode: () -> Unit = {}
 ) {
     // La barra de desplazamiento de escritorio va a la derecha; la
     // barra A-Z (que vive fuera) deja 14 dp libres para no taparla.
@@ -238,7 +239,11 @@ fun SongList(
                 item { header() }
             }
             item {
-                SongTableHeader(sortColumn, sortAscending, onSort)
+                SongTableHeader(
+                    sortColumn, sortAscending, onSort,
+                    selectionMode = selectionMode,
+                    onToggleSelectionMode = onToggleSelectionMode
+                )
             }
             items(songs.size, key = { songs[it].filePath }) { index ->
                 val song = songs[index]
@@ -247,9 +252,10 @@ fun SongList(
                     index = index,
                     isPlaying = song.filePath == playingSongId,
                     selected = song.filePath in selectedSongs,
+                    selectionMode = selectionMode,
                     isFavorite = song.filePath in favorites,
                     onClick = { onSongClick(song) },
-                    onDoubleClick = { onSongDoubleClick(song, index) },
+                    onLongPress = { onSongLongPress(song) },
                     onMenu = { onSongMenu(song) },
                     onToggleFavorite = { onToggleFavorite(song) },
                     loadCoverBytes = loadCoverBytes,
@@ -310,11 +316,12 @@ fun MediaGridCard(
                     }
                 }
             }
+            // Sin onDoubleClick: un clic abre al momento, sin esperar
+            // al segundo; reproducir es el botón play al pasar el ratón.
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
-                onDoubleClick = onDoubleClick
+                onClick = onClick
             )
             .padding(6.dp)
     ) {
@@ -442,7 +449,8 @@ fun DrillView(
     onToggleFavorite: (Song) -> Unit = {},
     onDragStart: (Song, Offset) -> Unit = { _, _ -> },
     onDrag: (Offset) -> Unit = {},
-    onDragEnd: (Offset) -> Unit = {}
+    onDragEnd: (Offset) -> Unit = {},
+    onToggleSelectionMode: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -605,7 +613,11 @@ fun DrillView(
             }
         } else {
             item {
-                SongTableHeader(sortColumn, sortAscending, onSort)
+                SongTableHeader(
+                    sortColumn, sortAscending, onSort,
+                    selectionMode = selectionMode,
+                    onToggleSelectionMode = onToggleSelectionMode
+                )
             }
             items(songs.size, key = { songs[it].filePath }) { index ->
                 val song = songs[index]
@@ -614,9 +626,10 @@ fun DrillView(
                     index = index,
                     isPlaying = song.filePath == playingSongId,
                     selected = song.filePath in selectedSongs,
+                    selectionMode = selectionMode,
                     isFavorite = song.filePath in favorites,
                     onClick = { onSongClick(song) },
-                    onDoubleClick = { onSongDoubleClick(song, index) },
+                    onLongPress = { onSongLongPress(song) },
                     onMenu = { onSongMenu(song) },
                     onToggleFavorite = { onToggleFavorite(song) },
                     loadCoverBytes = loadCoverBytes,
@@ -848,12 +861,17 @@ fun SongTableHeader(
     sortColumn: SongSortColumn,
     sortAscending: Boolean,
     onSort: (SongSortColumn) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier.fillMaxWidth()
-            .padding(start = 52.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+            .padding(
+                start = if (selectionMode) 92.dp else 52.dp,
+                end = 12.dp, top = 8.dp, bottom = 6.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SongSortColumn.entries.forEach { column ->
@@ -886,7 +904,26 @@ fun SongTableHeader(
                 }
             }
         }
-        Spacer(Modifier.width(80.dp))
+        // Botón directo de selección múltiple: entra/sale del modo
+        // en el que un clic marca en vez de reproducir.
+        Row(
+            modifier = Modifier.clip(CircleShape)
+                .background(
+                    if (selectionMode) scheme.primary else scheme.surfaceVariant
+                )
+                .clickable { onToggleSelectionMode() }
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (selectionMode) "Listo" else "Seleccionar",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (selectionMode) scheme.onPrimary
+                else scheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
     }
     Box(
         Modifier.fillMaxWidth().height(1.dp)
@@ -895,9 +932,10 @@ fun SongTableHeader(
 }
 
 /**
- * Fila de tabla PC: un clic selecciona (Ctrl suma, Shift rango,
- * lo decide quien llama), doble clic reproduce, clic derecho
- * menú rico y pulsación larga + arrastrar lleva a playlist/cola.
+ * Fila de tabla PC: un clic reproduce (en modo selección marca;
+ * Ctrl suma, Shift rango, lo decide quien llama), pulsación larga
+ * sin mover entra a selección, pulsación larga + arrastrar lleva
+ * a playlist/cola y clic derecho abre el menú rico.
  */
 @Composable
 fun SongTableRow(
@@ -907,8 +945,9 @@ fun SongTableRow(
     selected: Boolean,
     isFavorite: Boolean,
     onClick: () -> Unit,
-    onDoubleClick: () -> Unit,
     onMenu: () -> Unit,
+    selectionMode: Boolean = false,
+    onLongPress: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     loadCoverBytes: (Song) -> ByteArray?,
     modifier: Modifier = Modifier,
@@ -921,6 +960,8 @@ fun SongTableRow(
     val hovered by interactionSource.collectIsHoveredAsState()
     var rowOrigin by remember(song.filePath) { mutableStateOf(Offset.Zero) }
     var dragCurrent by remember(song.filePath) { mutableStateOf(Offset.Zero) }
+    var dragStartPos by remember(song.filePath) { mutableStateOf(Offset.Zero) }
+    var dragActive by remember(song.filePath) { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth()
             .onGloballyPositioned { rowOrigin = it.positionInWindow() }
@@ -937,15 +978,30 @@ fun SongTableRow(
             .pointerInput(song.filePath) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { offset ->
-                        dragCurrent = rowOrigin + offset
-                        onDragStart(song, dragCurrent)
+                        // Aún no es arrastre: si suelta sin mover, es
+                        // pulsación larga y entra a selección.
+                        dragStartPos = rowOrigin + offset
+                        dragCurrent = dragStartPos
+                        dragActive = false
                     },
-                    onDragEnd = { onDragEnd(dragCurrent) },
-                    onDragCancel = { onDragEnd(dragCurrent) },
+                    onDragEnd = {
+                        if (dragActive) onDragEnd(dragCurrent) else onLongPress()
+                        dragActive = false
+                    },
+                    onDragCancel = {
+                        if (dragActive) onDragEnd(dragCurrent)
+                        dragActive = false
+                    },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         dragCurrent += dragAmount
-                        onDrag(dragCurrent)
+                        if (!dragActive &&
+                            (dragCurrent - dragStartPos).getDistance() > 12.dp.toPx()
+                        ) {
+                            dragActive = true
+                            onDragStart(song, dragCurrent)
+                        }
+                        if (dragActive) onDrag(dragCurrent)
                     }
                 )
             }
@@ -958,15 +1014,23 @@ fun SongTableRow(
                     else -> Color.Transparent
                 }
             )
+            // Sin onDoubleClick: un clic actúa al momento, sin la
+            // espera del doble clic.
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
-                onDoubleClick = onDoubleClick
+                onClick = onClick
             )
             .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selectionMode) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onClick() },
+                modifier = Modifier.size(40.dp)
+            )
+        }
         CoverArt(
             bitmap = rememberCoverImage(song, loadCoverBytes),
             modifier = Modifier.size(40.dp),
@@ -1057,7 +1121,6 @@ fun SongTable(
     sortAscending: Boolean,
     onSort: (SongSortColumn) -> Unit,
     onSongClick: (Song, Int) -> Unit,
-    onSongDoubleClick: (Song, Int) -> Unit,
     onSongMenu: (Song) -> Unit,
     onToggleFavorite: (Song) -> Unit,
     loadCoverBytes: (Song) -> ByteArray?,
@@ -1065,12 +1128,19 @@ fun SongTable(
     header: (@Composable () -> Unit)? = null,
     onDragStart: (Song, Offset) -> Unit = { _, _ -> },
     onDrag: (Offset) -> Unit = {},
-    onDragEnd: (Offset) -> Unit = {}
+    onDragEnd: (Offset) -> Unit = {},
+    onSongLongPress: (Song, Int) -> Unit = { _, _ -> },
+    selectionMode: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {}
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             header?.invoke()
-            SongTableHeader(sortColumn, sortAscending, onSort)
+            SongTableHeader(
+                sortColumn, sortAscending, onSort,
+                selectionMode = selectionMode,
+                onToggleSelectionMode = onToggleSelectionMode
+            )
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(end = 24.dp, bottom = 12.dp),
@@ -1083,9 +1153,10 @@ fun SongTable(
                         index = index,
                         isPlaying = song.filePath == playingSongId,
                         selected = song.filePath in selectedSongs,
+                        selectionMode = selectionMode,
                         isFavorite = song.filePath in favorites,
                         onClick = { onSongClick(song, index) },
-                        onDoubleClick = { onSongDoubleClick(song, index) },
+                        onLongPress = { onSongLongPress(song, index) },
                         onMenu = { onSongMenu(song) },
                         onToggleFavorite = { onToggleFavorite(song) },
                         loadCoverBytes = loadCoverBytes,

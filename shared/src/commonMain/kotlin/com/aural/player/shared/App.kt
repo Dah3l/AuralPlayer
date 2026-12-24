@@ -201,6 +201,10 @@ fun App(
         var showUpdateDialog by remember { mutableStateOf(false) }
         var notice by remember { mutableStateOf<String?>(null) }
         var selectedSongs by remember { mutableStateOf<Set<String>>(emptySet()) }
+        // Modo selección explícito (botón «Seleccionar» de la tabla o
+        // pulsación larga): mientras está activo, un clic marca en vez
+        // de reproducir. Fuera de él, un clic reproduce al momento.
+        var selectionModeActive by remember { mutableStateOf(false) }
         // Biblioteca PC bloque 2: tabla ordenable, rejillas de
         // tamaño ajustable, selección Ctrl/Shift y arrastrar.
         var sortColumn by remember { mutableStateOf(SongSortColumn.TITLE) }
@@ -220,7 +224,7 @@ fun App(
         var homeStats by remember { mutableStateOf<HomeStats?>(null) }
         val radioJam = remember { RadioJamController(DesktopJamBridge) }
 
-        val selectionMode = selectedSongs.isNotEmpty()
+        val selectionMode = selectionModeActive || selectedSongs.isNotEmpty()
         val focusRequester = remember { FocusRequester() }
         LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
@@ -235,15 +239,22 @@ fun App(
         }
 
         fun toggleSelect(song: Song) {
-            selectedSongs = if (song.filePath in selectedSongs) {
-                selectedSongs - song.filePath
+            if (song.filePath in selectedSongs) {
+                selectedSongs = selectedSongs - song.filePath
             } else {
-                selectedSongs + song.filePath
+                selectionModeActive = true
+                selectedSongs = selectedSongs + song.filePath
             }
         }
 
         fun clearSelection() {
             selectedSongs = emptySet()
+            selectionModeActive = false
+            selectionAnchor = null
+        }
+
+        fun toggleSelectionMode() {
+            if (selectionMode) clearSelection() else selectionModeActive = true
         }
 
         fun openTab(next: LibraryTab) {
@@ -508,12 +519,15 @@ fun App(
             selectionAnchor = null
         }
 
-        // Clic PC: selecciona; Ctrl suma/quita; Shift rango desde
-        // el ancla. Doble clic reproduce (onSongDoubleClick).
+        // Clic PC: un clic reproduce al momento. En modo selección
+        // (botón «Seleccionar» o pulsación larga) un clic marca;
+        // Ctrl suma/quita y Shift marca el rango desde el ancla.
         fun tableClick(list: List<Song>, song: Song, index: Int) {
             val anchor = selectionAnchor
             when {
-                shiftDown && anchor != null && anchor in list.indices -> {
+                shiftDown && anchor != null && anchor in list.indices &&
+                    index in list.indices -> {
+                    selectionModeActive = true
                     val range = list.subList(
                         minOf(anchor, index), maxOf(anchor, index) + 1
                     ).map { it.filePath }.toSet()
@@ -523,18 +537,32 @@ fun App(
                     toggleSelect(song)
                     selectionAnchor = index
                 }
-                else -> {
-                    selectedSongs = setOf(song.filePath)
+                selectionMode -> {
+                    toggleSelect(song)
                     selectionAnchor = index
                 }
+                index in list.indices -> {
+                    selectionAnchor = index
+                    actions.playFrom(list, index)
+                }
+                else -> playOrToggle(list, song)
             }
         }
 
+        // Pulsación larga sin arrastrar: entra a selección con esa
+        // canción marcada (si ya lo estaba, se queda marcada).
+        fun tableLongPress(song: Song, index: Int) {
+            selectionModeActive = true
+            selectedSongs = selectedSongs + song.filePath
+            selectionAnchor = index
+        }
+
         fun startSongDrag(song: Song, position: Offset) {
+            // Arrastrar no entra a selección: si la fila estaba
+            // seleccionada arrastra toda la selección; si no, solo ella.
             draggingSongs = if (song.filePath in selectedSongs && selectedList.isNotEmpty()) {
                 selectedList
             } else {
-                selectedSongs = setOf(song.filePath)
                 listOf(song)
             }
             dragPosition = position
@@ -1130,7 +1158,11 @@ fun App(
                                         val list = sortedDrillSongs ?: drillSongs
                                         tableClick(list, song, list.indexOf(song))
                                     },
-                                    onSongLongPress = { song -> toggleSelect(song) },
+                                    onSongLongPress = { song ->
+                                        val list = sortedDrillSongs ?: drillSongs
+                                        tableLongPress(song, list.indexOf(song))
+                                    },
+                                    onToggleSelectionMode = { toggleSelectionMode() },
                                     onSongMenu = { song -> openSongMenu(song, playlistId) },
                                     playingSongId = state.currentSong?.filePath,
                                     selectionMode = selectionMode,
@@ -1195,8 +1227,12 @@ fun App(
                                             onSongClick = { song, index ->
                                                 tableClick(sortedVisibleSongs, song, index)
                                             },
-                                            onSongDoubleClick = { _, index ->
-                                                actions.playFrom(sortedVisibleSongs, index)
+                                            onSongLongPress = { song, index ->
+                                                tableLongPress(song, index)
+                                            },
+                                            selectionMode = selectionMode,
+                                            onToggleSelectionMode = {
+                                                toggleSelectionMode()
                                             },
                                             onSongMenu = { song -> openSongMenu(song) },
                                             onToggleFavorite = { actions.toggleFavorite(it) },
@@ -1284,8 +1320,12 @@ fun App(
                                                 onSongClick = { song, index ->
                                                     tableClick(sortedVisibleSongs, song, index)
                                                 },
-                                                onSongDoubleClick = { _, index ->
-                                                    actions.playFrom(sortedVisibleSongs, index)
+                                                onSongLongPress = { song, index ->
+                                                    tableLongPress(song, index)
+                                                },
+                                                selectionMode = selectionMode,
+                                                onToggleSelectionMode = {
+                                                    toggleSelectionMode()
                                                 },
                                                 onSongMenu = { song -> openSongMenu(song) },
                                                 onToggleFavorite = { actions.toggleFavorite(it) },
@@ -2012,7 +2052,7 @@ fun App(
                 )
             }
             AnimatedVisibility(
-                visible = selectionMode,
+                visible = selectionMode && selectedSongs.isNotEmpty(),
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -2325,6 +2365,7 @@ fun App(
                             }
                             Key.A -> {
                                 if (!searchFocused && selectionScope.isNotEmpty()) {
+                                    selectionModeActive = true
                                     selectedSongs = selectionScope.map { it.filePath }.toSet()
                                     true
                                 } else false
