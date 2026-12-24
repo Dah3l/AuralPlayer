@@ -1514,3 +1514,8 @@ cuanto las veas.
 - Poses existentes del estilo canónico, recorte para fondo oscuro, reexportadas ligeras (216/184 px, WebP q62) e incrustadas en base64: 72.612 bytes binarios en total. Fijo, sin rebote, sombra suave, móvil primero.
 - Menciones de versión de la portada actualizadas a v1.8.0 (23 de diciembre de 2026), la versión en la que debuta Aurelio y que Dahel ya lanzó en GitHub y Apklis.
 - Pendiente: verificar en vivo tras el despliegue de Render; no dar por vivo solo por el push.
+
+### 2026-12-24 — Corrección Build #2298 rojo (Codi)
+- Causa: reemplazo doble `AuralIcon` -> `AuralAuralIcon` en el paquete de estilo de iconos; 48 referencias sin resolver en ArtistProfile.kt, DetailScreen.kt y LibrarySections.kt (49 apariciones en total).
+- Arreglo: `AuralAuralIcon` -> `AuralIcon` en los tres archivos. Barrido de los 58 archivos del paquete: cero `AuralAural` en código (la única aparición restante está en este registro histórico de la corrección #2221).
+- Archivos: ArtistProfile.kt, DetailScreen.kt, LibrarySections.kt, AGENTS.md. Sin Delta despachado; el padre verifica Build y despacha una sola vez.

@@ -521,7 +521,7 @@ internal fun MostPlayedSection(
                     contentAlignment = Alignment.Center
                 ) {
                     // Nota musical si no hay imagen
-                    AuralAuralIcon(
+                    AuralIcon(
                         imageVector = LucideIcons.Music,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.outline,
@@ -584,7 +584,7 @@ internal fun MostPlayedSection(
                                         CircleShape
                                     )
                             ) {
-                                AuralAuralIcon(
+                                AuralIcon(
                                     AuralIcons.Play,
                                     "Reproducir",
                                     tint = MaterialTheme.colorScheme.onPrimary
@@ -696,7 +696,7 @@ internal fun DjSessionCard(
                     .background(primary.copy(alpha = 0.16f))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                AuralAuralIcon(
+                AuralIcon(
                     LucideIcons.ListMusic,
                     contentDescription = null,
                     tint = primary,
@@ -760,7 +760,7 @@ internal fun DjSessionCard(
                             .background(onPrimary, RoundedCornerShape(2.dp))
                     )
                 } else {
-                    AuralAuralIcon(
+                    AuralIcon(
                         AuralIcons.Play,
                         contentDescription = null,
                         tint = onPrimary,
@@ -840,7 +840,7 @@ internal fun HomeOnlineCard(
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        AuralAuralIcon(
+        AuralIcon(
             imageVector = LucideIcons.Music,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.outline,
@@ -959,7 +959,7 @@ internal fun HomeOnlineCard(
                             CircleShape
                         )
                 ) {
-                    AuralAuralIcon(
+                    AuralIcon(
                         AuralIcons.Play,
                         "Reproducir",
                         tint = MaterialTheme.colorScheme
@@ -1113,7 +1113,7 @@ internal fun HomeRadioSection(
                             .background(MaterialTheme.colorScheme.surfaceContainerLow),
                         contentAlignment = Alignment.Center
                     ) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             LucideIcons.Music,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.outline,
@@ -1263,7 +1263,7 @@ internal fun HomePodcastsSection(
                     )
                 }
                 IconButton(onClick = onPlayContinue) {
-                    AuralAuralIcon(
+                    AuralIcon(
                         AuralIcons.Play,
                         "Reproducir",
                         tint = MaterialTheme.colorScheme.primary
@@ -1575,7 +1575,7 @@ internal fun OnlinePlaylistsTab(
                             }
                         }
                     ) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             if (playlist.url in savedUrls) {
                                 LucideIcons.BookmarkFilled
                             } else {
@@ -1590,7 +1590,7 @@ internal fun OnlinePlaylistsTab(
                         )
                     }
                     IconButton(onClick = { onPlay(playlist) }) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             AuralIcons.Play, "Reproducir",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -1684,7 +1684,7 @@ private fun OnlineMenuRow(
         if (leading != null) {
             leading()
         } else {
-            AuralAuralIcon(
+            AuralIcon(
                 icon,
                 contentDescription = null,
                 tint = tint
@@ -2271,7 +2271,7 @@ internal fun SongActionsSheet(
                         IconButton(
                             onClick = { showPlaylists = false }
                         ) {
-                            AuralAuralIcon(
+                            AuralIcon(
                                 AuralIcons.ArrowBack,
                                 contentDescription = "Atrás",
                                 tint = MaterialTheme.colorScheme
@@ -2641,7 +2641,7 @@ private fun OnlineCollectionRow(
                 )
             }
         }
-        AuralAuralIcon(
+        AuralIcon(
             AuralIcons.Play,
             contentDescription = "Reproducir",
             tint = MaterialTheme.colorScheme.primary
@@ -3048,7 +3048,7 @@ private fun FolderRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AuralAuralIcon(
+        AuralIcon(
             imageVector = LucideIcons.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
@@ -3076,7 +3076,7 @@ private fun FolderRow(
             )
         } else {
             IconButton(onClick = onHide) {
-                AuralAuralIcon(
+                AuralIcon(
                     imageVector = LucideIcons.EyeOff,
                     contentDescription = "Ocultar carpeta",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3582,7 +3582,7 @@ internal fun PlaylistsTab(
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AuralAuralIcon(
+                AuralIcon(
                     LucideIcons.Plus,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -3661,7 +3661,7 @@ internal fun PlaylistsTab(
                         )
                     }
                     IconButton(onClick = { onPlaySavedOnlinePlaylist(saved) }) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             AuralIcons.Play, "Reproducir",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -3843,7 +3843,7 @@ internal fun CollectionRow(
         }
         if (showPlayButton) {
             IconButton(onClick = onPlay) {
-                AuralAuralIcon(
+                AuralIcon(
                     AuralIcons.Play, "Reproducir",
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -4222,7 +4222,7 @@ private fun CollectionDetailHeader(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    AuralAuralIcon(
+                    AuralIcon(
                         LucideIcons.Music,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
@@ -4268,7 +4268,7 @@ private fun CollectionDetailHeader(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    AuralAuralIcon(
+                    AuralIcon(
                         LucideIcons.ArrowLeft,
                         "Volver",
                         tint = Color.White
@@ -4277,7 +4277,7 @@ private fun CollectionDetailHeader(
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             LucideIcons.EllipsisVertical,
                             "Opciones",
                             tint = Color.White
@@ -4369,7 +4369,7 @@ internal fun RadioStationDetailScreen(
                     .size(58.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
             ) {
-                AuralAuralIcon(
+                AuralIcon(
                     AuralIcons.Play,
                     "Reproducir",
                     tint = MaterialTheme.colorScheme.onPrimary,
@@ -4520,7 +4520,7 @@ internal fun PodcastDetailScreen(
                         .size(58.dp)
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                 ) {
-                    AuralAuralIcon(
+                    AuralIcon(
                         AuralIcons.Play,
                         "Reproducir",
                         tint = MaterialTheme.colorScheme.onPrimary,
@@ -4615,7 +4615,7 @@ internal fun PodcastDetailScreen(
                         )
                     }
                     IconButton(onClick = { onPlayEpisode(episode) }) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             AuralIcons.Play,
                             "Reproducir episodio",
                             tint = MaterialTheme.colorScheme.primary
@@ -4847,7 +4847,7 @@ internal fun PodcastContinueScreen(
                         )
                     }
                     IconButton(onClick = { onPlayEpisode(item.show, episode) }) {
-                        AuralAuralIcon(
+                        AuralIcon(
                             AuralIcons.Play,
                             "Reanudar episodio",
                             tint = MaterialTheme.colorScheme.primary
