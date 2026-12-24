@@ -49,6 +49,10 @@ interface PlayerActions {
     fun setVolume(value: Int)
     fun toggleMute()
     fun setTheme(theme: AppTheme)
+    /** Estilo de iconos: aplica al momento y persiste en PC. */
+    fun setIconStyle(style: AuralIconStyle) {
+        AuralIconStyleState.current = style
+    }
 
     // ---- Isla flotante ----
     /** Isla flotante: visible o no. */

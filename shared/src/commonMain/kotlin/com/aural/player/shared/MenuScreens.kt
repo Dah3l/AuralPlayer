@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -43,6 +46,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -375,6 +381,12 @@ private fun ContactRow(
     }
 }
 
+/**
+ * Ajustes PC en dos columnas, con los mismos elementos que el
+ * móvil. Lo que aún no tiene motor en PC se muestra con estado
+ * honesto «llega en un bloque siguiente»: ningún ajuste
+ * desaparece y ningún botón queda mudo.
+ */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -401,240 +413,437 @@ fun SettingsScreen(
     onSetCrossfadeSeconds: (Int) -> Unit = {},
     onSetSkipFadeEnabled: (Boolean) -> Unit = {},
     onSetVisualCrossfadeEnabled: (Boolean) -> Unit = {},
-    // Privacidad (estadísticas anónimas): solo se pinta donde
-    // el ping existe de verdad (Android release/debug). En PC
-    // no se manda ping todavía, así que la sección no aparece
-    // y ningún interruptor queda decorativo.
     anonymousStatsSupported: Boolean = false,
     anonymousStatsEnabled: Boolean = true,
     anonymousStatsIsDebug: Boolean = false,
-    onSetAnonymousStatsEnabled: (Boolean) -> Unit = {}
+    onSetAnonymousStatsEnabled: (Boolean) -> Unit = {},
+    onOpenThemes: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    onDonate: () -> Unit = {},
+    onContact: () -> Unit = {},
+    onSetIconStyle: (AuralIconStyle) -> Unit = { AuralIconStyleState.current = it }
 ) {
     val scheme = MaterialTheme.colorScheme
     var showLicense by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf("Perfil") }
+    var query by remember { mutableStateOf("") }
+    val sections = listOf(
+        Triple("Perfil", "Foto, nombre, cumpleaños y artistas seguidos", "perfil nombre cumpleanos mood artistas seguidos"),
+        Triple("Sonido y reproducción", "Fundido, Mezcla DJ, ecualizador", "sonido crossfade dj ecualizador bateria velocidad temporizador"),
+        Triple("Datos y descargas", "Calidad, streaming y ahorro", "datos descargas calidad streaming opus m4a wifi diagnostico"),
+        Triple("Letras", "Destello, fuente y traducción", "letra destello fuente traduccion significado short"),
+        Triple("Apariencia", "Tema, iconos y Dynamic Aural", "tema iconos lucide pixelart solar sticker isla pestanas orden"),
+        Triple("Biblioteca y datos", "Carpetas, respaldo y despertador", "carpetas respaldo recordatorios auri despertador borrar"),
+        Triple("Privacidad", "Estadísticas anónimas", "privacidad estadisticas anonimas tendencias"),
+        Triple("Acerca de Aural", "Actualizaciones, apoyo y contacto", "version actualizar apoyar contacto licencia github iconos")
+    )
+    fun sectionIcon(name: String): ImageVector = when (name) {
+        "Perfil" -> LucideIcons.User
+        "Sonido y reproducción" -> LucideIcons.SlidersHorizontal
+        "Datos y descargas" -> LucideIcons.Download
+        "Letras" -> LucideIcons.Type
+        "Apariencia" -> LucideIcons.Palette
+        "Biblioteca y datos" -> LucideIcons.Folder
+        "Privacidad" -> LucideIcons.Lock
+        else -> LucideIcons.Info
+    }
     Column(Modifier.fillMaxSize()) {
         MenuHeader(title = "Ajustes", onBack = onBack)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-        ) {
-            Text(
-                text = "Respaldo",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-            )
-            Text(
-                text = "Guarda tus preferencias, playlists, favoritas y Top 10 en un archivo, o restaura uno guardado antes.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = {
-                    onNotice(
-                        if (onExportBackup()) "Respaldo exportado"
-                        else "No se pudo exportar el respaldo"
-                    )
-                }) {
-                    Text("Exportar")
-                }
-                Button(onClick = {
-                    onNotice(
-                        if (onImportBackup()) "Respaldo importado"
-                        else "No se pudo importar el respaldo"
-                    )
-                }) {
-                    Text("Importar")
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "Sonido",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-            IslandSettingRow(
-                title = "Fundido entre canciones",
-                checked = crossfadeEnabled,
-                onCheckedChange = onSetCrossfadeEnabled
-            )
-            Text(
-                text = "La siguiente entra mientras la anterior se apaga",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-            if (crossfadeEnabled) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Duración del fundido",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        "$crossfadeSeconds s",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.primary
-                    )
-                }
-                Slider(
-                    value = crossfadeSeconds.toFloat(),
-                    onValueChange = { onSetCrossfadeSeconds(it.toInt()) },
-                    valueRange = 1f..12f,
-                    steps = 10
-                )
-                IslandSettingRow(
-                    title = "Fundido al saltar de canción",
-                    checked = skipFadeEnabled,
-                    onCheckedChange = onSetSkipFadeEnabled
-                )
-                Text(
-                    text = "Al cambiar con los botones siguiente/anterior, el sonido se funde. Apagado, el cambio es instantáneo",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-                IslandSettingRow(
-                    title = "Fundido visual de la portada",
-                    checked = visualCrossfadeEnabled,
-                    onCheckedChange = onSetVisualCrossfadeEnabled
-                )
-                Text(
-                    text = "La portada cambia con el mismo fundido que el sonido",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "Isla flotante",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-            Text(
-                text = "La píldora flotante con la canción que suena, siempre visible sobre las demás ventanas.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            IslandSettingRow(
-                title = "Mostrar isla",
-                checked = islandEnabled,
-                onCheckedChange = onSetIslandEnabled
-            )
-            IslandSettingRow(
-                title = "Aural Light (cometa)",
-                checked = cometEnabled,
-                onCheckedChange = onSetCometEnabled
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Apariencia",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 8.dp)
+        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // Lista de secciones + buscador
+            Column(
+                modifier = Modifier.width(300.dp).fillMaxHeight()
+                    .background(scheme.surfaceContainerLow)
+                    .padding(14.dp)
             ) {
-                if (islandAppearance == "auto") {
-                    Button(onClick = { onSetIslandAppearance("auto") }) { Text("Auto") }
-                    OutlinedButton(onClick = { onSetIslandAppearance("classic") }) { Text("Clásica") }
-                } else {
-                    OutlinedButton(onClick = { onSetIslandAppearance("auto") }) { Text("Auto") }
-                    Button(onClick = { onSetIslandAppearance("classic") }) { Text("Clásica") }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Buscar en Ajustes") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = scheme.surface,
+                        unfocusedContainerColor = scheme.surface
+                    ),
+                    leadingIcon = {
+                        AuralIcon(
+                            LucideIcons.Search, contentDescription = "Buscar",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                AuralIcon(
+                                    LucideIcons.X, contentDescription = "Limpiar búsqueda",
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                val visible = sections.filter { (title, subtitle, keywords) ->
+                    query.isBlank() ||
+                        title.contains(query, ignoreCase = true) ||
+                        subtitle.contains(query, ignoreCase = true) ||
+                        keywords.contains(query.lowercase())
                 }
-            }
-            Spacer(Modifier.height(12.dp))
-            IslandColorRow(
-                title = "Color de los botones",
-                selectedHex = islandButtonColorHex,
-                onSelect = onSetIslandButtonColor
-            )
-            IslandColorRow(
-                title = "Color de Aural Light (cometa)",
-                selectedHex = islandCometColorHex,
-                onSelect = onSetIslandCometColor
-            )
-
-            if (anonymousStatsSupported) {
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    text = "Privacidad",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-                IslandSettingRow(
-                    title = ANONYMOUS_STATS_TITLE,
-                    checked = anonymousStatsEnabled,
-                    onCheckedChange = onSetAnonymousStatsEnabled
-                )
-                Text(
-                    text = ANONYMOUS_STATS_PRIVACY_TEXT,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-                if (anonymousStatsIsDebug) {
-                    Spacer(Modifier.height(4.dp))
+                if (visible.isEmpty()) {
                     Text(
-                        text = ANONYMOUS_STATS_DEBUG_NOTE,
+                        "Sin resultados para «$query»",
                         style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(10.dp)
                     )
                 }
+                visible.forEach { (title, subtitle, _) ->
+                    val selected = section == title
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) scheme.primaryContainer
+                                else Color.Transparent
+                            )
+                            .clickable { section = title }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AuralIcon(
+                            sectionIcon(title), contentDescription = title,
+                            tint = if (selected) scheme.onPrimaryContainer
+                            else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) scheme.onPrimaryContainer
+                                else scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
-
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "Acerca de",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 4.dp)
+            Box(
+                Modifier.width(1.dp).fillMaxHeight()
+                    .background(scheme.outlineVariant)
             )
-            Text(
-                text = "AuralPlayer $versionName\nEl sonido, sin ruido.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { showLicense = true }) {
-                Text("Licencia")
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "Borrar datos",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-            Text(
-                text = "Borra preferencias, carpetas, playlists, favoritas, historial, portadas y letras guardadas. Después hay que cerrar y volver a abrir la app.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { showClearConfirm = true },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = scheme.error,
-                    contentColor = scheme.onError
-                )
+            // Detalle de la sección
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp, vertical = 18.dp)
             ) {
-                Text("Borrar datos")
+                Text(
+                    section,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = scheme.onSurface
+                )
+                Spacer(Modifier.height(14.dp))
+                when (section) {
+                    "Perfil" -> {
+                        SettingsHonestRow("Tu perfil", "Foto, nombre y cumpleaños")
+                        SettingsHonestRow("Foto de perfil", "Se muestra en Radio Aural y Aural Party")
+                        SettingsHonestRow("Nombre y cumpleaños", "Personaliza el saludo y tu felicitación")
+                        SettingsHonestRow("Tu mood", "Moods y moods personalizados")
+                        SettingsHonestRow("Artistas seguidos", "Los artistas que sigues, en un solo sitio")
+                    }
+                    "Sonido y reproducción" -> {
+                        IslandSettingRow(
+                            title = "Fundido entre canciones",
+                            checked = crossfadeEnabled,
+                            onCheckedChange = onSetCrossfadeEnabled
+                        )
+                        SettingsNote("La siguiente entra mientras la anterior se apaga")
+                        if (crossfadeEnabled) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Duración del fundido",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "$crossfadeSeconds s",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = scheme.primary
+                                )
+                            }
+                            Slider(
+                                value = crossfadeSeconds.toFloat(),
+                                onValueChange = { onSetCrossfadeSeconds(it.toInt()) },
+                                valueRange = 1f..12f,
+                                steps = 10
+                            )
+                            IslandSettingRow(
+                                title = "Fundido al saltar de canción",
+                                checked = skipFadeEnabled,
+                                onCheckedChange = onSetSkipFadeEnabled
+                            )
+                            SettingsNote("Apagado, el cambio es instantáneo")
+                            IslandSettingRow(
+                                title = "Fundido visual de la portada",
+                                checked = visualCrossfadeEnabled,
+                                onCheckedChange = onSetVisualCrossfadeEnabled
+                            )
+                            SettingsNote("La portada cambia con el mismo fundido")
+                        }
+                        SettingsHonestRow("Ecualizador", "5 bandas, presets y bajos · hoy desde Now Playing")
+                        SettingsHonestRow("Mezcla DJ", "Iguala el tempo con tu música guardada")
+                        SettingsHonestRow("Ahorro de batería en reproducción", "Experimental en móvil")
+                        SettingsHonestRow("Velocidad de reproducción", "Hoy desde Now Playing, solo sesión")
+                        SettingsHonestRow("Temporizador", "Hoy desde Now Playing")
+                    }
+                    "Datos y descargas" -> {
+                        SettingsHonestRow("Calidad de descarga", "Calidad · 128 Kbps / Ahorro · 48 Kbps")
+                        SettingsHonestRow(
+                            "Preguntar siempre la calidad antes de descargar",
+                            "Cada descarga elige su calidad al momento"
+                        )
+                        SettingsHonestRow("Calidad de streaming", "Calidad o ahorro de datos")
+                        SettingsHonestRow("Formato de streaming", "OPUS o M4A, descargas en M4A")
+                        SettingsHonestRow("Ahorro de datos", "Gasta menos datos al reproducir en línea")
+                        SettingsHonestRow("Streaming solo con Wi-Fi", "No reproduce en línea con datos móviles")
+                        SettingsHonestRow("Diagnóstico de streaming", "Tiempos de resolución, sin secretos")
+                        SettingsNote(
+                            "La música en línea puede variar según la región; con VPN la experiencia suele ser mejor."
+                        )
+                    }
+                    "Letras" -> {
+                        SettingsHonestRow("Destello en la letra", "La letra brilla palabra por palabra")
+                        SettingsHonestRow("Destello aproximado", "Estimación por línea, marcada como aproximada")
+                        SettingsHonestRow("Tamaño de la letra", "Pequeña o grande, con vista previa")
+                        SettingsHonestRow("Fuente de la letra", "Fuente y detalle de la letra guardada")
+                        SettingsHonestRow("Traducción automática", "Al abrir una letra, si hay traducción")
+                        SettingsHonestRow("Significado", "Dentro de Aural, citando la fuente")
+                        SettingsHonestRow("Resolución de Aural Shorts", "Compacta, WhatsApp o HD")
+                    }
+                    "Apariencia" -> {
+                        SettingsActionRow(
+                            "Tema", "19 temas, Sakura rosa original incluido"
+                        ) { onOpenThemes() }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Estilo de iconos",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
+                        )
+                        SettingsNote("Se aplica al momento en toda la app, transporte incluido")
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AuralIconStyle.entries.forEach { style ->
+                                val selected = AuralIconStyleState.current == style
+                                val sample = when (style) {
+                                    AuralIconStyle.LUCIDE -> LucideIcons.HeartPreview
+                                    AuralIconStyle.PIXELART -> PixelartIcons.Heart
+                                    AuralIconStyle.SOLAR -> SolarIcons.Heart
+                                    AuralIconStyle.STICKER -> StickerIcons.Heart
+                                }
+                                Column(
+                                    modifier = Modifier.width(104.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) scheme.primaryContainer
+                                            else scheme.surfaceContainerHigh
+                                        )
+                                        .border(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) scheme.primary
+                                            else scheme.outlineVariant,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { onSetIconStyle(style) }
+                                        .padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    AuralIcon(
+                                        sample, contentDescription = style.label,
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(if (selected) 30.dp else 26.dp)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        style.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) scheme.onPrimaryContainer
+                                        else scheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                        SettingsHonestRow("Color del icono", "Icono de la app por tema clásico")
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "Dynamic Aural",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
+                        )
+                        SettingsNote("La píldora flotante con la canción que suena, siempre visible sobre las demás ventanas.")
+                        Spacer(Modifier.height(8.dp))
+                        IslandSettingRow(
+                            title = "Mostrar isla",
+                            checked = islandEnabled,
+                            onCheckedChange = onSetIslandEnabled
+                        )
+                        IslandSettingRow(
+                            title = "Aural Light (cometa)",
+                            checked = cometEnabled,
+                            onCheckedChange = onSetCometEnabled
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Apariencia de la píldora",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(top = 8.dp)
+                        ) {
+                            if (islandAppearance == "auto") {
+                                Button(onClick = { onSetIslandAppearance("auto") }) { Text("Automática") }
+                                OutlinedButton(onClick = { onSetIslandAppearance("classic") }) { Text("Clásica") }
+                            } else {
+                                OutlinedButton(onClick = { onSetIslandAppearance("auto") }) { Text("Automática") }
+                                Button(onClick = { onSetIslandAppearance("classic") }) { Text("Clásica") }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        IslandColorRow(
+                            title = "Color de los botones",
+                            selectedHex = islandButtonColorHex,
+                            onSelect = onSetIslandButtonColor
+                        )
+                        IslandColorRow(
+                            title = "Color de Aural Light (cometa)",
+                            selectedHex = islandCometColorHex,
+                            onSelect = onSetIslandCometColor
+                        )
+                        SettingsHonestRow("Orden de pestañas", "Arrastra para reordenar")
+                        SettingsHonestRow("Orden de Canciones", "Criterio y dirección de la lista")
+                        SettingsHonestRow("Orden de Artistas", "Criterio y dirección de la lista")
+                        SettingsHonestRow("Orden de Álbumes", "Criterio y dirección de la lista")
+                    }
+                    "Biblioteca y datos" -> {
+                        SettingsHonestRow(
+                            "Carpetas de música",
+                            "Elige de qué carpetas lee Aural · hoy en la pestaña Carpetas"
+                        )
+                        SettingsHonestRow("Carpetas ocultas", "Muestra las carpetas que ocultaste")
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Respaldo",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
+                        )
+                        SettingsNote("Guarda preferencias, playlists, favoritas y Top 10 en un archivo, o restaura uno guardado antes.")
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = {
+                                onNotice(
+                                    if (onExportBackup()) "Respaldo exportado"
+                                    else "No se pudo exportar el respaldo"
+                                )
+                            }) { Text("Exportar respaldo") }
+                            Button(onClick = {
+                                onNotice(
+                                    if (onImportBackup()) "Respaldo importado"
+                                    else "No se pudo importar el respaldo"
+                                )
+                            }) { Text("Importar respaldo") }
+                        }
+                        SettingsHonestRow(
+                            "Recordatorios de Auri",
+                            "Racha, cumpleaños y tu semana; máximo 2 al día"
+                        )
+                        SettingsHonestRow("Despertador", "Todos los días o solo una vez")
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "Borrar datos",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface
+                        )
+                        SettingsNote("Borra preferencias, carpetas, playlists, favoritas, historial, portadas y letras guardadas. Después hay que cerrar y volver a abrir la app.")
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { showClearConfirm = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = scheme.error,
+                                contentColor = scheme.onError
+                            )
+                        ) { Text("Borrar datos") }
+                    }
+                    "Privacidad" -> {
+                        if (anonymousStatsSupported) {
+                            IslandSettingRow(
+                                title = ANONYMOUS_STATS_TITLE,
+                                checked = anonymousStatsEnabled,
+                                onCheckedChange = onSetAnonymousStatsEnabled
+                            )
+                            SettingsNote(ANONYMOUS_STATS_PRIVACY_TEXT)
+                            if (anonymousStatsIsDebug) {
+                                SettingsNote(ANONYMOUS_STATS_DEBUG_NOTE)
+                            }
+                        } else {
+                            SettingsHonestRow(
+                                ANONYMOUS_STATS_TITLE,
+                                "En PC aún no se manda ningún ping"
+                            )
+                            SettingsNote(ANONYMOUS_STATS_PRIVACY_TEXT)
+                        }
+                    }
+                    else -> {
+                        Text(
+                            "AuralPlayer $versionName\nEl sonido, sin ruido.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurface
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SettingsActionRow("Buscar actualizaciones", "Versión $versionName") {
+                            onCheckUpdates()
+                        }
+                        SettingsActionRow("Apoyar a Aural", "Apoya el proyecto") { onDonate() }
+                        SettingsActionRow(
+                            "Contacto", "WhatsApp, correo e Instagram"
+                        ) { onContact() }
+                        SettingsActionRow("Licencia", "GPL-3.0") { showLicense = true }
+                        SettingsHonestRow("Repositorio en GitHub", "github.com/Dah3l/AuralPlayer")
+                        SettingsNote(
+                            "Iconos: Lucide (ISC) · Pixelarticons (MIT) · Solar de 480 Design (CC BY 4.0) · Sticker (MIT)"
+                        )
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
             }
-            Spacer(Modifier.height(32.dp))
         }
     }
     if (showLicense) {
@@ -679,6 +888,77 @@ fun SettingsScreen(
                 TextButton(onClick = { showClearConfirm = false }) { Text("Cancelar") }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsNote(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 3.dp)
+    )
+}
+
+/** Elemento móvil aún sin motor en PC: visible y honesto. */
+@Composable
+private fun SettingsHonestRow(title: String, subtitle: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        Text(
+            "Llega en un bloque siguiente",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.primary,
+            modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                .background(scheme.primaryContainer)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        Text("›", color = scheme.onSurfaceVariant, fontSize = 20.sp)
     }
 }
 

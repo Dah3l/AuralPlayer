@@ -1,8 +1,8 @@
-// Pantalla principal de AuralPlayer para PC: cabecera con logo y
-// saludo, búsqueda, pills de pestañas, biblioteca fiel a la app
-// Android (canciones con barra A-Z, cuadrículas de artistas/álbumes,
-// playlists con entradas fijas, carpetas), multiselección, hoja de
-// opciones de canción, MiniPlayer compacto y Now Playing completo.
+// Shell PC de AuralPlayer: híbrido Tauon + Elisa con identidad
+// Aural. Sidebar colapsable, centro ancho, panel derecho Ahora
+// suena (cola/letra/info) y transporte inferior fijo. La
+// biblioteca y el Now Playing reutilizan lo compartido; Android
+// no se toca.
 package com.aural.player.shared
 
 import androidx.compose.animation.AnimatedVisibility
@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -71,6 +74,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -173,6 +177,14 @@ fun App(
         var statsPeriod by remember { mutableStateOf(StatsPeriod.MONTH) }
         var listeningStats by remember { mutableStateOf<ListeningStats?>(null) }
         var showNowPlaying by remember { mutableStateOf(false) }
+        // Shell PC (Tauon + Elisa, identidad Aural): sidebar
+        // colapsable y panel derecho Ahora suena.
+        var sidebarCollapsed by remember { mutableStateOf(false) }
+        var rightPanelOpen by remember { mutableStateOf(true) }
+        var rightPanelTab by remember { mutableStateOf("Cola") }
+        var rightLyrics by remember { mutableStateOf<String?>(null) }
+        var rightLyricsLoading by remember { mutableStateOf(false) }
+        val searchFocusRequester = remember { FocusRequester() }
         // Periodo del filtro de Agregadas recientemente (como en
         // Android: semana / mes / año / todas; por defecto, mes).
         var recentPeriod by remember { mutableStateOf(RecentPeriod.MONTH) }
@@ -436,14 +448,13 @@ fun App(
         val artistsGridState = rememberLazyGridState()
         val albumsGridState = rememberLazyGridState()
 
-        // La fila de pills se desplaza sola para mostrar la pestaña activa.
-        val pillsListState = rememberLazyListState()
-        LaunchedEffect(tab) {
-            val layout = pillsListState.layoutInfo
-            val item = layout.visibleItemsInfo.firstOrNull { it.index == tab.ordinal }
-            val fullyVisible = item != null && item.offset >= 0 &&
-                item.offset + item.size <= layout.viewportEndOffset
-            if (!fullyVisible) pillsListState.animateScrollToItem(tab.ordinal)
+        LaunchedEffect(state.currentSong?.filePath, rightPanelTab) {
+            val song = state.currentSong
+            if (song != null && rightPanelTab == "Letra") {
+                rightLyricsLoading = true
+                rightLyrics = runCatching { actions.loadLyrics(song) }.getOrNull()
+                rightLyricsLoading = false
+            }
         }
 
         fun playOrToggle(list: List<Song>, song: Song) {
@@ -465,7 +476,18 @@ fun App(
                 .focusRequester(focusRequester)
                 .focusable()
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
+                        when (event.key) {
+                            Key.K -> { searchFocusRequester.requestFocus(); true }
+                            Key.Q -> { rightPanelOpen = !rightPanelOpen; true }
+                            Key.L -> {
+                                rightPanelOpen = true
+                                rightPanelTab = "Letra"
+                                true
+                            }
+                            else -> false
+                        }
+                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                         when {
                             selectionMode -> {
                                 clearSelection()
@@ -489,228 +511,361 @@ fun App(
                 }
         ) {
             Column(modifier = Modifier.fillMaxSize().background(scheme.background)) {
-                // En páginas de detalle (Top 10, playlist, álbum, artista,
-                // Temas, Apoyar, Contacto, Ajustes) la biblioteca se esconde:
-                // la página ocupa todo, como en el móvil.
                 val inDetailPage = drill != null || overlay != null
-                if (!inDetailPage) {
-                // ---- Cabecera fija: logo + Aural, saludo debajo, menú ⋮ ----
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 4.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LogoMark(
-                            color = scheme.primary,
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Aural",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = scheme.primary
-                        )
-                        if (isHalloweenWindow()) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(text = "🎃", fontSize = 28.sp)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        // Aural Party fijo junto al ⋮, como en el móvil.
-                        IconButton(onClick = { overlay = Overlay.RADIO_JAM }) {
-                            AuralIcon(
-                                imageVector = LucideIcons.Users,
-                                contentDescription = "Aural Party",
-                                tint = scheme.onSurfaceVariant
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { showGeneralMenu = true }) {
-                                AuralIcon(
-                                    imageVector = AuralIcons.MoreVert,
-                                    contentDescription = "Menú",
-                                    tint = scheme.onSurface
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showGeneralMenu,
-                                onDismissRequest = { showGeneralMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Tema") },
-                                    leadingIcon = { AuralIcon(LucideIcons.Brush, null, Modifier.size(22.dp)) },
-                                    onClick = { showGeneralMenu = false; overlay = Overlay.THEMES }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Buscar actualizaciones") },
-                                    leadingIcon = { AuralIcon(LucideIcons.Download, null, Modifier.size(22.dp)) },
-                                    onClick = { showGeneralMenu = false; showUpdateDialog = true }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Apoyar a Aural") },
-                                    leadingIcon = { AuralIcon(LucideIcons.HeartFilled, null, Modifier.size(22.dp)) },
-                                    onClick = { showGeneralMenu = false; overlay = Overlay.DONATE }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Contacto") },
-                                    leadingIcon = { AuralIcon(LucideIcons.Mail, null, Modifier.size(22.dp)) },
-                                    onClick = { showGeneralMenu = false; overlay = Overlay.CONTACT }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Estadísticas") },
-                                    leadingIcon = { AuralIcon(LucideIcons.ChartColumn, null, Modifier.size(22.dp)) },
-                                    onClick = { showGeneralMenu = false; overlay = Overlay.TOP10 }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Ajustes") },
-                                    leadingIcon = { AuralIcon(LucideIcons.Settings, null, Modifier.size(22.dp)) },
-                                    onClick = { showGeneralMenu = false; overlay = Overlay.SETTINGS }
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = greetingForHour(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-
-                // ---- Búsqueda de la biblioteca (oculta en Descargas,
-                // que tiene su propio buscador) ----
-                if (tab != LibraryTab.DOWNLOADS) {
-                val darkBackground = isDarkBackground(scheme.background)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(
-                            if (darkBackground) scheme.surfaceContainer
-                            else scheme.surfaceVariant
-                        )
-                        .border(
-                            width = if (searchFocused) 2.dp else 1.dp,
-                            color = if (searchFocused) scheme.primary else scheme.outline,
-                            shape = MaterialTheme.shapes.large
-                        )
-                ) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Canciones, artistas o álbumes…") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        trailingIcon = {
-                            if (query.isEmpty()) {
-                                IconButton(onClick = {
-                                    showNotice("Identificar canción llega a PC en un bloque siguiente")
-                                }) {
-                                    AuralIcon(
-                                        LucideIcons.Mic,
-                                        contentDescription = "Identificar canción",
-                                        tint = scheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
-                                    AuralIcon(
-                                        AuralIcons.Close,
-                                        contentDescription = "Borrar búsqueda",
-                                        tint = scheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        },
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    // ---------- Sidebar PC colapsable ----------
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { searchFocused = it.isFocused }
-                    )
-                }
-                }
-
-                // ---- Pills de filtros ----
-                LazyRow(
-                    state = pillsListState,
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    items(LibraryTab.entries.size) { i ->
-                        val entry = LibraryTab.entries[i]
-                        val selected = tab == entry
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) scheme.primary
-                                    else scheme.surfaceVariant
-                                )
-                                .clickable { openTab(entry) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = entry.label,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) scheme.onPrimary
-                                else scheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                // Selector Locales/En línea fijo como en el móvil:
-                // visible en Canciones, Artistas, Álbumes, Playlists,
-                // Emisoras y Podcasts. En PC el lado En línea aún no
-                // tiene motor: estado honesto, nunca botón mudo.
-                if (tab in setOf(
-                        LibraryTab.SONGS, LibraryTab.ARTISTS, LibraryTab.ALBUMS,
-                        LibraryTab.PLAYLISTS, LibraryTab.RADIO, LibraryTab.PODCASTS
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(scheme.surfaceContainerHigh)
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .width(if (sidebarCollapsed) 76.dp else 248.dp)
+                            .fillMaxHeight()
+                            .background(scheme.surfaceContainerLow)
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
                     ) {
-                        listOf(false to "Locales", true to "En línea").forEach { (online, label) ->
-                            val selected = searchOnline == online
-                            Box(
-                                Modifier.weight(1f)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) scheme.primary else Color.Transparent
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LogoMark(color = scheme.primary, modifier = Modifier.size(38.dp))
+                            if (!sidebarCollapsed) {
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Aural",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = scheme.onSurface
                                     )
-                                    .clickable { searchOnline = online }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) scheme.onPrimary
-                                    else scheme.onSurfaceVariant
+                                    Text(
+                                        "El sonido, sin ruido.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { sidebarCollapsed = !sidebarCollapsed }) {
+                                AuralIcon(
+                                    if (sidebarCollapsed) LucideIcons.ChevronRight
+                                    else LucideIcons.ChevronDown,
+                                    contentDescription = if (sidebarCollapsed) "Expandir barra lateral" else "Colapsar barra lateral",
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
+                        Spacer(Modifier.height(18.dp))
+                        if (!sidebarCollapsed) {
+                            Text(
+                                greetingForHour(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        val navIcons = listOf(
+                            LibraryTab.HOME to LucideIcons.Headphones,
+                            LibraryTab.SONGS to LucideIcons.Music,
+                            LibraryTab.ARTISTS to LucideIcons.User,
+                            LibraryTab.ALBUMS to LucideIcons.ListMusic,
+                            LibraryTab.PLAYLISTS to LucideIcons.ListPlus,
+                            LibraryTab.RADIO to LucideIcons.Radio,
+                            LibraryTab.PODCASTS to LucideIcons.Mic,
+                            LibraryTab.DOWNLOADS to LucideIcons.Download,
+                            LibraryTab.FOLDERS to LucideIcons.Folder
+                        )
+                        navIcons.forEach { (entry, icon) ->
+                            val selected = tab == entry && overlay == null && drill == null
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) scheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable { overlay = null; openTab(entry) }
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AuralIcon(
+                                    icon,
+                                    contentDescription = entry.label,
+                                    tint = if (selected) scheme.onPrimaryContainer
+                                    else scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (!sidebarCollapsed) {
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        entry.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) scheme.onPrimaryContainer
+                                        else scheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (!sidebarCollapsed && state.playlists.isNotEmpty()) {
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                "TUS PLAYLISTS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            LazyColumn(modifier = Modifier.weight(1f)) {
+                                items(state.playlists) { playlist ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                overlay = null
+                                                openDrill(Drill.PlaylistDetail(playlist.id))
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AuralIcon(
+                                            LucideIcons.ListMusic, null,
+                                            tint = scheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            playlist.name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = scheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        // Abajo: Party, Estadísticas, Ajustes.
+                        listOf(
+                            Triple("Radio Aural / Party", LucideIcons.Users, Overlay.RADIO_JAM),
+                            Triple("Estadísticas", LucideIcons.ChartColumn, Overlay.TOP10),
+                            Triple("Ajustes", LucideIcons.Settings, Overlay.SETTINGS)
+                        ).forEach { (label, icon, target) ->
+                            val selected = overlay == target
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) scheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable { overlay = target }
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AuralIcon(
+                                    icon, contentDescription = label,
+                                    tint = if (selected) scheme.onPrimaryContainer
+                                    else scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (!sidebarCollapsed) {
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (selected) scheme.onPrimaryContainer
+                                        else scheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
-                }
+                    Box(
+                        Modifier.width(1.dp).fillMaxHeight()
+                            .background(scheme.outlineVariant)
+                    )
+
+                    // ---------- Centro ancho ----------
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        if (!inDetailPage) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        tab.label,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = scheme.onSurface
+                                    )
+                                    Text(
+                                        when (tab) {
+                                            LibraryTab.HOME -> "Tu música, tu racha y lo que sigue"
+                                            LibraryTab.DOWNLOADS -> "Busca y guarda música en tu PC"
+                                            LibraryTab.FOLDERS -> "De dónde lee Aural tu biblioteca"
+                                            else -> "${state.songs.size} canciones en tu biblioteca"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant
+                                    )
+                                }
+                                if (tab != LibraryTab.DOWNLOADS) {
+                                    val darkBackground = isDarkBackground(scheme.background)
+                                    Box(
+                                        Modifier.widthIn(min = 260.dp, max = 420.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (darkBackground) scheme.surfaceContainer
+                                                else scheme.surfaceVariant
+                                            )
+                                            .border(
+                                                width = if (searchFocused) 2.dp else 1.dp,
+                                                color = if (searchFocused) scheme.primary
+                                                else scheme.outline,
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                    ) {
+                                        OutlinedTextField(
+                                            value = query,
+                                            onValueChange = { query = it },
+                                            placeholder = { Text("Buscar…  Ctrl+K") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = TextFieldDefaults.colors(
+                                                focusedContainerColor = Color.Transparent,
+                                                unfocusedContainerColor = Color.Transparent,
+                                                focusedIndicatorColor = Color.Transparent,
+                                                unfocusedIndicatorColor = Color.Transparent
+                                            ),
+                                            leadingIcon = {
+                                                AuralIcon(
+                                                    LucideIcons.Search,
+                                                    contentDescription = "Buscar",
+                                                    tint = scheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                if (query.isEmpty()) {
+                                                    IconButton(onClick = {
+                                                        showNotice("Identificar canción llega a PC en un bloque siguiente")
+                                                    }) {
+                                                        AuralIcon(
+                                                            LucideIcons.Mic,
+                                                            contentDescription = "Identificar canción",
+                                                            tint = scheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                } else {
+                                                    IconButton(onClick = { query = "" }) {
+                                                        AuralIcon(
+                                                            AuralIcons.Close,
+                                                            contentDescription = "Borrar búsqueda",
+                                                            tint = scheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                                .focusRequester(searchFocusRequester)
+                                                .onFocusChanged { searchFocused = it.isFocused }
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                IconButton(onClick = { rightPanelOpen = !rightPanelOpen }) {
+                                    AuralIcon(
+                                        LucideIcons.ListMusic,
+                                        contentDescription = "Panel Ahora suena",
+                                        tint = if (rightPanelOpen) scheme.primary
+                                        else scheme.onSurfaceVariant
+                                    )
+                                }
+                                Box {
+                                    IconButton(onClick = { showGeneralMenu = true }) {
+                                        AuralIcon(
+                                            AuralIcons.MoreVert,
+                                            contentDescription = "Menú",
+                                            tint = scheme.onSurface
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showGeneralMenu,
+                                        onDismissRequest = { showGeneralMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Tema") },
+                                            leadingIcon = { AuralIcon(LucideIcons.Brush, null, Modifier.size(22.dp)) },
+                                            onClick = { showGeneralMenu = false; overlay = Overlay.THEMES }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Buscar actualizaciones") },
+                                            leadingIcon = { AuralIcon(LucideIcons.Download, null, Modifier.size(22.dp)) },
+                                            onClick = { showGeneralMenu = false; showUpdateDialog = true }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Apoyar a Aural") },
+                                            leadingIcon = { AuralIcon(LucideIcons.HeartFilled, null, Modifier.size(22.dp)) },
+                                            onClick = { showGeneralMenu = false; overlay = Overlay.DONATE }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Contacto") },
+                                            leadingIcon = { AuralIcon(LucideIcons.Mail, null, Modifier.size(22.dp)) },
+                                            onClick = { showGeneralMenu = false; overlay = Overlay.CONTACT }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Estadísticas") },
+                                            leadingIcon = { AuralIcon(LucideIcons.ChartColumn, null, Modifier.size(22.dp)) },
+                                            onClick = { showGeneralMenu = false; overlay = Overlay.TOP10 }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Ajustes") },
+                                            leadingIcon = { AuralIcon(LucideIcons.Settings, null, Modifier.size(22.dp)) },
+                                            onClick = { showGeneralMenu = false; overlay = Overlay.SETTINGS }
+                                        )
+                                    }
+                                }
+                            }
+                            if (tab in setOf(
+                                    LibraryTab.SONGS, LibraryTab.ARTISTS, LibraryTab.ALBUMS,
+                                    LibraryTab.PLAYLISTS, LibraryTab.RADIO, LibraryTab.PODCASTS
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(horizontal = 20.dp, vertical = 2.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(scheme.surfaceContainerHigh)
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(false to "Locales", true to "En línea").forEach { (online, label) ->
+                                        val selected = searchOnline == online
+                                        Box(
+                                            Modifier.width(128.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(
+                                                    if (selected) scheme.primary else Color.Transparent
+                                                )
+                                                .clickable { searchOnline = online }
+                                                .padding(vertical = 7.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selected) scheme.onPrimary
+                                                else scheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when (overlay) {
@@ -819,7 +974,12 @@ fun App(
                             onSetSkipFadeEnabled = { actions.setSkipFadeEnabled(it) },
                             onSetVisualCrossfadeEnabled = {
                                 actions.setVisualCrossfadeEnabled(it)
-                            }
+                            },
+                            onOpenThemes = { overlay = Overlay.THEMES },
+                            onCheckUpdates = { showUpdateDialog = true },
+                            onDonate = { overlay = Overlay.DONATE },
+                            onContact = { overlay = Overlay.CONTACT },
+                            onSetIconStyle = { actions.setIconStyle(it) }
                         )
                         null -> {
                             val data = drillData
@@ -1273,41 +1433,284 @@ fun App(
                     }
                 }
 
-                state.error?.let { error ->
-                    Text(
-                        text = error,
-                        color = scheme.error,
-                        fontSize = 13.sp,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
-                    )
-                }
-
-                // Aviso breve (enlace copiado, guardado, etc.)
-                AnimatedVisibility(
-                    visible = notice != null,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        notice?.let {
+                        state.error?.let { error ->
                             Text(
-                                text = it,
-                                color = scheme.onSurface,
+                                text = error,
+                                color = scheme.error,
                                 fontSize = 13.sp,
-                                modifier = Modifier.clip(CircleShape)
-                                    .background(scheme.surfaceContainerHigh)
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 8.dp)
                             )
+                        }
+                        AnimatedVisibility(
+                            visible = notice != null,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                notice?.let {
+                                    Text(
+                                        text = it,
+                                        color = scheme.onSurface,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.clip(CircleShape)
+                                            .background(scheme.surfaceContainerHigh)
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------- Panel derecho: Ahora suena ----------
+                    if (rightPanelOpen) {
+                        Box(
+                            Modifier.width(1.dp).fillMaxHeight()
+                                .background(scheme.outlineVariant)
+                        )
+                        Column(
+                            modifier = Modifier.width(322.dp).fillMaxHeight()
+                                .background(scheme.surfaceContainerLow)
+                                .padding(16.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Ahora suena",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = scheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { rightPanelOpen = false }) {
+                                    AuralIcon(
+                                        AuralIcons.Close,
+                                        contentDescription = "Cerrar panel",
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            val song = state.currentSong
+                            if (song == null) {
+                                Spacer(Modifier.height(28.dp))
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    LogoMark(color = scheme.primary, modifier = Modifier.size(64.dp))
+                                    Spacer(Modifier.height(14.dp))
+                                    Text(
+                                        "Elige una canción",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = scheme.onSurface
+                                    )
+                                    Text(
+                                        "Aquí verás la cola, la letra y la info sin salir de tu biblioteca.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.height(10.dp))
+                                CoverArt(
+                                    bitmap = rememberCoverImage(song, actions::loadCoverBytes),
+                                    modifier = Modifier.fillMaxWidth().height(238.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .clickable { showNowPlaying = true },
+                                    cornerRadius = 18.dp
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            song.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = scheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            song.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { actions.toggleFavorite(song) }) {
+                                        AuralIcon(
+                                            if (song.filePath in state.favorites) AuralIcons.Heart
+                                            else AuralIcons.HeartOutline,
+                                            contentDescription = "Favorito",
+                                            tint = if (song.filePath in state.favorites) scheme.primary
+                                            else scheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(scheme.surfaceContainerHigh)
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf("Cola", "Letra", "Info").forEach { label ->
+                                        val selected = rightPanelTab == label
+                                        Box(
+                                            Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(
+                                                    if (selected) scheme.primary
+                                                    else Color.Transparent
+                                                )
+                                                .clickable { rightPanelTab = label }
+                                                .padding(vertical = 7.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selected) scheme.onPrimary
+                                                else scheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    when (rightPanelTab) {
+                                        "Letra" -> {
+                                            if (rightLyricsLoading) {
+                                                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                                                    AuralLoadingIndicator(
+                                                        color = scheme.primary,
+                                                        modifier = Modifier.size(30.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                val cleanLyrics = rightLyrics.orEmpty()
+                                                    .lineSequence()
+                                                    .map { line ->
+                                                        line.replace(
+                                                            Regex("^\\[[0-9:.]+\\]\\s*"), ""
+                                                        )
+                                                    }
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString("\n")
+                                                Text(
+                                                    if (cleanLyrics.isBlank())
+                                                        "Sin letra guardada para esta canción. Ábrela en pantalla completa para buscarla."
+                                                    else cleanLyrics,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = scheme.onSurface,
+                                                    modifier = Modifier.fillMaxSize()
+                                                        .verticalScroll(rememberScrollState())
+                                                )
+                                            }
+                                        }
+                                        "Info" -> Column(
+                                            modifier = Modifier.fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            listOf(
+                                                "Título" to song.title,
+                                                "Artista" to song.artist,
+                                                "Álbum" to song.album.ifBlank { "Álbum desconocido" },
+                                                "Duración" to formatDuration(song.durationMs),
+                                                "Archivo" to song.filePath.substringAfterLast('\\')
+                                                    .substringAfterLast('/')
+                                            ).forEach { (label, value) ->
+                                                Column {
+                                                    Text(
+                                                        label,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = scheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        value,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = scheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                "Formato y bitrate reales llegan con el bloque de biblioteca PC.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = scheme.onSurfaceVariant
+                                            )
+                                        }
+                                        else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                            items(state.queue.size) { index ->
+                                                val item = state.queue[index]
+                                                val current = index == state.currentIndex
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(
+                                                            if (current) scheme.primaryContainer
+                                                            else Color.Transparent
+                                                        )
+                                                        .clickable { actions.playQueueIndex(index) }
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        if (current && state.isPlaying) "▶" else "${index + 1}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (current) scheme.onPrimaryContainer
+                                                        else scheme.onSurfaceVariant,
+                                                        modifier = Modifier.width(26.dp)
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            item.title,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                                                            color = if (current) scheme.onPrimaryContainer
+                                                            else scheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            item.artist,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = scheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        formatDuration(item.durationMs),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = scheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                state.currentSong?.let { song ->
+                // ---------- Transporte inferior fijo ----------
+                Box(
+                    Modifier.fillMaxWidth().height(1.dp)
+                        .background(scheme.outlineVariant)
+                )
+                val transportSong = state.currentSong
+                if (transportSong != null) {
                     MiniPlayer(
-                        song = song,
+                        song = transportSong,
                         isPlaying = state.isPlaying,
                         positionMs = state.positionMs,
                         durationMs = state.durationMs,
@@ -1323,10 +1726,33 @@ fun App(
                         onToggleShuffle = { actions.toggleShuffle() },
                         repeatMode = state.repeatMode,
                         onCycleRepeat = { actions.cycleRepeatMode() },
-                        isFavorite = song.filePath in state.favorites,
-                        onToggleFavorite = { actions.toggleFavorite(song) },
+                        isFavorite = transportSong.filePath in state.favorites,
+                        onToggleFavorite = { actions.toggleFavorite(transportSong) },
                         onSeek = { actions.seek(it) }
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(scheme.surfaceContainerLow)
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LogoMark(color = scheme.primary, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                "Sin reproducción",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                "Elige una canción y Aural se encarga del resto.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1639,12 +2065,9 @@ private fun MiniPlayer(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .shadow(8.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(scheme.surfaceContainer, scheme.surface)
+                    listOf(scheme.surfaceContainerLow, scheme.surface)
                 )
             )
     ) {
@@ -1821,4 +2244,11 @@ private fun greetingForHour(): String = when (SystemDates.hour()) {
     in 5..11 -> "Buenos días"
     in 12..17 -> "Buenas tardes"
     else -> "Buenas noches"
+}
+
+
+private fun formatDuration(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val seconds = (totalSeconds % 60).toString().padStart(2, '0')
+    return "${totalSeconds / 60}:$seconds"
 }

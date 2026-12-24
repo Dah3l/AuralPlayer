@@ -3364,6 +3364,9 @@ object LucideIcons {
             AuralIconStyle.STICKER -> StickerIcons.Headphones
         }
 
+    /** Muestra fija Lucide para el selector de estilo en PC. */
+    val HeartPreview: ImageVector get() = lucideHeart
+
     val Heart: ImageVector
         get() = when (AuralIconStyleState.current) {
             AuralIconStyle.LUCIDE -> lucideHeart

@@ -673,6 +673,11 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         persistPrefs()
     }
 
+    override fun setIconStyle(style: AuralIconStyle) {
+        AuralIconStyleState.current = style
+        persistPrefs()
+    }
+
     // ---------------- Isla flotante ----------------
 
     override fun setIslandEnabled(enabled: Boolean) {

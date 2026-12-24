@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.awt.Dimension
 
 /** Versión de la app de escritorio (se muestra en Buscar actualizaciones). */
-private const val VERSION_NAME = "1.2.24"
+private const val VERSION_NAME = "1.2.27"
 
 /**
  * Icono de la ventana dibujado en código: fondo oscuro redondeado
@@ -50,7 +50,7 @@ private fun auralWindowIcon(): Painter {
 }
 
 fun main() = application {
-    val windowState = rememberWindowState(width = 1280.dp, height = 800.dp)
+    val windowState = rememberWindowState(width = 1440.dp, height = 900.dp)
     val appScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     val player = remember { DesktopPlayer(appScope).also { it.start() } }
     val state by player.state.collectAsState()
@@ -65,7 +65,7 @@ fun main() = application {
     ) {
         // Tamaño mínimo: con menos la biblioteca de dos columnas no cabe.
         LaunchedEffect(Unit) {
-            window.minimumSize = Dimension(960, 620)
+            window.minimumSize = Dimension(1080, 680)
             mainFrame = window
         }
         App(
