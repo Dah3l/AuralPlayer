@@ -343,9 +343,11 @@
       return (Number(a && a.orden) || 0) - (Number(b && b.orden) || 0);
     });
   }
-  function youtubeWatch(id) {
-    return /^[A-Za-z0-9_-]{11}$/.test(id || '')
-      ? 'https://www.youtube.com/watch?v=' + id : '';
+  function auralSongLink(song, artistName) {
+    var title = (song && song.titulo) || '';
+    if (!title) return '';
+    return '/l/?t=' + encodeURIComponent(title) +
+      (artistName ? '&a=' + encodeURIComponent(artistName) : '');
   }
   function songCover(c) {
     var portada = safeUrl(c && c.portada_url);
@@ -553,7 +555,7 @@
     }
 
     var featured = featuredSong(a);
-    var featuredWatch = featured && youtubeWatch(featured.youtube_id);
+    var featuredWatch = featured && auralSongLink(featured, a.nombre);
     if (featured && featuredWatch) {
       var featSec = el('section', 'block');
       var link = el('a', 'featured');
@@ -584,7 +586,7 @@
       songsSec.appendChild(el('h2', null, 'Canciones'));
       var list = el('div', 'song-list');
       canciones.forEach(function (c) {
-        var watch = youtubeWatch(c.youtube_id);
+        var watch = auralSongLink(c, a.nombre);
         var row = el(watch ? 'a' : 'div', 'song');
         if (watch) {
           row.href = watch;

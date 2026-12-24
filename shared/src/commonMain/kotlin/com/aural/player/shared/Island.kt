@@ -647,7 +647,7 @@ private fun IslandExpandedContent(
             ) {
                 AuralIcon(
                     AuralIcons.Search,
-                    contentDescription = "Buscar en YouTube",
+                    contentDescription = "Buscar música",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(24.dp)
                 )

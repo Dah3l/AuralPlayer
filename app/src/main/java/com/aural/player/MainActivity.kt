@@ -1229,7 +1229,7 @@ private fun AuralApp(viewModel: AuralViewModel,
                         Column {
                             Text(
                                 "«${prompt.song.title}» no está en tu " +
-                                    "dispositivo. ¿La descargas desde YouTube?"
+                                    "dispositivo. ¿La descargas?"
                             )
                             if (askQuality) {
                                 Spacer(Modifier.height(8.dp))
@@ -1321,10 +1321,10 @@ private fun AuralApp(viewModel: AuralViewModel,
                                         "dispositivo. Encontramos: " +
                                         "«${freshEntry.candidateTitle ?: ""}» de " +
                                         "${freshEntry.candidateArtist ?: ""}. " +
-                                        "¿La descargas desde YouTube?"
+                                        "¿La descargas?"
                                 } else {
                                     "«${freshEntry.title}» no está en tu " +
-                                        "dispositivo. Buscando en YouTube…"
+                                        "dispositivo. Buscando en el catálogo…"
                                 }
                             )
                             if (freshEntry.candidateVideoId != null &&
@@ -3164,30 +3164,6 @@ private fun AuralApp(viewModel: AuralViewModel,
                                                 .removeSavedOnlinePlaylistCover(
                                                     s.collection.url
                                                 )
-                                        },
-                                        onOpenLink = {
-                                            runCatching {
-                                                detailContext
-                                                    .startActivity(
-                                                        Intent(
-                                                            Intent
-                                                                .ACTION_VIEW,
-                                                            Uri.parse(
-                                                                savedPlaylist
-                                                                    .url
-                                                            )
-                                                        )
-                                                    )
-                                            }.onFailure {
-                                                android.widget.Toast
-                                                    .makeText(
-                                                        detailContext,
-                                                        "No se pudo abrir el enlace",
-                                                        android.widget
-                                                            .Toast
-                                                            .LENGTH_SHORT
-                                                    ).show()
-                                            }
                                         }
                                     ) + coverOptions
                                 )

@@ -2462,7 +2462,7 @@ fun LibraryScreen(
                                     }
                                 )
                             } else {
-                                Text("YouTube no disponible")
+                                Text("Catálogo no disponible")
                             }
                         }
                         "folders" -> FoldersTab(

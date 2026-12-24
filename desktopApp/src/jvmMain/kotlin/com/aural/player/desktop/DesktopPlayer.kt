@@ -1284,7 +1284,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             _state.update {
                 it.copy(
                     youTubeSearching = false,
-                    youTubeError = "No se pudo buscar en YouTube: ${t.message?.take(100)}"
+                    youTubeError = "No se pudo buscar en el catálogo. Prueba de nuevo."
                 )
             }
             emptyList()

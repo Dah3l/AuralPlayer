@@ -564,7 +564,7 @@
           <span class="who"><b>Daniel Acosta Vega</b><span>1 nov 2026</span></span>
         </div>
         <div class="stars">★★★★★</div>
-        <p>Durísimaaa, y permite descargas de YouTube, osea ¿puede mejorar?</p>
+        <p>Durísimaaa, y permite descargas, osea ¿puede mejorar?</p>
       </div>
     </div>
   </section>
@@ -1327,9 +1327,11 @@ document.addEventListener('DOMContentLoaded', function () {
       return (Number(a && a.orden) || 0) - (Number(b && b.orden) || 0);
     });
   }
-  function youtubeWatch(id) {
-    return /^[A-Za-z0-9_-]{11}$/.test(id || '')
-      ? 'https://www.youtube.com/watch?v=' + id : '';
+  function auralSongLink(song, artistName) {
+    var title = (song && song.titulo) || '';
+    if (!title) return '';
+    return '/l/?t=' + encodeURIComponent(title) +
+      (artistName ? '&a=' + encodeURIComponent(artistName) : '');
   }
   function songCover(c) {
     var portada = safeUrl(c && c.portada_url);
@@ -1395,7 +1397,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (chips.childNodes.length) body.appendChild(chips);
 
     var featured = featuredSong(a);
-    var watch = featured && youtubeWatch(featured.youtube_id);
+    var watch = featured && auralSongLink(featured, a.nombre);
     if (featured && watch) {
       var link = el('a', 'artista-featured');
       link.href = watch;

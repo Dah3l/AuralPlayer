@@ -1165,7 +1165,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "AuralPlayer — tu música, sin ruido.\n\n" +
-                        "Reproductor minimalista con descargas de YouTube, " +
+                        Reproductor minimalista con descargas en línea, " +
                         "letras sincronizadas, ecualizador, reconocimiento de " +
                         "canciones estilo Shazam y 18 temas para hacerlo tuyo.\n\n" +
                         "Versión ${installedVersionName(context)}\nHecho con ❤️ y Jetpack Compose"
@@ -1682,7 +1682,7 @@ private fun DataSectionContent(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "El streaming de YouTube puede variar según la región; con VPN la experiencia suele ser mejor.",
+            text = "La música en línea puede variar según la región; con VPN la experiencia suele ser mejor.",
             style = MaterialTheme.typography.bodyMedium
         )
     }
@@ -3306,7 +3306,7 @@ private val settingsSearchIndex
     SettingsSearchEntry(LucideIcons.Download, "Preguntar siempre la calidad antes de descargar", "Datos y descargas", SettingsSection.DATA, "preguntar siempre calidad descargar menu individual"),
     SettingsSearchEntry(LucideIcons.Gauge, "Calidad de streaming", "Datos y descargas", SettingsSection.DATA, "streaming online kbps"),
     SettingsSearchEntry(LucideIcons.AudioLines, "Formato de streaming", "Datos y descargas", SettingsSection.DATA, "opus m4a formato streaming"),
-    SettingsSearchEntry(LucideIcons.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion newpipe tiempos"),
+    SettingsSearchEntry(LucideIcons.Code, "Diagnóstico de streaming", "Datos y descargas", SettingsSection.DATA, "diagnostico resolucion tiempos"),
     SettingsSearchEntry(LucideIcons.Leaf, "Ahorro de datos", "Datos y descargas", SettingsSection.DATA, "datos megas ahorro"),
     SettingsSearchEntry(LucideIcons.Wifi, "Streaming solo con Wi-Fi", "Datos y descargas", SettingsSection.DATA, "wifi datos moviles"),
     SettingsSearchEntry(LucideIcons.Mic, "Destello en la letra", "Letras", SettingsSection.LYRICS, "letra palabra destello karaoke"),

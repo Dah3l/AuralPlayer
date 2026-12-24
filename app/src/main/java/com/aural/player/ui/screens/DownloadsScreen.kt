@@ -337,7 +337,7 @@ fun DownloadsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Audio de YouTube, directo a tu biblioteca",
+                    "Música en línea, directo a tu biblioteca",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -434,7 +434,7 @@ fun DownloadsScreen(
                 } else {
                     AuralIcon(
                         LucideIcons.Search,
-                        contentDescription = "Buscar en YouTube"
+                        contentDescription = "Buscar música"
                     )
                 }
             }
@@ -744,7 +744,7 @@ fun DownloadsScreen(
                             title = "Todavía no hay descargas completadas",
                             subtitle = "Cuando descargues una canción o un " +
                                 "episodio de podcast, aparecerá aquí.",
-                            buttonLabel = "Buscar en YouTube",
+                            buttonLabel = "Buscar música",
                             onButton = { downloadsTab = 0 },
                             modifier = Modifier.fillParentMaxHeight()
                         )
@@ -900,8 +900,8 @@ fun DownloadsScreen(
                         searchFailed -> DownloadsEmptyState(
                             auriPose = AuriPose.OFFLINE,
                             title = "No se pudo buscar",
-                            subtitle = "Algo falló al buscar en " +
-                                "YouTube. Prueba de nuevo 🎧",
+                            subtitle = "Algo falló al buscar en el " +
+                                "catálogo. Prueba de nuevo 🎧",
                             buttonLabel = "Reintentar",
                             onButton = {
                                 val retryQuery =
@@ -918,7 +918,7 @@ fun DownloadsScreen(
                         )
                         !hasSearched -> DownloadsEmptyState(
                             auriPose = AuriPose.EMPTY_DOWNLOADS,
-                            title = "Descarga tu música de YouTube",
+                            title = "Descarga tu música",
                             subtitle = "Escribe arriba lo que buscas y " +
                                 "descarga con el botón de cada " +
                                 "resultado 🎧",

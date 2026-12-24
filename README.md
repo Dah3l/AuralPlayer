@@ -24,7 +24,7 @@ Toda tu música en un solo lugar. Descarga, escucha, canta y comparte, sin cuent
 
 ## Capturas
 
-| Biblioteca | Reproduciendo ahora | Descargas de YouTube |
+| Biblioteca | Reproduciendo ahora | Descargas |
 |---|---|---|
 | <img src="assets/biblioteca.jpg" width="240"> | <img src="assets/reproductor.jpg" width="240"> | <img src="assets/descargas.jpg" width="240"> |
 
@@ -40,7 +40,7 @@ Tu biblioteca completa, organizada y lista en segundos: canciones, artistas, ál
 
 ## Descarga música y llévala contigo
 
-Busca y descarga audio de YouTube sin salir de la app. Todo lo que bajas se organiza solo en tu playlist Descargas, y puedes cancelar una descarga cuando quieras. Funciona desde Android 8.0 en adelante.
+Busca y descarga música en línea sin salir de la app. Todo lo que bajas se organiza solo en tu playlist Descargas, y puedes cancelar una descarga cuando quieras. Funciona desde Android 8.0 en adelante.
 
 ## Canta cada canción
 

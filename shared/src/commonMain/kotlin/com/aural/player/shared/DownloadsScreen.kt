@@ -106,7 +106,7 @@ fun DownloadsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Audio de YouTube, directo a tu biblioteca",
+                    "Música en línea, directo a tu biblioteca",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant
                 )
@@ -163,7 +163,7 @@ fun DownloadsScreen(
             } else {
                 AuralIcon(AuralIcons.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Buscar en YouTube", fontWeight = FontWeight.Bold)
+                Text("Buscar música", fontWeight = FontWeight.Bold)
             }
         }
 

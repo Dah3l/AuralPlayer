@@ -6390,7 +6390,7 @@ private data class DownloadsSearchCacheEntry(
                 if (!_downloading.value.contains(result.videoId)) {
                     cancelled = true
                 } else {
-                    errorMsg = "Error: ${e.message?.take(100)}"
+                    errorMsg = "No se pudo descargar. Reintenta"
                     android.util.Log.e(
                         "YouTubeManager",
                         "Error descargando: ${e.message}", e

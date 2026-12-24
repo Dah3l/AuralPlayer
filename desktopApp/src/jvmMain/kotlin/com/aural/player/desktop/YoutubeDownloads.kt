@@ -180,7 +180,7 @@ class YoutubeEngine {
                 // Sin parcial a medias en la biblioteca.
                 dest?.let { if (it.exists()) it.delete() }
                 if (isCancelled()) return@withContext null
-                lastError = if (stage == "info") "YouTube no respondió, reintenta"
+                lastError = if (stage == "info") "El catálogo no respondió, reintenta"
                 else "Se cortó la descarga, reintenta"
                 if (attempt == 0) kotlinx.coroutines.delay(1_000)
             }

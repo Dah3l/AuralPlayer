@@ -6200,6 +6200,14 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     fun streamingDiagnostic(): String =
         com.aural.player.youtube.YouTubeStreamResolver
             .diagnosticSummary()
+            // El diagnóstico que ve y copia el usuario habla
+            // del catálogo en línea, sin nombrar la fuente.
+            .replace(Regex("(?i)youtube[ -]?music"), "catálogo")
+            .replace(Regex("(?i)youtubei?"), "catálogo")
+            .replace(Regex("(?i)newpipe"), "extractor")
+            .replace(Regex("(?i)innertube"), "catálogo")
+            .replace(Regex("(?i)googlevideo"), "servidor")
+            .replace(Regex("(?i)ytimg"), "portadas")
 
     /** Streaming solo con Wi-Fi. */
     val streamingWifiOnly: StateFlow<Boolean> = settings.streamingWifiOnly.stateIn(
@@ -8456,7 +8464,7 @@ class AuralViewModel(app: Application) : AndroidViewModel(app) {
     /** Fuentes de YouTube por mediaId, para exportar/compartir. */
     private fun sourceBySongId(): Map<Long, String> =
         downloadedOnlineMedia.value.entries.associate { (videoId, mediaId) ->
-            mediaId to "https://www.youtube.com/watch?v=$videoId"
+            mediaId to "aural-online://track/$videoId"
         }
 
     /** Foto de la playlist si es un enlace (una local no viaja en el .m3u). */

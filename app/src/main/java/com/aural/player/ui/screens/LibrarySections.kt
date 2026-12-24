@@ -226,7 +226,7 @@ internal fun SearchSourceSelector(
 }
 
 internal const val ONLINE_EMPTY_TEXT =
-    "Sin resultados. En algunas regiones YouTube limita el catálogo; sin VPN los resultados pueden no ser óptimos."
+    "Sin resultados. En algunas regiones el catálogo se limita; sin VPN los resultados pueden no ser óptimos."
 
 /**
  * Estado vacío online con Auri protagonista y tamaño
@@ -300,7 +300,7 @@ internal fun OnlineVpnNoticeBanner(viewModel: AuralViewModel) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "El streaming de YouTube puede variar por región; con VPN los resultados y la reproducción suelen ser mejores.",
+            text = "La música en línea puede variar por región; con VPN los resultados y la reproducción suelen ser mejores.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
@@ -3206,11 +3206,10 @@ internal fun localPlaylistOptions(
 }
 
 /**
- * Opciones únicas de una playlist de YouTube guardada: la
- * tarjeta y el detalle comparten definición. «Abrir enlace»
- * solo si la URL es http de verdad; quitar foto solo si hay
- * foto local guardada (agregar foto no existe para guardadas:
- * su portada local es la descargada al guardar).
+ * Opciones únicas de una playlist en línea guardada: la
+ * tarjeta y el detalle comparten definición. Sin salida a
+ * la fuente: todo se escucha y se gestiona dentro de Aural.
+ * Quitar foto solo si hay foto local guardada.
  */
 internal fun savedPlaylistOptions(
     saved: com.aural.player.data.SavedOnlinePlaylist,
@@ -3218,8 +3217,7 @@ internal fun savedPlaylistOptions(
     onDelete: () -> Unit,
     onExport: () -> Unit,
     onShare: () -> Unit,
-    onRemoveCover: () -> Unit,
-    onOpenLink: () -> Unit
+    onRemoveCover: () -> Unit
 ): List<DetailMenuOption> = listOf(
     DetailMenuOption("Renombrar", LucideIcons.Pencil, onClick = onRename),
     DetailMenuOption(
@@ -3234,14 +3232,6 @@ internal fun savedPlaylistOptions(
     listOf(
         DetailMenuOption(
             "Quitar foto", LucideIcons.X, onClick = onRemoveCover
-        )
-    )
-} else {
-    emptyList()
-} + if (saved.url.startsWith("http")) {
-    listOf(
-        DetailMenuOption(
-            "Abrir enlace", LucideIcons.SquareArrowOutUpRight, onClick = onOpenLink
         )
     )
 } else {
@@ -3298,7 +3288,6 @@ internal fun SavedPlaylistMenuItems(
     onRemoveCover: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     PlaylistOptionsDropdownItems(
         options = savedPlaylistOptions(
             saved = saved,
@@ -3306,23 +3295,7 @@ internal fun SavedPlaylistMenuItems(
             onDelete = onDelete,
             onExport = onExport,
             onShare = onShare,
-            onRemoveCover = onRemoveCover,
-            onOpenLink = {
-                runCatching {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(saved.url)
-                        )
-                    )
-                }.onFailure {
-                    android.widget.Toast.makeText(
-                        context,
-                        "No se pudo abrir el enlace",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
+            onRemoveCover = onRemoveCover
         ),
         onDismiss = onDismiss
     )
@@ -3450,7 +3423,7 @@ internal fun PlaylistsTab(
                     Text("Descargas", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (downloadsCount > 0) "$downloadsCount ${if (downloadsCount == 1) "canción" else "canciones"}"
-                        else "Tus canciones de YouTube",
+                        else "Tus canciones en línea",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -3601,12 +3574,11 @@ internal fun PlaylistsTab(
 
         }
         // Playlists online guardadas como referencia (grupo
-        // «De YouTube»): viven aquí, se abren en Aural y su
-        // enlace se puede abrir fuera.
+        // «En línea»): viven aquí y se abren en Aural.
         if (savedOnlinePlaylists.isNotEmpty()) {
             item {
                 Text(
-                    text = "De YouTube",
+                    text = "En línea",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(

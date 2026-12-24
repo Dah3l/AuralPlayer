@@ -222,7 +222,7 @@ fun AudioSearchDialog(
                                     .joinToString(" - ")
                                 onSearchYouTube(q)
                             }) {
-                                Text("Descargar de YouTube")
+                                Text("Descargar")
                             }
                         }
                     }

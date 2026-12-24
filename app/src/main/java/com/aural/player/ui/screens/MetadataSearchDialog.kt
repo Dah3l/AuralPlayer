@@ -157,7 +157,7 @@ fun MetadataSearchDialog(
             } catch (e: Exception) {
                 searched = true
                 candidates = emptyList()
-                error = "No se pudo buscar (red o YouTube). " +
+                error = "No se pudo buscar en línea. " +
                     "Reintenta."
             } finally {
                 loading = false
@@ -233,7 +233,7 @@ fun MetadataSearchDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text("Buscar en YouTube") },
+                        label = { Text("Buscar en línea") },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )

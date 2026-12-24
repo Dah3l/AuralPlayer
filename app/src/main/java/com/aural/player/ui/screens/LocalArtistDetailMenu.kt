@@ -205,7 +205,7 @@ fun LocalArtistDetailMenu(
             if (searchMetadata != null) {
                 add(
                     DetailMenuOption(
-                        label = "Buscar metadata en YouTube",
+                        label = "Buscar metadata en línea",
                         icon = LucideIcons.Search
                     ) { showMetadata = true }
                 )

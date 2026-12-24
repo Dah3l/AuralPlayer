@@ -4,8 +4,9 @@ package com.aural.player.data
 /**
  * Construye el .m3u extendido de una playlist local: #EXTINF estándar
  * (cualquier reproductor lo lee) + líneas #AURAL-* con los metadatos
- * completos y la fuente de YouTube cuando la canción la tiene.
- * [sourceBySongId] = mediaId -> URL de YouTube de las descargadas.
+ * completos y la fuente en línea cuando la canción la tiene,
+ * en formato propio aural-online://track/<id>.
+ * [sourceBySongId] = mediaId -> fuente en línea de las descargadas.
  * Las entradas por resolver viajan en su posición original.
  */
 fun buildM3u(
@@ -21,10 +22,10 @@ fun buildM3u(
     // La foto de la playlist viaja en la cabecera (si es un
     // enlace): quien importa baja la imagen de la playlist,
     // no la miniatura de una canción.
-    coverUrl?.takeIf { it.isNotBlank() }?.let {
+    coverUrl?.takeIf { it.isNotBlank() && !isSourceCdn(it) }?.let {
         appendLine("#AURAL-COVER:$it")
     }
-    coverLargeUrl?.takeIf { it.isNotBlank() }?.let {
+    coverLargeUrl?.takeIf { it.isNotBlank() && !isSourceCdn(it) }?.let {
         appendLine("#AURAL-COVER-LARGE:$it")
     }
     val unavailableByPos = unavailable.associateBy { it.position }
@@ -57,7 +58,7 @@ fun buildM3u(
             appendLine("#AURAL-DURATION-MS:${song.durationMs}")
             val source = sourceBySongId[song.id]
                 ?: song.onlineVideoId?.let {
-                    "https://www.youtube.com/watch?v=$it"
+                    "aural-online://track/$it"
                 }
             if (source != null) appendLine("#AURAL-SOURCE:$source")
             appendLine(source ?: song.uri)
@@ -66,29 +67,38 @@ fun buildM3u(
 }
 
 /**
- * .m3u de una playlist online guardada: la URL de cada video
- * para que otro Aural pueda resolverlas, más las líneas
+ * .m3u de una playlist online guardada: la fuente en línea
+ * de cada canción para que otro Aural pueda resolverlas,
+ * en formato propio, más las líneas
  * #AURAL-* con la fuente y las fotos (otros reproductores
  * las ignoran como comentarios).
  */
 fun buildSavedOnlineM3u(playlist: SavedOnlinePlaylist): String = buildString {
     appendLine("#EXTM3U")
     appendLine("#PLAYLIST:${playlist.title}")
-    appendLine("#AURAL-PLAYLIST-URL:${playlist.url}")
-    playlist.thumbnailUrl?.let { appendLine("#AURAL-COVER:$it") }
+    onlinePlaylistRef(playlist.url)?.let {
+        appendLine("#AURAL-PLAYLIST-URL:$it")
+    }
+    playlist.thumbnailUrl
+        ?.takeIf { !isSourceCdn(it) }
+        ?.let { appendLine("#AURAL-COVER:$it") }
     // La grande se pide en alta aunque lo guardado traiga la
     // pequeña: la imagen de la playlist, no la de una canción.
-    (playlist.thumbnailLargeUrl ?: playlist.thumbnailUrl)?.let {
-        appendLine("#AURAL-COVER-LARGE:${upscaleCoverUrl(it)}")
-    }
+    (playlist.thumbnailLargeUrl ?: playlist.thumbnailUrl)
+        ?.takeIf { !isSourceCdn(it) }
+        ?.let {
+            appendLine("#AURAL-COVER-LARGE:${upscaleCoverUrl(it)}")
+        }
     for (song in playlist.songs) {
         appendLine("#EXTINF:${song.durationSec.coerceAtLeast(0)},${song.artist} - ${song.title}")
         appendLine("#AURAL-TITLE:${song.title}")
         appendLine("#AURAL-ARTIST:${song.artist}")
         appendLine("#AURAL-DURATION-MS:${song.durationSec.coerceAtLeast(0) * 1000}")
-        appendLine("#AURAL-SOURCE:https://www.youtube.com/watch?v=${song.videoId}")
-        appendLine("https://www.youtube.com/watch?v=${song.videoId}")
-        song.thumbnailUrl?.let { appendLine("#AURAL-THUMB:$it") }
+        appendLine("#AURAL-SOURCE:aural-online://track/${song.videoId}")
+        appendLine("aural-online://track/${song.videoId}")
+        song.thumbnailUrl
+            ?.takeIf { !isSourceCdn(it) }
+            ?.let { appendLine("#AURAL-THUMB:$it") }
     }
 }
 
@@ -97,7 +107,7 @@ data class M3uEntry(
     val artist: String,
     val title: String,
     val durationSec: Long = 0L,
-    /** Línea de origen: ruta local o URL (YouTube si es online). */
+    /** Línea de origen: ruta local o fuente en línea. */
     val source: String = "",
     val thumbnailUrl: String? = null,
     val album: String = "",
@@ -113,10 +123,28 @@ data class M3uFile(
     val entries: List<M3uEntry> = emptyList()
 )
 
-/** videoId de una URL de YouTube, o null si no lo es. */
+/** Portada servida por el CDN de la fuente: no viaja en
+ *  archivos exportados/compartidos. */
+private fun isSourceCdn(url: String): Boolean =
+    url.contains("ytimg", ignoreCase = true)
+
+/** Referencia propia de una playlist en línea guardada, sin
+ *  la dirección de la fuente: aural-online://playlist/<id>. */
+private fun onlinePlaylistRef(url: String): String? {
+    val id = Regex("[?&]list=([A-Za-z0-9_-]{6,})")
+        .find(url)?.groupValues?.get(1)
+        ?: Regex("aural-online://playlist/([A-Za-z0-9_-]{6,})")
+            .find(url)?.groupValues?.get(1)
+    return id?.let { "aural-online://playlist/$it" }
+}
+
+/** Id en línea de una fuente exportada (formato propio
+ *  actual o enlace viejo), o null si no lo es. */
 fun youtubeVideoId(source: String): String? =
-    Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{6,})")
+    Regex("aural-online://track/([A-Za-z0-9_-]{6,})")
         .find(source)?.groupValues?.get(1)
+        ?: Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{6,})")
+            .find(source)?.groupValues?.get(1)
 
 /**
  * Extrae las entradas de un contenido .m3u.

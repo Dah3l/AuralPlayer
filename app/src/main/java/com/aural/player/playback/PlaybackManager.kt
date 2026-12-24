@@ -1094,7 +1094,7 @@ class PlaybackManager(private val context: Context) {
             _diagnosticReport.value =
                 "No se pudo reproducir en línea.\n" +
                     "La conexión o la región pueden estar bloqueando " +
-                    "el audio de YouTube. Con VPN la experiencia " +
+                    "el audio en línea. Con VPN la experiencia " +
                     "suele ser mejor."
             if (nextIdx == C.INDEX_UNSET || nextIdx in failedOnlineIndices) {
                 _message.value = "No se pudo reproducir en línea"
