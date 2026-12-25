@@ -243,7 +243,17 @@ class VlcPlayer(
                 mediaPlayer.controls().stop()
             } catch (_: Throwable) {
             }
-            mediaPlayer.media().play(mrl)
+            val started = mediaPlayer.media().play(mrl)
+            if (started) {
+                // La salida de audio nace con la pista: reaplicar
+                // volumen/silencio aquí, no solo en el evento playing.
+                try {
+                    mediaPlayer.audio().setVolume(currentVolume)
+                    mediaPlayer.audio().setMute(currentMuted)
+                } catch (_: Throwable) {
+                }
+            }
+            started
         } catch (_: Throwable) {
             false
         }
@@ -261,7 +271,7 @@ class VlcPlayer(
         return try {
             mainFadeFactor = 1f
             try { mediaPlayer.controls().stop() } catch (_: Throwable) {}
-            mediaPlayer.media().play(
+            val started = mediaPlayer.media().play(
                 url,
                 ":http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
                     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -269,6 +279,14 @@ class VlcPlayer(
                 if (dataSaver) ":network-caching=1500" else ":network-caching=3000",
                 ":no-video"
             )
+            if (started) {
+                try {
+                    mediaPlayer.audio().setVolume(currentVolume)
+                    mediaPlayer.audio().setMute(currentMuted)
+                } catch (_: Throwable) {
+                }
+            }
+            started
         } catch (_: Throwable) { false }
     }
 

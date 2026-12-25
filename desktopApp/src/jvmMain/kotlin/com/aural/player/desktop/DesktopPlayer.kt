@@ -88,7 +88,21 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         // queda pegada al terminar una canción). Solo se encola el
         // trabajo en la corrutina del reproductor y se vuelve al momento.
         onFinished = { scope.launch { onTrackFinished() } },
-        onError = { path -> _state.update { it.copy(error = "No se pudo reproducir: $path. Registro VLC: ${VlcPlayer.LOG_PATH}") } }
+        onError = { path ->
+            // Fallo asíncrono de VLC (p. ej. red/TLS): estado honesto,
+            // nunca "sonando" sobre silencio ni URL cruda en pantalla.
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    onlineLoading = false,
+                    error = if (path == "en línea") {
+                        "No se pudo reproducir en línea. Revisa la conexión y reintenta."
+                    } else {
+                        "No se pudo reproducir: $path"
+                    }
+                )
+            }
+        }
     )
     private var ticker: Job? = null
     private var sleepJob: Job? = null
@@ -233,9 +247,17 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                     // El icono de la bocina muestra el estado REAL de VLC
                     // al abrir: si el motor quedó distinto de lo guardado,
                     // manda VLC y se guarda la corrección.
+                    // Antes de la primera pista VLC puede leer 0
+                    // (sin salida de audio aún): ese 0 NO manda ni se
+                    // guarda, o la app abre muda para siempre. Manda
+                    // lo guardado curado y se reaplica al motor.
                     val realVolume = vlc.volume()
                     val realMuted = vlc.isMute()
-                    if (realVolume != _state.value.volume || realMuted != _state.value.muted) {
+                    if (realVolume <= 0 && _state.value.volume > 0) {
+                        vlc.setVolume(_state.value.volume)
+                        vlc.setMute(_state.value.muted)
+                        lastVolume = _state.value.volume
+                    } else if (realVolume != _state.value.volume || realMuted != _state.value.muted) {
                         _state.update { it.copy(volume = realVolume, muted = realMuted) }
                         if (realVolume > 0) lastVolume = realVolume
                         persistPrefs()

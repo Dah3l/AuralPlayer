@@ -88,6 +88,17 @@ tasks.register<Copy>("prepareVlc") {
             "$top/plugins/access/libfilesystem_plugin.dll",
             "$top/plugins/access/libhttp_plugin.dll",
             "$top/plugins/access/libhttps_plugin.dll",
+            // TLS: sin este plugin https falla con "TLS client
+            // plugin not available" (log PC 2026-12-24). GnuTLS va
+            // enlazado estático en el plugin (verificado imports:
+            // solo libvlccore + DLLs de Windows), sin DLLs extra.
+            "$top/plugins/misc/libgnutls_plugin.dll",
+            // Filtros que VLC pide al abrir red/archivo y el recorte
+            // dejaba fuera (warnings en el mismo log).
+            "$top/plugins/stream_filter/libprefetch_plugin.dll",
+            "$top/plugins/stream_filter/libcache_read_plugin.dll",
+            "$top/plugins/stream_filter/libinflate_plugin.dll",
+            "$top/plugins/stream_filter/librecord_plugin.dll",
             "$top/plugins/codec/libavcodec_plugin.dll",
             "$top/plugins/codec/libfaad_plugin.dll",
             "$top/plugins/codec/libflac_plugin.dll",
@@ -143,6 +154,12 @@ tasks.register<Copy>("prepareVlc") {
             "plugins/codec/libfaad_plugin.dll",
             "plugins/demux/libmp4_plugin.dll",
             "plugins/access/libfilesystem_plugin.dll",
+            "plugins/access/libhttp_plugin.dll",
+            "plugins/access/libhttps_plugin.dll",
+            "plugins/misc/libgnutls_plugin.dll",
+            "plugins/stream_filter/libprefetch_plugin.dll",
+            "plugins/stream_filter/libcache_read_plugin.dll",
+            "plugins/stream_filter/libinflate_plugin.dll",
             "plugins/audio_output/libdirectsound_plugin.dll",
             "plugins/logger/libfile_logger_plugin.dll"
         )
@@ -216,7 +233,7 @@ compose.desktop {
             packageName = "AuralPlayer"
             // Sube en cada build de prueba: con upgradeUuid fijo, una
             // versión mayor reemplaza la instalada sin desinstalar.
-            packageVersion = "1.2.33"
+            packageVersion = "1.2.34"
             description = "AuralPlayer — El sonido, sin ruido."
             copyright = "© 2026 Dah3l"
             // Recursos extra (las librerías de VLC) dentro del paquete.
