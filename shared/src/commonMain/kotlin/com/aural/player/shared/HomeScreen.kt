@@ -298,7 +298,8 @@ private fun FavoriteArtistsCard(
     artists: List<TopArtist>,
     songsById: Map<Long, Song>,
     loadCoverBytes: (Song) -> ByteArray?,
-    onOpenArtist: (String) -> Unit
+    onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(

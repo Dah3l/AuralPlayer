@@ -1622,3 +1622,9 @@ cuanto las veas.
 - Primera tarjeta Radio/Party: dos zonas separadas, izquierda Radio con su único botón «Abrir Radio / Party» y derecha «Ahora suena/En pausa» con portada, título y «Pausar canción/Seguir canción» pegado a la canción (antes «Pausar» junto al botón de radio parecía pausar la radio). En estrecho se apilan.
 - Estadísticas rediseñada PC (referencia Tauon/Elisa, identidad Aural): contenido centrado máx. 1280, selector de periodo segmentado a la derecha en ancho (todo el ancho en estrecho/móvil), lista con pestañas visibles Canciones/Artistas/Álbumes/Historial en vez de desplegable escondido, tarjetas radio 20. Compartida con Android: en móvil se mantiene el flujo, solo cambia el selector de lista a pestañas.
 - packageVersion PC 1.2.34 -> 1.2.35. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel (volumen no se mueve solo ni abre mudo, mute conserva nivel, bento alineado en anchos, hero claro, Estadísticas).
+
+### 2026-12-24 — Corrección Windows #58 rojo: modifier en HomeScreen (Codi)
+- Error: `HomeScreen.kt:305 Unresolved reference 'modifier'` en FavoriteArtistsCard: el bento igualó alturas con `modifier.then(cardModifier())` en las tarjetas, pero FavoriteArtistsCard no declaraba el parámetro (StreakCard y WeekCard sí).
+- Arreglo: parámetro `modifier: Modifier = Modifier` en FavoriteArtistsCard, igual que sus hermanas. Sin cambio de diseño ni comportamiento; el llamador actual usa el valor por defecto.
+- Barrido mismo patrón: los únicos `modifier.then` del shared son los tres de HomeScreen (305/456/743) y los otros dos ya declaran el parámetro; revisados StatisticsScreen, App, NowPlayingScreen y LibraryViews sin casos de `modifier` sin declarar. Único caso este.
+- Archivos: HomeScreen.kt, AGENTS.md. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel.
