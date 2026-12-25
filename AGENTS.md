@@ -1632,3 +1632,8 @@ cuanto las veas.
 - Arreglo: parámetro `modifier: Modifier = Modifier` en FavoriteArtistsCard, igual que sus hermanas. Sin cambio de diseño ni comportamiento; el llamador actual usa el valor por defecto.
 - Barrido mismo patrón: los únicos `modifier.then` del shared son los tres de HomeScreen (305/456/743) y los otros dos ya declaran el parámetro; revisados StatisticsScreen, App, NowPlayingScreen y LibraryViews sin casos de `modifier` sin declarar. Único caso este.
 - Archivos: HomeScreen.kt, AGENTS.md. Sin Delta despachado; el padre verifica Windows Desktop y prueba en PC de Dahel.
+
+### 2026-12-25 — Web a 1.8.1 y reseñas Apklis (Codi)
+- Portada docs/index.html: v1.8.1, actualizada 25 dic 2026, softwareVersion 1.8.1.
+- Fuera reseña que nombraba la fuente; reseñas reales Apklis quedan Marlon Batista, Escarabajo Observador y Dany Tarife (cita recortada sin nombrar otra plataforma), todas 5 estrellas. Ficha Apklis no cargó desde el entorno; textos verificados por la vigilancia de reseñas (6 en total, media 5.00, última comprobación 2026-12-25 11:08 CDT).
+- Archivos: docs/index.html, AGENTS.md.
