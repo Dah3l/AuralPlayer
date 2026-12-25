@@ -2,6 +2,9 @@
 // Fase 3: JVM (escritorio) + Android. La app Android depende de
 // este módulo; la lógica común vive en commonMain y cada
 // plataforma aporta lo suyo (androidMain / jvmMain).
+// iOS bloque 1 (2026-12-25): targets iosArm64 + simulador con
+// framework estático Shared para iosApp (IPA sin firmar vía
+// SideStore). Android y PC no cambian.
 // AGP 9: el target Android usa el plugin com.android.kotlin
 // .multiplatform.library con el bloque kotlin.android — el
 // plugin com.android.library + androidTarget() es incompatible
@@ -37,6 +40,19 @@ kotlin {
         }
     }
 
+    // iOS bloque 1: dispositivo real (IPA SideStore) + simulador
+    // Apple Silicon para quien tenga Mac. Framework estático: el
+    // IPA sin firmar se re-firma entero con el Apple ID del tester.
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "Shared"
+            isStatic = true
+        }
+    }
+
     sourceSets {
         named("commonMain") {
             dependencies {
@@ -66,6 +82,11 @@ kotlin {
         named("jvmMain") {
             dependencies {
                 implementation("io.ktor:ktor-client-cio:3.6.1")
+            }
+        }
+        named("iosMain") {
+            dependencies {
+                implementation("io.ktor:ktor-client-darwin:3.6.1")
             }
         }
     }

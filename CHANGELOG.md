@@ -6,6 +6,8 @@ en GitHub salen de aquí.
 
 ## Sin publicar
 
+- Aural empieza en iPhone como beta por SideStore: importar tus canciones, reproducir y pausar en segundo plano con controles en pantalla bloqueada, y cualquier error queda visible en la app para copiarlo y reportarlo. El catálogo en línea todavía no está en iOS.
+
 - Aural habla de su catálogo en línea sin nombrar la fuente: textos de Descargas, búsqueda, ajustes, errores, diagnóstico, menús y web con lenguaje propio. Las playlists en línea guardadas ya no ofrecen salir a la fuente y los archivos .m3u exportados/compartidos viajan en formato propio de Aural, sin enlaces externos; los archivos viejos se siguen importando igual.
 
 ## v1.8.1 — 2026-12-24

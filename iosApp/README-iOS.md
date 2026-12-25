@@ -1,0 +1,96 @@
+# Aural iOS — bloque 1 (beta SideStore)
+
+Lo básico sonando: importar canciones desde Archivos, reproducir/
+pausar con AVPlayer en background (pantalla bloqueada incluida) y
+todos los errores visibles para el tester con botón «Copiar
+errores». Sin catálogo en línea todavía.
+
+## Paso manual de Dahel (una sola vez)
+
+El archivo de workflow no se puede crear por API. Créalo a mano:
+
+1. En GitHub, repo Dah3l/AuralPlayer → pestaña Actions.
+2. «New workflow» → «set up a workflow yourself».
+3. Nombre del archivo: `ios.yml` (queda en `.github/workflows/ios.yml`).
+4. Borra lo que traiga y pega EXACTAMENTE esto:
+
+```yaml
+name: iOS
+
+# IPA sin firmar para SideStore/AltStore: cada tester lo firma
+# con su propio Apple ID (7 días con cuenta gratis).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "shared/**"
+      - "iosApp/**"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build Shared framework (iOS device, release)
+        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+
+      - name: Build app without signing
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-derived \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build/ios-derived/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "App: $APP"
+          test -n "$APP"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../AuralPlayer-ios-unsigned.ipa Payload
+          ls -lh ../AuralPlayer-ios-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: auralplayer-ios-ipa
+          path: build/AuralPlayer-ios-unsigned.ipa
+```
+
+5. «Commit changes» en main.
+6. Actions → iOS → «Run workflow» en main.
+7. Al cerrar verde, el artefacto `auralplayer-ios-ipa` trae
+   `AuralPlayer-ios-unsigned.ipa`.
+
+## Instalar en el iPhone del tester
+
+1. SideStore ya configurado en el iPhone (setup inicial con
+   computadora, Developer Mode y LocalDevVPN según su guía).
+2. Pasar el `.ipa` al iPhone y abrirlo con SideStore.
+3. SideStore lo firma con el Apple ID del tester: con cuenta
+   gratis caduca a los 7 días si no se refresca; SideStore
+   refresca en el propio iPhone si queda bien configurado.
+4. Máximo 3 apps firmadas así por dispositivo, contando SideStore.
+
+## Errores
+
+Todo fallo de importar/reproducir/sesión de audio sale en la app
+(botón «Errores», texto seleccionable y «Copiar errores»). Si la
+app se cierra de golpe, el error queda en disco y al volver a
+abrir el panel se abre solo con el error de la sesión anterior.

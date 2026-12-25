@@ -1641,3 +1641,12 @@ cuanto las veas.
 ### 2026-12-25 — Web: reseña de descargas dentro de su tarjeta (Codi)
 - La reseña de descargas había quedado con estrellas y texto fuera de la tarjeta (div suelto tras Dany Tarife). Vuelta a meter en `card review` con su cabecera, mismo estilo que las demás reseñas; textos sin tocar.
 - Archivos: docs/index.html, AGENTS.md.
+
+### 2026-12-25 — iOS bloque 1 básico sonando (Codi, luz verde de Dahel «Si, también haz que todos los errores y fallos le salgan al tester para que los copie»)
+
+- Targets iosArm64 + iosSimulatorArm64 en shared con framework estático Shared; actuals iosMain: Ktor Darwin, LocalFiles NSFileManager/NSData, SystemDates NSCalendar, jamSecureRandomHex arc4random_buf, TranslationPlatform SHA-256 propio + gzip identidad (caché local, ida y vuelta), decode/encode Skia, scrollbars no-op, auriPoseBytesPc null honesto (fotitos siguen solo en jvmMain, no inflan APK; Aurelio iOS entra cuando los bytes se compartan, nunca vectorizado).
+- UI iOS propia en iosMain (IosApp.kt): importar audio desde Archivos a Documents/AuralMusic, lista, AVPlayer reproducir/pausar/buscar, sesión playback + UIBackgroundModes audio + Now Playing + comandos remotos (lock screen). Sin catálogo en línea: el extractor es Java y no corre en iOS, decisión del bloque siguiente. Tema e iconos compartidos (AuralTheme, Lucide/AuralIcons).
+- Errores del tester: todo fallo importar/reproducir/sesión/Now Playing va a panel visible «Errores» con texto seleccionable y «Copiar errores» (UIPasteboard), persistido en Documents/aural-errores.log; crash sin atrapar vía setUnhandledExceptionHook queda en disco y al reabrir el panel se abre solo.
+- iosApp SwiftUI mínimo presenta MainViewControllerKt; Info.plist con audio background, iOS 15+, bundle com.aural.player, sin firma (CODE_SIGNING_ALLOWED=NO).
+- Workflow iOS NO subido por API: contenido listo en iosApp/README-iOS.md para que Dahel cree .github/workflows/ios.yml a mano y lo dispare; genera IPA sin firmar en macos-latest (gradle linkReleaseFrameworkIosArm64 + xcodebuild sin firma + zip Payload) para SideStore (firma Apple ID del tester, 7 días cuenta gratis).
+- Android/PC sin cambios de comportamiento: solo targets/actuals nuevos y deps iosMain. Sin SDK/Xcode local: no compilado delante de Codi; la verdad la dice el primer run iOS en macOS y la prueba en iPhone tester.
