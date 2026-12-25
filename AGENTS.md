@@ -1650,3 +1650,10 @@ cuanto las veas.
 - iosApp SwiftUI mínimo presenta MainViewControllerKt; Info.plist con audio background, iOS 15+, bundle com.aural.player, sin firma (CODE_SIGNING_ALLOWED=NO).
 - Workflow iOS NO subido por API: contenido listo en iosApp/README-iOS.md para que Dahel cree .github/workflows/ios.yml a mano y lo dispare; genera IPA sin firmar en macos-latest (gradle linkReleaseFrameworkIosArm64 + xcodebuild sin firma + zip Payload) para SideStore (firma Apple ID del tester, 7 días cuenta gratis).
 - Android/PC sin cambios de comportamiento: solo targets/actuals nuevos y deps iosMain. Sin SDK/Xcode local: no compilado delante de Codi; la verdad la dice el primer run iOS en macOS y la prueba en iPhone tester.
+
+### 2026-12-25 — Corrección Build Android rojo: iosMain no existe en Linux (Codi)
+- Error de Dahel en assembleDebug (runner Linux): `shared/build.gradle.kts:87 KotlinSourceSet with name 'iosMain' not found`. En Linux/Windows los targets Apple quedan deshabilitados y la plantilla de jerarquía no crea el source set intermedio iosMain.
+- Arreglo: `maybeCreate("iosMain")` con dependsOn(commonMain) y dependencia Ktor Darwin, y `maybeCreate("iosArm64Main"/"iosSimulatorArm64Main").dependsOn(iosMain)`. En macOS maybeCreate devuelve los source sets que ya creó la plantilla, sin duplicar; en Linux los crea para que la configuración no rompa. Android y PC sin cambios.
+- gradle.properties: `kotlin.native.ignoreDisabledTargets=true` para silenciar el aviso de targets iOS deshabilitados fuera de macOS.
+- Barrido mismo patrón: único `named("ios…")` del repo era ese; desktopApp y settings sin referencias a source sets iOS.
+- Archivos: shared/build.gradle.kts, gradle.properties, AGENTS.md. Sin SDK local: la verdad la dice el Build Android del push y el primer run iOS en macOS.

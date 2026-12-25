@@ -84,10 +84,18 @@ kotlin {
                 implementation("io.ktor:ktor-client-cio:3.6.1")
             }
         }
-        named("iosMain") {
+        // En Linux/Windows los targets Apple quedan deshabilitados
+        // y la plantilla de jerarquía no crea el intermedio
+        // iosMain: named("iosMain") rompía assembleDebug en el
+        // runner Linux. maybeCreate lo crea ahí y en macOS
+        // devuelve el que ya creó la plantilla, sin duplicar.
+        val iosMain = maybeCreate("iosMain").apply {
+            dependsOn(getByName("commonMain"))
             dependencies {
                 implementation("io.ktor:ktor-client-darwin:3.6.1")
             }
         }
+        maybeCreate("iosArm64Main").dependsOn(iosMain)
+        maybeCreate("iosSimulatorArm64Main").dependsOn(iosMain)
     }
 }
