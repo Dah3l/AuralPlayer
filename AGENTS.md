@@ -1637,3 +1637,7 @@ cuanto las veas.
 - Portada docs/index.html: v1.8.1, actualizada 25 dic 2026, softwareVersion 1.8.1.
 - Fuera reseña que nombraba la fuente; reseñas reales Apklis quedan Marlon Batista, Escarabajo Observador y Dany Tarife (cita recortada sin nombrar otra plataforma), todas 5 estrellas. Ficha Apklis no cargó desde el entorno; textos verificados por la vigilancia de reseñas (6 en total, media 5.00, última comprobación 2026-12-25 11:08 CDT).
 - Archivos: docs/index.html, AGENTS.md.
+
+### 2026-12-25 — Web: reseña de descargas dentro de su tarjeta (Codi)
+- La reseña de descargas había quedado con estrellas y texto fuera de la tarjeta (div suelto tras Dany Tarife). Vuelta a meter en `card review` con su cabecera, mismo estilo que las demás reseñas; textos sin tocar.
+- Archivos: docs/index.html, AGENTS.md.
