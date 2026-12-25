@@ -33,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,16 +58,17 @@ import kotlinx.coroutines.launch
 fun DownloadsScreen(
     state: PlaybackState,
     actions: PlayerActions,
+    query: String,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    val doSearch: () -> Unit = {
-        if (query.isNotBlank() && !state.youTubeSearching) {
-            scope.launch { actions.searchYouTube(query) }
+    androidx.compose.runtime.LaunchedEffect(query) {
+        if (query.isNotBlank()) {
+            kotlinx.coroutines.delay(600)
+            actions.searchYouTube(query.trim())
         }
     }
 
@@ -115,57 +115,23 @@ fun DownloadsScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // Buscador
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("¿Qué quieres escuchar hoy?") },
-            leadingIcon = {
-                AuralIcon(AuralIcons.Search, contentDescription = null)
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        AuralIcon(AuralIcons.Close, contentDescription = "Limpiar")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { doSearch() }),
-            modifier = Modifier.fillMaxWidth()
+        Text(
+            "Escribe arriba en la búsqueda global (Ctrl+K) y descarga en audio.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp)
         )
-
-        Spacer(Modifier.height(12.dp))
-
-        // Botón protagonista
-        Button(
-            onClick = { doSearch() },
-            enabled = query.isNotBlank() && !state.youTubeSearching,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = scheme.primary,
-                contentColor = scheme.onPrimary,
-                disabledContainerColor = scheme.surfaceVariant
-            ),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-        ) {
-            if (state.youTubeSearching) {
-                AuralLoadingIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = scheme.onPrimary,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("Buscando...", fontWeight = FontWeight.SemiBold)
-            } else {
-                AuralIcon(AuralIcons.Search, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Buscar música", fontWeight = FontWeight.Bold)
+        if (state.youTubeSearching) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(vertical = 8.dp)
+            ) {
+                AuralLoadingIndicator(modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Buscando música…", color = scheme.onSurfaceVariant)
             }
         }
+        Spacer(Modifier.height(8.dp))
 
         // Error
         state.youTubeError?.let { msg ->

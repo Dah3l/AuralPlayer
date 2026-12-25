@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -65,29 +65,20 @@ private fun fmtDur(sec: Long): String =
 fun OnlineCatalogPc(
     state: PlaybackState,
     actions: PlayerActions,
-    initialQuery: String,
+    query: String,
     onNotice: (String) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf(initialQuery) }
     var searched by remember { mutableStateOf(false) }
-    fun search() {
-        if (query.isBlank()) return
+    // Una sola barra global Ctrl+K: aquí solo se escucha.
+    LaunchedEffect(query) {
+        if (query.isBlank()) { searched = false; return@LaunchedEffect }
+        delay(600)
         searched = true
-        scope.launch { runCatching { actions.searchYouTube(query.trim()) } }
+        runCatching { actions.searchYouTube(query.trim()) }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                label = { Text("Buscar en el catálogo") },
-                singleLine = true, modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(10.dp))
-            Button(onClick = { search() }) { Text("Buscar") }
-        }
-        Spacer(Modifier.height(8.dp))
         Text(
             if (state.dataSaver) "Ahorro activo: suena ligero y nada se precarga."
             else "Calidad: mejor sonido, más datos.",
@@ -98,11 +89,12 @@ fun OnlineCatalogPc(
         when {
             state.youTubeSearching -> Row(verticalAlignment = Alignment.CenterVertically) { AuralLoadingIndicator(); Spacer(Modifier.width(10.dp)); Text("Buscando en el catálogo…", color = scheme.onSurfaceVariant) }
             state.youTubeError != null -> AuriEmptyPc(
-                "No se pudo buscar ahora. Revisa la conexión y reintenta."
+                "No se pudo buscar ahora. Revisa la conexión y reintenta.",
+                AuriPosePc.SIN_CONEXION
             )
             state.youTubeResults.isEmpty() -> AuriEmptyPc(
                 if (searched) "Sin resultados para eso. Prueba con artista y título."
-                else "Busca una canción y toca para escucharla en línea."
+                else "Escribe arriba (Ctrl+K) y toca para escucharla en línea."
             )
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(state.youTubeResults, key = { it.videoId }) { result ->
@@ -157,10 +149,9 @@ private fun JsonObject.str(k: String): String =
 
 /** Emisoras: Radio Aural arriba (sala) + emisoras en línea al buscar. */
 @Composable
-fun StationsPc(actions: PlayerActions, onOpenRadioAural: () -> Unit, onNotice: (String) -> Unit) {
+fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Unit, onNotice: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
     var stations by remember { mutableStateOf<List<StationPc>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -190,7 +181,7 @@ fun StationsPc(actions: PlayerActions, onOpenRadioAural: () -> Unit, onNotice: (
             else stations = found
         }
     }
-    LaunchedEffect(Unit) { load("") }
+    LaunchedEffect(query) { delay(500); load(query) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -206,17 +197,10 @@ fun StationsPc(actions: PlayerActions, onOpenRadioAural: () -> Unit, onNotice: (
             Text("Entrar", color = scheme.primary, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(query, { query = it }, label = { Text("Buscar emisora") },
-                singleLine = true, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(10.dp))
-            Button(onClick = { load(query) }) { Text("Buscar") }
-        }
-        Spacer(Modifier.height(10.dp))
         when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically) { AuralLoadingIndicator(); Spacer(Modifier.width(10.dp)); Text("Cargando emisoras…", color = scheme.onSurfaceVariant) }
-            error != null -> AuriEmptyPc(error!!)
-            stations.isEmpty() -> AuriEmptyPc("Sin emisoras para eso todavía.")
+            error != null -> AuriEmptyPc(error!!, AuriPosePc.RADIO)
+            stations.isEmpty() -> AuriEmptyPc("Sin emisoras para eso todavía.", AuriPosePc.RADIO)
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(stations, key = { it.url }) { st ->
                     Row(
@@ -251,10 +235,9 @@ fun StationsPc(actions: PlayerActions, onOpenRadioAural: () -> Unit, onNotice: (
 
 /** Podcasts: buscar solo al pedirlo; tocar carga el episodio más reciente. */
 @Composable
-fun PodcastsPc(actions: PlayerActions, onNotice: (String) -> Unit) {
+fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
     var podcasts by remember { mutableStateOf<List<PodcastPc>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
@@ -282,19 +265,13 @@ fun PodcastsPc(actions: PlayerActions, onNotice: (String) -> Unit) {
             else podcasts = found
         }
     }
+    LaunchedEffect(query) { delay(600); search() }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(query, { query = it }, label = { Text("Buscar podcast") },
-                singleLine = true, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(10.dp))
-            Button(onClick = { search() }) { Text("Buscar") }
-        }
-        Spacer(Modifier.height(10.dp))
         when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically) { AuralLoadingIndicator(); Spacer(Modifier.width(10.dp)); Text("Buscando podcasts…", color = scheme.onSurfaceVariant) }
             podcasts.isEmpty() -> AuriEmptyPc(
                 if (searched) "Sin podcasts para eso todavía."
-                else "Busca un podcast y escucha su episodio más reciente.")
+                else "Escribe arriba (Ctrl+K) y escucha su episodio más reciente.")
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(podcasts, key = { it.feed }) { pod ->
                     Row(
@@ -339,71 +316,14 @@ fun PodcastsPc(actions: PlayerActions, onNotice: (String) -> Unit) {
     }
 }
 
-/**
- * Aurelio en PC: mismo diseño canónico (cubo teal no muy
- * redondo, pantalla oscura, ojos ecualizador menta, antena
- * ámbar, auriculares) dibujado en vector para escritorio;
- * las poses imagen siguen en el teléfono. Fijo, sin bounce,
- * sombra pegada a la base.
- */
-@Composable
-fun AurelioPc(modifier: Modifier = Modifier.size(120.dp)) {
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        val teal = Color(0xFF14B8A6); val darkTeal = Color(0xFF0F766E)
-        val screen = Color(0xFF0B1F2A); val mint = Color(0xFF6EE7B7)
-        val amber = Color(0xFFF59E0B)
-        // Sombra en la base real
-        drawOval(Color.Black.copy(alpha = 0.22f),
-            topLeft = Offset(w * 0.24f, h * 0.92f), size = Size(w * 0.52f, h * 0.05f))
-        // Antena + esfera ámbar
-        drawLine(darkTeal, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.5f, h * 0.05f), w * 0.025f)
-        drawCircle(amber, w * 0.045f, Offset(w * 0.5f, h * 0.045f))
-        // Auriculares
-        drawRoundRect(darkTeal, Offset(w * 0.08f, h * 0.34f),
-            Size(w * 0.12f, h * 0.30f), CornerRadius(w * 0.05f))
-        drawRoundRect(darkTeal, Offset(w * 0.80f, h * 0.34f),
-            Size(w * 0.12f, h * 0.30f), CornerRadius(w * 0.05f))
-        drawCircle(amber, w * 0.035f, Offset(w * 0.14f, h * 0.49f))
-        drawCircle(amber, w * 0.035f, Offset(w * 0.86f, h * 0.49f))
-        // Cubo (esquinas poco redondeadas: es un cubo)
-        drawRoundRect(teal, Offset(w * 0.18f, h * 0.14f),
-            Size(w * 0.64f, h * 0.62f), CornerRadius(w * 0.09f))
-        // Pantalla
-        drawRoundRect(screen, Offset(w * 0.26f, h * 0.24f),
-            Size(w * 0.48f, h * 0.42f), CornerRadius(w * 0.07f))
-        // Ojos ecualizador: tres barras por ojo
-        val heights = listOf(0.10f, 0.16f, 0.12f)
-        for ((_, cx) in listOf(0.40f, 0.60f).withIndex()) {
-            heights.forEachIndexed { i, bh ->
-                val x = w * (cx - 0.055f + i * 0.045f)
-                drawRoundRect(mint, Offset(x, h * (0.45f - bh / 2)),
-                    Size(w * 0.028f, h * bh), CornerRadius(w * 0.014f))
-            }
-        }
-        // Boca pequeña
-        drawArc(mint, 20f, 140f, false, Offset(w * 0.455f, h * 0.52f),
-            Size(w * 0.09f, h * 0.07f), style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.018f))
-        // Brazos y pies
-        drawRoundRect(darkTeal, Offset(w * 0.10f, h * 0.68f),
-            Size(w * 0.10f, h * 0.16f), CornerRadius(w * 0.04f))
-        drawRoundRect(darkTeal, Offset(w * 0.80f, h * 0.68f),
-            Size(w * 0.10f, h * 0.16f), CornerRadius(w * 0.04f))
-        drawRoundRect(darkTeal, Offset(w * 0.30f, h * 0.78f),
-            Size(w * 0.14f, h * 0.13f), CornerRadius(w * 0.04f))
-        drawRoundRect(darkTeal, Offset(w * 0.56f, h * 0.78f),
-            Size(w * 0.14f, h * 0.13f), CornerRadius(w * 0.04f))
-    }
-}
-
 /** Vacío con Aurelio protagonista, sin duplicar título. */
 @Composable
-fun AuriEmptyPc(message: String) {
+fun AuriEmptyPc(message: String, pose: AuriPosePc = AuriPosePc.LUPA) {
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(24.dp)) {
-            AurelioPc(Modifier.size(132.dp))
+            AurelioPc(Modifier.size(150.dp), pose)
             Spacer(Modifier.height(14.dp))
             Text(message, color = scheme.onSurfaceVariant)
         }
@@ -426,7 +346,14 @@ fun AuriOnboardingPc(onDone: () -> Unit) {
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(32.dp)) {
-            AurelioPc(Modifier.size(220.dp))
+            AurelioPc(
+                Modifier.size(240.dp),
+                listOf(
+                    AuriPosePc.SALUDANDO, AuriPosePc.DJ,
+                    AuriPosePc.NOCTURNO, AuriPosePc.VELA,
+                    AuriPosePc.CELEBRANDO
+                )[step]
+            )
             Spacer(Modifier.height(22.dp))
             Text(lines[step], style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold, color = scheme.onSurface)

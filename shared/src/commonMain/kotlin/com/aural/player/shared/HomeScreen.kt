@@ -128,12 +128,12 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxHeight().widthIn(max = 1440.dp).fillMaxWidth(),
+                modifier = Modifier.fillMaxHeight().widthIn(max = 1320.dp).fillMaxWidth(),
                 // Carril derecho libre para la scrollbar (no tapa contenido).
                 contentPadding = PaddingValues(
                     start = sidePad, end = sidePad + 16.dp, top = 8.dp, bottom = 28.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item(key = "radio_hero") {
                     RadioHeroCard(
@@ -1245,7 +1245,7 @@ private fun AfiliadosCard(onOpenUrl: (String) -> Unit) {
 private fun AurelioCard(stats: HomeStats?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     DashboardCard(modifier) {
-        AurelioPc(Modifier.size(92.dp))
+        AurelioPc(Modifier.size(118.dp), AuriPosePc.CELEBRANDO)
         Spacer(Modifier.height(10.dp))
         Text("Aurelio", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = scheme.onSurface)

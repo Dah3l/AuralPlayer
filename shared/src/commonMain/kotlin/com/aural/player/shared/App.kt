@@ -845,7 +845,7 @@ fun App(
                                         color = scheme.onSurfaceVariant
                                     )
                                 }
-                                if (tab != LibraryTab.DOWNLOADS) {
+                                if (true) { // una sola barra global Ctrl+K en todas las secciones
                                     val darkBackground = isDarkBackground(scheme.background)
                                     Box(
                                         Modifier.widthIn(min = 260.dp, max = 420.dp)
@@ -864,7 +864,7 @@ fun App(
                                         OutlinedTextField(
                                             value = query,
                                             onValueChange = { query = it },
-                                            placeholder = { Text("Buscar…  Ctrl+K") },
+                                            placeholder = { Text("Buscar canciones, artistas, álbumes, playlists…  Ctrl+K") },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = TextFieldDefaults.colors(
@@ -1245,6 +1245,31 @@ fun App(
                                         }
                                     }
                                 )
+                            } else if (query.isNotBlank() && !searchOnline &&
+                                tab != LibraryTab.DOWNLOADS &&
+                                tab != LibraryTab.RADIO &&
+                                tab != LibraryTab.PODCASTS
+                            ) {
+                                // Búsqueda global agrupada: canciones,
+                                // artistas, álbumes y playlists.
+                                GlobalSearchPc(
+                                    query = query,
+                                    songs = state.songs,
+                                    playlists = state.playlists,
+                                    favorites = state.favorites,
+                                    loadCoverBytes = actions::loadCoverBytes,
+                                    onPlaySongs = { list, index ->
+                                        actions.playFrom(list, index)
+                                    },
+                                    onOpenArtist = { openDrill(Drill.Artist(it)) },
+                                    onOpenAlbum = { key, title, subtitle ->
+                                        openDrill(Drill.Album(key, title, subtitle))
+                                    },
+                                    onOpenPlaylist = {
+                                        openDrill(Drill.PlaylistDetail(it))
+                                    },
+                                    onOpenFavorites = { openDrill(Drill.Favorites) }
+                                )
                             } else if (searchOnline && tab in setOf(
                                     LibraryTab.SONGS, LibraryTab.ARTISTS, LibraryTab.ALBUMS,
                                     LibraryTab.PLAYLISTS, LibraryTab.RADIO, LibraryTab.PODCASTS
@@ -1254,17 +1279,17 @@ fun App(
                                 // solo busca/resuelve al tocar.
                                 when (tab) {
                                     LibraryTab.RADIO -> StationsPc(
-                                        actions = actions,
+                                        actions = actions, query = query,
                                         onOpenRadioAural = { overlay = Overlay.RADIO_JAM },
                                         onNotice = { showNotice(it) }
                                     )
                                     LibraryTab.PODCASTS -> PodcastsPc(
-                                        actions = actions,
+                                        actions = actions, query = query,
                                         onNotice = { showNotice(it) }
                                     )
                                     else -> OnlineCatalogPc(
                                         state = state, actions = actions,
-                                        initialQuery = query,
+                                        query = query,
                                         onNotice = { showNotice(it) }
                                     )
                                 }
@@ -1716,16 +1741,16 @@ fun App(
                                     }
                                 }
                                 LibraryTab.RADIO -> StationsPc(
-                                    actions = actions,
+                                    actions = actions, query = query,
                                     onOpenRadioAural = { overlay = Overlay.RADIO_JAM },
                                     onNotice = { showNotice(it) }
                                 )
                                 LibraryTab.PODCASTS -> PodcastsPc(
-                                    actions = actions,
+                                    actions = actions, query = query,
                                     onNotice = { showNotice(it) }
                                 )
                                 LibraryTab.DOWNLOADS -> {
-                                    DownloadsScreen(state = state, actions = actions)
+                                    DownloadsScreen(state = state, actions = actions, query = query)
                                 }
                             }
                         }
