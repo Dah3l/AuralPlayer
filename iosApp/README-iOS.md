@@ -5,14 +5,17 @@ pausar con AVPlayer en background (pantalla bloqueada incluida) y
 todos los errores visibles para el tester con botón «Copiar
 errores». Sin catálogo en línea todavía.
 
-## Paso manual de Dahel (una sola vez)
+## Paso manual de Dahel
 
-El archivo de workflow no se puede crear por API. Créalo a mano:
+El archivo de workflow no se puede crear ni editar por API.
+OJO: este repo NO tiene `gradlew`; Android y Windows instalan
+Gradle 9.7.0 con `gradle/actions/setup-gradle@v4` y llaman
+`gradle` a secas. El workflow iOS hace lo mismo.
 
-1. En GitHub, repo Dah3l/AuralPlayer → pestaña Actions.
-2. «New workflow» → «set up a workflow yourself».
-3. Nombre del archivo: `ios.yml` (queda en `.github/workflows/ios.yml`).
-4. Borra lo que traiga y pega EXACTAMENTE esto:
+1. En GitHub, repo Dah3l/AuralPlayer → `.github/workflows/ios.yml`
+   → lápiz (Edit). Si no existiera: Actions → «New workflow» →
+   «set up a workflow yourself», nombre `ios.yml`.
+2. Borra TODO el contenido y pega EXACTAMENTE esto:
 
 ```yaml
 name: iOS
@@ -40,8 +43,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Gradle 9.7.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.7.0
+
       - name: Build Shared framework (iOS device, release)
-        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+        run: gradle :shared:linkReleaseFrameworkIosArm64 --stacktrace
 
       - name: Build app without signing
         run: |
@@ -73,9 +81,9 @@ jobs:
           path: build/AuralPlayer-ios-unsigned.ipa
 ```
 
-5. «Commit changes» en main.
-6. Actions → iOS → «Run workflow» en main.
-7. Al cerrar verde, el artefacto `auralplayer-ios-ipa` trae
+3. «Commit changes» en main.
+4. Actions → iOS → «Run workflow» en main.
+5. Al cerrar verde, el artefacto `auralplayer-ios-ipa` trae
    `AuralPlayer-ios-unsigned.ipa`.
 
 ## Instalar en el iPhone del tester

@@ -1657,3 +1657,8 @@ cuanto las veas.
 - gradle.properties: `kotlin.native.ignoreDisabledTargets=true` para silenciar el aviso de targets iOS deshabilitados fuera de macOS.
 - Barrido mismo patrón: único `named("ios…")` del repo era ese; desktopApp y settings sin referencias a source sets iOS.
 - Archivos: shared/build.gradle.kts, gradle.properties, AGENTS.md. Sin SDK local: la verdad la dice el Build Android del push y el primer run iOS en macOS.
+
+### 2026-12-25 — Corrección workflow iOS: no hay gradlew en el repo (Codi)
+- Error del primer run iOS de Dahel: `./gradlew: No such file or directory`. Este repo no tiene wrapper; Android (android.yml) y Windows (desktop.yml) instalan Gradle 9.7.0 con `gradle/actions/setup-gradle@v4` y llaman `gradle` a secas.
+- Arreglo en iosApp/README-iOS.md: workflow exacto para pegar con paso Set up Gradle 9.7.0 y `gradle :shared:linkReleaseFrameworkIosArm64 --stacktrace`. Instrucciones ahora de editar el ios.yml ya creado (lápiz, borrar todo, pegar, commit, Run workflow). Barrido: project.pbxproj no invoca gradle/gradlew, solo enlaza Shared.framework ya compilado.
+- Archivos: iosApp/README-iOS.md, AGENTS.md. El workflow en sí lo pega Dahel a mano (API no puede); la verdad la dice el siguiente run iOS en macOS.
