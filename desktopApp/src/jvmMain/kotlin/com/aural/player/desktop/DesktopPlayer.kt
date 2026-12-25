@@ -130,6 +130,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
     // Descargas canceladas por el usuario: el bucle de descarga lo
     // consulta en cada bloque y aborta (borra el parcial).
     private val cancelledDownloads = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val pausedDownloads = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     // Metadatos superpuestos (ediciones que no se pudieron escribir
     // en el archivo): viven en memoria y en library.json.
@@ -1510,7 +1511,13 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         _state.update {
             it.copy(
                 downloads = it.downloads.filter { d -> d.videoId != result.videoId } +
-                    YoutubeDownload(result.videoId, result.title, DownloadStatus.QUEUED, 0f),
+                    YoutubeDownload(
+                        result.videoId, result.title, DownloadStatus.QUEUED,
+                        _state.value.downloads.firstOrNull { it.videoId == result.videoId }?.progress ?: 0f,
+                        uploader = result.uploader,
+                        thumbnailUrl = result.thumbnailUrl,
+                        durationSec = result.durationSec
+                    ),
                 youTubeError = null
             )
         }
@@ -1541,10 +1548,13 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                         )
                     }
                 },
-                isCancelled = { result.videoId in cancelledDownloads }
+                isCancelled = { result.videoId in cancelledDownloads },
+                isPaused = { result.videoId in pausedDownloads }
             )
             val wasCancelled = result.videoId in cancelledDownloads
+            val wasPaused = result.videoId in pausedDownloads
             cancelledDownloads.remove(result.videoId)
+            pausedDownloads.remove(result.videoId)
             if (file != null) {
                 _state.update {
                     it.copy(
@@ -1558,6 +1568,12 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 // La canción nueva aparece en la biblioteca sin perder
                 // la reproducción en curso.
                 rescan(_state.value.folders)
+            } else if (wasPaused) {
+                _state.update {
+                    it.copy(downloads = it.downloads.map { d ->
+                        if (d.videoId == result.videoId) d.copy(status = DownloadStatus.PAUSED) else d
+                    })
+                }
             } else if (wasCancelled) {
                 // Cancelada por el usuario: vuelve el botón de descarga.
                 _state.update {
@@ -1579,8 +1595,26 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         }
     }
 
+    override fun pauseDownload(videoId: String) {
+        pausedDownloads.add(videoId)
+    }
+
+    override fun resumeDownload(videoId: String) {
+        val d = _state.value.downloads.firstOrNull { it.videoId == videoId } ?: return
+        downloadYouTube(YoutubeResult(d.videoId, d.title, d.uploader, d.durationSec, d.thumbnailUrl))
+    }
+
+    override fun retryDownload(videoId: String) = resumeDownload(videoId)
+
     override fun cancelDownload(videoId: String) {
+        pausedDownloads.remove(videoId)
         cancelledDownloads.add(videoId)
+        // Si estaba pausada no hay hilo que la recoja: sale ya.
+        val d = _state.value.downloads.firstOrNull { it.videoId == videoId }
+        if (d?.status == DownloadStatus.PAUSED || d?.status == DownloadStatus.FAILED) {
+            cancelledDownloads.remove(videoId)
+            _state.update { it.copy(downloads = it.downloads.filter { x -> x.videoId != videoId }) }
+        }
     }
 
     override fun clearYouTubeError() {

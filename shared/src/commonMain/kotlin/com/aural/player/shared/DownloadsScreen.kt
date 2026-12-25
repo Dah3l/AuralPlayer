@@ -180,6 +180,81 @@ fun DownloadsScreen(
                 contentPadding = PaddingValues(end = 24.dp, top = 8.dp, bottom = 90.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val active = state.downloads.filter { it.status != DownloadStatus.DONE }
+                val completed = state.downloads.filter { it.status == DownloadStatus.DONE }
+                if (active.isNotEmpty()) {
+                    item(key = "dl_active_title") {
+                        Text("En curso", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                    }
+                    items(active, key = { "dl_" + it.videoId }) { d ->
+                        Card(shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(d.title, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(when (d.status) {
+                                    DownloadStatus.QUEUED -> "En cola"
+                                    DownloadStatus.DOWNLOADING -> "Descargando ${(d.progress * 100).toInt()}%"
+                                    DownloadStatus.PAUSED -> "Pausada ${(d.progress * 100).toInt()}%"
+                                    DownloadStatus.FAILED -> d.error ?: "Falló, reintenta"
+                                    DownloadStatus.DONE -> "Completada"
+                                }, style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant)
+                                Spacer(Modifier.height(8.dp))
+                                LinearProgressIndicator(progress = { d.progress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(), color = scheme.primary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (d.status == DownloadStatus.DOWNLOADING || d.status == DownloadStatus.QUEUED) {
+                                        TextButton(onClick = { actions.pauseDownload(d.videoId) }) {
+                                            AuralIcon(AuralIcons.Pause, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp)); Text("Pausar")
+                                        }
+                                    }
+                                    if (d.status == DownloadStatus.PAUSED) {
+                                        TextButton(onClick = { actions.resumeDownload(d.videoId) }) {
+                                            AuralIcon(AuralIcons.Play, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp)); Text("Reanudar")
+                                        }
+                                    }
+                                    if (d.status == DownloadStatus.FAILED) {
+                                        TextButton(onClick = { actions.retryDownload(d.videoId) }) {
+                                            AuralIcon(AuralIcons.Download, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp)); Text("Reintentar")
+                                        }
+                                    }
+                                    TextButton(onClick = { actions.cancelDownload(d.videoId) }) {
+                                        AuralIcon(AuralIcons.Close, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp)); Text("Cancelar")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (completed.isNotEmpty()) {
+                    item(key = "dl_done_title") {
+                        Text("Completadas", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                    }
+                    items(completed, key = { "done_" + it.videoId }) { d ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            AuralIcon(AuralIcons.Check, null, tint = scheme.primary,
+                                modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(d.title, Modifier.weight(1f), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (state.youTubeResults.isNotEmpty()) {
+                    item(key = "dl_results_title") {
+                        Text("Resultados", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
                 items(state.youTubeResults, key = { it.videoId }) { result ->
                     val download = state.downloads.firstOrNull { it.videoId == result.videoId }
                     val isDownloading = download != null &&
@@ -285,6 +360,14 @@ fun DownloadsScreen(
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
+                                }
+                            } else if (download?.status == DownloadStatus.PAUSED) {
+                                TextButton(onClick = { actions.resumeDownload(result.videoId) }) {
+                                    Text("Reanudar")
+                                }
+                            } else if (download?.status == DownloadStatus.FAILED) {
+                                TextButton(onClick = { actions.retryDownload(result.videoId) }) {
+                                    Text("Reintentar")
                                 }
                             } else {
                                 IconButton(

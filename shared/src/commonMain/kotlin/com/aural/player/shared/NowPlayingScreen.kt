@@ -471,6 +471,11 @@ private fun NowPlayingContent(
                     modifier = Modifier.basicMarquee()
                 )
             }
+            // Favorito y compartir fijos como en Android.
+            IconButton(onClick = { showShare = true }) {
+                AuralIcon(AuralIcons.Share, contentDescription = "Compartir",
+                    tint = scheme.onSurfaceVariant, modifier = Modifier.size(26.dp))
+            }
             IconButton(onClick = { actions.toggleFavorite(song) }) {
                 AuralIcon(
                     imageVector = if (isFavorite) AuralIcons.Heart else AuralIcons.HeartOutline,

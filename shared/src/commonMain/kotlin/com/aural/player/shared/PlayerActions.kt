@@ -26,6 +26,7 @@ data class YoutubeResult(
 enum class DownloadStatus {
     QUEUED,
     DOWNLOADING,
+    PAUSED,
     DONE,
     FAILED
 }
@@ -36,7 +37,10 @@ data class YoutubeDownload(
     val title: String,
     val status: DownloadStatus,
     val progress: Float,
-    val error: String? = null
+    val error: String? = null,
+    val uploader: String = "",
+    val thumbnailUrl: String? = null,
+    val durationSec: Long = 0L
 )
 
 /** Pista en línea lista para sonar (catálogo, emisora, podcast o sala). */
@@ -169,6 +173,9 @@ interface PlayerActions {
     // ---- Descargas en línea ----
     suspend fun searchYouTube(query: String): List<YoutubeResult>
     fun downloadYouTube(result: YoutubeResult)
+    fun pauseDownload(videoId: String) {}
+    fun resumeDownload(videoId: String) {}
+    fun retryDownload(videoId: String) {}
     fun cancelDownload(videoId: String)
     fun clearYouTubeError()
 

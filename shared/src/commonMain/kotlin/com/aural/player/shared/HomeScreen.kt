@@ -1,4 +1,4 @@
-// Inicio dashboard PC (bloque 3): hero Radio, Tu mood, Porque
+// Inicio PC como móvil agrupado: Tu mood, Porque
 // escuchas, Descubre, Tendencias, afiliados, Para ti, favoritos,
 // recientes, racha/Aurelio, semana y accesos. Datos locales reales;
 // lo online que aún no vive en PC se dice honesto, sin botones mudos.
@@ -135,16 +135,6 @@ fun HomeScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item(key = "radio_hero") {
-                    RadioHeroCard(
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                        loadCoverBytes = loadCoverBytes,
-                        onOpenRadio = onOpenRadio,
-                        onOpenNowPlaying = onOpenNowPlaying,
-                        onTogglePlay = onTogglePlay
-                    )
-                }
                 item(key = "mood_porque") {
                     if (wide) {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -963,101 +953,6 @@ private fun DashboardCard(modifier: Modifier = Modifier, content: @Composable ()
             .border(1.dp, scheme.outlineVariant, RoundedCornerShape(20.dp))
             .padding(18.dp)
     ) { content() }
-}
-
-@Composable
-private fun RadioHeroCard(
-    currentSong: Song?, isPlaying: Boolean,
-    loadCoverBytes: (Song) -> ByteArray?,
-    onOpenRadio: () -> Unit, onOpenNowPlaying: () -> Unit, onTogglePlay: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    // Dos zonas que no se confunden: izquierda Radio/Party con su
-    // único botón; derecha «Ahora suena» con portada y su pausa.
-    // Antes «Pausar» vivía junto a «Abrir Radio / Party» y parecía
-    // pausar la radio. En estrecho se apilan, sin apretar.
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(scheme.primary, scheme.secondary, scheme.tertiary)))
-            .padding(24.dp)
-    ) {
-        val heroWide = maxWidth >= 640.dp
-        val radioZone: @Composable (Modifier) -> Unit = { zoneModifier ->
-            Column(zoneModifier) {
-                Text("RADIO AURAL", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text("CUBA · INTERNACIONAL", style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold, color = scheme.onPrimary)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Estaciones en vivo y salas Party con chat, también en PC.",
-                    color = scheme.onPrimary.copy(alpha = 0.88f)
-                )
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onOpenRadio) { Text("Abrir Radio / Party") }
-            }
-        }
-        val nowZone: @Composable (Modifier) -> Unit = { zoneModifier ->
-            if (currentSong != null) {
-                Row(
-                    zoneModifier.clip(RoundedCornerShape(18.dp))
-                        .background(scheme.surface.copy(alpha = 0.94f))
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CoverArt(
-                        bitmap = rememberCoverImage(currentSong, loadCoverBytes),
-                        modifier = Modifier.size(84.dp).clickable { onOpenNowPlaying() },
-                        cornerRadius = 14.dp, showBorder = false
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (isPlaying) "AHORA SUENA" else "EN PAUSA",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold, color = scheme.primary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(currentSong.title, fontWeight = FontWeight.Bold,
-                            color = scheme.onSurface, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        Text(currentSong.artist, color = scheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onTogglePlay) {
-                                AuralIcon(
-                                    if (isPlaying) AuralIcons.Pause else AuralIcons.Play,
-                                    null, tint = scheme.onPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isPlaying) "Pausar canción" else "Seguir canción")
-                            }
-                            TextButton(onClick = onOpenNowPlaying) {
-                                Text("Abrir", color = scheme.primary)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (heroWide && currentSong != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                radioZone(Modifier.weight(1f))
-                Spacer(Modifier.width(24.dp))
-                nowZone(Modifier.weight(1f))
-            }
-        } else {
-            Column {
-                radioZone(Modifier.fillMaxWidth())
-                if (currentSong != null) {
-                    Spacer(Modifier.height(18.dp))
-                    nowZone(Modifier.fillMaxWidth())
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -451,19 +451,24 @@ fun App(
         }
         val drillData: Triple<String, String, List<Song>>? = when (val current = drill) {
             is Drill.Album -> {
-                val group = albums.firstOrNull { it.key == current.key }
-                Triple(current.title, current.subtitle, group?.songs ?: emptyList())
+                // Detalle completo aunque la búsqueda filtre la rejilla.
+                val list = state.songs.filter {
+                    "${it.album}\u0001${it.artist}" == current.key
+                }.sortedBy { it.title.lowercase() }
+                Triple(current.title, current.subtitle, list)
             }
             is Drill.Artist -> {
                 // El nombre puede ser un participante del tag
                 // (Estadísticas/Inicio), no el tag entero.
-                val list = artists.firstOrNull {
-                    it.first.equals(current.name, ignoreCase = true)
-                }?.second ?: state.songs.filter { song ->
-                    splitArtistNames(song.artist).any {
-                        it.equals(current.name, ignoreCase = true)
-                    }
-                }.sortedBy { it.title.lowercase() }
+                val list = state.songs.filter {
+                    it.artist.equals(current.name, ignoreCase = true)
+                }.sortedBy { it.title.lowercase() }.ifEmpty {
+                    state.songs.filter { song ->
+                        splitArtistNames(song.artist).any {
+                            it.equals(current.name, ignoreCase = true)
+                        }
+                    }.sortedBy { it.title.lowercase() }
+                }
                 Triple(current.name, "${list.size} canciones", list)
             }
             is Drill.PlaylistDetail -> {
@@ -864,7 +869,7 @@ fun App(
                                         OutlinedTextField(
                                             value = query,
                                             onValueChange = { query = it },
-                                            placeholder = { Text("Buscar canciones, artistas, álbumes, playlists…  Ctrl+K") },
+                                            placeholder = { Text("Buscar…  Ctrl+K", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = TextFieldDefaults.colors(
@@ -902,7 +907,7 @@ fun App(
                                                     }
                                                 }
                                             },
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth().height(48.dp)
                                                 .focusRequester(searchFocusRequester)
                                                 .onFocusChanged { searchFocused = it.isFocused }
                                         )
@@ -1246,10 +1251,10 @@ fun App(
                                     }
                                 )
                             } else if (query.isNotBlank() && !searchOnline &&
-                                tab != LibraryTab.DOWNLOADS &&
-                                tab != LibraryTab.RADIO &&
-                                tab != LibraryTab.PODCASTS
+                                tab == LibraryTab.HOME
                             ) {
+                                // Inicio busca agrupado como móvil; cada
+                                // sección de biblioteca filtra lo suyo.
                                 // Búsqueda global agrupada: canciones,
                                 // artistas, álbumes y playlists.
                                 GlobalSearchPc(
@@ -1349,15 +1354,10 @@ fun App(
                                             onOpenFavorites = { openDrill(Drill.Favorites) },
                                             onOpenTop10 = { overlay = Overlay.TOP10 },
                                             onOpenDownloads = { openTab(LibraryTab.DOWNLOADS) },
-                                            onOpenRadio = { overlay = Overlay.RADIO_JAM },
                                             onOpenUrl = { actions.openUrl(it) },
                                             onPlaySongs = { list ->
                                                 if (list.isNotEmpty()) actions.playFrom(list, 0)
                                             },
-                                            currentSong = state.currentSong,
-                                            isPlaying = state.isPlaying,
-                                            onOpenNowPlaying = { showNowPlaying = true },
-                                            onTogglePlay = { actions.togglePlay() }
                                         )
                                     }
                                 }
@@ -1636,7 +1636,7 @@ fun App(
                                                                 .coerceAtLeast(1) * (gridCellDp + 64)).dp
                                                         )
                                                 ) {
-                                                    gridItems(state.playlists, key = { it.id }) { playlist ->
+                                                    gridItems(state.playlists.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }, key = { it.id }) { playlist ->
                                                         val list = playlist.songPaths
                                                             .mapNotNull { songsByPath[it] }
                                                         val dropHover = draggingSongs.isNotEmpty() &&

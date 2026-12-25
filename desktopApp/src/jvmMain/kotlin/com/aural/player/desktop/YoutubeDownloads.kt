@@ -141,10 +141,13 @@ class YoutubeEngine {
         uploader: String,
         destDir: File,
         onProgress: (Float) -> Unit,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        isPaused: () -> Boolean = { false }
     ): File? = withContext(Dispatchers.IO) {
         lastError = null
-        repeat(2) { attempt ->
+        // Reintentos con URL fresca conservando el parcial .part:
+        // reanudar pide Range desde lo ya bajado, como en Android.
+        repeat(3) { attempt ->
             var dest: File? = null
             var stage = "info"
             try {
@@ -178,17 +181,32 @@ class YoutubeEngine {
                 val fileName = sanitize("$uploader - $title.$ext")
                 destDir.mkdirs()
                 dest = File(destDir, fileName)
-                dest.outputStream().use { out ->
-                    downloadWithProgress(audioStream.content, out, onProgress, isCancelled)
+                val part = File(destDir, fileName + ".part")
+                val offset = if (part.exists()) part.length() else 0L
+                java.io.FileOutputStream(part, offset > 0).use { out ->
+                    downloadWithProgress(
+                        audioStream.content, out, offset,
+                        onProgress, isCancelled, isPaused
+                    )
+                }
+                if (dest.exists()) dest.delete()
+                if (!part.renameTo(dest)) {
+                    part.copyTo(dest, overwrite = true); part.delete()
                 }
                 return@withContext dest
+            } catch (e: DownloadPausedException) {
+                // Pausa: el .part se queda para reanudar con Range.
+                return@withContext null
             } catch (_: Exception) {
-                // Sin parcial a medias en la biblioteca.
-                dest?.let { if (it.exists()) it.delete() }
-                if (isCancelled()) return@withContext null
+                if (isCancelled()) {
+                    dest?.let { File(it.parentFile, it.name + ".part").delete() }
+                    return@withContext null
+                }
+                // Fallo de red: el parcial se conserva para el
+                // reintento (URL fresca + Range), no se pierde.
                 lastError = if (stage == "info") "El catálogo no respondió, reintenta"
                 else "Se cortó la descarga, reintenta"
-                if (attempt == 0) kotlinx.coroutines.delay(1_000)
+                if (attempt < 2) kotlinx.coroutines.delay(1_000L * (attempt + 1))
             }
         }
         null
@@ -267,16 +285,19 @@ class YoutubeEngine {
         return regex.find(url)?.groupValues?.get(1) ?: url.substringAfterLast("/")
     }
 
+    private class DownloadPausedException : IOException("Pausada")
+
     private fun downloadWithProgress(
         url: String,
         out: OutputStream,
+        offset: Long,
         onProgress: (Float) -> Unit,
-        isCancelled: () -> Boolean
+        isCancelled: () -> Boolean,
+        isPaused: () -> Boolean
     ) {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
-        // Headers de navegador
         connection.setRequestProperty(
             "User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -284,28 +305,27 @@ class YoutubeEngine {
         )
         connection.setRequestProperty("Accept", "*/*")
         connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-        connection.setRequestProperty("Range", "bytes=0-")
+        if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
         connection.connect()
-        val total = connection.contentLengthLong
-        var downloaded = 0L
-        val buffer = ByteArray(65536) // 64KB
-        var cancelled = false
-        connection.inputStream.use { input ->
-            while (true) {
-                // Chequear cancelación
-                if (isCancelled()) {
-                    cancelled = true
-                    break
+        val remaining = connection.contentLengthLong
+        val total = if (remaining > 0) offset + remaining else -1L
+        var downloaded = offset
+        val buffer = ByteArray(65536)
+        try {
+            connection.inputStream.use { input ->
+                while (true) {
+                    if (isPaused()) throw DownloadPausedException()
+                    if (isCancelled()) throw IOException("Descarga cancelada")
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    out.write(buffer, 0, read)
+                    downloaded += read
+                    if (total > 0) onProgress(downloaded.toFloat() / total)
                 }
-                val read = input.read(buffer)
-                if (read == -1) break
-                out.write(buffer, 0, read)
-                downloaded += read
-                if (total > 0) onProgress(downloaded.toFloat() / total)
             }
+        } finally {
+            connection.disconnect()
         }
-        connection.disconnect()
-        if (!cancelled) onProgress(1f)
-        else throw IOException("Descarga cancelada por el usuario")
+        onProgress(1f)
     }
 }
