@@ -425,23 +425,10 @@ class VlcPlayer(
         }
     }
 
-    /** Volumen real de VLC (0-100), leído del motor, no del caché. */
-    fun volume(): Int {
-        return try {
-            player?.audio()?.volume() ?: currentVolume
-        } catch (_: Throwable) {
-            currentVolume
-        }
-    }
-
-    /** Silencio real de VLC, leído del motor, no del caché. */
-    fun isMute(): Boolean {
-        return try {
-            player?.audio()?.isMute() ?: currentMuted
-        } catch (_: Throwable) {
-            currentMuted
-        }
-    }
+    // Sin lectura de volumen/silencio del motor a propósito:
+    // el nivel del usuario vive en la app y aquí solo se aplica.
+    // Leerlo de vuelta (0 sin salida, nivel escalado en fundido,
+    // sesión WASAPI) y reescribirlo era la raíz del bug.
 
     fun stop() {
         mainFadeFactor = 1f

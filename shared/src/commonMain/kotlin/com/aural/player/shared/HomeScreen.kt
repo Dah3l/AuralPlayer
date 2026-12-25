@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -146,12 +147,12 @@ fun HomeScreen(
                 }
                 item(key = "mood_porque") {
                     if (wide) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Box(Modifier.weight(1.15f)) {
-                                MoodCard(songs, onShuffleAll, onOpenFavorites, onPlaySongs)
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Box(Modifier.weight(1.15f).fillMaxHeight()) {
+                                MoodCard(songs, onShuffleAll, onOpenFavorites, onPlaySongs, Modifier.fillMaxHeight())
                             }
-                            Box(Modifier.weight(1f)) {
-                                PorqueCard(stats?.topArtists.orEmpty(), songsById, loadCoverBytes, onOpenArtist)
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                PorqueCard(stats?.topArtists.orEmpty(), songsById, loadCoverBytes, onOpenArtist, Modifier.fillMaxHeight())
                             }
                         }
                     } else {
@@ -163,12 +164,12 @@ fun HomeScreen(
                 }
                 item(key = "descubre_tendencias") {
                     if (wide) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Box(Modifier.weight(1.15f)) {
-                                DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist)
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Box(Modifier.weight(1.15f).fillMaxHeight()) {
+                                DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist, Modifier.fillMaxHeight())
                             }
-                            Box(Modifier.weight(1f)) {
-                                TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10, Modifier.fillMaxHeight())
                             }
                         }
                     } else {
@@ -208,24 +209,27 @@ fun HomeScreen(
                 if (wide) {
                     item(key = "streak_week") {
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
-                            Box(Modifier.weight(1f)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
                                 StreakCard(
                                     stats = stats,
                                     visible = streakPeeking || streakLatched,
-                                    onListenNow = onShuffleAll
+                                    onListenNow = onShuffleAll,
+                                    modifier = Modifier.fillMaxHeight()
                                 )
                             }
-                            Box(Modifier.weight(0.72f)) { AurelioCard(stats) }
-                            Box(Modifier.weight(1f)) {
+                            Box(Modifier.weight(0.72f).fillMaxHeight()) { AurelioCard(stats, Modifier.fillMaxHeight()) }
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
                                 WeekCard(
                                     stats = stats,
                                     topSong = weekTopSong,
                                     visible = weekPeeking || weekLatched,
                                     loadCoverBytes = loadCoverBytes,
-                                    onPlayTop = { weekTopSong?.let(onPlayWeekTop) }
+                                    onPlayTop = { weekTopSong?.let(onPlayWeekTop) },
+                                    modifier = Modifier.fillMaxHeight()
                                 )
                             }
                         }
@@ -298,7 +302,7 @@ private fun FavoriteArtistsCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
-        cardModifier()
+        modifier.then(cardModifier())
             .background(scheme.surfaceContainerLow)
             .border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(16.dp)
@@ -438,7 +442,8 @@ private fun OdometerNumber(
 private fun StreakCard(
     stats: HomeStats?,
     visible: Boolean,
-    onListenNow: () -> Unit
+    onListenNow: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val primary = scheme.primary
@@ -448,7 +453,7 @@ private fun StreakCard(
     val last7 = stats?.last7Days?.takeIf { it.size == 7 }
         ?: List(7) { false }
     Column(
-        cardModifier()
+        modifier.then(cardModifier())
             .background(scheme.surfaceContainerLow)
             .border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(16.dp)
@@ -728,13 +733,14 @@ private fun WeekCard(
     topSong: Song?,
     visible: Boolean,
     loadCoverBytes: (Song) -> ByteArray?,
-    onPlayTop: () -> Unit
+    onPlayTop: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val primary = scheme.primary
     val week = stats?.week ?: WeekStats()
     Column(
-        cardModifier()
+        modifier.then(cardModifier())
             .background(scheme.surfaceContainerLow)
             .border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(16.dp)
@@ -965,45 +971,89 @@ private fun RadioHeroCard(
     onOpenRadio: () -> Unit, onOpenNowPlaying: () -> Unit, onTogglePlay: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
+    // Dos zonas que no se confunden: izquierda Radio/Party con su
+    // único botón; derecha «Ahora suena» con portada y su pausa.
+    // Antes «Pausar» vivía junto a «Abrir Radio / Party» y parecía
+    // pausar la radio. En estrecho se apilan, sin apretar.
+    BoxWithConstraints(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(scheme.primary, scheme.secondary, scheme.tertiary)))
-            .padding(24.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(24.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("RADIO AURAL", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text("CUBA · INTERNACIONAL", style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, color = scheme.onPrimary)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Salas y chat ya viven en PC. El audio en vivo llega en el bloque online; aquí no fingimos oyentes ni directo.",
-                color = scheme.onPrimary.copy(alpha = 0.88f)
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val heroWide = maxWidth >= 640.dp
+        val radioZone: @Composable (Modifier) -> Unit = { zoneModifier ->
+            Column(zoneModifier) {
+                Text("RADIO AURAL", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("CUBA · INTERNACIONAL", style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold, color = scheme.onPrimary)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Estaciones en vivo y salas Party con chat, también en PC.",
+                    color = scheme.onPrimary.copy(alpha = 0.88f)
+                )
+                Spacer(Modifier.height(16.dp))
                 Button(onClick = onOpenRadio) { Text("Abrir Radio / Party") }
-                if (currentSong != null) {
-                    Button(onClick = onTogglePlay) { Text(if (isPlaying) "Pausar" else "Seguir sonando") }
+            }
+        }
+        val nowZone: @Composable (Modifier) -> Unit = { zoneModifier ->
+            if (currentSong != null) {
+                Row(
+                    zoneModifier.clip(RoundedCornerShape(18.dp))
+                        .background(scheme.surface.copy(alpha = 0.94f))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CoverArt(
+                        bitmap = rememberCoverImage(currentSong, loadCoverBytes),
+                        modifier = Modifier.size(84.dp).clickable { onOpenNowPlaying() },
+                        cornerRadius = 14.dp, showBorder = false
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (isPlaying) "AHORA SUENA" else "EN PAUSA",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold, color = scheme.primary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(currentSong.title, fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                        Text(currentSong.artist, color = scheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onTogglePlay) {
+                                AuralIcon(
+                                    if (isPlaying) AuralIcons.Pause else AuralIcons.Play,
+                                    null, tint = scheme.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isPlaying) "Pausar canción" else "Seguir canción")
+                            }
+                            TextButton(onClick = onOpenNowPlaying) {
+                                Text("Abrir", color = scheme.primary)
+                            }
+                        }
+                    }
                 }
             }
         }
-        if (currentSong != null) {
-            Spacer(Modifier.width(20.dp))
-            Column(
-                Modifier.width(190.dp).clip(RoundedCornerShape(18.dp))
-                    .background(scheme.surface.copy(alpha = 0.92f))
-                    .clickable { onOpenNowPlaying() }.padding(12.dp)
-            ) {
-                CoverArt(bitmap = rememberCoverImage(currentSong, loadCoverBytes),
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 14.dp, showBorder = false)
-                Spacer(Modifier.height(8.dp))
-                Text(currentSong.title, fontWeight = FontWeight.Bold, color = scheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(currentSong.artist, color = scheme.onSurfaceVariant, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-                Text("Abrir Now Playing", color = scheme.primary, fontWeight = FontWeight.SemiBold)
+        if (heroWide && currentSong != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                radioZone(Modifier.weight(1f))
+                Spacer(Modifier.width(24.dp))
+                nowZone(Modifier.weight(1f))
+            }
+        } else {
+            Column {
+                radioZone(Modifier.fillMaxWidth())
+                if (currentSong != null) {
+                    Spacer(Modifier.height(18.dp))
+                    nowZone(Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -1011,9 +1061,10 @@ private fun RadioHeroCard(
 
 @Composable
 private fun MoodCard(songs: List<Song>, onShuffleAll: () -> Unit,
-    onOpenFavorites: () -> Unit, onPlaySongs: (List<Song>) -> Unit) {
+    onOpenFavorites: () -> Unit, onPlaySongs: (List<Song>) -> Unit,
+    modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    DashboardCard {
+    DashboardCard(modifier) {
         SectionTitle("Tu mood")
         Spacer(Modifier.height(4.dp))
         EmptyHint("Moods desde tu biblioteca local. Los personalizados online llegan con el bloque online.")
@@ -1055,9 +1106,10 @@ private fun MoodCard(songs: List<Song>, onShuffleAll: () -> Unit,
 
 @Composable
 private fun PorqueCard(artists: List<TopArtist>, songsById: Map<Long, Song>,
-    loadCoverBytes: (Song) -> ByteArray?, onOpenArtist: (String) -> Unit) {
+    loadCoverBytes: (Song) -> ByteArray?, onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    DashboardCard {
+    DashboardCard(modifier) {
         SectionTitle("Porque escuchas")
         Spacer(Modifier.height(12.dp))
         if (artists.isEmpty()) EmptyHint("Cuando escuches, aquí saldrán los artistas que más vuelven.")
@@ -1083,13 +1135,14 @@ private fun PorqueCard(artists: List<TopArtist>, songsById: Map<Long, Song>,
 
 @Composable
 private fun DescubreCard(songs: List<Song>, topArtists: List<TopArtist>,
-    loadCoverBytes: (Song) -> ByteArray?, onOpenArtist: (String) -> Unit) {
+    loadCoverBytes: (Song) -> ByteArray?, onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val topNames = topArtists.map { it.name.lowercase() }.toSet()
     val artists = songs.groupBy { it.artist }.entries
         .sortedWith(compareBy({ it.key.lowercase() in topNames }, { it.key.lowercase() }))
         .take(8)
-    DashboardCard {
+    DashboardCard(modifier) {
         SectionTitle("Descubre artistas")
         Spacer(Modifier.height(4.dp))
         EmptyHint("De tu biblioteca local; el carrusel online llega con el bloque online.")
@@ -1120,9 +1173,10 @@ private fun DescubreCard(songs: List<Song>, topArtists: List<TopArtist>,
 
 @Composable
 private fun TendenciasCard(stats: HomeStats?, songsById: Map<Long, Song>,
-    loadCoverBytes: (Song) -> ByteArray?, onPlay: (Song) -> Unit, onOpenTop10: () -> Unit) {
+    loadCoverBytes: (Song) -> ByteArray?, onPlay: (Song) -> Unit, onOpenTop10: () -> Unit,
+    modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    DashboardCard {
+    DashboardCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("Tendencias")
             Spacer(Modifier.weight(1f))
@@ -1187,9 +1241,9 @@ private fun AfiliadosCard(onOpenUrl: (String) -> Unit) {
 }
 
 @Composable
-private fun AurelioCard(stats: HomeStats?) {
+private fun AurelioCard(stats: HomeStats?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    DashboardCard {
+    DashboardCard(modifier) {
         AurelioPc(Modifier.size(92.dp))
         Spacer(Modifier.height(10.dp))
         Text("Aurelio", style = MaterialTheme.typography.titleLarge,

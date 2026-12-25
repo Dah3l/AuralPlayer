@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -205,9 +206,17 @@ fun StatisticsScreen(
             pendingPeriod = null
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    // PC (Tauon/Elisa): contenido centrado con ancho máximo,
+    // selector de periodo como control segmentado a la derecha
+    // en ancho y a todo lo ancho en estrecho/móvil.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val statsWide = maxWidth >= 900.dp
+    Column(
+        Modifier.fillMaxSize().widthIn(max = 1280.dp)
+            .align(Alignment.TopCenter)
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -252,7 +261,8 @@ fun StatisticsScreen(
                 }
             },
             modifier = Modifier
-                .fillMaxWidth()
+                .align(if (statsWide) Alignment.End else Alignment.Start)
+                .fillMaxWidth(if (statsWide) 0.42f else 1f)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             equalWeight = true,
             horizontalPadding = 6.dp,
@@ -410,6 +420,7 @@ fun StatisticsScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -420,9 +431,9 @@ fun StatisticsScreen(
 private fun Modifier.statsCard(): Modifier {
     val scheme = MaterialTheme.colorScheme
     return this
-        .clip(RoundedCornerShape(16.dp))
+        .clip(RoundedCornerShape(20.dp))
         .background(scheme.surfaceContainerLow)
-        .border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
+        .border(1.dp, scheme.outlineVariant, RoundedCornerShape(20.dp))
 }
 
 /**
@@ -751,56 +762,53 @@ private fun StatList(
 ) {
     val scheme = MaterialTheme.colorScheme
     val max = rows.maxOfOrNull { it.seconds } ?: 0L
-    var menuOpen by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth()
             .statsCard()
             .padding(16.dp)
     ) {
+        Text(
+            kind.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(12.dp))
+        // Selector visible tipo pestañas (como los paneles de
+        // Tauon/Elisa): las cuatro listas a la vista, sin
+        // desplegable escondido.
         Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                .background(scheme.surfaceContainerHigh)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                kind.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            Box {
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.surfaceContainerHigh)
-                        .clickable { menuOpen = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            StatsListKind.entries.forEach { option ->
+                val selectedTab = option == kind
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(50))
+                        .background(
+                            if (selectedTab) scheme.primary
+                            else Color.Transparent
+                        )
+                        .clickable { onKindChange(option) }
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        kind.label,
+                        when (option) {
+                            StatsListKind.RECENT -> "Historial"
+                            else -> option.label
+                        },
                         style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurface
+                        fontWeight = if (selectedTab) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Normal
+                        },
+                        color = if (selectedTab) scheme.onPrimary
+                        else scheme.onSurfaceVariant,
+                        maxLines = 1
                     )
-                    Spacer(Modifier.width(4.dp))
-                    AuralIcon(
-                        AuralIcons.ChevronDown, "Cambiar lista",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false }
-                ) {
-                    StatsListKind.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label) },
-                            onClick = {
-                                menuOpen = false
-                                onKindChange(option)
-                            }
-                        )
-                    }
                 }
             }
         }

@@ -179,9 +179,9 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                         // Volumen guardado en 0 = estado trampa (el botón
                         // de mute no lo sacaba de ahí): se abre en 100 y
                         // sin silencio; quien quiera silencio usa el mute.
-                        val healedVolume = if (saved.volume <= 0) 100
+                        val healedVolume = if (saved.volume <= 0 && saved.muted) 100
                         else saved.volume.coerceIn(0, 100)
-                        val healedMuted = if (saved.volume <= 0) false else saved.muted
+                        val healedMuted = if (saved.volume <= 0 && saved.muted) false else saved.muted
                         lastVolume = healedVolume
                         _state.update {
                             it.copy(
@@ -209,7 +209,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                             )
                         }
                         // Si se curó un volumen en 0, se guarda la corrección.
-                        if (saved.volume <= 0) persistPrefs()
+                        if (saved.volume <= 0 && saved.muted) persistPrefs()
                     }
                 } catch (t: Throwable) {
                     // Sin preferencias guardadas: se abre con los valores base
@@ -244,24 +244,16 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                         _state.value.eqPreamp,
                         _state.value.eqAmps
                     )
-                    // El icono de la bocina muestra el estado REAL de VLC
-                    // al abrir: si el motor quedó distinto de lo guardado,
-                    // manda VLC y se guarda la corrección.
-                    // Antes de la primera pista VLC puede leer 0
-                    // (sin salida de audio aún): ese 0 NO manda ni se
-                    // guarda, o la app abre muda para siempre. Manda
-                    // lo guardado curado y se reaplica al motor.
-                    val realVolume = vlc.volume()
-                    val realMuted = vlc.isMute()
-                    if (realVolume <= 0 && _state.value.volume > 0) {
-                        vlc.setVolume(_state.value.volume)
-                        vlc.setMute(_state.value.muted)
-                        lastVolume = _state.value.volume
-                    } else if (realVolume != _state.value.volume || realMuted != _state.value.muted) {
-                        _state.update { it.copy(volume = realVolume, muted = realMuted) }
-                        if (realVolume > 0) lastVolume = realVolume
-                        persistPrefs()
-                    }
+                    // Volumen: UNA sola fuente de verdad, el estado
+                    // de la app (guardado en preferencias). Nunca se
+                    // lee de vuelta del motor: antes de la primera
+                    // pista VLC lee 0 (sin salida de audio), durante
+                    // un fundido lee el nivel ya escalado por el
+                    // factor y en Windows la sesión WASAPI puede
+                    // traer otro nivel; reescribir eso al estado y
+                    // persistirlo era la raíz de que el volumen se
+                    // moviera solo y la app abriera muda. El motor
+                    // solo recibe órdenes (setVolume/setMute).
                 }
                 _state.update {
                     it.copy(
@@ -856,36 +848,27 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
 
     override fun setVolume(value: Int) {
         val clamped = value.coerceIn(0, 100)
+        if (clamped > 0) lastVolume = clamped
+        // Volumen y silencio son cosas distintas y ya no se
+        // mezclan: bajar a 0 no activa el mute (antes el botón
+        // de bocina y el deslizador se peleaban y al quitar el
+        // silencio el nivel saltaba a otro valor). Subir el
+        // volumen sí quita el silencio, como en todo reproductor.
+        val unmute = clamped > 0 && _state.value.muted
         vlc.setVolume(clamped)
-        if (clamped > 0) {
-            // Subir el volumen quita el silencio: el deslizador y el
-            // botón de mute ya no pelean entre ellos.
-            lastVolume = clamped
-            vlc.setMute(false)
-            _state.update { it.copy(volume = clamped, muted = false) }
-        } else {
-            // Volumen a 0 = silencio: el icono de mute queda coherente.
-            vlc.setMute(true)
-            _state.update { it.copy(volume = 0, muted = true) }
+        if (unmute) vlc.setMute(false)
+        _state.update {
+            it.copy(volume = clamped, muted = if (unmute) false else it.muted)
         }
         persistPrefs()
     }
 
     override fun toggleMute() {
-        val current = _state.value
-        val newMuted = !current.muted
-        if (newMuted) {
-            vlc.setMute(true)
-            _state.update { it.copy(muted = true) }
-        } else {
-            // Al reactivar, si el volumen estaba en 0 se restaura el
-            // último nivel: antes el botón no hacía nada audible.
-            val restored = if (current.volume <= 0) lastVolume.coerceAtLeast(1)
-            else current.volume
-            vlc.setVolume(restored)
-            vlc.setMute(false)
-            _state.update { it.copy(muted = false, volume = restored) }
-        }
+        // Solo silencio: el volumen guardado no se toca, así al
+        // reactivar suena exactamente al nivel de antes.
+        val newMuted = !_state.value.muted
+        vlc.setMute(newMuted)
+        _state.update { it.copy(muted = newMuted) }
         persistPrefs()
     }
 
@@ -1846,9 +1829,9 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         scope.launch(Dispatchers.IO) {
             try {
                 prefs.load()?.let { saved ->
-                    val healedVolume = if (saved.volume <= 0) 100
+                    val healedVolume = if (saved.volume <= 0 && saved.muted) 100
                     else saved.volume.coerceIn(0, 100)
-                    val healedMuted = if (saved.volume <= 0) false else saved.muted
+                    val healedMuted = if (saved.volume <= 0 && saved.muted) false else saved.muted
                     lastVolume = healedVolume
                     val theme = AppTheme.entries.firstOrNull { it.name == saved.themeName }
                         ?: AppTheme.BOSQUE
