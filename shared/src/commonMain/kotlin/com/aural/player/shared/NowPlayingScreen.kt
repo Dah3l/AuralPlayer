@@ -473,12 +473,12 @@ private fun NowPlayingContent(
             }
             // Favorito y compartir fijos como en Android.
             IconButton(onClick = { showShare = true }) {
-                AuralIcon(AuralIcons.Share, contentDescription = "Compartir",
-                    tint = scheme.onSurfaceVariant, modifier = Modifier.size(26.dp))
+                AuralIcon(LucideIcons.Share2, contentDescription = "Compartir",
+                    tint = scheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
             }
             IconButton(onClick = { actions.toggleFavorite(song) }) {
                 AuralIcon(
-                    imageVector = if (isFavorite) AuralIcons.Heart else AuralIcons.HeartOutline,
+                    imageVector = if (isFavorite) LucideIcons.HeartFilled else LucideIcons.Heart,
                     contentDescription = "Favorito",
                     tint = if (isFavorite) scheme.primary else scheme.onSurfaceVariant,
                     modifier = Modifier.size(30.dp)
@@ -558,10 +558,10 @@ private fun NowPlayingContent(
             // Modo: sin repetir → repetir todo → repetir uno → aleatorio
             IconButton(onClick = { actions.cyclePlaybackMode() }) {
                 val (icon, tint) = when {
-                    state.shuffleEnabled -> AuralIcons.Shuffle to scheme.primary
-                    state.repeatMode == RepeatMode.ONE -> AuralIcons.RepeatOne to scheme.primary
-                    state.repeatMode == RepeatMode.ALL -> AuralIcons.Repeat to scheme.primary
-                    else -> AuralIcons.Repeat to scheme.onSurfaceVariant
+                    state.shuffleEnabled -> LucideIcons.Shuffle to scheme.primary
+                    state.repeatMode == RepeatMode.ONE -> LucideIcons.Repeat1 to scheme.primary
+                    state.repeatMode == RepeatMode.ALL -> LucideIcons.Repeat to scheme.primary
+                    else -> LucideIcons.Repeat to scheme.onSurfaceVariant
                 }
                 AuralIcon(icon, contentDescription = "Modo de reproducción", tint = tint, modifier = Modifier.size(28.dp))
             }
@@ -624,7 +624,7 @@ private fun NowPlayingContent(
         ) {
             IconButton(onClick = { actions.toggleMute() }) {
                 AuralIcon(
-                    imageVector = if (state.muted || state.volume == 0) AuralIcons.VolumeOff else AuralIcons.VolumeUp,
+                    imageVector = if (state.muted || state.volume == 0) LucideIcons.VolumeX else LucideIcons.Volume2,
                     contentDescription = if (state.muted) "Activar sonido" else "Silenciar",
                     tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
@@ -722,7 +722,7 @@ private fun NowPlayingContent(
             ) {
                 IconButton(onClick = onDismiss) {
                     AuralIcon(
-                        imageVector = AuralIcons.ChevronDown,
+                        imageVector = LucideIcons.ChevronDown,
                         contentDescription = "Cerrar",
                         tint = scheme.onSurface
                     )
@@ -741,7 +741,7 @@ private fun NowPlayingContent(
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         AuralIcon(
-                            imageVector = AuralIcons.MoreVert,
+                            imageVector = LucideIcons.EllipsisVertical,
                             contentDescription = "Opciones",
                             tint = scheme.onSurface
                         )
@@ -753,7 +753,7 @@ private fun NowPlayingContent(
                     ) {
                         DropdownMenuItem(
                             text = { Text("Agregar a la lista de reproducción") },
-                            leadingIcon = { AuralIcon(AuralIcons.PlaylistAdd, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.ListPlus, null) },
                             onClick = { showMenu = false; showPlaylists = true }
                         )
                         DropdownMenuItem(
@@ -770,42 +770,42 @@ private fun NowPlayingContent(
                                     }
                                 )
                             },
-                            leadingIcon = { AuralIcon(AuralIcons.Timer, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.Timer, null) },
                             onClick = { showMenu = false; showTimer = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Velocidad de reproducción") },
-                            leadingIcon = { AuralIcon(AuralIcons.Gauge, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.Gauge, null) },
                             onClick = { showMenu = false; showSpeed = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Ecualizador") },
-                            leadingIcon = { AuralIcon(AuralIcons.Tune, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.SlidersHorizontal, null) },
                             onClick = { showMenu = false; showEqualizer = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Cambiar portada") },
-                            leadingIcon = { AuralIcon(AuralIcons.Image, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.Image, null) },
                             onClick = { showMenu = false; showCoverPicker = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Editar información") },
-                            leadingIcon = { AuralIcon(AuralIcons.Pencil, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.Pencil, null) },
                             onClick = { showMenu = false; showEditMetadata = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Agregar letra") },
-                            leadingIcon = { AuralIcon(AuralIcons.MusicNote, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.Music, null) },
                             onClick = { showMenu = false; lyricsError = null; showLyricsPicker = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Compartir") },
-                            leadingIcon = { AuralIcon(AuralIcons.Share, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.Share2, null) },
                             onClick = { showMenu = false; showShare = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Eliminar de la cola") },
-                            leadingIcon = { AuralIcon(AuralIcons.MinusCircle, null) },
+                            leadingIcon = { AuralIcon(LucideIcons.CircleMinus, null) },
                             onClick = {
                                 showMenu = false
                                 if (state.currentIndex >= 0) actions.removeFromQueue(state.currentIndex)
@@ -814,7 +814,7 @@ private fun NowPlayingContent(
                         DropdownMenuItem(
                             text = { Text("Eliminar canción", color = scheme.error) },
                             leadingIcon = {
-                                AuralIcon(AuralIcons.Trash, null, tint = scheme.error)
+                                AuralIcon(LucideIcons.Trash2, null, tint = scheme.error)
                             },
                             onClick = { showMenu = false; showDeleteConfirm = true }
                         )
@@ -874,6 +874,7 @@ private fun NowPlayingContent(
                         }
                         if (lrcLines.isNotEmpty()) {
                             val cur = lrcLines.getOrNull(currentLineIndex)
+                            AuralIcon(LucideIcons.Mic, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             Text(
                                 text = when {
                                     cur?.hasRealWordSync == true -> "Destello real"
@@ -883,6 +884,7 @@ private fun NowPlayingContent(
                                 color = scheme.onSurfaceVariant, fontSize = 12.sp,
                                 modifier = Modifier.padding(end = 10.dp)
                             )
+                            AuralIcon(LucideIcons.Languages, null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                             Text(
                                 text = if (translating) "Traduciendo…"
                                     else if (showTranslation) "Ocultar traducción"
@@ -912,6 +914,7 @@ private fun NowPlayingContent(
                                     }
                                 }.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
+                            AuralIcon(LucideIcons.BookOpen, null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                             Text(
                                 text = "Significado",
                                 color = scheme.primary, fontSize = 13.sp,
@@ -1277,7 +1280,7 @@ private fun FullscreenLyrics(
             ) {
                 IconButton(onClick = onDismiss) {
                     AuralIcon(
-                        imageVector = AuralIcons.ChevronDown,
+                        imageVector = LucideIcons.ChevronDown,
                         contentDescription = "Cerrar letra",
                         tint = scheme.onSurface
                     )
@@ -1310,7 +1313,7 @@ private fun FullscreenLyrics(
                 )
                 IconButton(onClick = onShareCard) {
                     AuralIcon(
-                        imageVector = AuralIcons.Share,
+                        imageVector = LucideIcons.Share2,
                         contentDescription = "Compartir tarjeta de letra",
                         tint = scheme.onSurfaceVariant
                     )

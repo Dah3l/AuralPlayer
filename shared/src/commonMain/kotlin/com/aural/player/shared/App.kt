@@ -869,7 +869,7 @@ fun App(
                                         OutlinedTextField(
                                             value = query,
                                             onValueChange = { query = it },
-                                            placeholder = { Text("Buscar…  Ctrl+K", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            placeholder = { Text("Canciones, artistas o álbumes…  Ctrl+K", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = TextFieldDefaults.colors(
@@ -887,21 +887,27 @@ fun App(
                                                 )
                                             },
                                             trailingIcon = {
-                                                if (query.isEmpty()) {
+                                                // Como Android: X + divisoria + micrófono.
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (query.isNotEmpty()) {
+                                                        IconButton(onClick = { query = "" }) {
+                                                            AuralIcon(
+                                                                LucideIcons.X,
+                                                                contentDescription = "Borrar búsqueda",
+                                                                tint = scheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        Box(
+                                                            Modifier.width(1.dp).height(24.dp)
+                                                                .background(scheme.outlineVariant)
+                                                        )
+                                                    }
                                                     IconButton(onClick = {
                                                         showNotice("Identificar canción llega a PC en un bloque siguiente")
                                                     }) {
                                                         AuralIcon(
                                                             LucideIcons.Mic,
                                                             contentDescription = "Identificar canción",
-                                                            tint = scheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                } else {
-                                                    IconButton(onClick = { query = "" }) {
-                                                        AuralIcon(
-                                                            AuralIcons.Close,
-                                                            contentDescription = "Borrar búsqueda",
                                                             tint = scheme.onSurfaceVariant
                                                         )
                                                     }
@@ -941,7 +947,7 @@ fun App(
                                 Box {
                                     IconButton(onClick = { showGeneralMenu = true }) {
                                         AuralIcon(
-                                            AuralIcons.MoreVert,
+                                            LucideIcons.EllipsisVertical,
                                             contentDescription = "Menú",
                                             tint = scheme.onSurface
                                         )
@@ -1569,7 +1575,7 @@ fun App(
                                     LazyColumn(modifier = Modifier.fillMaxSize()) {
                                         item {
                                             PlaylistEntryRow(
-                                                icon = AuralIcons.Heart,
+                                                icon = LucideIcons.HeartFilled,
                                                 iconTint = Color(0xFFE5484D),
                                                 title = "Favoritas",
                                                 subtitle = if (favoriteSongs.isNotEmpty()) "Tu selección"
@@ -1579,7 +1585,7 @@ fun App(
                                         }
                                         item {
                                             PlaylistEntryRow(
-                                                icon = AuralIcons.Clock,
+                                                icon = LucideIcons.History,
                                                 iconTint = scheme.primary,
                                                 title = "Agregadas recientemente",
                                                 subtitle = "Últimos 30 días",
@@ -1588,7 +1594,7 @@ fun App(
                                         }
                                         item {
                                             PlaylistEntryRow(
-                                                icon = AuralIcons.MusicNote,
+                                                icon = LucideIcons.Music,
                                                 iconTint = scheme.primary,
                                                 title = "Playlist del día",
                                                 subtitle = "30 canciones para hoy",
@@ -1822,7 +1828,7 @@ fun App(
                                 )
                                 IconButton(onClick = { rightPanelOpen = false }) {
                                     AuralIcon(
-                                        AuralIcons.Close,
+                                        LucideIcons.X,
                                         contentDescription = "Cerrar panel",
                                         tint = scheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
@@ -1880,8 +1886,8 @@ fun App(
                                     }
                                     IconButton(onClick = { actions.toggleFavorite(song) }) {
                                         AuralIcon(
-                                            if (song.filePath in state.favorites) AuralIcons.Heart
-                                            else AuralIcons.HeartOutline,
+                                            if (song.filePath in state.favorites) LucideIcons.HeartFilled
+                                            else LucideIcons.Heart,
                                             contentDescription = "Favorito",
                                             tint = if (song.filePath in state.favorites) scheme.primary
                                             else scheme.onSurfaceVariant
@@ -2741,8 +2747,8 @@ private fun MiniPlayer(
                 }
                 IconButton(onClick = onToggleFavorite) {
                     AuralIcon(
-                        imageVector = if (isFavorite) AuralIcons.Heart
-                        else AuralIcons.HeartOutline,
+                        imageVector = if (isFavorite) LucideIcons.HeartFilled
+                        else LucideIcons.Heart,
                         contentDescription = "Favorito",
                         tint = if (isFavorite) scheme.primary
                         else scheme.onSurfaceVariant,
@@ -2751,7 +2757,7 @@ private fun MiniPlayer(
                 }
                 IconButton(onClick = onToggleShuffle) {
                     AuralIcon(
-                        imageVector = AuralIcons.Shuffle,
+                        imageVector = LucideIcons.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = if (shuffleEnabled) scheme.primary
                         else scheme.onSurfaceVariant,
@@ -2786,9 +2792,9 @@ private fun MiniPlayer(
                 IconButton(onClick = onCycleRepeat) {
                     AuralIcon(
                         imageVector = if (repeatMode == RepeatMode.ONE) {
-                            AuralIcons.RepeatOne
+                            LucideIcons.Repeat1
                         } else {
-                            AuralIcons.Repeat
+                            LucideIcons.Repeat
                         },
                         contentDescription = "Repetir",
                         tint = if (repeatMode != RepeatMode.OFF) scheme.primary
@@ -2801,9 +2807,9 @@ private fun MiniPlayer(
                 IconButton(onClick = onToggleMute) {
                     AuralIcon(
                         imageVector = if (muted || volume == 0) {
-                            AuralIcons.VolumeOff
+                            LucideIcons.VolumeX
                         } else {
-                            AuralIcons.VolumeUp
+                            LucideIcons.Volume2
                         },
                         contentDescription = if (muted) "Activar sonido"
                         else "Silenciar",

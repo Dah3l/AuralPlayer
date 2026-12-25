@@ -135,6 +135,16 @@ fun HomeScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (paraTiCards.isNotEmpty()) {
+                    item(key = "para_ti") {
+                        // Sin padding propio: alinea con el resto de secciones.
+                        MostPlayedSection(
+                            cards = paraTiCards,
+                            loadCoverBytes = loadCoverBytes,
+                            horizontalPadding = 0.dp
+                        )
+                    }
+                }
                 item(key = "mood_porque") {
                     if (wide) {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -152,6 +162,7 @@ fun HomeScreen(
                         }
                     }
                 }
+                item(key = "afiliados") { AfiliadosCard(onOpenUrl) }
                 item(key = "descubre_tendencias") {
                     if (wide) {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -167,17 +178,6 @@ fun HomeScreen(
                             DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist)
                             TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
                         }
-                    }
-                }
-                item(key = "afiliados") { AfiliadosCard(onOpenUrl) }
-                if (paraTiCards.isNotEmpty()) {
-                    item(key = "para_ti") {
-                        // Sin padding propio: alinea con el resto de secciones.
-                        MostPlayedSection(
-                            cards = paraTiCards,
-                            loadCoverBytes = loadCoverBytes,
-                            horizontalPadding = 0.dp
-                        )
                     }
                 }
                 item(key = "artists") {
@@ -320,7 +320,7 @@ private fun FavoriteArtistsCard(
                     contentAlignment = Alignment.Center
                 ) {
                     AuralIcon(
-                        AuralIcons.MusicNote,
+                        LucideIcons.Music,
                         contentDescription = null,
                         tint = scheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -532,7 +532,7 @@ private fun StreakCard(
                     ) {
                         if (heard) {
                             AuralIcon(
-                                AuralIcons.Check,
+                                LucideIcons.CircleCheck,
                                 contentDescription = null,
                                 tint = scheme.onPrimary,
                                 modifier = Modifier.size(16.dp)
@@ -840,25 +840,25 @@ private fun QuickActions(
     val buttons: List<Pair<String, @Composable () -> Unit>> = listOf(
         "Aleatorio" to {
             AuralIcon(
-                AuralIcons.Shuffle, contentDescription = null,
+                LucideIcons.Shuffle, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Favoritas" to {
             AuralIcon(
-                AuralIcons.Favorite, contentDescription = null,
+                LucideIcons.HeartFilled, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Estadísticas" to {
             AuralIcon(
-                AuralIcons.BarChart, contentDescription = null,
+                LucideIcons.ChartColumn, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         },
         "Descargas" to {
             AuralIcon(
-                AuralIcons.Download, contentDescription = null,
+                LucideIcons.Download, contentDescription = null,
                 tint = scheme.primary, modifier = Modifier.size(24.dp)
             )
         }
@@ -948,9 +948,9 @@ private fun formatListenedTime(seconds: Long): String {
 private fun DashboardCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(scheme.surfaceContainerLow)
-            .border(1.dp, scheme.outlineVariant, RoundedCornerShape(20.dp))
+            .border(1.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(18.dp)
     ) { content() }
 }

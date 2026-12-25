@@ -191,7 +191,7 @@ fun SongRow(
         )
         IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
             AuralIcon(
-                imageVector = AuralIcons.MoreVert,
+                imageVector = LucideIcons.EllipsisVertical,
                 contentDescription = "Opciones de ${song.title}",
                 tint = scheme.onSurfaceVariant
             )
@@ -404,7 +404,7 @@ private fun PeriodFilterDropdown(
         ) {
             Text(period.label, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
             AuralIcon(
-                imageVector = AuralIcons.ChevronDown,
+                imageVector = LucideIcons.ChevronDown,
                 contentDescription = "Periodo",
                 tint = scheme.onSurfaceVariant
             )
@@ -489,7 +489,7 @@ fun DrillView(
                     modifier = Modifier.size(40.dp)
                 ) {
                     AuralIcon(
-                        imageVector = AuralIcons.ArrowBack,
+                        imageVector = LucideIcons.ArrowLeft,
                         contentDescription = "Volver",
                         tint = scheme.onBackground,
                         modifier = Modifier.size(26.dp)
@@ -573,7 +573,7 @@ fun DrillView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AuralIcon(
-                        imageVector = AuralIcons.Shuffle,
+                        imageVector = LucideIcons.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -588,7 +588,7 @@ fun DrillView(
                             .background(scheme.surfaceVariant, CircleShape)
                     ) {
                         AuralIcon(
-                            imageVector = AuralIcons.Plus,
+                            imageVector = LucideIcons.Plus,
                             contentDescription = "Agregar canciones",
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
@@ -657,7 +657,7 @@ fun DrillView(
                     modifier = Modifier.size(40.dp)
                 ) {
                     AuralIcon(
-                        imageVector = AuralIcons.ArrowBack,
+                        imageVector = LucideIcons.ArrowLeft,
                         contentDescription = "Volver",
                         tint = scheme.onBackground,
                         modifier = Modifier.size(26.dp)
@@ -1092,7 +1092,7 @@ fun SongTableRow(
         )
         IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
             AuralIcon(
-                imageVector = if (isFavorite) AuralIcons.Favorite else AuralIcons.FavoriteBorder,
+                imageVector = if (isFavorite) LucideIcons.HeartFilled else LucideIcons.Heart,
                 contentDescription = if (isFavorite) "Quitar de Favoritas" else "Agregar a Favoritas",
                 tint = if (isFavorite) scheme.error else scheme.onSurfaceVariant,
                 modifier = Modifier.size(19.dp)
@@ -1100,7 +1100,7 @@ fun SongTableRow(
         }
         IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
             AuralIcon(
-                imageVector = AuralIcons.MoreVert,
+                imageVector = LucideIcons.EllipsisVertical,
                 contentDescription = "Opciones de ${song.title}",
                 tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(19.dp)

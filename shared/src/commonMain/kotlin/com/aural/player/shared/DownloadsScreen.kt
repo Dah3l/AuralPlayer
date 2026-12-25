@@ -6,6 +6,7 @@ package com.aural.player.shared
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,8 @@ fun DownloadsScreen(
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    // Subpestañas como Android: Búsqueda / Descargando / Completadas.
+    var downloadsTab by remember { mutableStateOf(0) }
 
     androidx.compose.runtime.LaunchedEffect(query) {
         if (query.isNotBlank()) {
@@ -122,7 +125,37 @@ fun DownloadsScreen(
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp)
         )
-        if (state.youTubeSearching) {
+        // Subpestañas móviles: Search / Download / CircleCheck.
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(scheme.surfaceContainerHigh).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                Triple("Búsqueda", LucideIcons.Search, 0),
+                Triple("Descargando", LucideIcons.Download, 1),
+                Triple("Completadas", LucideIcons.CircleCheck, 2)
+            ).forEach { (label, icon, index) ->
+                val selected = downloadsTab == index
+                Row(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) scheme.primary else Color.Transparent)
+                        .clickable { downloadsTab = index }
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AuralIcon(icon, null,
+                        tint = if (selected) scheme.onPrimary else scheme.onSurface,
+                        modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, fontWeight = FontWeight.Bold,
+                        color = if (selected) scheme.onPrimary else scheme.onSurface)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (downloadsTab == 0 && state.youTubeSearching) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(vertical = 8.dp)
@@ -154,7 +187,7 @@ fun DownloadsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { actions.clearYouTubeError() }) {
-                        AuralIcon(AuralIcons.Close, contentDescription = "Cerrar")
+                        AuralIcon(LucideIcons.X, contentDescription = "Cerrar")
                     }
                 }
             }
@@ -183,9 +216,9 @@ fun DownloadsScreen(
             ) {
                 val active = state.downloads.filter { it.status != DownloadStatus.DONE }
                 val completed = state.downloads.filter { it.status == DownloadStatus.DONE }
-                if (active.isNotEmpty()) {
+                if (downloadsTab == 1 && active.isNotEmpty()) {
                     item(key = "dl_active_title") {
-                        Text("En curso", style = MaterialTheme.typography.titleMedium,
+                        Text("Descargando", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
                     }
                     items(active, key = { "dl_" + it.videoId }) { d ->
@@ -221,12 +254,12 @@ fun DownloadsScreen(
                                     }
                                     if (d.status == DownloadStatus.FAILED) {
                                         TextButton(onClick = { actions.retryDownload(d.videoId) }) {
-                                            AuralIcon(AuralIcons.Download, null, Modifier.size(18.dp))
+                                            AuralIcon(LucideIcons.Download, null, Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp)); Text("Reintentar")
                                         }
                                     }
                                     TextButton(onClick = { actions.cancelDownload(d.videoId) }) {
-                                        AuralIcon(AuralIcons.Close, null, Modifier.size(18.dp))
+                                        AuralIcon(LucideIcons.X, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp)); Text("Cancelar")
                                     }
                                 }
@@ -234,7 +267,7 @@ fun DownloadsScreen(
                         }
                     }
                 }
-                if (completed.isNotEmpty()) {
+                if (downloadsTab == 2 && completed.isNotEmpty()) {
                     item(key = "dl_done_title") {
                         Text("Completadas", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
@@ -242,7 +275,7 @@ fun DownloadsScreen(
                     items(completed, key = { "done_" + it.videoId }) { d ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            AuralIcon(AuralIcons.Check, null, tint = scheme.primary,
+                            AuralIcon(LucideIcons.CircleCheck, null, tint = scheme.primary,
                                 modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(d.title, Modifier.weight(1f), maxLines = 1,
@@ -250,13 +283,25 @@ fun DownloadsScreen(
                         }
                     }
                 }
-                if (state.youTubeResults.isNotEmpty()) {
+                if (downloadsTab == 1 && active.isEmpty()) {
+                    item(key = "dl_active_empty") {
+                        Text("Nada descargando ahora. Busca en la primera pestaña y descarga en audio.",
+                            color = scheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
+                    }
+                }
+                if (downloadsTab == 2 && completed.isEmpty()) {
+                    item(key = "dl_done_empty") {
+                        Text("Aún no hay descargas completadas.",
+                            color = scheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
+                    }
+                }
+                if (downloadsTab == 0 && state.youTubeResults.isNotEmpty()) {
                     item(key = "dl_results_title") {
                         Text("Resultados", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
                     }
                 }
-                items(state.youTubeResults, key = { it.videoId }) { result ->
+                items(if (downloadsTab == 0) state.youTubeResults else emptyList(), key = { it.videoId }) { result ->
                     val download = state.downloads.firstOrNull { it.videoId == result.videoId }
                     val isDownloading = download != null &&
                         (download.status == DownloadStatus.QUEUED ||
@@ -292,7 +337,7 @@ fun DownloadsScreen(
                                     )
                                 } else {
                                     AuralIcon(
-                                        AuralIcons.MusicNote,
+                                        LucideIcons.Music,
                                         contentDescription = null,
                                         modifier = Modifier.align(Alignment.Center),
                                         tint = scheme.onSurfaceVariant
@@ -330,7 +375,7 @@ fun DownloadsScreen(
                                     modifier = Modifier.width(64.dp)
                                 ) {
                                     AuralIcon(
-                                        AuralIcons.Check,
+                                        LucideIcons.CircleCheck,
                                         contentDescription = "Descargada",
                                         tint = Color(0xFF4CAF50),
                                         modifier = Modifier.size(28.dp)
@@ -356,7 +401,7 @@ fun DownloadsScreen(
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         AuralIcon(
-                                            AuralIcons.Close,
+                                            LucideIcons.X,
                                             contentDescription = "Cancelar",
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -375,7 +420,7 @@ fun DownloadsScreen(
                                     onClick = { actions.downloadYouTube(result) }
                                 ) {
                                     AuralIcon(
-                                        AuralIcons.Download,
+                                        LucideIcons.Download,
                                         contentDescription = "Descargar",
                                         tint = scheme.primary,
                                         modifier = Modifier.size(28.dp)
