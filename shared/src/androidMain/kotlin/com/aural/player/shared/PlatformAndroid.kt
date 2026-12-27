@@ -8,6 +8,8 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 
 actual fun createHttpClient(): HttpClient = HttpClient(OkHttp) {
@@ -102,3 +104,7 @@ actual object TranslationPlatform {
             null
         }
 }
+
+actual val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+actual typealias AuralSynchronized = Synchronized

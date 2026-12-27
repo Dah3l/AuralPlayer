@@ -17,7 +17,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.parameters
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -86,7 +85,7 @@ object OnlineLyricsTranslator {
         lines: List<String>,
         cacheDirectory: String? = null,
         targetLanguage: String = "es"
-    ): LyricsTranslation? = withContext(Dispatchers.IO) {
+    ): LyricsTranslation? = withContext(ioDispatcher) {
         val key = cacheKey(songKey, lines, targetLanguage)
         cacheMutex.withLock {
             memoryCache[key]?.let { return@withLock it }
@@ -128,7 +127,7 @@ object OnlineLyricsTranslator {
             for (group in batches.chunked(MAX_PARALLEL_BATCHES)) {
                 results += coroutineScope {
                     group.map { batch ->
-                        async(Dispatchers.IO) {
+                        async(ioDispatcher) {
                             translateBatch(batch, targetLanguage)
                         }
                     }.awaitAll()

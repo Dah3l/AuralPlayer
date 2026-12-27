@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
@@ -19,7 +19,7 @@ actual fun decodeImageBitmap(
     // Bloque 1: se decodifica tal cual. El tope de miniatura se
     // aplicará cuando la biblioteca iOS pinte portadas en listas;
     // hoy ninguna superficie iOS pide miniaturas.
-    Image.makeFromEncoded(bytes).asComposeImageBitmap()
+    Image.makeFromEncoded(bytes).toComposeImageBitmap()
 } catch (e: Throwable) {
     null
 }

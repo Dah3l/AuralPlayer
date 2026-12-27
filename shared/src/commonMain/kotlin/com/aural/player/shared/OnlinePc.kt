@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -158,7 +157,7 @@ fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Un
     fun load(q: String) {
         loading = true; error = null
         scope.launch {
-            val found = withContext(Dispatchers.IO) {
+            val found = withContext(ioDispatcher) {
                 runCatching {
                     val enc = q.trim().replace(" ", "%20")
                     val url = "https://de1.api.radio-browser.info/json/stations/search" +
@@ -245,7 +244,7 @@ fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit
         if (query.isBlank()) return
         loading = true; searched = true
         scope.launch {
-            val found = withContext(Dispatchers.IO) {
+            val found = withContext(ioDispatcher) {
                 runCatching {
                     val enc = query.trim().replace(" ", "+")
                     val text = createHttpClient()
@@ -278,7 +277,7 @@ fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 scope.launch {
-                                    val ep = withContext(Dispatchers.IO) {
+                                    val ep = withContext(ioDispatcher) {
                                         runCatching {
                                             val rss = createHttpClient().get(pod.feed).bodyAsText()
                                             val enc = Regex("""<enclosure[^>]+url="([^"]+)"""")

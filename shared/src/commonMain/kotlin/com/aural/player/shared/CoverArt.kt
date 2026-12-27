@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -37,10 +36,10 @@ private object CoverImageCache {
     private const val MAX_ENTRIES = 60
     private val cache = LinkedHashMap<String, ImageBitmap>()
 
-    @Synchronized
+    @AuralSynchronized
     fun get(key: String): ImageBitmap? = cache[key]
 
-    @Synchronized
+    @AuralSynchronized
     fun put(key: String, bitmap: ImageBitmap) {
         cache[key] = bitmap
         while (cache.size > MAX_ENTRIES) {
@@ -48,7 +47,7 @@ private object CoverImageCache {
         }
     }
 
-    @Synchronized
+    @AuralSynchronized
     fun remove(key: String) {
         cache.remove(key)
     }
@@ -88,7 +87,7 @@ fun rememberCoverImage(song: Song?, loadBytes: (Song) -> ByteArray?): ImageBitma
             bitmap = it
             return@LaunchedEffect
         }
-        val bytes = withContext(Dispatchers.IO) {
+        val bytes = withContext(ioDispatcher) {
             runCatching { loadBytes(song) }.getOrNull()
         }
         if (bytes == null) {

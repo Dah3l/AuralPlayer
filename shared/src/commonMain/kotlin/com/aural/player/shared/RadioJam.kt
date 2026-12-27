@@ -16,6 +16,8 @@
 // claro y la app sigue normal, sin bloquear lo local.
 package com.aural.player.shared
 
+import kotlin.concurrent.Volatile
+
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.get

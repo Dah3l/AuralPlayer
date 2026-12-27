@@ -355,7 +355,7 @@ fun IslandWave(
     val t = rememberInfiniteTransition(label = "island_wave")
     val phase by t.animateFloat(
         initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
+        targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = if (isPlaying) 1600 else 4000, easing = FastOutSlowInEasing),
             repeatMode = androidx.compose.animation.core.RepeatMode.Restart

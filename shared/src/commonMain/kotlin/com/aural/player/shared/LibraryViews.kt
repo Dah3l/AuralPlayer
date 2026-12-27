@@ -76,10 +76,12 @@ fun formatTime(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
+    val ss = seconds.toString().padStart(2, '0')
     return if (minutes >= 60) {
-        "%d:%02d:%02d".format(minutes / 60, minutes % 60, seconds)
+        val mm = (minutes % 60).toString().padStart(2, '0')
+        "${minutes / 60}:$mm:$ss"
     } else {
-        "%d:%02d".format(minutes, seconds)
+        "$minutes:$ss"
     }
 }
 

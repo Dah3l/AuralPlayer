@@ -43,11 +43,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.delay
-import platform.AVFoundation.AVAudioSession
-import platform.AVFoundation.AVAudioSessionCategoryPlayback
+import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionCategoryPlayback
+import platform.AVFAudio.setActive
+import platform.AVFAudio.setCategory
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemStatusFailed
+import platform.AVFoundation.currentItem
+import platform.AVFoundation.currentTime
+import platform.AVFoundation.duration
+import platform.AVFoundation.pause
+import platform.AVFoundation.play
+import platform.AVFoundation.seekToTime
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSDocumentDirectory
@@ -128,6 +136,7 @@ private val audioExtensions = setOf(
     "mp3", "m4a", "aac", "wav", "flac", "aiff", "caf", "mp4"
 )
 
+@OptIn(ExperimentalForeignApi::class)
 private fun scanSongs(): List<IosSong> {
     val dir = musicDir()
     val names = NSFileManager.defaultManager
@@ -158,6 +167,7 @@ private class ImportDelegate(
     }
 }
 
+@OptIn(ExperimentalForeignApi::class)
 private class IosPlayer {
     private var player: AVPlayer? = null
     var current: IosSong? = null
@@ -208,7 +218,7 @@ private class IosPlayer {
                 `object` = item,
                 queue = null
             ) { note ->
-                val error = note?.userInfo?.objectForKey(
+                val error = note?.userInfo?.get(
                     "AVPlayerItemFailedToPlayToEndTimeErrorKey"
                 )
                 IosErrorLog.report(

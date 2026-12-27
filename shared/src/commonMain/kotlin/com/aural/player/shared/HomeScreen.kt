@@ -625,7 +625,7 @@ private fun AnimatedFlame(
         val h = size.height
         val cx = w / 2f
         val bottom = h * 0.96f
-        val twoPi = (2.0 * Math.PI).toFloat()
+        val twoPi = (2.0 * kotlin.math.PI).toFloat()
         val intensity = when {
             alive -> 1f
             atRisk -> 0.75f

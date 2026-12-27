@@ -5,10 +5,12 @@ package com.aural.player.shared
 import androidx.compose.ui.window.ComposeUIViewController
 import platform.Foundation.NSHomeDirectory
 import platform.UIKit.UIViewController
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.setUnhandledExceptionHook
 
 private var crashHookInstalled = false
 
+@OptIn(ExperimentalNativeApi::class)
 fun MainViewController(): UIViewController {
     if (!crashHookInstalled) {
         crashHookInstalled = true

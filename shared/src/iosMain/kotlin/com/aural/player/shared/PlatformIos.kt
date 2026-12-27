@@ -16,7 +16,12 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import platform.Foundation.NSData
+import platform.Foundation.create
+import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.writeToFile
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSProcessInfo
@@ -26,6 +31,10 @@ import platform.Foundation.NSCalendarUnitHour
 import platform.Foundation.NSCalendarUnitMonth
 import platform.Foundation.NSCalendarUnitYear
 import platform.posix.arc4random_buf
+
+actual val ioDispatcher: CoroutineDispatcher = Dispatchers.Default
+
+actual annotation class AuralSynchronized
 
 actual fun createHttpClient(): HttpClient = HttpClient(Darwin) {
     install(HttpTimeout) {
@@ -66,7 +75,7 @@ actual object LocalFiles {
     }
 
     actual fun readBytes(path: String): ByteArray? {
-        val data = NSData.dataWithContentsOfFile(path) ?: return null
+        val data = NSData.create(contentsOfFile = path) ?: return null
         val length = data.length.toInt()
         if (length == 0) return ByteArray(0)
         return data.bytes?.readBytes(length)
@@ -77,7 +86,7 @@ actual object LocalFiles {
             NSData()
         } else {
             bytes.usePinned { pinned ->
-                NSData.dataWithBytes(pinned.addressOf(0), bytes.size.convert())
+                NSData.create(bytes = pinned.addressOf(0), length = bytes.size.convert())
             }
         }
         data.writeToFile(path, atomically = true)
@@ -163,8 +172,8 @@ actual object TranslationPlatform {
 
 private object Sha256Ios {
     private val K = intArrayOf(
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
-        0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf.toInt(), 0xe9b5dba5.toInt(),
+        0x3956c25b, 0x59f111f1, 0x923f82a4.toInt(), 0xab1c5ed5.toInt(),
         0xd807aa98.toInt(), 0x12835b01, 0x243185be, 0x550c7dc3,
         0x72be5d74, 0x80deb1fe.toInt(), 0x9bdc06a7.toInt(), 0xc19bf174.toInt(),
         0xe49b69c1.toInt(), 0xefbe4786.toInt(), 0x0fc19dc6, 0x240ca1cc,
@@ -178,7 +187,7 @@ private object Sha256Ios {
         0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
         0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3.toInt(),
         0x748f82ee.toInt(), 0x78a5636f, 0x84c87814.toInt(), 0x8cc70208.toInt(),
-        0x90befffa.toInt(), 0xa4506ceb.toInt(), 0xbef9a3f7.toInt(), 0xc67178f2.toInt()
+        0x90befffa.toInt(), 0xa4506ceb.toInt(), 0xbef9a3f7.toInt(), 0xc67178f2.toInt().toInt()
     )
 
     fun hash(input: ByteArray): ByteArray {
