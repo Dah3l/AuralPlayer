@@ -46,7 +46,6 @@ import kotlinx.coroutines.delay
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
-import platform.AVFAudio.setCategory
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemStatusFailed
@@ -178,6 +177,10 @@ private class IosPlayer {
     fun prepareSession() {
         try {
             val session = AVAudioSession.sharedInstance()
+            // setCategory es método de la interfaz principal de
+            // AVAudioSession (miembro, sin import); setActive vive
+            // en una categoría ObjC y Kotlin/Native lo expone como
+            // extensión importable (platform.AVFAudio.setActive).
             val categoryOk = session.setCategory(
                 AVAudioSessionCategoryPlayback,
                 error = null
