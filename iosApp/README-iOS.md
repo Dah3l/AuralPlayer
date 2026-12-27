@@ -5,10 +5,13 @@ pausar con AVPlayer en background (pantalla bloqueada incluida) y
 todos los errores visibles para el tester con botón «Copiar
 errores». Sin catálogo en línea todavía.
 
-Nota de memoria: el link release de Kotlin/Native necesita heap
-propio (`kotlin.native.jvmArgs=-Xmx6g` en `gradle.properties`,
-solo Native; Android no se afecta). Sin eso el run muere OOM en
-`linkReleaseFrameworkIosArm64`.
+Nota de memoria: el link release de Kotlin/Native corre dentro
+del daemon Gradle/Kotlin, así que el heap que manda es
+`org.gradle.jvmargs`/`kotlin.daemon.jvmargs` (6g en
+`gradle.properties`; el runner Intel tiene 14 GB de RAM) más la
+caché de binario release (`enableReleaseBinaryCache`), que evita
+optimizar todos los módulos juntos en modo LTO. Sin eso el run
+muere OOM en `linkReleaseFrameworkIosArm64`.
 
 ## Paso manual de Dahel
 
