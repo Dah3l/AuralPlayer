@@ -91,8 +91,11 @@ fun rememberCoverImage(song: Song?, loadBytes: (Song) -> ByteArray?): ImageBitma
             runCatching { loadBytes(song) }.getOrNull()
         }
         if (bytes == null) {
-            // Sin portada (la quitaron): no dejar la vieja pegada.
-            bitmap = null
+            // Online/podcast/emisora: portada remota si la hay.
+            val remote = song.coverUrl?.takeIf { it.isNotBlank() }
+                ?.let { UrlImageCache.load(it) }
+            if (remote != null) CoverImageCache.put(songKey, remote)
+            bitmap = remote
             return@LaunchedEffect
         }
         val decoded = runCatching { decodeImageBitmap(bytes) }.getOrNull()

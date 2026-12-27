@@ -6,6 +6,8 @@ en GitHub salen de aquí.
 
 ## Sin publicar
 
+- Aural PC 1.2.47 rediseña Now Playing como Android adaptado a PC: buffering real de VLC en tiempos, play y miniplayer; chip Radio Aural/Aural Party; menú completo con Party, Descargar/cancelar e Información; podcast con −15/+30 y descarga directa; selector de tamaño de letra y Ajustar sincronía fuera de pantalla completa; cola con arrastre y Deshacer en ventana ancha y estrecha; búsqueda con debounce de 450 ms y caché local. Aural Short aparece en Compartir con estado honesto: su exportador de video sigue siendo de Android.
+
 - Aural PC 1.2.40: cada sección que en móvil tiene detalle lo tiene también en PC con el mismo molde perfil adaptado a pantalla ancha (portada que se funde en el fondo, título enorme, Play y aleatorio a la izquierda, acciones a la derecha): artista, álbum, playlist, Tu mood con su selector en la página, Porque escuchas, artista de Descubre, afiliado con Seguir, emisora con su ficha en vivo, podcast con episodios y tendencias. Nada de modales normales para esas secciones. La barra de desplazamiento de la biblioteca queda pegada al borde derecho en su carril, sin tapar contenido ni la barra A-Z, también en Playlists y Carpetas.
 
 - Aural PC 1.2.39 iguala Inicio al móvil: Para ti, Tu mood con selector y crear/editar/borrar mood personalizado, Porque escuchas, Sesión DJ, artistas afiliados dinámicos con perfil interno y Seguir, Descubre artistas online, Radio Aural, Emisoras, Podcasts, Tendencias públicas, recientes, racha/Aurelio, semana y accesos. El mood y los artistas seguidos viven también en Ajustes → Perfil con el mismo estado guardado. La barra de búsqueda Ctrl+K ya no corta el texto verticalmente.

@@ -18,7 +18,9 @@ data class Song(
     /** Portada remota de la pista en línea (solo se pinta). */
     val coverUrl: String? = null,
     /** URL directa ya resuelta (emisoras/podcasts/sala local). */
-    val streamUrl: String? = null
+    val streamUrl: String? = null,
+    /** Episodio de podcast: transporte −15/+30 y descarga directa. */
+    val isPodcastEpisode: Boolean = false
 ) {
     val isOnline: Boolean get() = onlineId != null || streamUrl != null
 }

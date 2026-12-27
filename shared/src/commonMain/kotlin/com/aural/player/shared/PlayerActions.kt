@@ -50,7 +50,8 @@ data class OnlineTrack(
     val artist: String = "",
     val coverUrl: String? = null,
     val durationMs: Long = 0L,
-    val streamUrl: String? = null
+    val streamUrl: String? = null,
+    val isPodcastEpisode: Boolean = false
 )
 
 interface PlayerActions {
@@ -85,6 +86,10 @@ interface PlayerActions {
     fun enqueueAll(songs: List<Song>)
     fun removeFromQueue(index: Int)
     fun moveQueueItem(from: Int, to: Int)
+    /** Deshacer cola: restaura orden/índice sin reiniciar si sigue la misma. */
+    fun restoreQueue(queue: List<Song>, currentIndex: Int) {}
+    /** Salto relativo (podcast −15/+30), acotado a la duración. */
+    fun seekRelativeMs(deltaMs: Long) {}
 
     // ---- Modo de reproducción ----
     fun cyclePlaybackMode()
@@ -178,6 +183,8 @@ interface PlayerActions {
     fun resumeDownload(videoId: String) {}
     fun retryDownload(videoId: String) {}
     fun cancelDownload(videoId: String)
+    /** Descarga directa de episodio/emisora con URL ya resuelta. */
+    fun downloadDirect(song: Song) {}
     fun clearYouTubeError()
 
     // ---- Fundido entre canciones ----

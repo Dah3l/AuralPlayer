@@ -78,6 +78,10 @@ data class PlaybackState(
     val streamLabel: String? = null,
     /** Resolviendo la pista en línea tocada. */
     val onlineLoading: Boolean = false,
+    /** Buffering real del motor (VLC) tras resolver la pista. */
+    val isBuffering: Boolean = false,
+    /** Porcentaje de caché reportado por VLC (0..100). */
+    val bufferPercent: Float = 0f,
     /** Aurelio ya se presentó en esta PC. */
     val auriSeen: Boolean = false,
     /** Tamaño de letra elegido (aA), 0.85..1.4. */

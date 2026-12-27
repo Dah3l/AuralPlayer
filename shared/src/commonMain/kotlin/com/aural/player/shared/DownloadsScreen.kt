@@ -71,7 +71,7 @@ fun DownloadsScreen(
 
     androidx.compose.runtime.LaunchedEffect(query) {
         if (query.isNotBlank()) {
-            kotlinx.coroutines.delay(600)
+            kotlinx.coroutines.delay(450)
             actions.searchYouTube(query.trim())
         }
     }

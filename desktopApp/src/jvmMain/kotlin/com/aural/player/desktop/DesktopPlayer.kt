@@ -95,12 +95,20 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 it.copy(
                     isPlaying = false,
                     onlineLoading = false,
+                    isBuffering = false,
                     error = if (path == "en línea") {
                         "No se pudo reproducir en línea. Revisa la conexión y reintenta."
                     } else {
                         "No se pudo reproducir: $path"
                     }
                 )
+            }
+        },
+        onBuffering = { cache ->
+            val buffering = cache < 100f && _state.value.currentSong?.isOnline == true
+            onlineBuffering = buffering || _state.value.onlineLoading
+            _state.update {
+                it.copy(isBuffering = buffering, bufferPercent = cache.coerceIn(0f, 100f))
             }
         }
     )
@@ -401,7 +409,8 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 error = null,
                 crossfadeVisual = null,
                 streamLabel = null,
-                onlineLoading = false
+                onlineLoading = false,
+                isBuffering = false
             )
         }
         startTicker()
@@ -428,7 +437,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 _state.update { it.copy(queue = mixed, currentIndex = index,
                     isPlaying = playing, positionMs = positionMs,
                     durationMs = local.durationMs, error = null,
-                    streamLabel = "Local", onlineLoading = false) }
+                    streamLabel = "Local", onlineLoading = false, isBuffering = false) }
                 startTicker()
                 return
             }
@@ -438,7 +447,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         _state.update { it.copy(queue = list, currentIndex = index,
             isPlaying = playing, positionMs = positionMs,
             durationMs = song.durationMs, error = null,
-            onlineLoading = true, streamLabel = null) }
+            onlineLoading = true, isBuffering = true, bufferPercent = 0f, streamLabel = null) }
         scope.launch(Dispatchers.IO) {
             val direct = song.streamUrl
             val resolved = if (!direct.isNullOrBlank()) {
@@ -447,10 +456,10 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 song.onlineId?.let { youtube.resolveStream(it, _state.value.dataSaver) }
             }
             if (generation != onlineGeneration) return@launch
-            onlineBuffering = false
             if (resolved == null || !vlc.playUrl(resolved.url, _state.value.dataSaver)) {
+                onlineBuffering = false
                 onlineFailedId = song.onlineId ?: song.streamUrl
-                _state.update { it.copy(onlineLoading = false, isPlaying = false,
+                _state.update { it.copy(onlineLoading = false, isBuffering = false, isPlaying = false,
                     error = "No se pudo reproducir en línea. Revisa la conexión y reintenta.") }
                 return@launch
             }
@@ -479,7 +488,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 album = "", durationMs = tr.durationMs,
                 filePath = "aural-online://track/${tr.id}",
                 onlineId = if (tr.streamUrl.isNullOrBlank()) tr.id else null,
-                coverUrl = tr.coverUrl, streamUrl = tr.streamUrl)
+                coverUrl = tr.coverUrl, streamUrl = tr.streamUrl, isPodcastEpisode = tr.isPodcastEpisode)
         }
         playOnlineSong(songs, startIndex.coerceIn(0, songs.lastIndex), positionMs, playing)
     }
@@ -492,7 +501,7 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                 album = "", durationMs = tr.durationMs,
                 filePath = "aural-online://track/${tr.id}",
                 onlineId = if (tr.streamUrl.isNullOrBlank()) tr.id else null,
-                coverUrl = tr.coverUrl, streamUrl = tr.streamUrl)
+                coverUrl = tr.coverUrl, streamUrl = tr.streamUrl, isPodcastEpisode = tr.isPodcastEpisode)
         }
         _state.update {
             it.copy(queue = it.queue.take(it.currentIndex + 1) + upcoming)
@@ -976,6 +985,26 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
             index += 1
         }
         _state.update { it.copy(queue = queue, currentIndex = index) }
+    }
+
+    override fun restoreQueue(queue: List<Song>, currentIndex: Int) {
+        if (queue.isEmpty()) return
+        val current = _state.value
+        val restoredIndex = currentIndex.coerceIn(0, queue.lastIndex)
+        val sameCurrent = current.currentSong?.filePath == queue[restoredIndex].filePath
+        if (sameCurrent) {
+            _state.update { it.copy(queue = queue, currentIndex = restoredIndex) }
+        } else {
+            playFrom(queue, restoredIndex)
+        }
+    }
+
+    override fun seekRelativeMs(deltaMs: Long) {
+        val current = _state.value
+        val target = (current.positionMs + deltaMs)
+            .coerceIn(0L, current.durationMs.coerceAtLeast(0L))
+        vlc.seekMs(target)
+        _state.update { it.copy(positionMs = target) }
     }
 
     // ---------------- Modo, velocidad, temporizador, EQ ----------------
@@ -1622,6 +1651,73 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
         if (d?.status == DownloadStatus.PAUSED || d?.status == DownloadStatus.FAILED) {
             cancelledDownloads.remove(videoId)
             _state.update { it.copy(downloads = it.downloads.filter { x -> x.videoId != videoId }) }
+        }
+    }
+
+    override fun downloadDirect(song: Song) {
+        val url = song.streamUrl?.takeIf { it.isNotBlank() } ?: return
+        val key = url
+        if (_state.value.downloads.any {
+                it.videoId == key &&
+                    (it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING)
+            }) return
+        cancelledDownloads.remove(key)
+        _state.update {
+            it.copy(downloads = it.downloads.filter { d -> d.videoId != key } +
+                YoutubeDownload(key, song.title, DownloadStatus.DOWNLOADING, 0f,
+                    uploader = song.artist, thumbnailUrl = song.coverUrl,
+                    durationSec = song.durationMs / 1000L), youTubeError = null)
+        }
+        scope.launch(Dispatchers.IO) {
+            var outFile: File? = null
+            try {
+                val destDir = File(_state.value.folders.firstOrNull()
+                    ?: LibraryScanner.defaultMusicDir().absolutePath)
+                destDir.mkdirs()
+                val safe = song.title.replace(Regex("[^A-Za-z0-9 _-]"), "_").trim()
+                    .ifBlank { "episodio" }
+                val ext = url.substringBefore('?').substringAfterLast('.', "mp3")
+                    .lowercase().takeIf { it.length in 2..5 } ?: "mp3"
+                outFile = File(destDir, "$safe.$ext")
+                val conn = java.net.URL(url).openConnection().apply {
+                    setRequestProperty("User-Agent", "AuralPlayer")
+                    connectTimeout = 15000; readTimeout = 30000
+                }
+                val total = conn.contentLengthLong
+                var done = 0L
+                conn.getInputStream().use { input ->
+                    outFile.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            if (key in cancelledDownloads) throw java.io.IOException("cancelled")
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read); done += read
+                            if (total > 0) _state.update {
+                                it.copy(downloads = it.downloads.map { d ->
+                                    if (d.videoId == key) d.copy(progress = done.toFloat() / total) else d
+                                })
+                            }
+                        }
+                    }
+                }
+                _state.update { it.copy(downloads = it.downloads.map { d ->
+                    if (d.videoId == key) d.copy(status = DownloadStatus.DONE, progress = 1f) else d
+                }) }
+                rescan(_state.value.folders)
+            } catch (t: Throwable) {
+                outFile?.delete()
+                if (key in cancelledDownloads) {
+                    _state.update { it.copy(downloads = it.downloads.filter { d -> d.videoId != key }) }
+                } else {
+                    _state.update { it.copy(
+                        downloads = it.downloads.map { d ->
+                            if (d.videoId == key) d.copy(status = DownloadStatus.FAILED,
+                                error = "No se pudo descargar el episodio") else d
+                        },
+                        youTubeError = "No se pudo descargar \"${song.title}\".") }
+                }
+            } finally { cancelledDownloads.remove(key) }
         }
     }
 

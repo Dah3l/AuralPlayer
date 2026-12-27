@@ -73,7 +73,7 @@ fun OnlineCatalogPc(
     // Una sola barra global Ctrl+K: aquí solo se escucha.
     LaunchedEffect(query) {
         if (query.isBlank()) { searched = false; return@LaunchedEffect }
-        delay(600)
+        delay(450)
         searched = true
         runCatching { actions.searchYouTube(query.trim()) }
     }
@@ -181,7 +181,7 @@ fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Un
             else stations = found
         }
     }
-    LaunchedEffect(query) { delay(500); load(query) }
+    LaunchedEffect(query) { delay(450); load(query) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -265,7 +265,7 @@ fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit
             else podcasts = found
         }
     }
-    LaunchedEffect(query) { delay(600); search() }
+    LaunchedEffect(query) { delay(450); search() }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically) { AuralLoadingIndicator(); Spacer(Modifier.width(10.dp)); Text("Buscando podcasts…", color = scheme.onSurfaceVariant) }

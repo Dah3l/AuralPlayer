@@ -63,6 +63,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -255,6 +256,11 @@ fun App(
         var top50 by remember { mutableStateOf<List<TopSong>?>(null) }
         var homeStats by remember { mutableStateOf<HomeStats?>(null) }
         val radioJam = remember { RadioJamController(DesktopJamBridge(actions)) }
+        val radioJamState by radioJam.state.collectAsState()
+        val sessionLabel = radioJamState.room?.let { room ->
+            if (room.isStation) "Radio Aural · ${room.name.ifBlank { room.code }}"
+            else "Aural Party · ${room.name.ifBlank { room.code }}"
+        }
 
         val selectionMode = selectionModeActive || selectedSongs.isNotEmpty()
         val focusRequester = remember { FocusRequester() }
@@ -316,16 +322,24 @@ fun App(
             clearSelection()
         }
 
-        // La búsqueda filtra canciones, artistas y álbumes.
-        val visibleSongs = remember(state.songs, query) {
-            if (query.isBlank()) {
+        // Búsqueda local como Android: debounce 450 ms y caché por
+        // consulta; tocar un resultado reproduce/abre como siempre.
+        var debouncedQuery by remember { mutableStateOf("") }
+        LaunchedEffect(query) {
+            if (query.isBlank()) debouncedQuery = ""
+            else { delay(450); debouncedQuery = query }
+        }
+        val searchCache = remember { mutableMapOf<String, List<Song>>() }
+        val visibleSongs = remember(state.songs, debouncedQuery) {
+            if (debouncedQuery.isBlank()) {
                 state.songs
             } else {
-                state.songs.filter { song ->
-                    song.title.contains(query, ignoreCase = true) ||
-                        song.artist.contains(query, ignoreCase = true) ||
-                        song.album.contains(query, ignoreCase = true)
-                }
+                val key = debouncedQuery.lowercase()
+                searchCache[key] ?: state.songs.filter { song ->
+                    song.title.contains(debouncedQuery, ignoreCase = true) ||
+                        song.artist.contains(debouncedQuery, ignoreCase = true) ||
+                        song.album.contains(debouncedQuery, ignoreCase = true)
+                }.also { searchCache[key] = it }
             }
         }
 
@@ -2181,6 +2195,8 @@ fun App(
                         onToggleShuffle = { actions.toggleShuffle() },
                         repeatMode = state.repeatMode,
                         onCycleRepeat = { actions.cycleRepeatMode() },
+                        isBuffering = transportSong.isOnline &&
+                            (state.onlineLoading || state.isBuffering),
                         isFavorite = transportSong.filePath in state.favorites,
                         onToggleFavorite = { actions.toggleFavorite(transportSong) },
                         onSeek = { actions.seek(it) }
@@ -2269,7 +2285,12 @@ fun App(
                         state = state,
                         actions = actions,
                         onDismiss = { showNowPlaying = false },
-                        onNotice = { showNotice(it) }
+                        onNotice = { showNotice(it) },
+                        sessionLabel = sessionLabel,
+                        onOpenParty = {
+                            showNowPlaying = false
+                            overlay = Overlay.RADIO_JAM
+                        }
                     )
                 }
             }
@@ -2792,6 +2813,7 @@ private fun MiniPlayer(
     onToggleShuffle: () -> Unit,
     repeatMode: RepeatMode,
     onCycleRepeat: () -> Unit,
+    isBuffering: Boolean = false,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onSeek: (Float) -> Unit
@@ -2930,7 +2952,10 @@ private fun MiniPlayer(
                     )
                 }
                 IconButton(onClick = onTogglePlay) {
-                    AuralIcon(
+                    if (isBuffering) {
+                        AuralLoadingIndicator(modifier = Modifier.size(22.dp),
+                            color = scheme.primary)
+                    } else AuralIcon(
                         imageVector = if (isPlaying) AuralIcons.Pause
                         else AuralIcons.Play,
                         contentDescription = if (isPlaying) "Pausar" else "Reproducir",

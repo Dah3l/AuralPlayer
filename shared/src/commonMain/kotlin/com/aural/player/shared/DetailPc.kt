@@ -159,7 +159,7 @@ fun PcDetailScreen(
         OnlineTrack(it.videoId, it.title, it.uploader, it.thumbnailUrl, it.durationSec * 1000L)
     }
     val episodeTracks = episodes.orEmpty().map {
-        OnlineTrack(it.url, it.title, detail.title, detail.coverUrl, streamUrl = it.url)
+        OnlineTrack(it.url, it.title, detail.title, detail.coverUrl, streamUrl = it.url, isPodcastEpisode = true)
     }
     val playable: List<OnlineTrack> = when {
         detail.streamUrl != null -> listOf(

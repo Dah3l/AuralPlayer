@@ -18,7 +18,8 @@ import java.io.File
  */
 class VlcPlayer(
     private val onFinished: () -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onBuffering: (Float) -> Unit = {}
 ) {
     companion object {
         /** Ruta del registro de VLC (diagnóstico de fallos de reproducción). */
@@ -66,7 +67,20 @@ class VlcPlayer(
                     if (mediaPlayer === player) onFinished()
                 }
 
+                override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
+                    if (mediaPlayer === player) onBuffering(newCache)
+                }
+
+                override fun paused(mediaPlayer: MediaPlayer) {
+                    if (mediaPlayer === player) onBuffering(100f)
+                }
+
+                override fun stopped(mediaPlayer: MediaPlayer) {
+                    if (mediaPlayer === player) onBuffering(100f)
+                }
+
                 override fun playing(mediaPlayer: MediaPlayer) {
+                    if (mediaPlayer === player) onBuffering(100f)
                     // La velocidad se pierde al cambiar de pista:
                     // se reaplica cada vez que una empieza a sonar.
                     if (currentRate != 1f) {

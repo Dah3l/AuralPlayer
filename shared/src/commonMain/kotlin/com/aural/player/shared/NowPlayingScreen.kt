@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.roundToInt
@@ -90,7 +92,9 @@ fun NowPlayingScreen(
     state: PlaybackState,
     actions: PlayerActions,
     onDismiss: () -> Unit,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    sessionLabel: String? = null,
+    onOpenParty: () -> Unit = {}
 ) {
     val song = state.currentSong
     // Si la canción actual desaparece (borrada o quitada de la cola), se cierra.
@@ -98,7 +102,7 @@ fun NowPlayingScreen(
         if (song == null) onDismiss()
     }
     if (song != null) {
-        NowPlayingContent(song, state, actions, onDismiss, onNotice)
+        NowPlayingContent(song, state, actions, onDismiss, onNotice, sessionLabel, onOpenParty)
     }
 }
 
@@ -109,7 +113,9 @@ private fun NowPlayingContent(
     state: PlaybackState,
     actions: PlayerActions,
     onDismiss: () -> Unit,
-    onNotice: (String) -> Unit
+    onNotice: (String) -> Unit,
+    sessionLabel: String?,
+    onOpenParty: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -132,6 +138,10 @@ private fun NowPlayingContent(
     var showNowPlayingCard by remember { mutableStateOf(false) }
     var nowPlayingLinkDefaultOn by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
+    var showSongInfo by remember { mutableStateOf(false) }
+    var showLyricFont by remember { mutableStateOf(false) }
+    var queueUndo by remember { mutableStateOf<Pair<List<Song>, Int>?>(null) }
+    var queueUndoLabel by remember { mutableStateOf("") }
     var searchingLyrics by remember { mutableStateOf(false) }
     var lyricsError by remember { mutableStateOf<String?>(null) }
     var lyricsReload by remember { mutableStateOf(0) }
@@ -534,17 +544,30 @@ private fun NowPlayingContent(
             },
             modifier = Modifier.fillMaxWidth()
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                formatTime(sliderValue.toLong()),
+        Box(Modifier.fillMaxWidth()) {
+            Text(formatTime(sliderValue.toLong()),
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-            Text(
-                formatTime(duration),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterStart))
+            val download = state.downloads.firstOrNull {
+                it.videoId == (song.onlineId ?: song.streamUrl)
+            }
+            when {
+                download != null && download.status == DownloadStatus.DOWNLOADING ->
+                    Text("Descargando ${(download.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.primary, maxLines = 1,
+                        modifier = Modifier.align(Alignment.Center))
+                song.isOnline && (state.onlineLoading || state.isBuffering) ->
+                    Text(if (state.positionMs <= 0L) "Cargando…" else "Esperando conexión…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant, maxLines = 1,
+                        modifier = Modifier.align(Alignment.Center))
+            }
+            Text(formatTime(duration),
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterEnd))
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -565,13 +588,21 @@ private fun NowPlayingContent(
                 }
                 AuralIcon(icon, contentDescription = "Modo de reproducción", tint = tint, modifier = Modifier.size(28.dp))
             }
-            IconButton(onClick = { actions.previous() }) {
-                AuralIcon(
-                    imageVector = AuralIcons.SkipPrevious,
-                    contentDescription = "Anterior",
-                    tint = scheme.onSurface,
-                    modifier = Modifier.size(36.dp)
-                )
+            IconButton(onClick = {
+                if (song.isPodcastEpisode) actions.seekRelativeMs(-15_000L)
+                else actions.previous()
+            }) {
+                if (song.isPodcastEpisode) {
+                    Box(Modifier.size(48.dp)) {
+                        AuralIcon(AuralIcons.FastRewind, "Retroceder 15 segundos",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.align(Alignment.TopCenter).size(32.dp))
+                        Text("−15", style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.BottomCenter))
+                    }
+                } else AuralIcon(AuralIcons.SkipPrevious, "Anterior",
+                    tint = scheme.onSurface, modifier = Modifier.size(36.dp))
             }
             Box(
                 modifier = Modifier
@@ -582,20 +613,30 @@ private fun NowPlayingContent(
                     .clickable { actions.togglePlay() },
                 contentAlignment = Alignment.Center
             ) {
-                AuralIcon(
+                if (song.isOnline && (state.onlineLoading || state.isBuffering)) {
+                    AuralLoadingIndicator(modifier = Modifier.size(42.dp), color = scheme.onPrimary)
+                } else AuralIcon(
                     imageVector = if (state.isPlaying) AuralIcons.Pause else AuralIcons.Play,
                     contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
                     tint = scheme.onPrimary,
                     modifier = Modifier.size(36.dp)
                 )
             }
-            IconButton(onClick = { actions.next() }) {
-                AuralIcon(
-                    imageVector = AuralIcons.SkipNext,
-                    contentDescription = "Siguiente",
-                    tint = scheme.onSurface,
-                    modifier = Modifier.size(36.dp)
-                )
+            IconButton(onClick = {
+                if (song.isPodcastEpisode) actions.seekRelativeMs(30_000L)
+                else actions.next()
+            }) {
+                if (song.isPodcastEpisode) {
+                    Box(Modifier.size(48.dp)) {
+                        AuralIcon(AuralIcons.FastForward, "Adelantar 30 segundos",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.align(Alignment.TopCenter).size(32.dp))
+                        Text("+30", style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.BottomCenter))
+                    }
+                } else AuralIcon(AuralIcons.SkipNext, "Siguiente",
+                    tint = scheme.onSurface, modifier = Modifier.size(36.dp))
             }
             // La cola vive fija a la derecha: aquí manda aA.
             Text(
@@ -603,15 +644,8 @@ private fun NowPlayingContent(
                 color = scheme.onSurfaceVariant,
                 fontWeight = FontWeight.Bold,
                 fontSize = 19.sp,
-                modifier = Modifier.clickable {
-                    val next = when {
-                        state.lyricFontScale < 0.95f -> 1f
-                        state.lyricFontScale < 1.15f -> 1.2f
-                        state.lyricFontScale < 1.35f -> 1.4f
-                        else -> 0.85f
-                    }
-                    actions.setLyricFontScale(next)
-                }.padding(horizontal = 10.dp, vertical = 8.dp)
+                modifier = Modifier.clickable { showLyricFont = true }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             )
         }
     }
@@ -649,6 +683,14 @@ private fun NowPlayingContent(
         }
     }
 
+    val fixedQueueListState = rememberLazyListState()
+    val fixedQueueReorder = rememberReorderableLazyListState(fixedQueueListState) { from, to ->
+        if (from.index in state.queue.indices && to.index in state.queue.indices) {
+            queueUndo = state.queue to state.currentIndex
+            queueUndoLabel = "Cola reordenada"
+            actions.moveQueueItem(from.index, to.index)
+        }
+    }
     // Dos columnas siempre (el ancho mínimo de la ventana, 960 dp,
     // alcanza para ambas): carrusel + controles a la izquierda,
     // letra a la derecha. Proporciones: el contenido se centra con
@@ -728,15 +770,24 @@ private fun NowPlayingContent(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    text = when {
-                        state.onlineLoading -> "CARGANDO EN LÍNEA…"
-                        state.streamLabel != null -> "REPRODUCIENDO AHORA · ${state.streamLabel}"
-                        else -> "REPRODUCIENDO AHORA"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = when {
+                            state.streamLabel != null -> "REPRODUCIENDO AHORA · ${state.streamLabel}"
+                            else -> "REPRODUCIENDO AHORA"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                    sessionLabel?.let { label ->
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(scheme.primary))
+                            Text(label, style = MaterialTheme.typography.labelSmall,
+                                color = scheme.primary, maxLines = 1)
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { showMenu = true }) {
@@ -756,6 +807,39 @@ private fun NowPlayingContent(
                             leadingIcon = { AuralIcon(LucideIcons.ListPlus, null) },
                             onClick = { showMenu = false; showPlaylists = true }
                         )
+                        if (!song.isPodcastEpisode) {
+                            DropdownMenuItem(
+                                text = { Text(if (sessionLabel != null) "Aural Party" else "Empezar Aural Party") },
+                                leadingIcon = { AuralIcon(AuralIcons.People, null) },
+                                onClick = { showMenu = false; onOpenParty() }
+                            )
+                        }
+                        if (song.isOnline) {
+                            val downloadKey = song.onlineId ?: song.streamUrl
+                            val download = state.downloads.firstOrNull { it.videoId == downloadKey }
+                            val downloading = download?.status == DownloadStatus.DOWNLOADING ||
+                                download?.status == DownloadStatus.QUEUED
+                            DropdownMenuItem(
+                                text = { Text(when {
+                                    downloading -> "Cancelar descarga · ${((download?.progress ?: 0f) * 100).toInt()}%"
+                                    download?.status == DownloadStatus.DONE -> "Descargada"
+                                    else -> "Descargar"
+                                }) },
+                                leadingIcon = { AuralIcon(
+                                    if (downloading) LucideIcons.X else LucideIcons.Download, null) },
+                                enabled = download?.status != DownloadStatus.DONE,
+                                onClick = {
+                                    showMenu = false
+                                    when {
+                                        downloading && downloadKey != null -> actions.cancelDownload(downloadKey)
+                                        song.onlineId != null -> actions.downloadYouTube(
+                                            YoutubeResult(song.onlineId, song.title, song.artist,
+                                                song.durationMs / 1000L, song.coverUrl))
+                                        else -> actions.downloadDirect(song)
+                                    }
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -783,12 +867,17 @@ private fun NowPlayingContent(
                             leadingIcon = { AuralIcon(LucideIcons.SlidersHorizontal, null) },
                             onClick = { showMenu = false; showEqualizer = true }
                         )
-                        DropdownMenuItem(
+                        if (!song.isOnline) DropdownMenuItem(
                             text = { Text("Cambiar portada") },
                             leadingIcon = { AuralIcon(LucideIcons.Image, null) },
                             onClick = { showMenu = false; showCoverPicker = true }
                         )
                         DropdownMenuItem(
+                            text = { Text("Información de la canción") },
+                            leadingIcon = { AuralIcon(LucideIcons.Info, null) },
+                            onClick = { showMenu = false; showSongInfo = true }
+                        )
+                        if (!song.isOnline) DropdownMenuItem(
                             text = { Text("Editar información") },
                             leadingIcon = { AuralIcon(LucideIcons.Pencil, null) },
                             onClick = { showMenu = false; showEditMetadata = true }
@@ -808,10 +897,14 @@ private fun NowPlayingContent(
                             leadingIcon = { AuralIcon(LucideIcons.CircleMinus, null) },
                             onClick = {
                                 showMenu = false
-                                if (state.currentIndex >= 0) actions.removeFromQueue(state.currentIndex)
+                                if (state.currentIndex >= 0) {
+                                    queueUndo = state.queue to state.currentIndex
+                                    queueUndoLabel = "Quitada de la cola"
+                                    actions.removeFromQueue(state.currentIndex)
+                                }
                             }
                         )
-                        DropdownMenuItem(
+                        if (!song.isOnline) DropdownMenuItem(
                             text = { Text("Eliminar canción", color = scheme.error) },
                             leadingIcon = {
                                 AuralIcon(LucideIcons.Trash2, null, tint = scheme.error)
@@ -931,6 +1024,13 @@ private fun NowPlayingContent(
                                 }.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
                             Text(
+                                text = "Ajustar sincronía",
+                                color = scheme.primary, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { showOffsetDialog = true }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                            Text(
                                 text = "Pantalla completa",
                                 color = scheme.primary,
                                 fontSize = 13.sp,
@@ -961,8 +1061,9 @@ private fun NowPlayingContent(
                         if (state.queue.isEmpty()) {
                             Text("Sin cola todavía.", color = scheme.onSurfaceVariant)
                         } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LazyColumn(state = fixedQueueListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 itemsIndexed(state.queue, key = { index, item -> "$index-${item.filePath}" }) { index, item ->
+                                    ReorderableItem(fixedQueueReorder, key = "$index-${item.filePath}") { isDragging ->
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                             .background(if (index == state.currentIndex)
@@ -987,6 +1088,18 @@ private fun NowPlayingContent(
                                             AuralIcon(LucideIcons.AudioLines, null, tint = scheme.primary,
                                                 modifier = Modifier.size(18.dp))
                                         }
+                                        AuralIcon(LucideIcons.GripHorizontal, "Arrastrar para reordenar",
+                                            tint = scheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp).draggableHandle())
+                                        IconButton(onClick = {
+                                            queueUndo = state.queue to state.currentIndex
+                                            queueUndoLabel = "Quitada de la cola"
+                                            actions.removeFromQueue(index)
+                                        }, modifier = Modifier.size(30.dp)) {
+                                            AuralIcon(AuralIcons.Close, "Quitar de la cola",
+                                                modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                     }
                                 }
                             }
@@ -998,6 +1111,23 @@ private fun NowPlayingContent(
                 style = MaterialTheme.typography.bodySmall)
         }
 
+        if (queueUndo != null && windowWidth >= 1100.dp) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(scheme.surfaceContainerHigh)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(queueUndoLabel, color = scheme.onSurface)
+                Spacer(Modifier.width(12.dp))
+                TextButton(onClick = {
+                    queueUndo?.let { (q, idx) -> actions.restoreQueue(q, idx) }
+                    queueUndo = null
+                }) { Text("Deshacer") }
+                TextButton(onClick = { queueUndo = null }) { Text("Cerrar") }
+            }
+        }
         if (showMeaning) {
             AlertDialog(
                 onDismissRequest = { showMeaning = false },
@@ -1029,9 +1159,22 @@ private fun NowPlayingContent(
                 currentIndex = state.currentIndex,
                 loadCoverBytes = actions::loadCoverBytes,
                 onPlay = { index -> actions.playQueueIndex(index) },
-                onRemove = { index -> actions.removeFromQueue(index) },
-                onMove = { from, to -> actions.moveQueueItem(from, to) },
-                onDismiss = { showQueue = false }
+                onRemove = { index ->
+                    queueUndo = state.queue to state.currentIndex
+                    queueUndoLabel = "Quitada de la cola"
+                    actions.removeFromQueue(index)
+                },
+                onMove = { from, to ->
+                    queueUndo = state.queue to state.currentIndex
+                    queueUndoLabel = "Cola reordenada"
+                    actions.moveQueueItem(from, to)
+                },
+                onDismiss = { showQueue = false },
+                undoLabel = if (queueUndo != null) queueUndoLabel else null,
+                onUndo = {
+                    queueUndo?.let { (q, idx) -> actions.restoreQueue(q, idx) }
+                    queueUndo = null
+                }
             )
         }
 
@@ -1182,6 +1325,10 @@ private fun NowPlayingContent(
                 nowPlayingLinkDefaultOn = withLink
                 showNowPlayingCard = true
             },
+            onShareShort = {
+                onNotice("Aural Short en PC llega en un bloque siguiente; " +
+                    "el exportador de video es de Android y no se finge aquí.")
+            },
             onReveal = { actions.revealInExplorer(song.filePath) },
             onDismiss = { showShare = false }
         )
@@ -1226,6 +1373,14 @@ private fun NowPlayingContent(
             },
             onDismiss = { showOffsetDialog = false }
         )
+    }
+    if (showSongInfo) {
+        SongInfoPcDialog(song, state.streamLabel) { showSongInfo = false }
+    }
+    if (showLyricFont) {
+        LyricFontDialog(state.lyricFontScale,
+            onSelect = { actions.setLyricFontScale(it) },
+            onDismiss = { showLyricFont = false })
     }
     if (showDeleteConfirm) {
         DeleteSongDialog(

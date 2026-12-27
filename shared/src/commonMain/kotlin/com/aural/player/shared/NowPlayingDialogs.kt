@@ -49,6 +49,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -493,6 +496,7 @@ fun ShareDialog(
     onCopyLink: () -> Unit,
     onShareCard: (withLink: Boolean) -> Unit,
     onShareNowPlaying: (withLink: Boolean) -> Unit,
+    onShareShort: () -> Unit = {},
     onReveal: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -548,6 +552,14 @@ fun ShareDialog(
                     else "Añade una letra para crear la tarjeta",
                     enabled = hasLyrics,
                     onClick = { onShareCard(false); onDismiss() }
+                )
+                Spacer(Modifier.height(12.dp))
+                ShareRow(
+                    title = "Compartir Aural Short",
+                    subtitle = if (hasLyrics) "Un video corto con la letra iluminándose"
+                    else "Añade una letra para crear el Aural Short",
+                    enabled = hasLyrics,
+                    onClick = { onShareShort(); onDismiss() }
                 )
                 Spacer(Modifier.height(12.dp))
                 ShareRow(
@@ -895,9 +907,17 @@ fun QueueSheet(
     onPlay: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    undoLabel: String? = null,
+    onUndo: (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
+    val queueListState = rememberLazyListState()
+    val reorderState = rememberReorderableLazyListState(queueListState) { from, to ->
+        if (from.index in queue.indices && to.index in queue.indices) {
+            onMove(from.index, to.index)
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = true, enter = fadeIn(), exit = fadeOut()) {
             Box(
@@ -945,9 +965,10 @@ fun QueueSheet(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                LazyColumn(state = queueListState, modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     itemsIndexed(queue, key = { index, song -> "$index-${song.filePath}" }) { index, song ->
                         val isCurrent = index == currentIndex
+                        ReorderableItem(reorderState, key = "$index-${song.filePath}") { isDragging ->
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
@@ -982,6 +1003,9 @@ fun QueueSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            AuralIcon(LucideIcons.GripHorizontal, "Arrastrar para reordenar",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp).draggableHandle())
                             IconButton(
                                 enabled = index > 0,
                                 onClick = { onMove(index, index - 1) },
@@ -1003,9 +1027,71 @@ fun QueueSheet(
                                 AuralIcon(AuralIcons.Close, contentDescription = "Quitar de la cola", modifier = Modifier.size(18.dp))
                             }
                         }
+                        }
+                    }
+                }
+                if (undoLabel != null && onUndo != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(undoLabel, modifier = Modifier.weight(1f),
+                            color = scheme.onSurfaceVariant)
+                        TextButton(onClick = onUndo) { Text("Deshacer") }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+fun SongInfoPcDialog(song: Song, streamLabel: String?, onDismiss: () -> Unit) {
+    val format = song.filePath.substringAfterLast('.', "").uppercase()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Información de la canción") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(song.title, fontWeight = FontWeight.Bold)
+                Text("Artista: ${song.artist}")
+                if (song.album.isNotBlank()) Text("Álbum: ${song.album}")
+                Text("Duración: ${formatTime(song.durationMs)}")
+                when {
+                    song.isPodcastEpisode -> Text("Tipo: Episodio de podcast")
+                    song.isOnline -> Text("Tipo: En línea" +
+                        (streamLabel?.let { " · $it" } ?: ""))
+                    else -> {
+                        if (format.isNotBlank()) Text("Formato: $format")
+                        Text("Archivo: ${song.filePath}")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }
+    )
+}
+
+@Composable
+fun LyricFontDialog(current: Float, onSelect: (Float) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tamaño de la letra") },
+        text = {
+            Column {
+                listOf(0.85f to "Pequeña", 1f to "Normal", 1.2f to "Grande", 1.4f to "Muy grande")
+                    .forEach { (scale, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { onSelect(scale); onDismiss() }
+                            .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, fontSize = (16f * scale).sp,
+                                modifier = Modifier.weight(1f))
+                            if (kotlin.math.abs(current - scale) < 0.01f) {
+                                AuralIcon(LucideIcons.Check, null,
+                                    tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }
+    )
 }
