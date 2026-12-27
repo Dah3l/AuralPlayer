@@ -2501,6 +2501,28 @@ fun App(
                                 } else false
                             }
                             Key.B -> { sidebarCollapsed = !sidebarCollapsed; true }
+                            // Transporte de escritorio: Ctrl+→/← salta
+                            // de pista, Ctrl+↑/↓ sube o baja el volumen.
+                            Key.DirectionRight -> {
+                                if (!searchFocused && state.currentSong != null) {
+                                    actions.next()
+                                    true
+                                } else false
+                            }
+                            Key.DirectionLeft -> {
+                                if (!searchFocused && state.currentSong != null) {
+                                    actions.previous()
+                                    true
+                                } else false
+                            }
+                            Key.DirectionUp -> {
+                                actions.setVolume((state.volume + 5).coerceIn(0, 100))
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                actions.setVolume((state.volume - 5).coerceIn(0, 100))
+                                true
+                            }
                             Key.One, Key.Two, Key.Three, Key.Four, Key.Five,
                             Key.Six, Key.Seven, Key.Eight, Key.Nine -> {
                                 val index = listOf(
@@ -2546,6 +2568,26 @@ fun App(
                     ) {
                         actions.togglePlay()
                         true
+                    } else if (event.type == KeyEventType.KeyDown && !searchFocused &&
+                        !showNowPlaying && overlay == null && menuSong == null &&
+                        !showCreatePlaylist && renameTarget == null &&
+                        (event.key == Key.DirectionLeft || event.key == Key.DirectionRight ||
+                            event.key == Key.M) &&
+                        state.currentSong != null
+                    ) {
+                        // Flechas ←/→: saltar 5 s. M: silencio.
+                        if (event.key == Key.M) {
+                            actions.toggleMute()
+                            true
+                        } else {
+                            val duration = state.durationMs
+                            if (duration > 0L) {
+                                val delta = if (event.key == Key.DirectionRight) 5_000L else -5_000L
+                                val target = (state.positionMs + delta).coerceIn(0L, duration)
+                                actions.seek(target.toFloat() / duration.toFloat())
+                                true
+                            } else false
+                        }
                     } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                         when {
                             selectionMode -> {
