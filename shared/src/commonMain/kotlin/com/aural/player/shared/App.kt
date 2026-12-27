@@ -381,8 +381,8 @@ fun App(
         // cuenta al comenzar, igual que en el móvil).
         LaunchedEffect(tab, state.isPlaying) {
             if (tab == LibraryTab.HOME) {
-                homeStats = runCatching { actions.loadHomeStats() }
-                    .getOrDefault(HomeStats())
+                // Un fallo deja lo último cargado en pantalla (no vacía Inicio).
+                runCatching { actions.loadHomeStats() }.getOrNull()?.let { homeStats = it }
             }
         }
 

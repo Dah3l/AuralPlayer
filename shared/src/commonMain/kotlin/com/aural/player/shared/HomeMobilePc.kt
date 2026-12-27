@@ -28,6 +28,11 @@ import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.minutes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 
 data class MoodPc(val key: String, val label: String, val description: String, val query: String, val iconKey: String = key, val customId: String? = null)
 val PredefinedMoodsPc = listOf(
@@ -183,13 +188,38 @@ fun DjSessionPc(songs: List<Song>, onPlayShuffled: () -> Unit, onStop: () -> Uni
 
 private data class AffiliatePc(val id: String, val name: String, val genre: String, val bio: String, val photo: String?, val place: String, val songs: List<Triple<String, String, String?>>)
 private val jsonHomePc = Json { ignoreUnknownKeys = true }
+/**
+ * Memoria de las secciones de Inicio PC. Las secciones se pintan con lo
+ * último cargado (aunque la pestaña se haya cambiado) y, si está viejo,
+ * se refresca en segundo plano: un refresco nunca vacía lo que se ve y
+ * un fallo de red no reemplaza datos buenos.
+ */
+private object HomeMemoryPc {
+    private val ttl = 15.minutes
+    var affiliates: List<AffiliatePc> by mutableStateOf(emptyList())
+    var affiliatesAt: TimeSource.Monotonic.ValueTimeMark? = null
+    var stations: List<Triple<String, String, String>> by mutableStateOf(emptyList())
+    var stationsAt: TimeSource.Monotonic.ValueTimeMark? = null
+    var pods: List<Triple<String, String, String?>> by mutableStateOf(emptyList())
+    var podsAt: TimeSource.Monotonic.ValueTimeMark? = null
+    var descubre: List<YoutubeResult> by mutableStateOf(emptyList())
+    var descubreKey: String = ""
+    var descubreAt: TimeSource.Monotonic.ValueTimeMark? = null
+    var tendencias: AnonymousStatsSummary? by mutableStateOf(null)
+    var tendenciasAt: TimeSource.Monotonic.ValueTimeMark? = null
+
+    fun stale(at: TimeSource.Monotonic.ValueTimeMark?): Boolean =
+        at == null || at.elapsedNow() > ttl
+}
+
 private fun JsonObject.s(k: String): String = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 @Composable
 fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions, onOpenDetail: (PcDetail) -> Unit = {}) {
-    var artists by remember { mutableStateOf<List<AffiliatePc>?>(null) }
+    val artists = HomeMemoryPc.affiliates
     LaunchedEffect(Unit) {
-        artists = withContext(ioDispatcher) {
+        if (!HomeMemoryPc.stale(HomeMemoryPc.affiliatesAt)) return@LaunchedEffect
+        val fresh = withContext(ioDispatcher) {
             for (base in listOf("https://auralplayer.onrender.com/artistas", "https://aural-radio-server.feisbucfalzo.workers.dev/artistas")) {
                 val found = runCatching {
                     val root = jsonHomePc.parseToJsonElement(createHttpClient().get(base).bodyAsText()) as? JsonObject
@@ -210,11 +240,15 @@ fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions, onOpenDet
             }
             emptyList()
         }
+        if (fresh.isNotEmpty()) {
+            HomeMemoryPc.affiliates = fresh
+            HomeMemoryPc.affiliatesAt = TimeSource.Monotonic.markNow()
+        }
     }
-    if (artists.isNullOrEmpty()) return
+    if (artists.isEmpty()) return
     HomeCardPc("Artistas afiliados", "Artista afiliado a Aural") {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(artists!!, key = { it.id.ifBlank { it.name } }) { a ->
+            items(artists, key = { it.id.ifBlank { it.name } }) { a ->
                 Column(Modifier.width(170.dp).clickable {
                         onOpenDetail(PcDetail(
                             title = a.name,
@@ -238,13 +272,22 @@ fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions, onOpenDet
 @Composable
 fun DescubreOnlinePc(state: PlaybackState, actions: PlayerActions, stats: HomeStats?, onOpenDetail: (PcDetail) -> Unit = {}) {
     val seeds = (parseFollowedPc(state.followedArtistsEncoded) + stats?.topArtists.orEmpty().map { it.name }).distinct().take(3)
-    var artists by remember(seeds) { mutableStateOf<List<YoutubeResult>>(emptyList()) }
-    LaunchedEffect(seeds) {
+    val artists = HomeMemoryPc.descubre
+    val seedsKey = seeds.joinToString("|")
+    LaunchedEffect(seedsKey) {
         if (seeds.isEmpty()) return@LaunchedEffect
+        if (HomeMemoryPc.descubreKey == seedsKey && !HomeMemoryPc.stale(HomeMemoryPc.descubreAt)) {
+            return@LaunchedEffect
+        }
         // Solo metadatos/portadas de resultados; canciones al tocar artista.
-        artists = withContext(ioDispatcher) {
+        val fresh = withContext(ioDispatcher) {
             seeds.flatMap { seed -> runCatching { actions.searchYouTube("$seed artistas similares") }.getOrNull().orEmpty() }
                 .distinctBy { it.uploader.lowercase() }.filter { a -> seeds.none { it.equals(a.uploader, true) } }.take(12)
+        }
+        if (fresh.isNotEmpty()) {
+            HomeMemoryPc.descubre = fresh
+            HomeMemoryPc.descubreKey = seedsKey
+            HomeMemoryPc.descubreAt = TimeSource.Monotonic.markNow()
         }
     }
     if (artists.isEmpty()) return
@@ -278,9 +321,10 @@ fun RadioHomePc(onOpenRadio: () -> Unit) {
 
 @Composable
 fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onOpenDetail: (PcDetail) -> Unit = {}) {
-    var stations by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
+    val stations = HomeMemoryPc.stations
     LaunchedEffect(Unit) {
-        stations = withContext(ioDispatcher) { runCatching {
+        if (!HomeMemoryPc.stale(HomeMemoryPc.stationsAt)) return@LaunchedEffect
+        val fresh = withContext(ioDispatcher) { runCatching {
             val text = createHttpClient().get("https://de1.api.radio-browser.info/json/stations/search?limit=10&hidebroken=true&order=clickcount&reverse=true&countrycode=CU").bodyAsText()
             ((jsonHomePc.parseToJsonElement(text) as? JsonArray).orEmpty()).mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
@@ -288,6 +332,10 @@ fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onOpenDetail: (
                 if (url.isBlank() || o.s("name").isBlank()) null else Triple(o.s("name"), url, o.s("favicon").ifBlank { "" })
             }
         }.getOrNull().orEmpty() }
+        if (fresh.isNotEmpty()) {
+            HomeMemoryPc.stations = fresh
+            HomeMemoryPc.stationsAt = TimeSource.Monotonic.markNow()
+        }
     }
     if (stations.isEmpty()) return
     HomeCardPc("Emisoras para ti") {
@@ -312,9 +360,10 @@ fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onOpenDetail: (
 
 @Composable
 fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (String) -> Unit, onOpenDetail: (PcDetail) -> Unit = {}) {
-    var pods by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
+    val pods = HomeMemoryPc.pods
     LaunchedEffect(Unit) {
-        pods = withContext(ioDispatcher) { runCatching {
+        if (!HomeMemoryPc.stale(HomeMemoryPc.podsAt)) return@LaunchedEffect
+        val fresh = withContext(ioDispatcher) { runCatching {
             val text = createHttpClient().get("https://itunes.apple.com/search?media=podcast&limit=10&term=podcast").bodyAsText()
             val root = jsonHomePc.parseToJsonElement(text) as? JsonObject
             ((root?.get("results") as? JsonArray).orEmpty()).mapNotNull { el ->
@@ -322,6 +371,10 @@ fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (Stri
                 if (o.s("feedUrl").isBlank()) null else Triple(o.s("collectionName"), o.s("feedUrl"), o.s("artworkUrl100").ifBlank { null })
             }
         }.getOrNull().orEmpty() }
+        if (fresh.isNotEmpty()) {
+            HomeMemoryPc.pods = fresh
+            HomeMemoryPc.podsAt = TimeSource.Monotonic.markNow()
+        }
     }
     if (pods.isEmpty()) return
     HomeCardPc("Podcasts", "Episodio más reciente al tocar") {
@@ -345,13 +398,15 @@ fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (Stri
 
 @Composable
 fun TendenciasPublicasPc(actions: PlayerActions, onOpenDetail: (PcDetail) -> Unit = {}, fallback: @Composable () -> Unit) {
-    var summary by remember { mutableStateOf<AnonymousStatsSummary?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    val summary = HomeMemoryPc.tendencias
+    val loaded = HomeMemoryPc.tendenciasAt != null
     LaunchedEffect(Unit) {
-        summary = withContext(ioDispatcher) { runCatching {
+        if (!HomeMemoryPc.stale(HomeMemoryPc.tendenciasAt)) return@LaunchedEffect
+        val fresh = withContext(ioDispatcher) { runCatching {
             loadAnonymousStatsSummaryCached(loadCache = { null }, saveCache = { _, _ -> })
         }.getOrNull() }
-        loaded = true
+        if (fresh != null && !fresh.isEmpty) HomeMemoryPc.tendencias = fresh
+        HomeMemoryPc.tendenciasAt = TimeSource.Monotonic.markNow()
     }
     if (!loaded) return
     if (summary == null || summary!!.isEmpty) { fallback(); return }
