@@ -697,7 +697,9 @@ fun App(
                             )
                             Spacer(Modifier.height(8.dp))
                         }
-                        val navIcons = listOf(
+                        // Mismo orden que el móvil (Inicio … Carpetas),
+                        // agrupado en secciones contiguas: nada se pierde.
+                        val navIcons = mapOf(
                             LibraryTab.HOME to LucideIcons.Headphones,
                             LibraryTab.SONGS to LucideIcons.Music,
                             LibraryTab.ARTISTS to LucideIcons.User,
@@ -708,36 +710,70 @@ fun App(
                             LibraryTab.DOWNLOADS to LucideIcons.Download,
                             LibraryTab.FOLDERS to LucideIcons.Folder
                         )
-                        navIcons.forEach { (entry, icon) ->
-                            val selected = tab == entry && overlay == null && drill == null && pcDetail == null
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (selected) scheme.primaryContainer
-                                        else Color.Transparent
-                                    )
-                                    .clickable { overlay = null; openTab(entry) }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AuralIcon(
-                                    icon,
-                                    contentDescription = entry.label,
-                                    tint = if (selected) scheme.onPrimaryContainer
-                                    else scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(21.dp)
-                                )
+                        val navGroups = listOf(
+                            null to listOf(LibraryTab.HOME),
+                            "BIBLIOTECA" to listOf(
+                                LibraryTab.SONGS, LibraryTab.ARTISTS,
+                                LibraryTab.ALBUMS, LibraryTab.PLAYLISTS
+                            ),
+                            "EXPLORAR" to listOf(
+                                LibraryTab.RADIO, LibraryTab.PODCASTS, LibraryTab.DOWNLOADS
+                            ),
+                            "ARCHIVOS" to listOf(LibraryTab.FOLDERS)
+                        )
+                        navGroups.forEach { (groupLabel, entries) ->
+                            if (groupLabel != null) {
                                 if (!sidebarCollapsed) {
-                                    Spacer(Modifier.width(12.dp))
                                     Text(
-                                        entry.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selected) scheme.onPrimaryContainer
-                                        else scheme.onSurface,
-                                        maxLines = 1
+                                        groupLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = scheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                        modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
                                     )
+                                } else {
+                                    Spacer(Modifier.height(10.dp))
+                                }
+                            }
+                            entries.forEach { entry ->
+                                val icon = navIcons.getValue(entry)
+                                val selected = tab == entry && overlay == null && drill == null && pcDetail == null
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) scheme.primary.copy(alpha = 0.14f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { overlay = null; openTab(entry) }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // Marca lateral de la pestaña activa.
+                                    Box(
+                                        Modifier.width(3.dp).height(18.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(if (selected) scheme.primary else Color.Transparent)
+                                    )
+                                    Spacer(Modifier.width(if (sidebarCollapsed) 8.dp else 10.dp))
+                                    AuralIcon(
+                                        icon,
+                                        contentDescription = entry.label,
+                                        tint = if (selected) scheme.primary
+                                        else scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    if (!sidebarCollapsed) {
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            entry.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selected) scheme.primary
+                                            else scheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -955,6 +991,15 @@ fun App(
                                             else -> scheme.onSurfaceVariant
                                                 .copy(alpha = 0.35f)
                                         }
+                                    )
+                                }
+                                // Aural Party fijo junto al ⋮, como en el móvil.
+                                IconButton(onClick = { overlay = Overlay.RADIO_JAM }) {
+                                    AuralIcon(
+                                        LucideIcons.Users,
+                                        contentDescription = "Radio Aural / Party",
+                                        tint = if (overlay == Overlay.RADIO_JAM) scheme.primary
+                                        else scheme.onSurface
                                     )
                                 }
                                 Box {
