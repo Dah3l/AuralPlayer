@@ -1722,3 +1722,8 @@ cuanto las veas.
 - Panel Ahora suena: cabecera «AHORA SUENA» en acento primario, portada con sombra suave teñida, título más grande, pestaña Info con formato real por extensión (fuera el texto obsoleto del bloque de biblioteca). Cola, Letra y favorito intactos.
 - Versión PC 1.2.43. Rama `pc-escritorio`. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
 - Pendiente: transporte inferior y cabecera visual del shell (siguiente bloque).
+
+### 2026-12-27 — PC 1.2.44 botón de colapsar fijo en la barra lateral (Codi, orden de Dahel)
+- El botón de colapsar/expandir queda arriba a la izquierda en ambos estados y no cambia de sitio al pulsarlo. Expandida: logo y título a su derecha. Colapsada: logo debajo, centrado con el botón.
+- Versión PC 1.2.44. Rama `pc-escritorio`. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
+- Análisis de la pestaña Inicio (sin cambios de código todavía): Android en `app/.../ui/screens/LibraryScreen.kt` (HomeTab) y PC en `shared/.../HomeScreen.kt` + `HomeMobilePc.kt`. Pendiente de la propuesta de rediseño y luz verde de Dahel.
