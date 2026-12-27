@@ -664,22 +664,18 @@ fun App(
                             .background(scheme.surfaceContainerLow)
                             .padding(horizontal = 12.dp, vertical = 14.dp)
                     ) {
-                        if (sidebarCollapsed) {
-                            // Colapsada: logo y botón apilados, centrados.
-                            LogoMark(
-                                color = scheme.primary,
-                                modifier = Modifier.size(38.dp).align(Alignment.CenterHorizontally)
-                            )
-                            Spacer(Modifier.height(10.dp))
+                        // El botón de colapsar NO cambia de sitio: siempre
+                        // arriba a la izquierda, en ambos estados.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             SidebarToggleButton(
-                                expanded = false,
+                                expanded = !sidebarCollapsed,
                                 tint = scheme.onSurfaceVariant,
-                                label = "Expandir barra lateral",
-                                onClick = { sidebarCollapsed = false },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                                label = if (sidebarCollapsed) "Expandir barra lateral"
+                                else "Colapsar barra lateral",
+                                onClick = { sidebarCollapsed = !sidebarCollapsed }
                             )
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!sidebarCollapsed) {
+                                Spacer(Modifier.width(6.dp))
                                 LogoMark(color = scheme.primary, modifier = Modifier.size(38.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -696,13 +692,15 @@ fun App(
                                         maxLines = 1
                                     )
                                 }
-                                SidebarToggleButton(
-                                    expanded = true,
-                                    tint = scheme.onSurfaceVariant,
-                                    label = "Colapsar barra lateral",
-                                    onClick = { sidebarCollapsed = true }
-                                )
                             }
+                        }
+                        if (sidebarCollapsed) {
+                            // Colapsada: el logo debajo, centrado con el botón.
+                            Spacer(Modifier.height(8.dp))
+                            LogoMark(
+                                color = scheme.primary,
+                                modifier = Modifier.padding(start = 5.dp).size(38.dp)
+                            )
                         }
                         Spacer(Modifier.height(18.dp))
                         if (!sidebarCollapsed) {
