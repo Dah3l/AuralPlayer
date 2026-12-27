@@ -167,6 +167,7 @@ interface PlayerActions {
     fun setDataSaver(enabled: Boolean) {}
     fun setLyricFontScale(scale: Float) {}
     fun markAuriSeen() {}
+    fun setMoodState(moodKey: String, customMoodsEncoded: String, followedArtistsEncoded: String) {}
     /** Significado dentro de Aural citando la fuente; null si no hay. */
     suspend fun loadMeaning(song: Song): String? = null
 

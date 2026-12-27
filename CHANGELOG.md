@@ -6,6 +6,8 @@ en GitHub salen de aquí.
 
 ## Sin publicar
 
+- Aural PC 1.2.39 iguala Inicio al móvil: Para ti, Tu mood con selector y crear/editar/borrar mood personalizado, Porque escuchas, Sesión DJ, artistas afiliados dinámicos con perfil interno y Seguir, Descubre artistas online, Radio Aural, Emisoras, Podcasts, Tendencias públicas, recientes, racha/Aurelio, semana y accesos. El mood y los artistas seguidos viven también en Ajustes → Perfil con el mismo estado guardado. La barra de búsqueda Ctrl+K ya no corta el texto verticalmente.
+
 - Aural empieza en iPhone como beta por SideStore: importar tus canciones, reproducir y pausar en segundo plano con controles en pantalla bloqueada, y cualquier error queda visible en la app para copiarlo y reportarlo. El catálogo en línea todavía no está en iOS.
 
 - Aural habla de su catálogo en línea sin nombrar la fuente: textos de Descargas, búsqueda, ajustes, errores, diagnóstico, menús y web con lenguaje propio. Las playlists en línea guardadas ya no ofrecen salir a la fuente y los archivos .m3u exportados/compartidos viajan en formato propio de Aural, sin enlaces externos; los archivos viejos se siguen importando igual.

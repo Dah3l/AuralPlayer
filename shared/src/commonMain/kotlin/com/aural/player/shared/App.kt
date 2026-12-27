@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -869,7 +870,8 @@ fun App(
                                         OutlinedTextField(
                                             value = query,
                                             onValueChange = { query = it },
-                                            placeholder = { Text("Canciones, artistas o álbumes…  Ctrl+K", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            placeholder = { Text("Canciones, artistas o álbumes…  Ctrl+K", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = MaterialTheme.typography.bodyMedium.fontSize * 1.25f)) },
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(lineHeight = MaterialTheme.typography.bodyMedium.fontSize * 1.25f),
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = TextFieldDefaults.colors(
@@ -890,7 +892,7 @@ fun App(
                                                 // Como Android: X + divisoria + micrófono.
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     if (query.isNotEmpty()) {
-                                                        IconButton(onClick = { query = "" }) {
+                                                        IconButton(onClick = { query = "" }, modifier = Modifier.size(40.dp)) {
                                                             AuralIcon(
                                                                 LucideIcons.X,
                                                                 contentDescription = "Borrar búsqueda",
@@ -913,7 +915,7 @@ fun App(
                                                     }
                                                 }
                                             },
-                                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                                 .focusRequester(searchFocusRequester)
                                                 .onFocusChanged { searchFocused = it.isFocused }
                                         )
@@ -1192,7 +1194,9 @@ fun App(
                             dataSaver = state.dataSaver,
                             onSetDataSaver = { actions.setDataSaver(it) },
                             lyricFontScale = state.lyricFontScale,
-                            onSetLyricFontScale = { actions.setLyricFontScale(it) }
+                            onSetLyricFontScale = { actions.setLyricFontScale(it) },
+                            playbackState = state,
+                            playerActions = actions
                         )
                         null -> {
                             val data = drillData
@@ -1364,6 +1368,14 @@ fun App(
                                             onPlaySongs = { list ->
                                                 if (list.isNotEmpty()) actions.playFrom(list, 0)
                                             },
+                                            state = state,
+                                            actions = actions,
+                                            onOpenRadio = { overlay = Overlay.RADIO_JAM },
+                                            onOpenStations = { openTab(LibraryTab.RADIO) },
+                                            onOpenPodcasts = { openTab(LibraryTab.PODCASTS) },
+                                            onNotice = { showNotice(it) },
+                                            onStopDj = { if (state.isPlaying) actions.togglePlay() },
+                                            isPlaying = state.isPlaying,
                                         )
                                     }
                                 }

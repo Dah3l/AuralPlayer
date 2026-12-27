@@ -206,7 +206,10 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                                 visualCrossfadeEnabled = saved.visualCrossfadeEnabled,
                                 dataSaver = saved.dataSaver,
                                 auriSeen = saved.auriSeen,
-                                lyricFontScale = saved.lyricFontScale
+                                lyricFontScale = saved.lyricFontScale,
+                                moodKey = saved.moodKey,
+                                customMoodsEncoded = saved.customMoodsEncoded,
+                                followedArtistsEncoded = saved.followedArtistsEncoded
                             )
                         }
                         // Si se curó un volumen en 0, se guarda la corrección.
@@ -528,6 +531,11 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
 
     override fun setLyricFontScale(scale: Float) {
         _state.update { it.copy(lyricFontScale = scale.coerceIn(0.85f, 1.4f)) }
+        persistPrefs()
+    }
+
+    override fun setMoodState(moodKey: String, customMoodsEncoded: String, followedArtistsEncoded: String) {
+        _state.update { it.copy(moodKey = moodKey, customMoodsEncoded = customMoodsEncoded, followedArtistsEncoded = followedArtistsEncoded) }
         persistPrefs()
     }
 
@@ -1849,7 +1857,10 @@ class DesktopPlayer(private val scope: CoroutineScope) : PlayerActions {
                     iconStyle = AuralIconStyleState.current.id,
                     dataSaver = s.dataSaver,
                     auriSeen = s.auriSeen,
-                    lyricFontScale = s.lyricFontScale
+                    lyricFontScale = s.lyricFontScale,
+                    moodKey = s.moodKey,
+                    customMoodsEncoded = s.customMoodsEncoded,
+                    followedArtistsEncoded = s.followedArtistsEncoded
                 )
             )
         }

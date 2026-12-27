@@ -425,7 +425,9 @@ fun SettingsScreen(
     dataSaver: Boolean = true,
     onSetDataSaver: (Boolean) -> Unit = {},
     lyricFontScale: Float = 1f,
-    onSetLyricFontScale: (Float) -> Unit = {}
+    onSetLyricFontScale: (Float) -> Unit = {},
+    playbackState: PlaybackState = PlaybackState(),
+    playerActions: PlayerActions? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     var showLicense by remember { mutableStateOf(false) }
@@ -569,8 +571,21 @@ fun SettingsScreen(
                         SettingsHonestRow("Tu perfil", "Foto, nombre y cumpleaños")
                         SettingsHonestRow("Foto de perfil", "Se muestra en Radio Aural y Aural Party")
                         SettingsHonestRow("Nombre y cumpleaños", "Personaliza el saludo y tu felicitación")
-                        SettingsHonestRow("Tu mood", "Moods y moods personalizados")
-                        SettingsHonestRow("Artistas seguidos", "Los artistas que sigues, en un solo sitio")
+                        SettingsNote("Tu mood: el mismo estado de Inicio. Crear, editar o borrar un mood aquí se refleja allí al momento.")
+                        if (playerActions != null) MoodSelectorPc(playbackState, playerActions)
+                        Spacer(Modifier.height(14.dp))
+                        Text("Artistas seguidos", fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                        val followed = parseFollowedPc(playbackState.followedArtistsEncoded)
+                        if (followed.isEmpty()) SettingsNote("Todavía no sigues artistas. Sigue uno desde Artistas afiliados en Inicio.")
+                        followed.forEach { name ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Text(name, modifier = Modifier.weight(1f), color = scheme.onSurface)
+                                TextButton(onClick = {
+                                    playerActions?.setMoodState(playbackState.moodKey, playbackState.customMoodsEncoded,
+                                        encodeFollowedPc(followed.filterNot { it == name }))
+                                }) { Text("Dejar de seguir") }
+                            }
+                        }
                     }
                     "Sonido y reproducción" -> {
                         IslandSettingRow(

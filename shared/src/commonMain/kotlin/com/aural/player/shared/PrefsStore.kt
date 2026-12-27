@@ -38,7 +38,10 @@ data class DesktopPrefs(
     val iconStyle: String = "lucide",
     val dataSaver: Boolean = true,
     val auriSeen: Boolean = false,
-    val lyricFontScale: Float = 1f
+    val lyricFontScale: Float = 1f,
+    val moodKey: String = "automatic",
+    val customMoodsEncoded: String = "",
+    val followedArtistsEncoded: String = ""
 )
 
 class PrefsStore(private val directory: String) {
@@ -78,7 +81,10 @@ class PrefsStore(private val directory: String) {
                 dataSaver = (obj["dataSaver"] as? JsonPrimitive)?.booleanOrNull ?: true,
                 auriSeen = (obj["auriSeen"] as? JsonPrimitive)?.booleanOrNull ?: false,
                 lyricFontScale = ((obj["lyricFontScale"] as? JsonPrimitive)?.floatOrNull ?: 1f)
-                    .coerceIn(0.85f, 1.4f)
+                    .coerceIn(0.85f, 1.4f),
+                moodKey = (obj["moodKey"] as? JsonPrimitive)?.contentOrNull ?: "automatic",
+                customMoodsEncoded = (obj["customMoods"] as? JsonPrimitive)?.contentOrNull ?: "",
+                followedArtistsEncoded = (obj["followedArtists"] as? JsonPrimitive)?.contentOrNull ?: ""
             )
         } catch (e: Exception) {
             null
@@ -111,6 +117,9 @@ class PrefsStore(private val directory: String) {
                 put("dataSaver", prefs.dataSaver)
                 put("auriSeen", prefs.auriSeen)
                 put("lyricFontScale", prefs.lyricFontScale.coerceIn(0.85f, 1.4f))
+                put("moodKey", prefs.moodKey)
+                put("customMoods", prefs.customMoodsEncoded)
+                put("followedArtists", prefs.followedArtistsEncoded)
             }
             LocalFiles.writeText(
                 "$directory/prefs.json",

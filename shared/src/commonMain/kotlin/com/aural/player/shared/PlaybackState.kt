@@ -81,7 +81,10 @@ data class PlaybackState(
     /** Aurelio ya se presentó en esta PC. */
     val auriSeen: Boolean = false,
     /** Tamaño de letra elegido (aA), 0.85..1.4. */
-    val lyricFontScale: Float = 1f
+    val lyricFontScale: Float = 1f,
+    val moodKey: String = "automatic",
+    val customMoodsEncoded: String = "",
+    val followedArtistsEncoded: String = ""
 ) {
     val currentSong: Song? get() = queue.getOrNull(currentIndex)
 }

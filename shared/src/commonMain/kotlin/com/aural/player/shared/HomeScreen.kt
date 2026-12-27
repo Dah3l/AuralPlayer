@@ -87,6 +87,12 @@ fun HomeScreen(
     isPlaying: Boolean = false,
     onOpenNowPlaying: () -> Unit = {},
     onTogglePlay: () -> Unit = {},
+    state: PlaybackState = PlaybackState(),
+    actions: PlayerActions? = null,
+    onOpenStations: () -> Unit = {},
+    onOpenPodcasts: () -> Unit = {},
+    onNotice: (String) -> Unit = {},
+    onStopDj: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -135,6 +141,7 @@ fun HomeScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item(key = "carta") { CartaAuriPc() }
                 if (paraTiCards.isNotEmpty()) {
                     item(key = "para_ti") {
                         // Sin padding propio: alinea con el resto de secciones.
@@ -146,38 +153,27 @@ fun HomeScreen(
                     }
                 }
                 item(key = "mood_porque") {
-                    if (wide) {
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Box(Modifier.weight(1.15f).fillMaxHeight()) {
-                                MoodCard(songs, onShuffleAll, onOpenFavorites, onPlaySongs, Modifier.fillMaxHeight())
-                            }
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                PorqueCard(stats?.topArtists.orEmpty(), songsById, loadCoverBytes, onOpenArtist, Modifier.fillMaxHeight())
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            MoodCard(songs, onShuffleAll, onOpenFavorites, onPlaySongs)
-                            PorqueCard(stats?.topArtists.orEmpty(), songsById, loadCoverBytes, onOpenArtist)
-                        }
-                    }
+                    if (actions != null) MoodPorquePc(state, actions, stats, songs)
                 }
-                item(key = "afiliados") { AfiliadosCard(onOpenUrl) }
-                item(key = "descubre_tendencias") {
-                    if (wide) {
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Box(Modifier.weight(1.15f).fillMaxHeight()) {
-                                DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist, Modifier.fillMaxHeight())
-                            }
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10, Modifier.fillMaxHeight())
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            DescubreCard(songs, stats?.topArtists.orEmpty(), loadCoverBytes, onOpenArtist)
-                            TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
-                        }
+                item(key = "dj") {
+                    DjSessionPc(songs, onShuffleAll, onStopDj, isPlaying)
+                }
+                item(key = "afiliados") {
+                    if (actions != null) AfiliadosDinamicosPc(state, actions)
+                }
+                item(key = "descubre") {
+                    if (actions != null) DescubreOnlinePc(state, actions, stats)
+                }
+                item(key = "radio") { RadioHomePc(onOpenRadio) }
+                item(key = "emisoras") {
+                    if (actions != null) EmisorasHomePc(actions, onOpenStations)
+                }
+                item(key = "podcasts") {
+                    if (actions != null) PodcastsHomePc(actions, onOpenPodcasts, onNotice)
+                }
+                item(key = "tendencias") {
+                    if (actions != null) TendenciasPublicasPc(actions) {
+                        TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
                     }
                 }
                 item(key = "artists") {
