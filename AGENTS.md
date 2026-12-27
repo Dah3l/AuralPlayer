@@ -1693,3 +1693,12 @@ cuanto las veas.
 - El framework Shared ya enlazó; xcodebuild murió leyendo el proyecto: las configuraciones llevaban `isa = PBXBuildConfiguration` y las listas `isa = PBXConfigurationList`, clases que Xcode no conoce (son `XCBuildConfiguration` / `XCConfigurationList`). Por eso el error de PBXConfigurationList.
 - Arreglo: project.pbxproj reconstruido con los isa correctos, mismo target iosApp, mismas rutas a Shared.framework release y mismo bundle com.aural.player. Sin tocar Swift, Info.plist, shared ni workflow.
 - Archivos: iosApp/iosApp.xcodeproj/project.pbxproj, AGENTS.md. La verdad la dice el run iOS que dispara este push (iosApp/**): xcodebuild sin firma + IPA todavía sin probar.
+
+
+### 2026-12-27 — PC 1.2.40 detalles igual móvil + scrollbar biblioteca (Codi)
+- Dahel: no solo diseño, crear secciones de detalle parecidas a móvil (artista, álbum, playlist, mood, etc.), nada de modales normales; cada cosa con detalle en móvil lo tiene en PC adaptado. Y ubicar bien la scrollbar en biblioteca.
+- Revisado móvil primero: DetailScreen.DetailHeader (molde perfil: foto grande degradado al fondo, título 44sp, Play+aleatorio izquierda, acciones derecha, selector mood en fila, afiliado logo/Seguir) y LibrarySections.CollectionDetailHeader/RadioStationDetailScreen/PodcastDetailScreen (hero, Play izquierda, Agregar derecha, Sonando ahora, episodios).
+- Nuevo shared DetailPc.kt: PcDetail + PcDetailScreen página en el centro (back/Esc, hero molde perfil PC, Play circular + aleatorio, Seguir, selector mood vivo en página, búsqueda perezosa, episodios RSS, emisora en vivo, descargar en filas online, scrollbar en carril derecho). HomeMobilePc deja de usar OnlineListDialogPc y modal de afiliado: mood/Porque/afiliado/Descubre/emisoras/podcasts/tendencias abren detalle. OnlinePc emisoras/podcasts abren ficha. App pcDetail con back/Esc/header/sidebar.
+- DrillView local (artista/álbum/playlist/favoritas/recientes/día) pasa al mismo hero molde perfil; tabla/selección/arrastre intactos.
+- Scrollbar biblioteca: SongTable barra solo sobre la lista (no cabecera/Para ti), carril 28dp en listas/detalle, A-Z a 30dp del borde para no taparla, Playlists y Carpetas ganan scrollbar con carril.
+- Versión PC 1.2.40. Archivos: DetailPc.kt nuevo, HomeMobilePc, HomeScreen, OnlinePc, App, LibraryViews, desktopApp versión, CHANGELOG, AGENTS.md.

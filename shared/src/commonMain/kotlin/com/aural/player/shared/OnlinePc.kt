@@ -95,7 +95,7 @@ fun OnlineCatalogPc(
                 if (searched) "Sin resultados para eso. Prueba con artista y título."
                 else "Escribe arriba (Ctrl+K) y toca para escucharla en línea."
             )
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 16.dp)) {
                 items(state.youTubeResults, key = { it.videoId }) { result ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -139,7 +139,7 @@ fun OnlineCatalogPc(
     }
 }
 
-private data class StationPc(val name: String, val url: String, val detail: String)
+private data class StationPc(val name: String, val url: String, val detail: String, val cover: String? = null)
 private data class PodcastPc(val name: String, val artist: String, val feed: String, val cover: String?)
 
 private val jsonPc = Json { ignoreUnknownKeys = true }
@@ -148,7 +148,7 @@ private fun JsonObject.str(k: String): String =
 
 /** Emisoras: Radio Aural arriba (sala) + emisoras en línea al buscar. */
 @Composable
-fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Unit, onNotice: (String) -> Unit) {
+fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Unit, onNotice: (String) -> Unit, onOpenDetail: (PcDetail) -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var stations by remember { mutableStateOf<List<StationPc>>(emptyList()) }
@@ -171,7 +171,8 @@ fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Un
                             if (stream.isBlank() || o.str("name").isBlank()) null
                             else StationPc(o.str("name"), stream,
                                 listOf(o.str("country"), o.str("tags").substringBefore(","))
-                                    .filter { it.isNotBlank() }.joinToString(" · "))
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                o.str("favicon").ifBlank { null })
                         }
                 }.getOrNull()
             }
@@ -200,16 +201,16 @@ fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Un
             loading -> Row(verticalAlignment = Alignment.CenterVertically) { AuralLoadingIndicator(); Spacer(Modifier.width(10.dp)); Text("Cargando emisoras…", color = scheme.onSurfaceVariant) }
             error != null -> AuriEmptyPc(error!!, AuriPosePc.RADIO)
             stations.isEmpty() -> AuriEmptyPc("Sin emisoras para eso todavía.", AuriPosePc.RADIO)
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 16.dp)) {
                 items(stations, key = { it.url }) { st ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable {
-                                scope.launch {
-                                    actions.playOnlineQueue(
-                                        listOf(OnlineTrack(st.url, st.name, st.detail,
-                                            streamUrl = st.url)), 0)
-                                }
+                                onOpenDetail(PcDetail(
+                                    title = st.name, subtitle = st.detail.ifBlank { "Emisora" },
+                                    coverUrl = st.cover, kind = PcDetailKind.STATION,
+                                    streamUrl = st.url
+                                ))
                             }.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -234,7 +235,7 @@ fun StationsPc(actions: PlayerActions, query: String, onOpenRadioAural: () -> Un
 
 /** Podcasts: buscar solo al pedirlo; tocar carga el episodio más reciente. */
 @Composable
-fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit) {
+fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit, onOpenDetail: (PcDetail) -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var podcasts by remember { mutableStateOf<List<PodcastPc>>(emptyList()) }
@@ -271,28 +272,16 @@ fun PodcastsPc(actions: PlayerActions, query: String, onNotice: (String) -> Unit
             podcasts.isEmpty() -> AuriEmptyPc(
                 if (searched) "Sin podcasts para eso todavía."
                 else "Escribe arriba (Ctrl+K) y escucha su episodio más reciente.")
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 16.dp)) {
                 items(podcasts, key = { it.feed }) { pod ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable {
-                                scope.launch {
-                                    val ep = withContext(ioDispatcher) {
-                                        runCatching {
-                                            val rss = createHttpClient().get(pod.feed).bodyAsText()
-                                            val enc = Regex("""<enclosure[^>]+url="([^"]+)"""")
-                                                .find(rss)?.groupValues?.get(1)
-                                            val title = Regex("""<item>.*?<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>""",
-                                                RegexOption.DOT_MATCHES_ALL)
-                                                .find(rss)?.groupValues?.get(1)?.trim()
-                                            if (enc.isNullOrBlank()) null
-                                            else OnlineTrack(enc, title ?: pod.name, pod.name,
-                                                pod.cover, streamUrl = enc)
-                                        }.getOrNull()
-                                    }
-                                    if (ep == null) onNotice("Ese podcast no dejó cargar su episodio.")
-                                    else actions.playOnlineQueue(listOf(ep), 0)
-                                }
+                                onOpenDetail(PcDetail(
+                                    title = pod.name, subtitle = pod.artist,
+                                    coverUrl = pod.cover, kind = PcDetailKind.PODCAST,
+                                    feedUrl = pod.feed
+                                ))
                             }.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

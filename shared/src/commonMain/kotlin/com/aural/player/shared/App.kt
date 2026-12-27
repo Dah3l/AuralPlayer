@@ -187,6 +187,9 @@ fun App(
         val scope = rememberCoroutineScope()
         var tab by remember { mutableStateOf(LibraryTab.HOME) }
         var drill by remember { mutableStateOf<Drill?>(null) }
+        // Sección de detalle PC (mood/Porque/artista/afiliado/
+        // emisora/podcast/tendencias): página, nunca modal.
+        var pcDetail by remember { mutableStateOf<PcDetail?>(null) }
         var overlay by remember { mutableStateOf<Overlay?>(null) }
         var showGeneralMenu by remember { mutableStateOf(false) }
         var menuSong by remember { mutableStateOf<Song?>(null) }
@@ -287,6 +290,7 @@ fun App(
         fun openTab(next: LibraryTab) {
             tab = next
             drill = null
+            pcDetail = null
             clearSelection()
         }
 
@@ -300,6 +304,13 @@ fun App(
 
         fun openDrill(next: Drill) {
             drill = next
+            pcDetail = null
+            clearSelection()
+        }
+
+        fun openPcDetail(next: PcDetail) {
+            pcDetail = next
+            drill = null
             clearSelection()
         }
 
@@ -698,7 +709,7 @@ fun App(
                             LibraryTab.FOLDERS to LucideIcons.Folder
                         )
                         navIcons.forEach { (entry, icon) ->
-                            val selected = tab == entry && overlay == null && drill == null
+                            val selected = tab == entry && overlay == null && drill == null && pcDetail == null
                             Row(
                                 modifier = Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
@@ -1199,8 +1210,17 @@ fun App(
                             playerActions = actions
                         )
                         null -> {
-                            val data = drillData
-                            if (data != null) {
+                            val detail = pcDetail
+                            if (detail != null) {
+                                PcDetailScreen(
+                                    detail = detail,
+                                    state = state,
+                                    actions = actions,
+                                    onBack = { pcDetail = null },
+                                    onNotice = { showNotice(it) }
+                                )
+                            } else if (drillData != null) {
+                                val data = drillData
                                 val (drillTitle, drillSubtitle, drillSongs) = data
                                 val playlistId =
                                     (drill as? Drill.PlaylistDetail)?.id
@@ -1296,11 +1316,13 @@ fun App(
                                     LibraryTab.RADIO -> StationsPc(
                                         actions = actions, query = query,
                                         onOpenRadioAural = { overlay = Overlay.RADIO_JAM },
-                                        onNotice = { showNotice(it) }
+                                        onNotice = { showNotice(it) },
+                                        onOpenDetail = { openPcDetail(it) }
                                     )
                                     LibraryTab.PODCASTS -> PodcastsPc(
                                         actions = actions, query = query,
-                                        onNotice = { showNotice(it) }
+                                        onNotice = { showNotice(it) },
+                                        onOpenDetail = { openPcDetail(it) }
                                     )
                                     else -> OnlineCatalogPc(
                                         state = state, actions = actions,
@@ -1375,6 +1397,7 @@ fun App(
                                             onOpenPodcasts = { openTab(LibraryTab.PODCASTS) },
                                             onNotice = { showNotice(it) },
                                             onStopDj = { if (state.isPlaying) actions.togglePlay() },
+                                            onOpenDetail = { openPcDetail(it) },
                                             isPlaying = state.isPlaying,
                                         )
                                     }
@@ -1456,7 +1479,7 @@ fun App(
                                                     scope.launch { songsListState.scrollToItem(index) }
                                                 },
                                                 modifier = Modifier.align(Alignment.CenterEnd)
-                                                    .padding(end = 14.dp)
+                                                    .padding(end = 30.dp)
                                             )
                                         }
                                     }
@@ -1502,7 +1525,7 @@ fun App(
                                                     scope.launch { artistsGridState.scrollToItem(index) }
                                                 },
                                                 modifier = Modifier.align(Alignment.CenterEnd)
-                                                    .padding(end = 14.dp)
+                                                    .padding(end = 30.dp)
                                             )
                                             LazyGridScrollbar(
                                                 state = artistsGridState,
@@ -1573,7 +1596,7 @@ fun App(
                                                     scope.launch { albumsGridState.scrollToItem(index) }
                                                 },
                                                 modifier = Modifier.align(Alignment.CenterEnd)
-                                                    .padding(end = 14.dp)
+                                                    .padding(end = 30.dp)
                                             )
                                             LazyGridScrollbar(
                                                 state = albumsGridState,
@@ -1584,7 +1607,9 @@ fun App(
                                     }
                                 }
                                 LibraryTab.PLAYLISTS -> {
-                                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                    val playlistsState = rememberLazyListState()
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                    LazyColumn(state = playlistsState, contentPadding = PaddingValues(end = 28.dp), modifier = Modifier.fillMaxSize()) {
                                         item {
                                             PlaylistEntryRow(
                                                 icon = LucideIcons.HeartFilled,
@@ -1693,6 +1718,8 @@ fun App(
                                             }
                                         }
                                     }
+                                    LazyListScrollbar(state = playlistsState, modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                                    }
                                 }
                                 LibraryTab.FOLDERS -> {
                                     Column(modifier = Modifier.fillMaxSize()) {
@@ -1723,7 +1750,9 @@ fun App(
                                                 EmptyTabMessage("No hay carpetas. Añade una para buscar música.")
                                             }
                                         } else {
-                                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                            val foldersState = rememberLazyListState()
+                                            Box(modifier = Modifier.fillMaxSize()) {
+                                            LazyColumn(state = foldersState, contentPadding = PaddingValues(end = 28.dp), modifier = Modifier.fillMaxSize()) {
                                                 items(state.folders, key = { it }) { folder ->
                                                     val count = state.songs.count { isInFolder(it, folder) }
                                                     Row(
@@ -1755,17 +1784,21 @@ fun App(
                                                     }
                                                 }
                                             }
+                                            LazyListScrollbar(state = foldersState, modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                                            }
                                         }
                                     }
                                 }
                                 LibraryTab.RADIO -> StationsPc(
                                     actions = actions, query = query,
                                     onOpenRadioAural = { overlay = Overlay.RADIO_JAM },
-                                    onNotice = { showNotice(it) }
+                                    onNotice = { showNotice(it) },
+                                    onOpenDetail = { openPcDetail(it) }
                                 )
                                 LibraryTab.PODCASTS -> PodcastsPc(
                                     actions = actions, query = query,
-                                    onNotice = { showNotice(it) }
+                                    onNotice = { showNotice(it) },
+                                    onOpenDetail = { openPcDetail(it) }
                                 )
                                 LibraryTab.DOWNLOADS -> {
                                     DownloadsScreen(state = state, actions = actions, query = query)
@@ -2523,6 +2556,10 @@ fun App(
                                 showNowPlaying = false
                                 true
                             }
+                            pcDetail != null -> {
+                                pcDetail = null
+                                true
+                            }
                             drill != null -> {
                                 drill = null
                                 true
@@ -2544,7 +2581,7 @@ fun App(
                 if (windowWidth != measuredWidth) windowWidth = measuredWidth
             }
             Column(modifier = Modifier.fillMaxSize().background(scheme.background)) {
-                val inDetailPage = drill != null || overlay != null
+                val inDetailPage = drill != null || pcDetail != null || overlay != null
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     PcSidebar()
 

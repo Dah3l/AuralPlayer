@@ -93,6 +93,7 @@ fun HomeScreen(
     onOpenPodcasts: () -> Unit = {},
     onNotice: (String) -> Unit = {},
     onStopDj: () -> Unit = {},
+    onOpenDetail: (PcDetail) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -153,26 +154,26 @@ fun HomeScreen(
                     }
                 }
                 item(key = "mood_porque") {
-                    if (actions != null) MoodPorquePc(state, actions, stats, songs)
+                    if (actions != null) MoodPorquePc(state, actions, stats, songs, onOpenDetail = onOpenDetail)
                 }
                 item(key = "dj") {
                     DjSessionPc(songs, onShuffleAll, onStopDj, isPlaying)
                 }
                 item(key = "afiliados") {
-                    if (actions != null) AfiliadosDinamicosPc(state, actions)
+                    if (actions != null) AfiliadosDinamicosPc(state, actions, onOpenDetail)
                 }
                 item(key = "descubre") {
-                    if (actions != null) DescubreOnlinePc(state, actions, stats)
+                    if (actions != null) DescubreOnlinePc(state, actions, stats, onOpenDetail)
                 }
                 item(key = "radio") { RadioHomePc(onOpenRadio) }
                 item(key = "emisoras") {
-                    if (actions != null) EmisorasHomePc(actions, onOpenStations)
+                    if (actions != null) EmisorasHomePc(actions, onOpenStations, onOpenDetail)
                 }
                 item(key = "podcasts") {
-                    if (actions != null) PodcastsHomePc(actions, onOpenPodcasts, onNotice)
+                    if (actions != null) PodcastsHomePc(actions, onOpenPodcasts, onNotice, onOpenDetail)
                 }
                 item(key = "tendencias") {
-                    if (actions != null) TendenciasPublicasPc(actions) {
+                    if (actions != null) TendenciasPublicasPc(actions, onOpenDetail) {
                         TendenciasCard(stats, songsById, loadCoverBytes, onPlayWeekTop, onOpenTop10)
                     }
                 }

@@ -132,69 +132,39 @@ fun MoodSelectorPc(state: PlaybackState, actions: PlayerActions, compact: Boolea
 }
 
 @Composable
-private fun OnlineListDialogPc(title: String, query: String, actions: PlayerActions, onDismiss: () -> Unit) {
-    var results by remember(query) { mutableStateOf<List<YoutubeResult>?>(null) }
-    var error by remember(query) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(query) {
-        results = withContext(ioDispatcher) { runCatching { actions.searchYouTube(query) }.getOrNull() }
-        if (results == null) error = true
-    }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        when {
-            error -> Text("No se pudo cargar ahora. Revisa la conexión.")
-            results == null -> Row(verticalAlignment = Alignment.CenterVertically) { AuralLoadingIndicator(); Spacer(Modifier.width(10.dp)); Text("Buscando…") }
-            results!!.isEmpty() -> Text("Sin resultados todavía.")
-            else -> LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                items(results!!, key = { it.videoId }) { r ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        val tracks = results!!.map { OnlineTrack(it.videoId, it.title, it.uploader, it.thumbnailUrl, it.durationSec * 1000) }
-                        scope.launch { actions.playOnlineQueue(tracks, tracks.indexOfFirst { it.id == r.videoId }.coerceAtLeast(0)) }
-                        onDismiss()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CoverArt(bitmap = rememberUrlImage(r.thumbnailUrl), modifier = Modifier.size(48.dp), cornerRadius = 10.dp, showBorder = false)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text(r.uploader, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } })
-}
-
-@Composable
-fun MoodPorquePc(state: PlaybackState, actions: PlayerActions, stats: HomeStats?, songs: List<Song>, modifier: Modifier = Modifier) {
+fun MoodPorquePc(state: PlaybackState, actions: PlayerActions, stats: HomeStats?, songs: List<Song>, modifier: Modifier = Modifier, onOpenDetail: (PcDetail) -> Unit = {}) {
     val customs = parseCustomMoodsPc(state.customMoodsEncoded)
     val mood = resolveMoodPc(state.moodKey, customs)
-    var openMood by remember { mutableStateOf(false) }
-    var openPorque by remember { mutableStateOf(false) }
     val seedArtist = stats?.topArtists?.firstOrNull()?.name
     val recentSeed = stats?.recentSongs?.firstOrNull()?.let { r -> songs.firstOrNull { it.id == r.songId } }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         HomeCardPc("Tu mood · ${mood.label}", mood.description, Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { openMood = true }) { Text("Escuchar") }
+                Button(onClick = {
+                    val seed = when {
+                        recentSeed != null -> "${recentSeed.artist} ${recentSeed.title} similar"
+                        seedArtist != null -> "$seedArtist similar"
+                        else -> "canciones populares"
+                    }
+                    onOpenDetail(PcDetail(
+                        title = "Tu mood · ${mood.label}", subtitle = mood.description,
+                        query = mood.query.ifBlank { seed },
+                        moodSelector = true, moodSeedQuery = seed
+                    ))
+                }) { Text("Escuchar") }
                 MoodSelectorPc(state, actions, compact = true)
             }
         }
         if (seedArtist != null) HomeCardPc("Porque escuchas a $seedArtist", "Canciones parecidas, solo al tocar", Modifier.weight(1f)) {
-            Button(onClick = { openPorque = true }) { Text("Escuchar") }
+            Button(onClick = {
+                onOpenDetail(PcDetail(
+                    title = "Porque escuchas a $seedArtist",
+                    subtitle = "Canciones parecidas a lo que escuchas",
+                    query = "$seedArtist similar canciones"
+                ))
+            }) { Text("Escuchar") }
         }
     }
-    if (openMood) {
-        val q = when {
-            mood.query.isNotBlank() -> mood.query
-            recentSeed != null -> "${recentSeed.artist} ${recentSeed.title} similar"
-            seedArtist != null -> "$seedArtist similar"
-            else -> "canciones populares"
-        }
-        OnlineListDialogPc("Tu mood · ${mood.label}", q, actions) { openMood = false }
-    }
-    if (openPorque && seedArtist != null)
-        OnlineListDialogPc("Porque escuchas a $seedArtist", "$seedArtist similar canciones", actions) { openPorque = false }
 }
 
 @Composable
@@ -216,10 +186,8 @@ private val jsonHomePc = Json { ignoreUnknownKeys = true }
 private fun JsonObject.s(k: String): String = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 @Composable
-fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions) {
+fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions, onOpenDetail: (PcDetail) -> Unit = {}) {
     var artists by remember { mutableStateOf<List<AffiliatePc>?>(null) }
-    var profile by remember { mutableStateOf<AffiliatePc?>(null) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         artists = withContext(ioDispatcher) {
             for (base in listOf("https://auralplayer.onrender.com/artistas", "https://aural-radio-server.feisbucfalzo.workers.dev/artistas")) {
@@ -247,7 +215,17 @@ fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions) {
     HomeCardPc("Artistas afiliados", "Artista afiliado a Aural") {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(artists!!, key = { it.id.ifBlank { it.name } }) { a ->
-                Column(Modifier.width(170.dp).clickable { profile = a }) {
+                Column(Modifier.width(170.dp).clickable {
+                        onOpenDetail(PcDetail(
+                            title = a.name,
+                            subtitle = listOf(a.genre, a.place).filter { it.isNotBlank() }.joinToString(" · "),
+                            coverUrl = a.photo, info = a.bio,
+                            badge = "Artista afiliado a Aural",
+                            kind = PcDetailKind.AFFILIATE,
+                            tracks = a.songs.map { OnlineTrack(it.second, it.first, a.name, it.third) },
+                            followName = a.name
+                        ))
+                    }) {
                     CoverArt(bitmap = rememberUrlImage(a.photo), modifier = Modifier.size(170.dp), cornerRadius = 16.dp, showBorder = false)
                     Spacer(Modifier.height(8.dp)); Text(a.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOf(a.genre, a.place).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -255,42 +233,12 @@ fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions) {
             }
         }
     }
-    profile?.let { a ->
-        val followed = parseFollowedPc(state.followedArtistsEncoded)
-        val isFollowed = followed.any { it.equals(a.name, true) }
-        AlertDialog(onDismissRequest = { profile = null }, title = { Text(a.name) }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CoverArt(bitmap = rememberUrlImage(a.photo), modifier = Modifier.fillMaxWidth().height(220.dp), cornerRadius = 16.dp, showBorder = false)
-                Text("Artista afiliado a Aural", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(listOf(a.genre, a.place).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (a.bio.isNotBlank()) Text(a.bio)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = {
-                        val list = if (isFollowed) followed.filterNot { it.equals(a.name, true) } else followed + a.name
-                        actions.setMoodState(state.moodKey, state.customMoodsEncoded, encodeFollowedPc(list))
-                    }) { Text(if (isFollowed) "Siguiendo" else "Seguir") }
-                    if (a.songs.isNotEmpty()) OutlinedButton(onClick = {
-                        scope.launch { actions.playOnlineQueue(a.songs.map { OnlineTrack(it.second, it.first, a.name, it.third) }, 0) }; profile = null
-                    }) { Text("Reproducir") }
-                }
-                a.songs.forEachIndexed { i, song ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        scope.launch { actions.playOnlineQueue(a.songs.map { OnlineTrack(it.second, it.first, a.name, it.third) }, i) }; profile = null
-                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CoverArt(bitmap = rememberUrlImage(song.third), modifier = Modifier.size(44.dp), cornerRadius = 8.dp, showBorder = false)
-                        Spacer(Modifier.width(10.dp)); Text(song.first, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { profile = null }) { Text("Cerrar") } })
-    }
 }
 
 @Composable
-fun DescubreOnlinePc(state: PlaybackState, actions: PlayerActions, stats: HomeStats?) {
+fun DescubreOnlinePc(state: PlaybackState, actions: PlayerActions, stats: HomeStats?, onOpenDetail: (PcDetail) -> Unit = {}) {
     val seeds = (parseFollowedPc(state.followedArtistsEncoded) + stats?.topArtists.orEmpty().map { it.name }).distinct().take(3)
     var artists by remember(seeds) { mutableStateOf<List<YoutubeResult>>(emptyList()) }
-    var openArtist by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(seeds) {
         if (seeds.isEmpty()) return@LaunchedEffect
         // Solo metadatos/portadas de resultados; canciones al tocar artista.
@@ -303,14 +251,19 @@ fun DescubreOnlinePc(state: PlaybackState, actions: PlayerActions, stats: HomeSt
     HomeCardPc("Descubre artistas", if (seeds.isNotEmpty()) "Porque sigues/escuchas a ${seeds.first()}" else null) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(artists, key = { it.videoId }) { a ->
-                Column(Modifier.width(130.dp).clickable { openArtist = a.uploader }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(130.dp).clickable {
+                        onOpenDetail(PcDetail(
+                            title = a.uploader, subtitle = "Artista",
+                            coverUrl = a.thumbnailUrl, kind = PcDetailKind.ARTIST,
+                            query = "${a.uploader} canciones", followName = a.uploader
+                        ))
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
                     CoverArt(bitmap = rememberUrlImage(a.thumbnailUrl), modifier = Modifier.size(110.dp).clip(CircleShape), cornerRadius = 55.dp, showBorder = false)
                     Spacer(Modifier.height(8.dp)); Text(a.uploader, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
-    openArtist?.let { OnlineListDialogPc(it, "$it canciones", actions) { openArtist = null } }
 }
 
 @Composable
@@ -324,9 +277,8 @@ fun RadioHomePc(onOpenRadio: () -> Unit) {
 }
 
 @Composable
-fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit) {
+fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onOpenDetail: (PcDetail) -> Unit = {}) {
     var stations by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         stations = withContext(ioDispatcher) { runCatching {
             val text = createHttpClient().get("https://de1.api.radio-browser.info/json/stations/search?limit=10&hidebroken=true&order=clickcount&reverse=true&countrycode=CU").bodyAsText()
@@ -342,7 +294,11 @@ fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(stations, key = { it.second }) { st ->
                 Column(Modifier.width(140.dp).clickable {
-                    scope.launch { actions.playOnlineQueue(listOf(OnlineTrack(st.second, st.first, "Emisora", st.third.ifBlank { null }, streamUrl = st.second)), 0) }
+                    onOpenDetail(PcDetail(
+                        title = st.first, subtitle = "Emisora",
+                        coverUrl = st.third.ifBlank { null },
+                        kind = PcDetailKind.STATION, streamUrl = st.second
+                    ))
                 }) {
                     CoverArt(bitmap = rememberUrlImage(st.third.ifBlank { null }), modifier = Modifier.size(110.dp), cornerRadius = 16.dp, showBorder = false)
                     Spacer(Modifier.height(6.dp)); Text(st.first, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
@@ -355,9 +311,8 @@ fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit) {
 }
 
 @Composable
-fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (String) -> Unit) {
+fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (String) -> Unit, onOpenDetail: (PcDetail) -> Unit = {}) {
     var pods by remember { mutableStateOf<List<Triple<String, String, String?>>>(emptyList()) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         pods = withContext(ioDispatcher) { runCatching {
             val text = createHttpClient().get("https://itunes.apple.com/search?media=podcast&limit=10&term=podcast").bodyAsText()
@@ -373,14 +328,11 @@ fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (Stri
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(pods, key = { it.second }) { pod ->
                 Column(Modifier.width(140.dp).clickable {
-                    scope.launch {
-                        val ep = withContext(ioDispatcher) { runCatching {
-                            val rss = createHttpClient().get(pod.second).bodyAsText()
-                            val enc = Regex("""<enclosure[^>]+url="([^"]+)"""").find(rss)?.groupValues?.get(1)
-                            if (enc.isNullOrBlank()) null else OnlineTrack(enc, pod.first, pod.first, pod.third, streamUrl = enc)
-                        }.getOrNull() }
-                        if (ep == null) onNotice("Ese podcast no dejó cargar su episodio.") else actions.playOnlineQueue(listOf(ep), 0)
-                    }
+                    onOpenDetail(PcDetail(
+                        title = pod.first, subtitle = "Podcast",
+                        coverUrl = pod.third, kind = PcDetailKind.PODCAST,
+                        feedUrl = pod.second
+                    ))
                 }) {
                     CoverArt(bitmap = rememberUrlImage(pod.third), modifier = Modifier.size(110.dp), cornerRadius = 16.dp, showBorder = false)
                     Spacer(Modifier.height(6.dp)); Text(pod.first, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
@@ -392,10 +344,9 @@ fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (Stri
 }
 
 @Composable
-fun TendenciasPublicasPc(actions: PlayerActions, fallback: @Composable () -> Unit) {
+fun TendenciasPublicasPc(actions: PlayerActions, onOpenDetail: (PcDetail) -> Unit = {}, fallback: @Composable () -> Unit) {
     var summary by remember { mutableStateOf<AnonymousStatsSummary?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    var openSong by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         summary = withContext(ioDispatcher) { runCatching {
             loadAnonymousStatsSummaryCached(loadCache = { null }, saveCache = { _, _ -> })
@@ -406,14 +357,20 @@ fun TendenciasPublicasPc(actions: PlayerActions, fallback: @Composable () -> Uni
     if (summary == null || summary!!.isEmpty) { fallback(); return }
     HomeCardPc("Tendencias en AuralPlayer", "Lo más escuchado por la comunidad") {
         summary!!.topArtists.take(5).forEachIndexed { i, a ->
-            Row(Modifier.fillMaxWidth().clickable { openSong = a.name }.padding(vertical = 7.dp)) {
+            Row(Modifier.fillMaxWidth().clickable {
+                onOpenDetail(PcDetail(title = a.name, subtitle = "Artista · Tendencias en AuralPlayer",
+                    kind = PcDetailKind.ARTIST, query = "${a.name} canciones", followName = a.name))
+            }.padding(vertical = 7.dp)) {
                 Text("${i + 1}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(32.dp))
                 Text(a.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${a.votes}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         summary!!.topSongs.take(5).forEach { s ->
-            Row(Modifier.fillMaxWidth().clickable { openSong = "${s.artist} ${s.title}" }.padding(vertical = 7.dp)) {
+            Row(Modifier.fillMaxWidth().clickable {
+                onOpenDetail(PcDetail(title = s.title, subtitle = s.artist,
+                    query = "${s.artist} ${s.title}"))
+            }.padding(vertical = 7.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(s.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(s.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -422,7 +379,6 @@ fun TendenciasPublicasPc(actions: PlayerActions, fallback: @Composable () -> Uni
             }
         }
     }
-    openSong?.let { OnlineListDialogPc(it, it, actions) { openSong = null } }
 }
 
 @Composable

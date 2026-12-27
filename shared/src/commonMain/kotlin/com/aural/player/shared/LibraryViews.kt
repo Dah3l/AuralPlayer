@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.random.Random
 
 /** Milisegundos → "m:ss" (o "h:mm:ss" si pasa de una hora). */
@@ -234,7 +235,7 @@ fun SongList(
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(end = 24.dp),
+            contentPadding = PaddingValues(end = 28.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             if (header != null) {
@@ -476,55 +477,54 @@ fun DrillView(
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(end = 24.dp),
+        contentPadding = PaddingValues(end = 28.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            // La fila de retroceso va plana, sin mesh.
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .padding(start = 8.dp, end = 20.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Molde perfil del móvil adaptado a PC: portada ancha
+            // que se funde en el fondo, título enorme, Play +
+            // aleatorio a la izquierda y acciones a la derecha.
+            Box(modifier = Modifier.fillMaxWidth().height(340.dp)) {
+                CoverArt(
+                    bitmap = coverBitmap,
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 0.dp,
+                    showBorder = false
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(96.dp).align(Alignment.TopCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(260.dp).align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(
+                            Color.Transparent,
+                            scheme.background.copy(alpha = 0.55f),
+                            scheme.background
+                        )))
+                )
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)
                 ) {
                     AuralIcon(
                         imageVector = LucideIcons.ArrowLeft,
                         contentDescription = "Volver",
-                        tint = scheme.onBackground,
+                        tint = Color.White,
                         modifier = Modifier.size(26.dp)
                     )
                 }
-            }
-            // ---- Mesh SOLO en la zona de portada + título: la lista,
-            // la fila de retroceso y los botones quedan planos como
-            // antes. El clipToBounds recorta las manchas a esta zona
-            // (sin él, los círculos se veían detrás de la lista). ----
-            Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-                NowPlayingAmbientBackground(
-                    palette = palette,
-                    modifier = Modifier.matchParentSize()
-                )
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoverArt(
-                    bitmap = coverBitmap,
-                    modifier = Modifier.size(220.dp),
-                    cornerRadius = 16.dp,
-                    showBorder = false
-                )
-                Spacer(Modifier.width(20.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(horizontal = 28.dp, vertical = 18.dp)
+                ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = 44.sp, lineHeight = 48.sp
+                        ),
                         fontWeight = FontWeight.ExtraBold,
-                        color = scheme.onSurface,
+                        color = scheme.onBackground,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -533,7 +533,6 @@ fun DrillView(
                         text = subtitle + if (songs.isNotEmpty()) {
                             " · " + formatTime(songs.sumOf { it.durationMs })
                         } else "",
-
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant,
                         maxLines = 1,
@@ -541,47 +540,33 @@ fun DrillView(
                     )
                 }
             }
-            }
-            // ---- Botones: reproducir, aleatorio, extras ----
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.height(48.dp)
-                        .clip(CircleShape)
-                        .background(scheme.primary)
-                        .clickable { onPlayAll() }
-                        .padding(horizontal = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    onClick = onPlayAll,
+                    modifier = Modifier.size(58.dp).background(scheme.primary, CircleShape)
                 ) {
                     AuralIcon(
                         imageVector = AuralIcons.Play,
                         contentDescription = "Reproducir todo",
                         tint = scheme.onPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(30.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Reproducir", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
                 }
-                Row(
-                    modifier = Modifier.height(48.dp)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceVariant)
-                        .clickable { onShuffle() }
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    onClick = onShuffle,
+                    modifier = Modifier.size(48.dp).background(scheme.surfaceVariant, CircleShape)
                 ) {
                     AuralIcon(
                         imageVector = LucideIcons.Shuffle,
                         contentDescription = "Aleatorio",
                         tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Aleatorio", color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
                 }
                 if (onAddClick != null) {
                     IconButton(
@@ -603,6 +588,7 @@ fun DrillView(
                         onChange = onRecentPeriodChange
                     )
                 }
+                Spacer(Modifier.weight(1f))
                 extraActions()
             }
         }
@@ -690,11 +676,11 @@ fun DrillView(
                     )
                 }
             }
-        }
-        LazyListScrollbar(
-            state = listState,
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
-        )
+            LazyListScrollbar(
+                state = listState,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+            )
+            }
     }
 }
 
@@ -1135,17 +1121,19 @@ fun SongTable(
     selectionMode: Boolean = false,
     onToggleSelectionMode: () -> Unit = {}
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
             header?.invoke()
             SongTableHeader(
                 sortColumn, sortAscending, onSort,
                 selectionMode = selectionMode,
                 onToggleSelectionMode = onToggleSelectionMode
             )
+            // Scrollbar pegada al borde derecho SOLO sobre la
+            // lista (no sobre cabecera/Para ti), con carril libre.
+            Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(end = 24.dp, bottom = 12.dp),
+                contentPadding = PaddingValues(end = 28.dp, bottom = 12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(songs.size, key = { songs[it].filePath }) { index ->
@@ -1168,10 +1156,10 @@ fun SongTable(
                     )
                 }
             }
-        }
-        LazyListScrollbar(
-            state = listState,
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
-        )
+            LazyListScrollbar(
+                state = listState,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+            )
+            }
     }
 }
