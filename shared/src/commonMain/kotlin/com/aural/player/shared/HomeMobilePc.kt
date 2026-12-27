@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -175,15 +176,11 @@ fun MoodPorquePc(state: PlaybackState, actions: PlayerActions, stats: HomeStats?
 @Composable
 fun DjSessionPc(songs: List<Song>, onPlayShuffled: () -> Unit, onStop: () -> Unit, isPlaying: Boolean) {
     var active by remember { mutableStateOf(false) }
-    HomeCardPc("Sesión DJ", "Toda tu biblioteca mezclada, sin parar") {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { if (songs.isNotEmpty()) { active = true; onPlayShuffled() } }, enabled = songs.isNotEmpty()) {
-                Text(if (active && isPlaying) "Sesión DJ sonando" else "Empezar Sesión DJ")
-            }
-            if (active) OutlinedButton(onClick = { active = false; onStop() }) { Text("Detener") }
-        }
-        if (songs.isEmpty()) Text("Añade música local para empezar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    DjSessionCardPc(
+        isActive = active,
+        onStart = { if (songs.isNotEmpty()) { active = true; onPlayShuffled() } },
+        onStop = { active = false; onStop() }
+    )
 }
 
 private data class AffiliatePc(val id: String, val name: String, val genre: String, val bio: String, val photo: String?, val place: String, val songs: List<Triple<String, String, String?>>)
@@ -194,11 +191,14 @@ private val jsonHomePc = Json { ignoreUnknownKeys = true }
  * se refresca en segundo plano: un refresco nunca vacía lo que se ve y
  * un fallo de red no reemplaza datos buenos.
  */
+/** Emisora de Radio Browser para «Emisoras para ti» (mismo molde que Android). */
+data class PcHomeStation(val name: String, val url: String, val logo: String, val subtitle: String)
+
 private object HomeMemoryPc {
     private val ttl = 15.minutes
     var affiliates: List<AffiliatePc> by mutableStateOf(emptyList())
     var affiliatesAt: TimeSource.Monotonic.ValueTimeMark? = null
-    var stations: List<Triple<String, String, String>> by mutableStateOf(emptyList())
+    var stations: List<PcHomeStation> by mutableStateOf(emptyList())
     var stationsAt: TimeSource.Monotonic.ValueTimeMark? = null
     var pods: List<Triple<String, String, String?>> by mutableStateOf(emptyList())
     var podsAt: TimeSource.Monotonic.ValueTimeMark? = null
@@ -290,9 +290,11 @@ fun DescubreOnlinePc(state: PlaybackState, actions: PlayerActions, stats: HomeSt
             HomeMemoryPc.descubreAt = TimeSource.Monotonic.markNow()
         }
     }
+    val rowState = rememberLazyListState()
     if (artists.isEmpty()) return
     HomeCardPc("Descubre artistas", if (seeds.isNotEmpty()) "Porque sigues/escuchas a ${seeds.first()}" else null) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+        LazyRow(state = rowState, contentPadding = PaddingValues(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(artists, key = { it.videoId }) { a ->
                 Column(Modifier.width(130.dp).clickable {
                         onOpenDetail(PcDetail(
@@ -305,6 +307,8 @@ fun DescubreOnlinePc(state: PlaybackState, actions: PlayerActions, stats: HomeSt
                     Spacer(Modifier.height(8.dp)); Text(a.uploader, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        LazyRowScrollbar(rowState, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }
     }
 }
@@ -329,7 +333,8 @@ fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onOpenDetail: (
             ((jsonHomePc.parseToJsonElement(text) as? JsonArray).orEmpty()).mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
                 val url = o.s("url_resolved").ifBlank { o.s("url") }
-                if (url.isBlank() || o.s("name").isBlank()) null else Triple(o.s("name"), url, o.s("favicon").ifBlank { "" })
+                if (url.isBlank() || o.s("name").isBlank()) null
+                else PcHomeStation(o.s("name"), url, o.s("favicon"), stationSubtitlePc(o))
             }
         }.getOrNull().orEmpty() }
         if (fresh.isNotEmpty()) {
@@ -337,25 +342,26 @@ fun EmisorasHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onOpenDetail: (
             HomeMemoryPc.stationsAt = TimeSource.Monotonic.markNow()
         }
     }
-    if (stations.isEmpty()) return
-    HomeCardPc("Emisoras para ti") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(stations, key = { it.second }) { st ->
-                Column(Modifier.width(140.dp).clickable {
-                    onOpenDetail(PcDetail(
-                        title = st.first, subtitle = "Emisora",
-                        coverUrl = st.third.ifBlank { null },
-                        kind = PcDetailKind.STATION, streamUrl = st.second
-                    ))
-                }) {
-                    CoverArt(bitmap = rememberUrlImage(st.third.ifBlank { null }), modifier = Modifier.size(110.dp), cornerRadius = 16.dp, showBorder = false)
-                    Spacer(Modifier.height(6.dp)); Text(st.first, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text("EN VIVO", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        TextButton(onClick = onSeeAll) { Text("Ver todas") }
-    }
+    EmisorasParaTiPc(
+        stations = stations,
+        onOpen = { st ->
+            onOpenDetail(PcDetail(
+                title = st.name, subtitle = "Emisora",
+                coverUrl = st.logo.ifBlank { null },
+                kind = PcDetailKind.STATION, streamUrl = st.url
+            ))
+        },
+        onSeeAll = onSeeAll
+    )
+}
+
+/** Subtítulo como radioSubtitle de Android: país · género · kbps, o «En vivo». */
+private fun stationSubtitlePc(o: JsonObject): String {
+    val parts = mutableListOf<String>()
+    o.s("country").takeIf { it.isNotBlank() }?.let { parts += it }
+    o.s("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }.take(1).forEach { parts += it }
+    ((o["bitrate"] as? JsonPrimitive)?.intOrNull ?: 0).takeIf { it > 0 }?.let { parts += "$it kbps" }
+    return parts.joinToString(" · ").ifBlank { "En vivo" }
 }
 
 @Composable

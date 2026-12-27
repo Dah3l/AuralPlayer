@@ -94,6 +94,8 @@ fun HomeScreen(
     onNotice: (String) -> Unit = {},
     onStopDj: () -> Unit = {},
     onOpenDetail: (PcDetail) -> Unit = {},
+    radioJam: RadioJamController? = null,
+    onOpenRadioJam: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -165,7 +167,11 @@ fun HomeScreen(
                 item(key = "descubre") {
                     if (actions != null) DescubreOnlinePc(state, actions, stats, onOpenDetail)
                 }
-                item(key = "radio") { RadioHomePc(onOpenRadio) }
+                item(key = "radio") {
+                    val jam = radioJam
+                    if (jam != null) AuralStationsHomePc(radioJam = jam, onOpenRadioJam = onOpenRadioJam)
+                    else RadioHomePc(onOpenRadio)
+                }
                 item(key = "emisoras") {
                     if (actions != null) EmisorasHomePc(actions, onOpenStations, onOpenDetail)
                 }

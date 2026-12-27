@@ -14,3 +14,6 @@ expect fun LazyListScrollbar(state: LazyListState, modifier: Modifier = Modifier
 
 @Composable
 expect fun LazyGridScrollbar(state: LazyGridState, modifier: Modifier = Modifier)
+
+@Composable
+expect fun LazyRowScrollbar(state: LazyListState, modifier: Modifier = Modifier)

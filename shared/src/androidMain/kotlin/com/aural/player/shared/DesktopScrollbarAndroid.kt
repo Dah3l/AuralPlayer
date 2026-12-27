@@ -15,3 +15,8 @@ actual fun LazyListScrollbar(state: LazyListState, modifier: Modifier) {
 actual fun LazyGridScrollbar(state: LazyGridState, modifier: Modifier) {
     // Sin barra en Android.
 }
+
+@Composable
+actual fun LazyRowScrollbar(state: LazyListState, modifier: Modifier) {
+    // Sin barra en Android.
+}

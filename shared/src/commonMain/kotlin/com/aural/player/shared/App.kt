@@ -1422,6 +1422,8 @@ fun App(
                                     } else {
                                         HomeScreen(
                                             stats = homeStats,
+                                            radioJam = radioJam,
+                                            onOpenRadioJam = { overlay = Overlay.RADIO_JAM },
                                             songs = state.songs,
                                             paraTiCards = paraTiCards,
                                             loadCoverBytes = actions::loadCoverBytes,
