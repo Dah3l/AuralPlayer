@@ -5,6 +5,11 @@ pausar con AVPlayer en background (pantalla bloqueada incluida) y
 todos los errores visibles para el tester con botón «Copiar
 errores». Sin catálogo en línea todavía.
 
+Nota de memoria: el link release de Kotlin/Native necesita heap
+propio (`kotlin.native.jvmArgs=-Xmx6g` en `gradle.properties`,
+solo Native; Android no se afecta). Sin eso el run muere OOM en
+`linkReleaseFrameworkIosArm64`.
+
 ## Paso manual de Dahel
 
 El archivo de workflow no se puede crear ni editar por API.

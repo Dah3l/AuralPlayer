@@ -1674,3 +1674,9 @@ cuanto las veas.
 - El run iOS Intel sobre 6345dc2 (Android #2364 verde) falló con `IosApp.kt:49 Unresolved reference 'setCategory'` en el import `platform.AVFAudio.setCategory`.
 - Causa: en Kotlin/Native solo los miembros de categorías ObjC se exponen como extensiones importables. `setActive` vive en la categoría de activación de AVAudioSession (import `platform.AVFAudio.setActive` correcto y se queda); `setCategory:error:` es método de la interfaz principal de AVAudioSession, así que es miembro de la clase y la llamada `session.setCategory(AVAudioSessionCategoryPlayback, error = null)` resuelve sin import. Fuera el import, con comentario en prepareSession para no re-añadirlo. Corrige la nota del registro anterior que decía setCategory/setActive explícitos.
 - Archivos: shared/src/iosMain/kotlin/com/aural/player/shared/IosApp.kt, AGENTS.md. Sin SDK local: la verdad la dice el siguiente run iOS Intel que dispara este push (shared/**); link del framework + xcodebuild + IPA todavía sin probar.
+
+### 2026-12-27 — iOS: OOM en linkReleaseFramework, heap Native 6g (Codi)
+- Run iOS #9 (sobre 06cb6ba): compileKotlinIosArm64 ya pasa; fallo OOM heap en linkReleaseFrameworkIosArm64. El daemon Gradle va con -Xmx2048m y el compilador Native hereda heap insuficiente para el link release.
+- Arreglo: `kotlin.native.jvmArgs=-Xmx6g` en gradle.properties raiz (mismo valor que usa Spotube para este link), commit 2cadc04. Propiedad solo Kotlin/Native: Android y PC no la usan, org.gradle.jvmargs intacto.
+- iosApp/README-iOS.md: nota de memoria; ese toque dispara el run iOS (paths shared/** e iosApp/**; gradle.properties solo no lo dispararia).
+- Archivos: gradle.properties, iosApp/README-iOS.md, AGENTS.md. Sin SDK local: la verdad la dice el run iOS que dispara este push; xcodebuild + IPA todavia sin probar.
