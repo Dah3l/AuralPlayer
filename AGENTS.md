@@ -1702,3 +1702,10 @@ cuanto las veas.
 - DrillView local (artista/álbum/playlist/favoritas/recientes/día) pasa al mismo hero molde perfil; tabla/selección/arrastre intactos.
 - Scrollbar biblioteca: SongTable barra solo sobre la lista (no cabecera/Para ti), carril 28dp en listas/detalle, A-Z a 30dp del borde para no taparla, Playlists y Carpetas ganan scrollbar con carril.
 - Versión PC 1.2.40. Archivos: DetailPc.kt nuevo, HomeMobilePc, HomeScreen, OnlinePc, App, LibraryViews, desktopApp versión, CHANGELOG, AGENTS.md.
+
+### 2026-12-27 — PC 1.2.41 escritorio propio: atajos de reproducción (Codi, orden de Dahel «construyelo y pushea tu mismo» / «metele»)
+- Decisión de Dahel (2026-12-27): interfaz de escritorio propia para PC, con las funciones de Android adaptadas a escritorio (no espejo del móvil). Ver también Estado actual.
+- Rama `pc-escritorio` (NO main). Primer incremento verificado: atajos de reproducción de escritorio en `App.kt`: Ctrl+→/← siguiente/anterior, Ctrl+↑/↓ volumen ±5, ←/→ saltar 5 s, M silencio. Respetan buscador, diálogos, menús y Now Playing.
+- Verificación: `desktop.yml` (Windows) y `android.yml` verdes en el head e3ffa3d. Pendiente: prueba de Dahel en Windows del EXE de la rama.
+- Versión PC 1.2.41 (packageVersion y VERSION_NAME). Android intacto.
+- Pendiente de la fase 1: shell de escritorio propio (fundamentos de diseño, sidebar, cabeceras de vista) y el resto de la paridad (Mezcla DJ, crossfade, despertador, Jam local, podcasts, Shazam).
