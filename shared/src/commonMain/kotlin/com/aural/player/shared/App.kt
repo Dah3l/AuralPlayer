@@ -6,6 +6,8 @@
 package com.aural.player.shared
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -651,16 +653,34 @@ fun App(
         @Composable
         fun PcSidebar() {
                     // ---------- Sidebar PC colapsable ----------
+                    val sidebarWidth by animateDpAsState(
+                        targetValue = if (sidebarCollapsed) 76.dp else 248.dp,
+                        animationSpec = tween(durationMillis = 220)
+                    )
                     Column(
                         modifier = Modifier
-                            .width(if (sidebarCollapsed) 76.dp else 248.dp)
+                            .width(sidebarWidth)
                             .fillMaxHeight()
                             .background(scheme.surfaceContainerLow)
                             .padding(horizontal = 12.dp, vertical = 14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LogoMark(color = scheme.primary, modifier = Modifier.size(38.dp))
-                            if (!sidebarCollapsed) {
+                        if (sidebarCollapsed) {
+                            // Colapsada: logo y botón apilados, centrados.
+                            LogoMark(
+                                color = scheme.primary,
+                                modifier = Modifier.size(38.dp).align(Alignment.CenterHorizontally)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            SidebarToggleButton(
+                                expanded = false,
+                                tint = scheme.onSurfaceVariant,
+                                label = "Expandir barra lateral",
+                                onClick = { sidebarCollapsed = false },
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            )
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LogoMark(color = scheme.primary, modifier = Modifier.size(38.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -676,14 +696,11 @@ fun App(
                                         maxLines = 1
                                     )
                                 }
-                            }
-                            IconButton(onClick = { sidebarCollapsed = !sidebarCollapsed }) {
-                                AuralIcon(
-                                    if (sidebarCollapsed) LucideIcons.ChevronRight
-                                    else LucideIcons.ChevronDown,
-                                    contentDescription = if (sidebarCollapsed) "Expandir barra lateral" else "Colapsar barra lateral",
+                                SidebarToggleButton(
+                                    expanded = true,
                                     tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    label = "Colapsar barra lateral",
+                                    onClick = { sidebarCollapsed = true }
                                 )
                             }
                         }
@@ -1910,10 +1927,11 @@ fun App(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "Ahora suena",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    "AHORA SUENA",
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = scheme.onSurface,
+                                    letterSpacing = 1.4.sp,
+                                    color = scheme.primary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(onClick = { rightPanelOpen = false }) {
@@ -1951,6 +1969,12 @@ fun App(
                                 CoverArt(
                                     bitmap = rememberCoverImage(song, actions::loadCoverBytes),
                                     modifier = Modifier.fillMaxWidth().height(238.dp)
+                                        .shadow(
+                                            elevation = 16.dp,
+                                            shape = RoundedCornerShape(18.dp),
+                                            ambientColor = scheme.primary.copy(alpha = 0.4f),
+                                            spotColor = scheme.primary.copy(alpha = 0.4f)
+                                        )
                                         .clip(RoundedCornerShape(18.dp))
                                         .clickable { showNowPlaying = true },
                                     cornerRadius = 18.dp
@@ -1960,8 +1984,8 @@ fun App(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             song.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold,
                                             color = scheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -2057,6 +2081,8 @@ fun App(
                                                 "Artista" to song.artist,
                                                 "Álbum" to song.album.ifBlank { "Álbum desconocido" },
                                                 "Duración" to formatDuration(song.durationMs),
+                                                "Formato" to song.filePath.substringAfterLast('.', "")
+                                                    .uppercase().ifBlank { "Desconocido" },
                                                 "Archivo" to song.filePath.substringAfterLast('\\')
                                                     .substringAfterLast('/')
                                             ).forEach { (label, value) ->
@@ -2073,11 +2099,6 @@ fun App(
                                                     )
                                                 }
                                             }
-                                            Text(
-                                                "Formato y bitrate reales llegan con el bloque de biblioteca PC.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = scheme.onSurfaceVariant
-                                            )
                                         }
                                         else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                                             items(state.queue.size) { index ->
