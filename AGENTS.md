@@ -1727,3 +1727,10 @@ cuanto las veas.
 - El botón de colapsar/expandir queda arriba a la izquierda en ambos estados y no cambia de sitio al pulsarlo. Expandida: logo y título a su derecha. Colapsada: logo debajo, centrado con el botón.
 - Versión PC 1.2.44. Rama `pc-escritorio`. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
 - Análisis de la pestaña Inicio (sin cambios de código todavía): Android en `app/.../ui/screens/LibraryScreen.kt` (HomeTab) y PC en `shared/.../HomeScreen.kt` + `HomeMobilePc.kt`. Pendiente de la propuesta de rediseño y luz verde de Dahel.
+
+### 2026-12-27 — PC 1.2.45 Inicio: secciones con caché en memoria (Codi, luz verde de Dahel «así está bien» + «que no desaparezcan, que se queden en caché»)
+- Causa: Afiliados, Descubre, Emisoras, Podcasts y Tendencias guardaban su contenido en `remember` local y lo pedían en `LaunchedEffect`. Al cambiar de pestaña, Inicio salía de la composición y, al volver, empezaban vacías y se ocultaban hasta recargar. Descubre además se reiniciaba al cambiar sus semillas, y las estadísticas de Inicio se vaciaban si fallaba la carga.
+- Arreglo (`HomeMobilePc.kt`, objeto `HomeMemoryPc`): memoria que sobrevive a cambiar de pestaña, TTL 15 min. Si está vieja se refresca en segundo plano; un refresco solo reemplaza datos cuando la respuesta trae algo. Descubre se refresca al cambiar sus semillas sin vaciarse. `App.kt`: las estadísticas de Inicio conservan lo último cargado si la petición falla.
+- Límite conocido: la caché vive en memoria, así que se pierde al cerrar la app. Caché en disco queda como siguiente paso si hace falta.
+- Versión PC 1.2.45. Rama `pc-escritorio`. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
+- Pendiente del rediseño de Inicio: comprobación de paridad campo a campo con Android y la distribución en cuadrícula aprobada.
