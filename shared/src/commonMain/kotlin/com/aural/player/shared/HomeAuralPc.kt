@@ -8,7 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -183,10 +186,7 @@ fun EmisorasParaTiPc(
             TextButton(onClick = onSeeAll) { Text("Ver todas") }
         }
         Spacer(Modifier.height(8.dp))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(end = 16.dp)
-        ) {
+        HomeRowPc(Arrangement.spacedBy(12.dp), endPad = 16.dp) {
             items(stations, key = { it.url }) { station ->
                 Column(Modifier.width(112.dp).clickable { onOpen(station) }) {
                     Box(
@@ -335,5 +335,25 @@ fun DjSessionCardPc(isActive: Boolean, onStart: () -> Unit, onStop: () -> Unit) 
                 )
             }
         }
+    }
+}
+
+/** Fila horizontal de Inicio PC con barra de desplazamiento visible
+ *  (en Android no hay barra; el scroll es táctil). */
+@Composable
+fun HomeRowPc(
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(12.dp),
+    endPad: Dp = 0.dp,
+    content: LazyListScope.() -> Unit
+) {
+    val state = rememberLazyListState()
+    Box(Modifier.fillMaxWidth()) {
+        LazyRow(
+            state = state,
+            horizontalArrangement = horizontalArrangement,
+            contentPadding = PaddingValues(end = endPad, bottom = 14.dp),
+            content = content
+        )
+        LazyRowScrollbar(state, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
     }
 }

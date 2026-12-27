@@ -247,7 +247,7 @@ fun AfiliadosDinamicosPc(state: PlaybackState, actions: PlayerActions, onOpenDet
     }
     if (artists.isEmpty()) return
     HomeCardPc("Artistas afiliados", "Artista afiliado a Aural") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        HomeRowPc(Arrangement.spacedBy(14.dp)) {
             items(artists, key = { it.id.ifBlank { it.name } }) { a ->
                 Column(Modifier.width(170.dp).clickable {
                         onOpenDetail(PcDetail(
@@ -384,7 +384,7 @@ fun PodcastsHomePc(actions: PlayerActions, onSeeAll: () -> Unit, onNotice: (Stri
     }
     if (pods.isEmpty()) return
     HomeCardPc("Podcasts", "Episodio más reciente al tocar") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HomeRowPc(Arrangement.spacedBy(12.dp)) {
             items(pods, key = { it.second }) { pod ->
                 Column(Modifier.width(140.dp).clickable {
                     onOpenDetail(PcDetail(

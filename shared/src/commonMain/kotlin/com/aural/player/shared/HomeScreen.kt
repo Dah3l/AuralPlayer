@@ -374,7 +374,7 @@ private fun RecentlyPlayedRow(
         if (recent.isEmpty()) {
             EmptyHint("Lo que escuches aparecerá aquí.")
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HomeRowPc(Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(recent, key = { _, song -> song.id }) { index, song ->
                     Column(
                         Modifier.width(cardWidth)
