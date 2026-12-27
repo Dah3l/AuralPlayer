@@ -1709,3 +1709,10 @@ cuanto las veas.
 - Verificación: `desktop.yml` (Windows) y `android.yml` verdes en el head e3ffa3d. Pendiente: prueba de Dahel en Windows del EXE de la rama.
 - Versión PC 1.2.41 (packageVersion y VERSION_NAME). Android intacto.
 - Pendiente de la fase 1: shell de escritorio propio (fundamentos de diseño, sidebar, cabeceras de vista) y el resto de la paridad (Mezcla DJ, crossfade, despertador, Jam local, podcasts, Shazam).
+
+### 2026-12-27 — PC 1.2.42 shell de escritorio: barra lateral agrupada + Party en cabecera (Codi, orden de Dahel «adelante bro, dale al rediseño del shell»)
+- Inventario de entradas del móvil revisado antes de tocar: 9 pestañas (Inicio, Canciones, Artistas, Álbumes, Playlists, Emisoras, Podcasts, Descargas, Carpetas) en el mismo orden; cabecera con buscador, icono Aural Party y ⋮ (Tema, Buscar actualizaciones, Apoyar, Contacto, Estadísticas, Ajustes); Ajustes con 8 secciones (Perfil, Sonido y reproducción, Datos y descargas, Letras, Apariencia, Biblioteca y datos, Privacidad, Acerca de Aural); playlists del usuario; Radio Aural/Party, Estadísticas y Ajustes abajo.
+- Barra lateral PC: secciones BIBLIOTECA (Canciones, Artistas, Álbumes, Playlists), EXPLORAR (Emisoras, Podcasts, Descargas), ARCHIVOS (Carpetas), Inicio arriba. Mismo orden, sin entradas eliminadas. Marca de 3 dp en la pestaña activa y fondo primary suave.
+- Cabecera PC: icono Aural Party junto al ⋮, como en el móvil.
+- Rama `pc-escritorio`, head 3f18ab9. Versión PC 1.2.42. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
+- Pendiente del rediseño del shell: panel «Ahora suena», transporte inferior y cabecera visual. Prueba de Dahel en Windows antes de seguir.
