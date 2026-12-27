@@ -1687,3 +1687,8 @@ cuanto las veas.
 - Arreglo: `org.gradle.jvmargs=-Xmx6g` y `kotlin.daemon.jvmargs=-Xmx6g` en gradle.properties (techo, no reserva; Android/PC sin cambio de comportamiento) y caché de binario release `kotlin.native.binary.enableReleaseBinaryCache=true` + `kotlin.internal.native.enableReleaseBinaryCache=true` (Kotlin 2.4.20+, el proyecto va en 2.4.21): compila por módulo a cambio de alguna optimización, de sobra para la beta SideStore. Fuera la propiedad inventada `kotlin.native.jvmArgs`.
 - Si aun así OOM: siguiente escalón es framework debug para la beta (linkDebugFramework + ruta debugFramework en project.pbxproj + workflow que Dahel pega), sin optimizaciones. No tocar iconos ni partir shared antes de probar esto.
 - Archivos: gradle.properties, iosApp/README-iOS.md, AGENTS.md. Sin SDK local: la verdad la dice el run iOS que dispara este push (iosApp/**); xcodebuild + IPA todavía sin probar.
+
+### 2026-12-27 — iOS: project.pbxproj dañado, isa XC* (Codi)
+- El framework Shared ya enlazó; xcodebuild murió leyendo el proyecto: las configuraciones llevaban `isa = PBXBuildConfiguration` y las listas `isa = PBXConfigurationList`, clases que Xcode no conoce (son `XCBuildConfiguration` / `XCConfigurationList`). Por eso el error de PBXConfigurationList.
+- Arreglo: project.pbxproj reconstruido con los isa correctos, mismo target iosApp, mismas rutas a Shared.framework release y mismo bundle com.aural.player. Sin tocar Swift, Info.plist, shared ni workflow.
+- Archivos: iosApp/iosApp.xcodeproj/project.pbxproj, AGENTS.md. La verdad la dice el run iOS que dispara este push (iosApp/**): xcodebuild sin firma + IPA todavía sin probar.

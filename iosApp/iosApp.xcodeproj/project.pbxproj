@@ -137,7 +137,7 @@
 
 /* Begin XCBuildConfiguration section */
 		AA7000010000000000000001 /* Debug */ = {
-			isa = PBXBuildConfiguration;
+			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -146,7 +146,7 @@
 			name = Debug;
 		};
 		AA7000020000000000000002 /* Release */ = {
-			isa = PBXBuildConfiguration;
+			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -155,7 +155,7 @@
 			name = Release;
 		};
 		AA7000030000000000000003 /* Debug */ = {
-			isa = PBXBuildConfiguration;
+			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
@@ -181,7 +181,7 @@
 			name = Debug;
 		};
 		AA7000040000000000000004 /* Release */ = {
-			isa = PBXBuildConfiguration;
+			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
@@ -210,7 +210,7 @@
 
 /* Begin XCConfigurationList section */
 		AA6000010000000000000001 /* Build configuration list for PBXProject "iosApp" */ = {
-			isa = PBXConfigurationList;
+			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA7000010000000000000001 /* Debug */,
 				AA7000020000000000000002 /* Release */,
@@ -219,7 +219,7 @@
 			defaultConfigurationName = Release;
 		};
 		AA6000020000000000000002 /* Build configuration list for PBXNativeTarget "iosApp" */ = {
-			isa = PBXConfigurationList;
+			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA7000030000000000000003 /* Debug */,
 				AA7000040000000000000004 /* Release */,
