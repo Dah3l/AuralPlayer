@@ -1716,3 +1716,9 @@ cuanto las veas.
 - Cabecera PC: icono Aural Party junto al ⋮, como en el móvil.
 - Rama `pc-escritorio`, head 3f18ab9. Versión PC 1.2.42. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
 - Pendiente del rediseño del shell: panel «Ahora suena», transporte inferior y cabecera visual. Prueba de Dahel en Windows antes de seguir.
+
+### 2026-12-27 — PC 1.2.43 barra lateral colapsable elegante + panel Ahora suena (Codi, orden de Dahel «metele»)
+- Barra lateral: botón de colapsar/expandir nuevo (`SidebarToggle.kt`, glifo propio en Canvas: rectángulo con divisoria, panel izquierdo relleno cuando está abierta). Colapsada: logo y botón apilados y centrados; abierta: botón junto al logo. Ancho animado 220 ms. Ctrl+B sigue igual.
+- Panel Ahora suena: cabecera «AHORA SUENA» en acento primario, portada con sombra suave teñida, título más grande, pestaña Info con formato real por extensión (fuera el texto obsoleto del bloque de biblioteca). Cola, Letra y favorito intactos.
+- Versión PC 1.2.43. Rama `pc-escritorio`. Verificado: `desktop.yml` y `android.yml` verdes en el mismo head.
+- Pendiente: transporte inferior y cabecera visual del shell (siguiente bloque).
